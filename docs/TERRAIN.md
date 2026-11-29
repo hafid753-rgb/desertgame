@@ -177,8 +177,9 @@ each with a CREDITS.md next to it in `game/art/third_party/`:
 |---|---|---|---|
 | Mannyquin body + DEF humanoid skeleton | [Cat's Godot 4 Souls-Like Template](https://github.com/fruitiestpunch/cats-godot4-modular-souls-like-template) | Unlicense / CC0 | base of the boy (tools/blender/build_boy2.py) |
 | MeleeLib (85 retargeted clips) | same | Unlicense / CC0 | heavy two-handed combo, charge/release, rolls, guard/parry, hurt/death, landings, ladder climbing |
-| Rocks, stones, bushes, jars | [Polygonal Mind CC0 (GLB)](https://github.com/ToxSam/cc0-models-Polygonal-Mind) | CC0 | sandstone formations, scatter, pottery at the wells and ksour |
-| Dead trees, stones, dry bushes | [flo-bit Low Poly Nature Pack](https://github.com/flo-bit/low-poly-asset-packs) | CC0 | reg scatter |
+| Rocks, stones, bushes, agave, grass, jars | [Polygonal Mind CC0 (GLB)](https://github.com/ToxSam/cc0-models-Polygonal-Mind) | CC0 | sandstone formations, scatter, agave in the troughs and by the oasis, pottery at the wells and ksour |
+| Palms, grass, plants, dead trees, stones, dry bushes | [flo-bit Low Poly Nature Pack](https://github.com/flo-bit/low-poly-asset-packs) | CC0 | oasis grove, reg scatter |
+| Takouba | [KayKit Character Pack: Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) `sword_2handed` | CC0 | narrowed and scaled into the oversized takouba |
 
 The daraa: no CC0 poncho was reachable (Arweave/itch/OpenGameArt are blocked here),
 so a poncho is modelled as a rectangle with a head opening, draped over the A-posed
