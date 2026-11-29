@@ -33,7 +33,7 @@ var BACK_SWORD := Transform3D.IDENTITY
 var HAND_SWORD := Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, 0.08, 0.02))
 const STANCE := 0.24
 const BOARD_AT := Vector3(0, 0.035, 0.62)
-const HAWLI := Color(0.13, 0.19, 0.42)
+const HAWLI := Color(0.15, 0.23, 0.53)   # matches the fitted wrap (#263A86)
 const HAWLI_TRIM := Color(0.29, 0.36, 0.63)
 const STRIDE := 0.62
 
@@ -166,7 +166,9 @@ func _attach(bone: String) -> BoneAttachment3D:
 func _apply_materials() -> void:
 	var outline := Color(0.12, 0.08, 0.07)
 	var skin := CharacterArt.toon_material(outline, 0.005, "skin")
-	var cloth := CharacterArt.toon_material(outline, 0.005, "fabric")
+	# thinner hull on cloth: the folds are concave and a 5 mm hull poked
+	# through them as dark scratches across the poncho
+	var cloth := CharacterArt.toon_material(outline, 0.003, "fabric")
 	cloth.shader = CharacterArt.TOON_DOUBLE
 	cloth.set_shader_parameter("damask_strength", 0.0)
 	# less cel, deeper cooler shadows and the baked fold AO at full strength:
@@ -184,8 +186,10 @@ func _apply_materials() -> void:
 	for m in _mats:
 		m.set_shader_parameter("vertex_color_linear", true)
 		m.set_shader_parameter("pixel_detail_strength", 0.0)
+	# painted eyes (sclera / iris / pupil in vertex colours, build_boy2.py)
 	var eye := StandardMaterial3D.new()
-	eye.albedo_color = Color(0.06, 0.04, 0.03)
+	eye.vertex_color_use_as_albedo = true
+	eye.albedo_color = Color(0.92, 0.9, 0.88)
 	eye.roughness = 0.15
 	eye.metallic_specular = 0.9
 	for mi in rig.find_children("*", "MeshInstance3D", true, false):
@@ -251,7 +255,9 @@ func _build_scarf() -> void:
 	add_child(scarf)
 	var rib := _mats[1].duplicate() as ShaderMaterial
 	rib.next_pass = null
-	scarf.set_cloth(rib, HAWLI, HAWLI_TRIM)
+	# the cloth material reads vertex colours as LINEAR: convert, or the
+	# indigo tail renders washed-out lavender next to the wrap
+	scarf.set_cloth(rib, HAWLI.srgb_to_linear(), HAWLI_TRIM.srgb_to_linear())
 
 
 func _build_dust() -> void:

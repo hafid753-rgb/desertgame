@@ -32,12 +32,13 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(__file__))
 import build_boy as kit  # helpers + palette  # noqa: E402
 import daraa_tailor  # noqa: E402
+import hawli_wrap  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SRC = os.path.join(ROOT, "game/art/third_party/souls_like/mannyquin.glb")
 OUT = os.path.join(ROOT, "game/art/boy")
 SCALE = 0.84
-HEAD_SCALE = 1.14
+HEAD_SCALE = 1.22
 
 DARAA = kit.srgb("#8DB3D6")
 DARAA_SHADE = kit.srgb("#6F95BC")
@@ -272,29 +273,16 @@ def style_daraa(poncho, arm):
     kit.set_mat(poncho, "cloth")
 
 
-def build_extras(arm):
+def build_extras(arm, body):
     parts = []
     head = bone_world(arm, "DEF-head")
     head_t = bone_world(arm, "DEF-head", True)
     eye = bone_world(arm, "DEF-eye.L")
     hc = Vector((0, head.y + 0.005, head.z + 0.1 * HEAD_SCALE))
     r = Vector((0.098, 0.112, 0.125)) * HEAD_SCALE
-    # hawli: a wound turban wrap, eye slit at the eyes
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=30, v_segments=20, radius=1.0)
-    bmesh.ops.scale(bm, vec=r, verts=bm.verts)
-    bmesh.ops.translate(bm, vec=hc, verts=bm.verts)
-    ez = eye.z
-    kill = [f for f in bm.faces if abs(f.calc_center_median().z - ez) < 0.017 * HEAD_SCALE
-            and f.calc_center_median().y < hc.y - r.y * 0.55 and abs(f.calc_center_median().x) < 0.08]
-    bmesh.ops.delete(bm, geom=kill, context="FACES")
-    for v in bm.verts:
-        band = math.sin((v.co.z - hc.z) * 90.0 + math.atan2(v.co.x, v.co.y))
-        v.co += (v.co - hc).normalized() * 0.004 * band
-    wrap = kit.new_obj("HawliWrap", bm)
-    for p in wrap.data.polygons:
-        p.use_smooth = True
-    kit.paint(wrap, lambda p, n: kit.HAWLI_TRIM if abs(math.sin((p.z - hc.z) * 90.0)) > 0.97 else kit.HAWLI)
+    # hawli: a fitted tagelmust (wound turban + litham veil, eye opening)
+    wrap = hawli_wrap.build_hawli(arm, body, {"TURBAN": kit.srgb("#263A86"), "TURBAN_LIP": kit.srgb("#3A50A6"),
+                                              "VEIL": kit.srgb("#22337A")}, HEAD_SCALE)
     kit.set_mat(wrap, "cloth")
     parts.append(("head", wrap))
     neck = bone_world(arm, "DEF-neck")
@@ -333,6 +321,36 @@ def build_extras(arm):
     return parts
 
 
+def paint_eyes(arm, eyes):
+    """The souls-like base has blank eyeballs: paint a sclera, a dark-brown
+    iris and a pupil around each eye's forward axis (vertex colours; the
+    Godot eye material reads them)."""
+    centres = {s: bone_world(arm, "DEF-eye." + s) for s in ("L", "R")}
+    for ob in eyes:
+        if ob.name != "Eyes":
+            continue
+        me = ob.data
+        ca = me.color_attributes.get("Color") or me.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+        white, iris, pupil = kit.srgb("#EFE9E0"), kit.srgb("#3A2416"), kit.srgb("#0B0806")
+        cols = []
+        for v in me.vertices:
+            p = ob.matrix_world @ v.co
+            c = centres["L"] if (p - centres["L"]).length < (p - centres["R"]).length else centres["R"]
+            d = (p - c).normalized()
+            fwd = d.dot(Vector((0, -1, 0)))
+            col = pupil if fwd > 0.93 else (iris if fwd > 0.74 else white)
+            cols.append((col[0], col[1], col[2], 1.0))
+        if ca.domain == "CORNER":
+            for poly in me.polygons:
+                for li, vi in zip(poly.loop_indices, poly.vertices):
+                    ca.data[li].color = cols[vi]
+        else:
+            for i, c in enumerate(cols):
+                ca.data[i].color = c
+        me.color_attributes.active_color = ca
+        print("EYES verts", len(me.vertices))
+
+
 def calm_hem(ob, hip_z):
     hips = ob.vertex_groups.get("DEF-hips") or ob.vertex_groups.new(name="DEF-hips")
     legs = [ob.vertex_groups[n] for n in ob.vertex_groups.keys() if n.startswith(("DEF-thigh", "DEF-shin"))]
@@ -355,6 +373,7 @@ def main():
     enlarge_head(arm, [body] + eyes)
     a_pose(arm, [body] + eyes)
     recolor_body(body)
+    paint_eyes(arm, eyes)
     # v3: a tailored coat/poncho cut (daraa_tailor) replaces the cloth-sim
     # sheet (drape_poncho/style_daraa, kept for reference)
     cols = {"DARAA": DARAA, "SHADE": DARAA_SHADE, "GOLD": GOLD, "INDIGO": kit.srgb("#1E2F6B")}
@@ -379,7 +398,7 @@ def main():
             sleeves.append(sl)
     for ob in [poncho] + sleeves:
         kit.set_mat(ob, "cloth")
-    extras = build_extras(arm)
+    extras = build_extras(arm, body)
     for kind, ob in list(extras):
         if ob.name.startswith("Strap"):
             if GARMENT == "poncho":
