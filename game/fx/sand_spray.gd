@@ -9,6 +9,12 @@ extends Node3D
 ##   * spray streaks: velocity-aligned grain streaks fanned back and to the
 ##     outside of the turn, sharper and longer the harder the carve
 ##   * a few heavier grains that arc and drop
+##   * GEOSWEEP plumes: a curved sheet swept along the board's path, whose
+##     cross-section is a plume profile (out of the blade, up and over to the
+##     outside of the turn) that rises, spreads and falls back with age; a
+##     lower curtain on the inside. Shaded by sand_sweep.gdshader (streaming
+##     fbm grain, dissolves as it ages, soft against the dune)
+##   * a soft dust cloud that lingers behind the board (lit billboards)
 ## Walking emits almost nothing (BoyModel only puffs on running contacts).
 
 const K1 := 4.0
@@ -26,16 +32,33 @@ var _wake_mesh := ImmediateMesh.new()
 var _wake: MeshInstance3D
 var _pts: Array = []        # [pos, side, width, born]
 var _t := 0.0
+var dust: GPUParticles3D
+const SWEEP_LIFE := 0.95
+const SWEEP_STEP := 0.09
+const PROFILE := 9
+var _sweep_mesh := ImmediateMesh.new()
+var _sweep: MeshInstance3D
+var _sw: Array = []         # [pos, outward, heading, born, strength, carve, speed]
 
 
 func _ready() -> void:
 	top_level = true
-	streaks = _make(300, 0.32, Vector2(0.045, 0.5), Color(1.0, 0.92, 0.8, 0.7), true)
+	streaks = _make(420, 0.36, Vector2(0.06, 0.62), Color(1.0, 0.93, 0.82, 0.95), true)
 	(streaks.process_material as ParticleProcessMaterial).gravity = Vector3(0, -2.0, 0)
 	(streaks.process_material as ParticleProcessMaterial).damping_min = 0.1
 	(streaks.process_material as ParticleProcessMaterial).damping_max = 0.3
 	grains = _make(90, 0.65, Vector2(0.045, 0.045), Color(0.8, 0.6, 0.44, 0.95), false)
 	(grains.process_material as ParticleProcessMaterial).gravity = Vector3(0, -9.8, 0)
+	dust = _make_dust()
+	_sweep = MeshInstance3D.new()
+	_sweep.mesh = _sweep_mesh
+	_sweep.top_level = true
+	_sweep.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_sweep.extra_cull_margin = 200.0
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://game/shaders/sand_sweep.gdshader")
+	_sweep.material_override = sm
+	add_child(_sweep)
 	_wake = MeshInstance3D.new()
 	_wake.mesh = _wake_mesh
 	_wake.top_level = true
@@ -45,6 +68,65 @@ func _ready() -> void:
 	_wake.material_override = m
 	_wake.extra_cull_margin = 200.0
 	add_child(_wake)
+
+
+func _make_dust() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = 70
+	p.lifetime = 1.8
+	p.emitting = false
+	p.local_coords = false
+	p.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 10, 24))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.25
+	pm.spread = 40.0
+	pm.initial_velocity_min = 0.4
+	pm.initial_velocity_max = 1.4
+	pm.gravity = Vector3(0, 0.25, 0)
+	pm.damping_min = 1.5
+	pm.damping_max = 2.5
+	pm.scale_min = 0.7
+	pm.scale_max = 1.3
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.35))
+	grow.add_point(Vector2(1, 1.6))
+	var gt := CurveTexture.new()
+	gt.curve = grow
+	pm.scale_curve = gt
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.92, 0.76, 0.6, 0.0))
+	fade.add_point(0.12, Color(0.92, 0.76, 0.6, 0.42))
+	fade.set_color(fade.get_point_count() - 1, Color(0.92, 0.78, 0.64, 0.0))
+	var ft := GradientTexture1D.new()
+	ft.gradient = fade
+	pm.color_ramp = ft
+	p.process_material = pm
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.vertex_color_use_as_albedo = true
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.proximity_fade_enabled = true
+	m.proximity_fade_distance = 0.5
+	m.backlight_enabled = true
+	m.backlight = Color(0.5, 0.4, 0.3)
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.add_point(0.45, Color(1, 1, 1, 0.55))
+	g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	m.albedo_texture = tex
+	var q := QuadMesh.new()
+	q.size = Vector2(0.9, 0.9)
+	q.material = m
+	p.draw_pass_1 = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	return p
 
 
 func _make(amount: int, life: float, size: Vector2, col: Color, stretch: bool) -> GPUParticles3D:
@@ -140,7 +222,81 @@ func _process(delta: float) -> void:
 		pm.initial_velocity_min = 0.3 * v + 1.0
 		pm.initial_velocity_max = 0.55 * v + 2.0
 		pm.spread = lerpf(18.0, 6.0, carve)
+	dust.emitting = surfing and r > 0.08
+	dust.amount_ratio = clampf(r * 1.4, 0.0, 1.0)
+	(dust.process_material as ParticleProcessMaterial).direction = (back + Vector3(0, 0.6, 0)).normalized()
 	_update_wake(surfing, v, s)
+	_update_sweep(surfing, v, s, r, carve, outward)
+
+
+## Geosweep: a sheet swept along the path; every sample carries a plume
+## cross-section that evolves with its age.
+func _update_sweep(surfing: bool, v: float, s: SwordSurf, r: float, carve: float, outward: Vector3) -> void:
+	var here := player.global_position + Vector3(0, 0.04, 0)
+	if surfing and v > 1.5 and r > 0.05:
+		if _sw.is_empty() or (_sw[_sw.size() - 1][0] as Vector3).distance_to(here) > SWEEP_STEP:
+			var o := outward if outward.length() > 0.5 else s.heading.cross(Vector3.UP).normalized()
+			_sw.append([here, o.normalized(), s.heading, _t, r, carve, v])
+	elif not _sw.is_empty() and float(_sw[_sw.size() - 1][3]) < _t - 0.02:
+		_sw.append(_sw[_sw.size() - 1].duplicate())   # break the strip
+		_sw[_sw.size() - 1][4] = 0.0
+		_sw[_sw.size() - 1][3] = _t
+	while not _sw.is_empty() and _t - float(_sw[0][3]) > SWEEP_LIFE:
+		_sw.pop_front()
+	_sweep_mesh.clear_surfaces()
+	if _sw.size() < 2:
+		return
+	# outer plume (rooster tail over the outside of the turn), inner curtain
+	_strip(1.0, 1.0)
+	_strip(-1.0, 0.45)
+
+
+func _strip(side_sign: float, scale: float) -> void:
+	var dist := 0.0
+	var rows: Array = []
+	for i in _sw.size():
+		var p: Array = _sw[i]
+		if i > 0:
+			dist += (p[0] as Vector3).distance_to(_sw[i - 1][0])
+		var age := (_t - float(p[3])) / SWEEP_LIFE
+		var str_: float = p[4]
+		var carve: float = p[5]
+		var spd: float = p[6]
+		var head := clampf(float(_sw.size() - 1 - i) / 2.0, 0.0, 1.0)
+		var a := (1.0 - age) * head * clampf(str_ * 1.6, 0.0, 1.0)
+		var o: Vector3 = (p[1] as Vector3) * side_sign
+		var hd: Vector3 = p[2]
+		var reach := (0.25 + 1.5 * carve + 0.6 * str_) * scale * (1.0 + age * 1.3)
+		var lift := (0.2 + 0.9 * carve + 0.55 * str_) * scale * (1.0 + age * 0.9)
+		var row: Array = []
+		for k in PROFILE:
+			var u := float(k) / float(PROFILE - 1)
+			var pos: Vector3 = p[0]
+			pos += o * (0.08 + u * reach)
+			pos += Vector3.UP * (lift * sin(u * PI * 0.62) - 4.9 * age * age * u * 0.6)
+			pos -= hd * age * spd * 0.12 * u
+			row.append([pos, u])
+		rows.append([row, dist, a])
+	var any := false
+	for i in rows.size() - 1:
+		var r0: Array = rows[i]
+		var r1: Array = rows[i + 1]
+		if float(r0[2]) <= 0.001 and float(r1[2]) <= 0.001:
+			continue
+		if not any:
+			_sweep_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+			any = true
+		for k in PROFILE - 1:
+			var quad := [[r0, k], [r1, k], [r1, k + 1], [r0, k], [r1, k + 1], [r0, k + 1]]
+			for c in quad:
+				var rr: Array = c[0]
+				var e: Array = rr[0][c[1]]
+				_sweep_mesh.surface_set_color(Color(1, 1, 1, float(rr[2])))
+				_sweep_mesh.surface_set_uv(Vector2(float(e[1]), float(rr[1])))
+				_sweep_mesh.surface_set_normal(Vector3.UP)
+				_sweep_mesh.surface_add_vertex(e[0])
+	if any:
+		_sweep_mesh.surface_end()
 
 
 func _update_wake(surfing: bool, v: float, s: SwordSurf) -> void:

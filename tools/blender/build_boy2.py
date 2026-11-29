@@ -31,6 +31,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 import build_boy as kit  # helpers + palette  # noqa: E402
+import daraa_tailor  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SRC = os.path.join(ROOT, "game/art/third_party/souls_like/mannyquin.glb")
@@ -103,7 +104,8 @@ def a_pose(arm, meshes):
     for side, sgn in (("L", 1.0), ("R", -1.0)):
         pb = arm.pose.bones["DEF-upper_arm." + side]
         head = pb.head.copy()
-        rot = Matrix.Translation(head) @ Matrix.Rotation(math.radians(-A_POSE_DEG * sgn), 4, "Y") @ Matrix.Translation(-head)
+        # +angle about Y lowers the left arm (the old sign raised both arms)
+        rot = Matrix.Translation(head) @ Matrix.Rotation(math.radians(A_POSE_DEG * sgn), 4, "Y") @ Matrix.Translation(-head)
         pb.matrix = rot @ pb.matrix
         bpy.context.view_layer.update()
     bpy.ops.object.mode_set(mode="OBJECT")
@@ -321,7 +323,7 @@ def build_extras(arm):
         parts.append(("transfer", shoe))
     ch = bone_world(arm, "DEF-spine.003")
     hp = bone_world(arm, "DEF-hips")
-    strap = kit.tube_along("Strap", Vector((-0.11, ch.y - 0.12, ch.z + 0.1)), Vector((0.14, hp.y - 0.13, hp.z + 0.05)),
+    strap = kit.tube_along("Strap", Vector((-0.12, ch.y - 0.15, ch.z + 0.1)), Vector((0.17, hp.y - 0.19, hp.z + 0.05)),
                            0.011, 0.011, seg=6, rings=4)
     kit.solid(strap, kit.LEATHER_DARK)
     kit.set_mat(strap, "skin")
@@ -351,9 +353,24 @@ def main():
     enlarge_head(arm, [body] + eyes)
     a_pose(arm, [body] + eyes)
     recolor_body(body)
-    poncho = drape_poncho(arm, body)
-    style_daraa(poncho, arm)
+    # v3: a tailored coat/poncho cut (daraa_tailor) replaces the cloth-sim
+    # sheet (drape_poncho/style_daraa, kept for reference)
+    cols = {"DARAA": DARAA, "SHADE": DARAA_SHADE, "GOLD": GOLD}
+    poncho = daraa_tailor.build_body(arm, body, cols)
+    daraa_tailor.thicken(poncho)
+    daraa_tailor.weight_body(poncho, body, arm)
+    sleeves = []
+    for side in ("L", "R"):
+        sl = daraa_tailor.build_sleeve(arm, side, cols)
+        daraa_tailor.thicken(sl, 0.006)
+        kit.parent_to(sl, arm)
+        sleeves.append(sl)
+    for ob in [poncho] + sleeves:
+        kit.set_mat(ob, "cloth")
     extras = build_extras(arm)
+    for kind, ob in extras:
+        if ob.name.startswith("Strap"):
+            daraa_tailor.hug(ob, poncho, 0.004)
     to_join = []
     for kind, ob in extras:
         if kind == "head":
@@ -363,12 +380,11 @@ def main():
             kit.transfer_weights(body, ob, arm)
         kit.parent_to(ob, arm)
         to_join.append(ob)
-    kit.transfer_weights(body, poncho, arm)
     calm_hem(poncho, bone_world(arm, "DEF-hips").z)
     kit.parent_to(poncho, arm)
     # keep the body (with its own armature modifier) and eyes as they are;
     # join the clothes into one mesh
-    clothes = kit.join([poncho] + to_join, "Clothes")
+    clothes = kit.join([poncho] + sleeves + to_join, "Clothes")
     mods = [m for m in clothes.modifiers if m.type == "ARMATURE"]
     for m in mods[1:]:
         clothes.modifiers.remove(m)

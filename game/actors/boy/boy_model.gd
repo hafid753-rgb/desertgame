@@ -131,7 +131,15 @@ func _apply_materials() -> void:
 	var cloth := CharacterArt.toon_material(outline, 0.005, "fabric")
 	cloth.shader = CharacterArt.TOON_DOUBLE
 	cloth.set_shader_parameter("damask_strength", 0.0)
-	cloth.set_shader_parameter("sheen_strength", 0.05)
+	# less cel, deeper cooler shadows and the baked fold AO at full strength:
+	# the tailored daraa's folds must read (the old flat look came from here)
+	cloth.set_shader_parameter("sheen_strength", 0.22)
+	cloth.set_shader_parameter("toon_amount", 0.55)
+	cloth.set_shader_parameter("band_softness", 0.3)
+	cloth.set_shader_parameter("wrap", 0.3)
+	cloth.set_shader_parameter("shadow_tint", Color(0.52, 0.56, 0.72))
+	cloth.set_shader_parameter("ao_strength", 1.0)
+	cloth.set_shader_parameter("rim_strength", 0.5)
 	var metal := CharacterArt.toon_material(outline, 0.004, "skin")
 	metal.set_shader_parameter("spec_strength", 0.9)
 	_mats = [skin, cloth, metal]
@@ -226,10 +234,10 @@ func _build_dust() -> void:
 	gt.fill_to = Vector2(0.5, 0.0)
 	mat.albedo_texture = gt
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.26, 0.26)
+	quad.size = Vector2(0.42, 0.42)
 	quad.material = mat
 	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 0.55))
+	fade.set_color(0, Color(1, 1, 1, 0.85))
 	fade.set_color(1, Color(1, 1, 1, 0.0))
 	for i in 4:
 		var p := CPUParticles3D.new()
@@ -238,8 +246,8 @@ func _build_dust() -> void:
 		p.emitting = false
 		p.one_shot = true
 		p.explosiveness = 0.9
-		p.amount = 10
-		p.lifetime = 0.8
+		p.amount = 16
+		p.lifetime = 1.1
 		p.direction = Vector3.UP
 		p.spread = 70.0
 		p.initial_velocity_min = 0.4
