@@ -36,7 +36,14 @@ const SHAKE_MAX_ANGLE := 0.07   # rad at full trauma
 const SHAKE_MAX_OFFSET := 0.18  # m at full trauma
 
 
+## Owner: no camera shake. Hits sell through hitstop, flashes, sparks and
+## sound instead. The trauma model stays in place behind this switch.
+var shake_enabled := false
+
+
 func shake(amount: float) -> void:
+	if not shake_enabled:
+		return
 	_shake = clampf(_shake + amount, 0.0, 1.0)
 
 
