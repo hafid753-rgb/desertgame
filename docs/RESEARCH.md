@@ -17,10 +17,10 @@ in this pass) or **[next]** (recommended).
    tell.** Most complaints about Elden Ring bosses are about delayed
    windups with no fair cue. Tells should be layered: animation, sound,
    VFX, voice, rumble. **[in North]** Rings and eyes flare in the attack
-   colour, plus a sound cue per attack. **[next]** Allow one deliberately
-   delayed variant per jinn type, but only with a second, distinct cue
-   (e.g. eyes flash white right before the delayed strike), never a silent
-   hold.
+   colour, plus a sound cue per attack. **[done now]** The walker (30%)
+   and the King (35%) sometimes hold a swipe or lunge 0.45 s longer, but
+   always with a second cue: a white eye glint plus a high chime 0.25 s
+   before the blow. Never a silent hold.
 3. **Fight packs one attacker at a time.** God of War 2018 tuned its
    aggression tokens to reward offence with short windows of player
    advantage. **[in North]** The jinn attack token. **[done now]** After

@@ -70,6 +70,14 @@ static var _token_free_at: Dictionary = {}   # target id -> physics frame
 const TOKEN_GAP := 0.35
 const TOKEN_GAP_PUNISHED := 0.9
 var _hit_on_turn := false
+## Delayed strikes (souls-like): some swipes and lunges hold their wind-up
+## longer, but never silently: a white glint flashes in the eyes
+## DELAY_CUE s before the blow, so the late timing is readable, not memorised.
+var delay_chance: float = 0.0
+var _delay: float = 0.0
+var _delay_cued := false
+const DELAY_EXTRA := 0.45
+const DELAY_CUE := 0.25
 var _wait_time := 0.0
 var state_time: float = 0.0
 var current: String = ""
@@ -164,7 +172,7 @@ func _target_in_territory(margin: float = 0.0) -> bool:
 
 
 func telegraph_time(name: String) -> float:
-	return float(attacks[name]["telegraph"]) / tempo
+	return float(attacks[name]["telegraph"]) / tempo + (_delay if name == current else 0.0)
 
 
 ## The Jinn King has fallen: stop fighting, kneel, become recruitable.
@@ -471,6 +479,10 @@ func _begin_telegraph(name: String) -> void:
 	if target:
 		_token[target.get_instance_id()] = self
 	current = name
+	_delay = 0.0
+	_delay_cued = false
+	if (name == "swipe" or name == "lunge") and _rng.randf() < delay_chance:
+		_delay = DELAY_EXTRA
 	attack_hit_done = false
 	last_result = ""
 	_enter(S.TELEGRAPH)
@@ -497,6 +509,11 @@ func _tick_telegraph(delta: float) -> Vector3:
 		h = -_forward() * 0.8 * (1.0 - p)  # pull back
 	if current == "vanish":
 		_smoke_mat.set_shader_parameter("dissolve", smoothstep(0.35, 1.0, p))
+	if _delay > 0.0 and not _delay_cued and state_time >= tel - DELAY_CUE:
+		_delay_cued = true
+		_eye_mat.albedo_color = Color(2.0, 2.0, 2.0)
+		Fx.burst(fx_parent, global_position + Vector3(0, 1.9 * visual_scale / DEFAULT_VISUAL_SCALE, 0) + _forward() * 0.2, Color(1, 1, 1, 0.9), 0.5, 0.12)
+		Juice.play("tel_swipe", global_position, 1.6)
 	if state_time >= tel:
 		_enter(S.ATTACK)
 		_eye_mat.albedo_color = Color(1, 1, 1)

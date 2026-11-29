@@ -32,6 +32,7 @@ func _run_all() -> void:
 	await _test_light_combo()
 	await _test_jump_buffer()
 	await _test_posture()
+	await _test_delayed_strike()
 	await _test_heavy_attack()
 	await _test_taking_hit()
 	await _test_block()
@@ -129,6 +130,18 @@ func _test_posture() -> void:
 	jinn.take_damage({"amount": 10.0, "element": Combat.Element.WATER, "melee": true, "from": player.global_position})
 	_check("deathblow on a broken jinn takes >= 35% max hp", hp0 - jinn.hp >= jinn.max_hp * 0.35 - 0.01 and not jinn.broken, "dealt %.1f" % (hp0 - jinn.hp))
 	jinn.max_posture = 0.0
+
+
+func _test_delayed_strike() -> void:
+	await _reset(Vector3(0, 0, -1.6))
+	jinn.delay_chance = 1.0
+	jinn.force_attack("swipe")
+	var tel: float = jinn.telegraph_time("swipe")
+	_check("delayed swipe holds its wind-up longer", is_equal_approx(tel, 0.6 / jinn.tempo + Jinn.DELAY_EXTRA), "%.2f" % tel)
+	await _frames(int((tel - Jinn.DELAY_CUE) * 60.0) + 3)
+	_check("delayed swipe flashes its cue before striking", jinn._delay_cued and jinn.state == Jinn.S.TELEGRAPH, jinn.state_name())
+	jinn.delay_chance = 0.0
+	await _frames(90)
 
 
 func _test_heavy_attack() -> void:
