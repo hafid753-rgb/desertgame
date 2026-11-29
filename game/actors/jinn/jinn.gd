@@ -62,6 +62,14 @@ var state: int = S.IDLE
 ## the others keep their distance and circle, waiting their turn (the
 ## souls-like "one at a time" rule, so a pack reads instead of swarming).
 static var _token: Dictionary = {}   # target instance id -> holder Jinn
+## Breathing room between turns (God of War's aggression tokens rewarded
+## offence with short windows of advantage): after a jinn gives up its turn
+## the next may not start for TOKEN_GAP s, or TOKEN_GAP_PUNISHED s if the
+## boy landed blows on it during its turn. Simulated time (physics frames).
+static var _token_free_at: Dictionary = {}   # target id -> physics frame
+const TOKEN_GAP := 0.35
+const TOKEN_GAP_PUNISHED := 0.9
+var _hit_on_turn := false
 var _wait_time := 0.0
 var state_time: float = 0.0
 var current: String = ""
@@ -212,6 +220,8 @@ func take_damage(info: Dictionary) -> void:
 	if state == S.STAGGER:
 		amount *= 1.25
 	var deathblow := false
+	if target and _token.get(target.get_instance_id()) == self:
+		_hit_on_turn = true
 	if broken and info.get("melee", false):
 		# deathblow: the blade finds the heart of the buckled smoke
 		amount = maxf(amount * 3.0, max_hp * 0.35)
@@ -339,6 +349,8 @@ func _has_token() -> bool:
 	if target == null:
 		return true
 	var h: Variant = _token.get(target.get_instance_id())
+	if h != self and (h == null or not is_instance_valid(h)) and Engine.get_physics_frames() < int(_token_free_at.get(target.get_instance_id(), 0)):
+		return false
 	return h == self or h == null or not is_instance_valid(h) or (h as Jinn).is_dead() or not (h as Jinn)._fighting()
 
 
@@ -358,6 +370,9 @@ func _release_token() -> void:
 	for k in _token.keys():
 		if _token[k] == self:
 			_token.erase(k)
+			var gap := TOKEN_GAP_PUNISHED if _hit_on_turn else TOKEN_GAP
+			_token_free_at[k] = Engine.get_physics_frames() + int(gap * Engine.physics_ticks_per_second)
+	_hit_on_turn = false
 
 
 func _exit_tree() -> void:

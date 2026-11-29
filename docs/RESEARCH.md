@@ -23,9 +23,10 @@ in this pass) or **[next]** (recommended).
    hold.
 3. **Fight packs one attacker at a time.** God of War 2018 tuned its
    aggression tokens to reward offence with short windows of player
-   advantage. **[in North]** The jinn attack token. **[next]** When the
-   boy is pressing hard (combo landing), delay the next token handoff by
-   about 0.5 s as a reward window.
+   advantage. **[in North]** The jinn attack token. **[done now]** After
+   a jinn gives up its turn, the next waits 0.35 s, or 0.9 s if the boy
+   landed blows on it during its turn (simulated time, so recordings are
+   exact).
 4. **A missed parry should fall back to a guard, not punish the player.**
    Sekiro's deflect is generous for exactly this reason, and Lies of P's
    Perfect Guard is the same press as guard, just timed. **[in North]**
