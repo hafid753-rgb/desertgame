@@ -338,6 +338,8 @@ func receive_attack(atk: Dictionary, attacker: Node3D) -> String:
 			stats["parries"] += 1
 			announced.emit("PARRY!", Color(1.0, 0.95, 0.5))
 			Fx.burst(fx_parent, global_position + _forward() * 0.6 + Vector3(0, 0.8, 0), Color(1, 0.95, 0.6, 0.9), 1.2, 0.2)
+			if journey_mode:
+				SlashFx.parry(fx_parent, global_position + _forward() * 0.7 + Vector3(0, 1.1, 0), _forward())
 			Juice.play("parry", global_position)
 			Juice.hitstop(0.12)
 			Juice.shake(0.3)
@@ -804,7 +806,7 @@ func _melee_hit(atk: Dictionary) -> void:
 		if Combat.in_arc(global_position, _forward(), j.global_position, float(atk["range"]) + j.radius, float(atk["arc"])):
 			j.take_damage({
 				"amount": dmg, "element": blade, "from": global_position,
-				"knockback": 5.0 if is_heavy else 1.5, "stagger": int(atk["stagger"]), "counter": counter_window > 0.0,
+				"knockback": 5.0 if is_heavy else 1.5, "stagger": int(atk["stagger"]), "counter": counter_window > 0.0, "melee": true,
 				# journey: the old takouba itself cuts smoke (no element, no chill)
 				"chill_seconds": 0.0 if journey_mode else 2.0,
 			})

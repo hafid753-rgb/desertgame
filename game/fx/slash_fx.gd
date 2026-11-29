@@ -5,6 +5,9 @@ extends Node3D
 ## ~0.4 s and frees itself. Heavy blows are bigger and brighter.
 
 var heavy := false
+## "slash" = crescent across the swing; "parry" = a white-gold starburst of
+## spikes at the clash point (its own shape, so a parry never reads as a hit).
+var mode := "slash"
 var _t := 0.0
 var _arc := ImmediateMesh.new()
 var _mi: MeshInstance3D
@@ -27,6 +30,20 @@ static func spawn(parent: Node, at: Vector3, forward: Vector3, is_heavy: bool, s
 	return fx
 
 
+static func parry(parent: Node, at: Vector3, forward: Vector3) -> SlashFx:
+	var fx := SlashFx.new()
+	fx.mode = "parry"
+	parent.add_child(fx)
+	fx.global_position = at
+	var f := Vector3(forward.x, 0, forward.z).normalized()
+	if f.length() < 0.5:
+		f = Vector3.FORWARD
+	# the burst faces the attacker: spikes lie in the plane across the forward
+	fx.global_basis = Basis.looking_at(f, Vector3.UP)
+	fx._build()
+	return fx
+
+
 func _build() -> void:
 	_mi = MeshInstance3D.new()
 	_mi.mesh = _arc
@@ -40,9 +57,14 @@ func _build() -> void:
 	_mi.material_override = _mat
 	add_child(_mi)
 	# sparks and smoke
-	var sparks := _particles(18 if heavy else 10, 0.35, Vector2(0.025, 0.18), Color(1.0, 0.85, 0.55, 1.0), 6.0, true)
+	if mode == "parry":
+		var sp := _particles(26, 0.4, Vector2(0.03, 0.24), Color(1.0, 0.95, 0.75, 1.0), 8.0, true)
+		sp.spread = 180.0
+		sp.restart()
+		return
+	var sparks := _particles(30 if heavy else 10, 0.42 if heavy else 0.35, Vector2(0.03 if heavy else 0.025, 0.24 if heavy else 0.18), Color(1.0, 0.85, 0.55, 1.0), 8.0 if heavy else 6.0, true)
 	sparks.restart()
-	var smoke := _particles(10 if heavy else 6, 0.6, Vector2(0.35, 0.35), Color(0.12, 0.08, 0.16, 0.65), 1.4, false)
+	var smoke := _particles(16 if heavy else 6, 0.8 if heavy else 0.6, Vector2(0.5, 0.5) if heavy else Vector2(0.35, 0.35), Color(0.12, 0.08, 0.16, 0.65), 1.8 if heavy else 1.4, false)
 	smoke.restart()
 
 
@@ -95,9 +117,11 @@ func _process(delta: float) -> void:
 	_t += delta
 	var k := clampf(_t / LIFE, 0.0, 1.0)
 	_arc.clear_surfaces()
-	if k < 1.0:
-		var r := (1.3 if heavy else 1.0) * (0.85 + 0.35 * k)
-		var w := (0.16 if heavy else 0.11) * (1.0 - k)
+	if mode == "parry":
+		_draw_star(k)
+	elif k < 1.0:
+		var r := (1.6 if heavy else 1.0) * (0.85 + 0.35 * k)
+		var w := (0.26 if heavy else 0.11) * (1.0 - k)
 		var a0 := -1.2
 		var a1 := lerpf(-0.4, 1.3, minf(1.0, k * 3.0))
 		_arc.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
@@ -115,3 +139,29 @@ func _process(delta: float) -> void:
 		_arc.surface_end()
 	if _t > 0.8:
 		queue_free()
+
+
+## Parry starburst: 10 thin spikes shoot out and thin away in ~0.2 s; long
+## and short spikes alternate so it reads as a glint, not a ring.
+func _draw_star(k: float) -> void:
+	if k >= 1.0:
+		return
+	var grow := 1.0 - pow(1.0 - minf(1.0, k * 2.5), 3.0)
+	_arc.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 10
+	for i in n:
+		var a := TAU * i / n + 0.15
+		var long := 1.0 if i % 2 == 0 else 0.55
+		var len := (0.25 + 0.9 * long) * grow
+		var half := 0.045 * (1.0 - k) * (1.3 if i % 2 == 0 else 1.0)
+		var d := Vector3(cos(a), sin(a), 0)
+		var side := Vector3(-d.y, d.x, 0) * half
+		var c0 := Color(1.0, 1.0, 0.95, 1.0 - k)
+		var c1 := Color(1.0, 0.85, 0.45, 0.0)
+		_arc.surface_set_color(c0)
+		_arc.surface_add_vertex(side)
+		_arc.surface_set_color(c0)
+		_arc.surface_add_vertex(-side)
+		_arc.surface_set_color(c1)
+		_arc.surface_add_vertex(d * len)
+	_arc.surface_end()

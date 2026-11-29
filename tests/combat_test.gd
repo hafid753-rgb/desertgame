@@ -31,6 +31,7 @@ func _run_all() -> void:
 	await _test_elemental_props()
 	await _test_light_combo()
 	await _test_jump_buffer()
+	await _test_posture()
 	await _test_heavy_attack()
 	await _test_taking_hit()
 	await _test_block()
@@ -115,6 +116,19 @@ func _test_jump_buffer() -> void:
 			pressed = true
 			await _tap("jump", 1)
 	_check("jump buffer: jump pressed before landing jumps again", jumps >= 2 and pressed, "jumps %d pressed %s" % [jumps, pressed])
+
+
+func _test_posture() -> void:
+	await _reset(Vector3(0, 0, -1.6))
+	jinn.max_posture = 60.0
+	jinn.add_posture(30.0)
+	_check("posture fills without breaking", not jinn.broken and is_equal_approx(jinn.posture, 30.0), str(jinn.posture))
+	jinn.add_posture(34.0)  # a parry's worth
+	_check("full posture breaks the jinn (long stagger)", jinn.broken and jinn.state == Jinn.S.STAGGER, jinn.state_name())
+	var hp0: float = jinn.hp
+	jinn.take_damage({"amount": 10.0, "element": Combat.Element.WATER, "melee": true, "from": player.global_position})
+	_check("deathblow on a broken jinn takes >= 35% max hp", hp0 - jinn.hp >= jinn.max_hp * 0.35 - 0.01 and not jinn.broken, "dealt %.1f" % (hp0 - jinn.hp))
+	jinn.max_posture = 0.0
 
 
 func _test_heavy_attack() -> void:

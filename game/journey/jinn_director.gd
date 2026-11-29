@@ -146,6 +146,7 @@ func _spawn(kind: String) -> Jinn:
 		"walker":
 			j.visual_scale = 2.0
 			j.max_hp = 240.0
+			j.max_posture = 100.0
 			j.radius = 0.75
 			j.chase_speed = 2.3
 			j.tempo = 0.78

@@ -111,6 +111,19 @@ var hidden := false
 var _vanish_cd := 0.0
 var _ambush_at := Vector3.ZERO
 var _range_cd := 0.0
+## Posture (Sekiro-style, big jinn only; 0 = off): parries and heavy blows
+## fill it, it drains when the jinn is left alone. Full = the smoke buckles
+## (long stagger) and the next blade hit is a deathblow.
+var max_posture: float = 0.0
+var posture: float = 0.0
+var broken := false
+var _posture_idle := 0.0
+const POSTURE_PARRY := 34.0
+const POSTURE_HEAVY := 18.0
+const POSTURE_LIGHT := 4.0
+const POSTURE_DRAIN := 9.0        # per second, after POSTURE_GRACE
+const POSTURE_GRACE := 2.5
+const BROKEN_TIME := 2.6
 
 
 func _ready() -> void:
@@ -198,6 +211,18 @@ func take_damage(info: Dictionary) -> void:
 		apply_chill(float(info.get("chill_seconds", 2.0)), 0.6)
 	if state == S.STAGGER:
 		amount *= 1.25
+	var deathblow := false
+	if broken and info.get("melee", false):
+		# deathblow: the blade finds the heart of the buckled smoke
+		amount = maxf(amount * 3.0, max_hp * 0.35)
+		broken = false
+		posture = 0.0
+		deathblow = true
+		Fx.ring(fx_parent, global_position, Color(1.0, 0.9, 0.55, 0.9), 3.2, 0.35)
+		Juice.hitstop(0.16)
+		Juice.shake(0.55)
+	elif info.get("melee", false):
+		add_posture(POSTURE_HEAVY if stagger >= 2 else POSTURE_LIGHT)
 	hp = maxf(0.0, hp - amount)
 	damage_taken_total += amount
 	health_changed.emit(hp, max_hp)
@@ -215,14 +240,16 @@ func take_damage(info: Dictionary) -> void:
 		col = Combat.ELEMENT_COLORS[Combat.Element.WATER]
 	if info.get("counter", false):
 		col = Color(1, 0.95, 0.4)
-	Fx.popup(fx_parent, global_position + Vector3(0, 2.3, 0), str(roundi(amount)), col, 72 if amount >= 25 else 56)
+	if deathblow:
+		col = Color(1.0, 0.85, 0.35)
+	Fx.popup(fx_parent, global_position + Vector3(0, 2.3, 0), str(roundi(amount)), col, 84 if deathblow else (72 if amount >= 25 else 56))
 	if hp <= 0.0:
 		_die()
 		return
 	# Light hits do not interrupt attacks; stagger >= 2, or wind stagger >= 1
 	# during a telegraph, does.
 	var interrupts := stagger >= 2 or (stagger >= 1 and (state == S.TELEGRAPH and element == Combat.Element.WIND or state == S.RECOVER or state == S.CIRCLE))
-	if interrupts:
+	if interrupts and not broken:
 		_stagger(0.6 + 0.15 * stagger)
 
 
@@ -251,6 +278,7 @@ func _physics_process(delta: float) -> void:
 	if target == null or not is_instance_valid(target):
 		target = get_tree().get_first_node_in_group("player") as Player
 	_tick_burn(delta)
+	_tick_posture(delta)
 	var h := Vector3.ZERO
 	match state:
 		S.IDLE:
@@ -561,12 +589,37 @@ func _try_hit(atk: Dictionary) -> void:
 	match last_result:
 		"parried":
 			_stagger(STAGGER_PARRIED)
+			add_posture(POSTURE_PARRY)
 			knock_velocity = -_forward() * 4.0
 		"deflected":
 			_stagger(0.6)
 			knock_velocity = -_forward() * 5.0
 		"perfect_dodge":
 			pass
+
+
+func add_posture(amount: float) -> void:
+	if max_posture <= 0.0 or state == S.DEAD or broken:
+		return
+	posture = minf(max_posture, posture + amount)
+	_posture_idle = 0.0
+	if posture >= max_posture:
+		broken = true
+		_stagger(BROKEN_TIME)
+		Fx.burst(fx_parent, global_position + Vector3(0, 1.4 * visual_scale / DEFAULT_VISUAL_SCALE, 0), Color(1.0, 0.85, 0.4, 0.9), 2.0, 0.3)
+		Fx.popup(fx_parent, global_position + Vector3(0, 2.8 * visual_scale / DEFAULT_VISUAL_SCALE, 0), "BROKEN", Color(1.0, 0.85, 0.4), 60)
+		Juice.play("parry", global_position)
+
+
+func _tick_posture(delta: float) -> void:
+	if max_posture <= 0.0:
+		return
+	if broken and state != S.STAGGER:
+		broken = false          # the window closed: the smoke pulls itself together
+		posture = max_posture * 0.5
+	_posture_idle += delta
+	if not broken and _posture_idle > POSTURE_GRACE:
+		posture = maxf(0.0, posture - POSTURE_DRAIN * delta)
 
 
 func _stagger(duration: float) -> void:

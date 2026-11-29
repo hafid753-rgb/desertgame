@@ -33,9 +33,11 @@ in this pass) or **[next]** (recommended).
    that costs stamina.
 5. **Posture beats HP for duels.** Sekiro drains posture with attacks and
    deflects, and a broken posture opens a deathblow. It is weaker against
-   erratic non-humanoid enemies. **[next]** A posture bar on the bigger
-   jinn (walker, king): parries and heavy blows fill it, full posture =
-   kneel + finisher. Shades stay HP-only.
+   erratic non-humanoid enemies. **[done now]** Posture on the walker
+   (100) and the Jinn King (160): a parry adds 34, a heavy blow 18, a
+   light hit 4; it drains after 2.5 s without hits. Full = "BROKEN", a
+   2.6 s stagger, and the next blade hit is a deathblow (×3, at least 35%
+   of max HP). Shades stay HP-only.
 6. **Hitstop holds both bodies on the hit pose.** God of War holds Kratos
    and the target on the first frame of the hit pose. Fighting games made
    hitstop universal. Suggested length: 40–60 ms, or 1–3 frames on big
@@ -47,8 +49,9 @@ in this pass) or **[next]** (recommended).
    queue after windup, and guard can cancel attack recovery.
 8. **Camera distance is a combat decision.** God of War pulled the camera
    back to track crowds, then closed in on the Baldur boss to sell
-   punches. **[next]** The camera rig moves 1 m closer for one-on-one
-   locks and 1.5 m farther when 3+ jinn are within 8 m.
+   punches. **[done now]** The camera eases out 1.6 m when 3+ jinn are
+   within 8 m and 0.5 m for two; a one-on-one lock adds 0.6 m (was a
+   flat 1 m).
 
 ## Traversal
 
@@ -117,6 +120,10 @@ in this pass) or **[next]** (recommended).
     ocean-specular sheen, deformation, geosweep plumes, lingering dust.
 
 ## Built in this pass
+- `game/actors/jinn/jinn.gd`: posture, BROKEN, deathblow (tests in
+  `combat_test.gd`).
+- `game/camera/camera_rig.gd`: combat framing by crowd size.
+- `game/fx/slash_fx.gd`: heavier heavy hits, `SlashFx.parry` starburst.
 
 - `game/camera/camera_rig.gd`: trauma-model camera shake (Perlin noise,
   additive, squared, roll).

@@ -26,6 +26,8 @@ var _current_distance: float = 3.6
 ## from smooth noise sampled over time, not per-frame random, so the shake
 ## reads as a jolt instead of jitter. Rotation (incl. roll) carries most of it.
 var _shake: float = 0.0
+var _combat_extra: float = 0.0
+const CROWD_RADIUS := 8.0
 var _shake_t: float = 0.0
 var _noise := FastNoiseLite.new()
 const SHAKE_DECAY := 1.6        # trauma per second
@@ -73,7 +75,16 @@ func _process(delta: float) -> void:
 
 	focus = focus.lerp(player_pos + Vector3(0, height, 0), 1.0 - exp(-14.0 * delta))
 	var basis := Basis.from_euler(Vector3(pitch, yaw, 0.0))
-	var dist := distance + (1.0 if locked else 0.0)
+	# combat framing (God of War): pull back for a pack, a touch closer
+	# than the old lock offset for a one-on-one duel
+	var crowd := 0
+	if follow:
+		for jn in get_tree().get_nodes_in_group("jinn"):
+			if not jn.is_dead() and Combat.flat(jn.global_position - follow.global_position).length() < CROWD_RADIUS:
+				crowd += 1
+	var want_extra := 1.6 if crowd >= 3 else (0.6 if locked else (0.5 if crowd >= 2 else 0.0))
+	_combat_extra = lerpf(_combat_extra, want_extra, 1.0 - exp(-2.0 * delta))
+	var dist := distance + _combat_extra
 	var desired := focus + basis * Vector3(0.0, 0.0, dist)
 
 	# Pull in when a wall is between the player and the camera.
