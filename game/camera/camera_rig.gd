@@ -20,14 +20,27 @@ var distance: float = 3.6
 var height: float = 1.15
 var focus: Vector3 = Vector3.ZERO
 var _current_distance: float = 3.6
+## Trauma model (Eiserloh, GDC 2016 "Juicing Your Cameras With Math"):
+## hits ADD trauma (0..1), it decays linearly, the visible shake is trauma²
+## so small hits barely move the frame and big ones land hard. Offsets come
+## from smooth noise sampled over time, not per-frame random, so the shake
+## reads as a jolt instead of jitter. Rotation (incl. roll) carries most of it.
 var _shake: float = 0.0
+var _shake_t: float = 0.0
+var _noise := FastNoiseLite.new()
+const SHAKE_DECAY := 1.6        # trauma per second
+const SHAKE_FREQ := 22.0        # noise samples per second
+const SHAKE_MAX_ANGLE := 0.07   # rad at full trauma
+const SHAKE_MAX_OFFSET := 0.18  # m at full trauma
 
 
 func shake(amount: float) -> void:
-	_shake = clampf(maxf(_shake, amount), 0.0, 0.6)
+	_shake = clampf(_shake + amount, 0.0, 1.0)
 
 
 func _ready() -> void:
+	_noise.noise_type = FastNoiseLite.TYPE_PERLIN
+	_noise.frequency = 1.0
 	top_level = true
 	camera = Camera3D.new()
 	camera.fov = 55.0
@@ -80,7 +93,10 @@ func _process(delta: float) -> void:
 		camera.look_at(look_at_point, Vector3.UP)
 	if _shake > 0.001:
 		var s := _shake * _shake
-		camera.rotate_object_local(Vector3.RIGHT, randf_range(-1.0, 1.0) * s * 0.08)
-		camera.rotate_object_local(Vector3.UP, randf_range(-1.0, 1.0) * s * 0.08)
-		camera.global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * s * 0.25
-		_shake = maxf(0.0, _shake - delta * 2.2)
+		_shake_t += delta * SHAKE_FREQ
+		var n := func(ch: int) -> float: return _noise.get_noise_2d(_shake_t, ch * 97.0)
+		camera.rotate_object_local(Vector3.RIGHT, n.call(0) * s * SHAKE_MAX_ANGLE)
+		camera.rotate_object_local(Vector3.UP, n.call(1) * s * SHAKE_MAX_ANGLE)
+		camera.rotate_object_local(Vector3.FORWARD, n.call(2) * s * SHAKE_MAX_ANGLE * 0.8)
+		camera.global_position += camera.global_basis * Vector3(n.call(3), n.call(4), 0) * s * SHAKE_MAX_OFFSET
+		_shake = maxf(0.0, _shake - delta * SHAKE_DECAY)

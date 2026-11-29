@@ -1,0 +1,153 @@
+# Design research: combat, traversal, effects
+
+What shipped games and their developers say, and what it means for North.
+Each finding is marked **[in North]** (already built), **[done now]** (built
+in this pass) or **[next]** (recommended).
+
+## Combat
+
+1. **Every attack has three phases: anticipation, active, recovery.** Dark
+   Souls 3 enemy attacks are taught this way. Amalur's frame data is about
+   6–7 frames of anticipation, about 5 active frames, then follow-through.
+   Naughty Dog tags melee timelines with hit frames, tracking windows and
+   invulnerable spans. **[in North]** Jinn have a telegraph, active and
+   recovery time per attack, and facing locks at 70% of the telegraph so
+   the tell can be read.
+2. **A telegraph must invite an immediate reaction. A long delay is not a
+   tell.** Most complaints about Elden Ring bosses are about delayed
+   windups with no fair cue. Tells should be layered: animation, sound,
+   VFX, voice, rumble. **[in North]** Rings and eyes flare in the attack
+   colour, plus a sound cue per attack. **[next]** Allow one deliberately
+   delayed variant per jinn type, but only with a second, distinct cue
+   (e.g. eyes flash white right before the delayed strike), never a silent
+   hold.
+3. **Fight packs one attacker at a time.** God of War 2018 tuned its
+   aggression tokens to reward offence with short windows of player
+   advantage. **[in North]** The jinn attack token. **[next]** When the
+   boy is pressing hard (combo landing), delay the next token handoff by
+   about 0.5 s as a reward window.
+4. **A missed parry should fall back to a guard, not punish the player.**
+   Sekiro's deflect is generous for exactly this reason, and Lies of P's
+   Perfect Guard is the same press as guard, just timed. **[in North]**
+   Guard pressed ≤150 ms before the hit is a parry; later it is a block
+   that costs stamina.
+5. **Posture beats HP for duels.** Sekiro drains posture with attacks and
+   deflects, and a broken posture opens a deathblow. It is weaker against
+   erratic non-humanoid enemies. **[next]** A posture bar on the bigger
+   jinn (walker, king): parries and heavy blows fill it, full posture =
+   kneel + finisher. Shades stay HP-only.
+6. **Hitstop holds both bodies on the hit pose.** God of War holds Kratos
+   and the target on the first frame of the hit pose. Fighting games made
+   hitstop universal. Suggested length: 40–60 ms, or 1–3 frames on big
+   hits. **[in North]** 45 ms light, 90 ms heavy, 120 ms parry.
+7. **Cancels and input buffering.** Action games either store a command
+   until its window opens (buffer) or allow instant/partial cancels.
+   Buffer windows should be short, and a newer input replaces an older
+   one. **[in North]** A 0.10 s buffer for attack and dodge, a combo
+   queue after windup, and guard can cancel attack recovery.
+8. **Camera distance is a combat decision.** God of War pulled the camera
+   back to track crowds, then closed in on the Baldur boss to sell
+   punches. **[next]** The camera rig moves 1 m closer for one-on-one
+   locks and 1.5 m farther when 3+ jinn are within 8 m.
+
+## Traversal
+
+9. **Stamina is the brake, not walls.** Breath of the Wild lets you climb
+   almost anything and lets stamina, hidden ledges and rest points turn
+   every climb into a puzzle. Miyamoto cut a trick to regain stamina by
+   hanging from a stabbed weapon. **[in North]** Climb anywhere, stamina
+   cost, mantle at the top. **[next]** Rest ledges on ksar walls and rock
+   outcrops (flat 30 cm lips) placed deliberately on tall faces.
+10. **Climbing on moving things.** Shadow of the Colossus made the boss
+    the level: a grip meter that drains while hanging. Ueda notes that
+    simpler grip points cause fewer problems but cost scale. **[next]**
+    The walker jinn as a climbable boss, using the existing climb state
+    and stamina as the grip meter.
+11. **Forgiveness is invisible.** Celeste uses coyote time (about 5
+    frames), jump buffering (jump on the landing frame if pressed
+    shortly before), corner correction and a softer jump apex. **[in
+    North]** 0.12 s coyote time. **[done now]** A 0.13 s jump buffer,
+    with a test.
+12. **Surfing exists because walking alone wasn't fun.** Journey added
+    sand surfing as a flowing alternative to walking (a jump button made
+    players hop) and added surf zones after playtests to restore
+    excitement. **[in North]** The hover sword-surf (a spring field
+    holding 0.5 m, a grip-limited turn radius v²/a, natural crest
+    launches).
+13. **Guide with the world, not the HUD.** Ghost of Tsushima's Guiding
+    Wind is a single vector from hero to goal that drives the grass and
+    particles; no fluid simulation. **[next]** It fits North's sun and star
+    navigation: when the boy holds a direction he has "read" from the
+    stars, gusts and sand streamers bend that way using the existing
+    global wind uniforms.
+14. **Procedural foot placement sells uneven ground.** AC3 predicted
+    where Connor's feet would land and adapted the legs. **[next]** Two-bone
+    IK foot planting on dune slopes for the boy (SkeletonIK3D or a
+    custom solver on the KayKit rig).
+
+## Effects
+
+15. **Visual weight must match gameplay weight.** Riot's VFX guide sets
+    importance through size, shape, timing, value, saturation and
+    opacity. Small attacks look small and ultimates look loud.
+    Readability first: one primary shape, quiet secondaries.
+16. **Effect timing: anticipation, impact, dissipation.** Peak within
+    the first quarter of the effect's life, then a fast fade so it never
+    clutters the next read. Slash trails are wide at the head and narrow
+    at the tail (speed). **[in North]** The SlashFx arc peaks early and
+    tapers; the blade trail is slerped, 0.2 s. **[next]** Heavy-hit arcs
+    should be visibly bigger and brighter than light ones (now only
+    ~1.3x); parry should get its own shape (a starburst), not a reused
+    burst.
+17. **Screen shake: trauma, squared, smooth noise.** Eiserloh (GDC 2016):
+    hits add trauma 0–1, it decays linearly, shake = trauma², and
+    offsets are sampled from Perlin noise over time instead of random
+    per frame. Mostly rotation, including roll; keep it short (0.1–0.3
+    s) and offer a "reduce shake" option. **[done now]** The camera rig
+    uses this model (additive trauma, trauma², Perlin noise on pitch,
+    yaw and roll plus a small offset).
+18. **Juice is layering.** "Juice it or lose it" (Jonasson and Purho,
+    2012) turns a flat Breakout into a fun one only through flashes,
+    shake, particles and sound. The academic warning: too much juice
+    hides which systems matter. **[in North]** Hit flash, hitstop, shake,
+    sparks, smoke, popups and sound per hit.
+19. **Sand is a material study.** Journey's team went to the beach to
+    run and slide, and spent three years iterating sand rendering
+    (glitter, ocean sheen, detail normals). **[in North]** Glitter,
+    ocean-specular sheen, deformation, geosweep plumes, lingering dust.
+
+## Built in this pass
+
+- `game/camera/camera_rig.gd`: trauma-model camera shake (Perlin noise,
+  additive, squared, roll).
+- `game/actors/player/player.gd`: `JUMP_BUFFER` 0.13 s; a jump pressed in
+  the air jumps again on the landing frame.
+- `tests/combat_test.gd`: `_test_jump_buffer`.
+- `tools/tech_demo.gd`: the demo's night fight is now a reactive fighter
+  (guard in the last 0.1 s before a blow or fireball, counter on stagger),
+  the same skill a player uses.
+
+## Sources
+
+- [Anatomy of an Enemy Attack in Dark Souls 3](https://www.gamedeveloper.com/game-platforms/anatomy-of-an-enemy-attack-in-dark-souls-3)
+- [How Naughty Dog defined melee in The Last of Us Part II](https://gamedeveloper.com/design/how-naughty-dog-defined-melee-attacks-and-behaviors-in-i-the-last-of-us-part-ii-i-)
+- [Aztez: The Amalur problem (frame data)](https://aztez.com/blog/2012/05/24/the-amalur-problem/)
+- [Enemy attacks and telegraphing](https://gamedeveloper.com/design/enemy-attacks-and-telegraphing)
+- [Elden Ring telegraph vs delay discussion](https://steamcommunity.com/app/1245620/discussions/0/3719440044270966891)
+- [Combat Canceled: God of War & action game design](https://www.gamedeveloper.com/game-platforms/combat-canceled-i-god-of-war-i-action-game-design)
+- [Game developers explain God of War (2018) combat](https://blog.playstation.com/?p=370399)
+- [Behind the scenes of God of War's first boss](https://blog.playstation.com/2018/08/16/fighting-a-god-behind-the-scenes-of-god-of-wars-first-boss-battle/)
+- [The Art and Science of Sekiro's Combat](https://www.superjumpmagazine.com/the-art-and-science-of-sekiros-combat/)
+- [Breaking down Sekiro's combat](https://game-wisdom.com/critical/breakdown-sekiros-combat-broken)
+- [Lies of P guard system](https://www.ginx.tv/en/guard-system)
+- [BotW: gravity to go forward](https://gamedeveloper.com/design/breath-of-the-wild-open-world-analysis-gravity-to-go-forward)
+- [BotW cut stamina-regain idea](https://www.siliconera.com/breath-wild-cut-idea-made-possible-regain-stamina-climbing/)
+- [BotW climbing as adventure](https://gamesradar.com/the-legend-of-zelda-breath-of-the-wilds-climbing-is-the-secret-ingredient-that-finally-adds-real-adventure-to-open-world-gaming)
+- [The Art of Shadow of the Colossus: gameplay](https://gamedeveloper.com/design/the-art-of-shadow-of-the-colossus-2-6-gameplay-and-story)
+- [Celeste forgiveness (coverage)](https://gigazine.net/gsc_news/en/20200317-celeste-action-feel-things) · [Maddy Thorson: Celeste & Forgiveness](https://maddymakesgames.com/articles/celeste_and_forgiveness/)
+- [Journey design (Siliconera)](https://www.siliconera.com/the-inspiration-and-goal-behind-thatgamecompanys-journey/) · [Designing Journey (Adventure Gamers)](https://adventuregamers.com/article/designing_journey) · [Sand Rendering in Journey (GDC)](https://gdcvault.com/play/1017742/Sand-Rendering-in)
+- [Ghost of Tsushima Guiding Wind (GDC 2021)](https://gdconf.com/news/see-how-ghost-tsushima’s-guiding-wind-came-life-gdc-2021) · [Using vorticles to simulate wind](https://gamedeveloper.com/design/using-vorticles-to-simulate-wind-in-i-ghost-of-tsushima-i-)
+- [AC3 procedural animation (GDC 2013)](https://www.pcgamer.com/gdc-2013-the-ai-tricks-behind-xcom-assassins-creed-3-and-warframe)
+- [League of Legends VFX style guide](https://nexus.leagueoflegends.com/en-us/2017/10/dev-leagues-vfx-style-guide/) · [10 tips from it](https://www.vfxapprentice.com/blog/10-league-of-legends-vfx-design-tips)
+- [Math for Game Programmers: Juicing Your Cameras With Math (GDC 2016)](https://gdcvault.com/play/1023146/Math-for-Game-Programmers-Juicing) · [Bevy trauma shake example](https://bevy.org/examples/camera/2d-screen-shake/)
+- [Game feel (Wikipedia)](https://Www.wikipedia.org/wiki/Game_feel) · [Juice that matters](https://molbv.github.io/blog/2025-06-24-juice-polish.html) · [arXiv: juice critique](https://arxiv.org/pdf/2011.09201)

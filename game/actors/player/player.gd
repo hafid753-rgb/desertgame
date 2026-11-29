@@ -43,6 +43,9 @@ const VERTICAL_REACH := 1.8
 # Traversal
 const JUMP_VELOCITY := 7.2
 const COYOTE_TIME := 0.12
+## Jump pressed this long before touching down still jumps on the landing
+## frame (Celeste-style jump buffer; pairs with coyote time).
+const JUMP_BUFFER := 0.13
 const AIR_CONTROL := 0.7
 const CLIMB_SPEED := 1.7
 const CLIMB_COST := 10.0
@@ -106,6 +109,7 @@ var attack_held: bool = false
 var attack_press_time: float = -10.0
 var buffered_attack_t: float = -10.0
 var buffered_dodge_t: float = -10.0
+var buffered_jump_t: float = -10.0
 
 var dodge_held: bool = false
 var guard_start: float = -10.0
@@ -655,6 +659,8 @@ func _on_jump_pressed() -> void:
 		State.MOVE:
 			if now - last_floor_time <= COYOTE_TIME:
 				_jump()
+		State.AIR:
+			buffered_jump_t = now
 		State.CLIMB:
 			_let_go(true)
 		State.GLIDE:
@@ -1116,6 +1122,11 @@ func _land(fall_speed: float) -> void:
 	if state == State.AIR or state == State.GLIDE:
 		ground_vel = air_horizontal
 		_enter(State.MOVE)
+		if now - buffered_jump_t <= JUMP_BUFFER:
+			buffered_jump_t = -10.0
+			last_floor_time = now
+			_jump()
+			return
 	if fall_speed > 7.5:
 		land_lag = LAND_LAG
 	# landing impression + dust burst in the sand (spec 06/07)

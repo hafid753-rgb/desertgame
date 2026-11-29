@@ -30,6 +30,7 @@ func _run_all() -> void:
 	await _test_shadow_attacks()
 	await _test_elemental_props()
 	await _test_light_combo()
+	await _test_jump_buffer()
 	await _test_heavy_attack()
 	await _test_taking_hit()
 	await _test_block()
@@ -92,6 +93,28 @@ func _test_light_combo() -> void:
 		await _frames(9)
 	await _frames(40)
 	_check("light combo 10+11+18 = 39 damage", is_equal_approx(jinn.damage_taken_total, 39.0), "got %.1f" % jinn.damage_taken_total)
+
+
+func _test_jump_buffer() -> void:
+	await _reset(Vector3(0, 0, -6.0))
+	await _tap("jump", 2)
+	# a buffered jump goes AIR -> land -> AIR inside one physics frame, so
+	# count take-offs as the vertical speed flipping from falling to rising
+	var jumps := 0
+	var was_up := false
+	var pressed := false
+	for f in 120:
+		await _frames(1)
+		var air := player.state == Player.State.AIR
+		var up := player.velocity.y > 1.0
+		if up and not was_up:
+			jumps += 1
+		was_up = up
+		# press jump while still falling, just above the ground
+		if air and not pressed and player.velocity.y < -2.0 and player.global_position.y < 0.35:
+			pressed = true
+			await _tap("jump", 1)
+	_check("jump buffer: jump pressed before landing jumps again", jumps >= 2 and pressed, "jumps %d pressed %s" % [jumps, pressed])
 
 
 func _test_heavy_attack() -> void:
