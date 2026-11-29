@@ -73,6 +73,16 @@ const COMBO: Array[Dictionary] = [
 const HEAVY_ATTACK: Dictionary = {"windup": 0.22, "active": 0.14, "recovery": 0.5, "damage": 32.0, "range": 2.8, "arc": 160.0, "cost": 18.0, "lunge": 5.0, "stagger": 2}
 
 @export var species_id: String = "cat"
+## Journey mode (the Mauritanian Sahara single-player demo): the boy model,
+## sword surfing on SPECIAL, braking on DODGE, a heavier two-handed sword,
+## no elements, no species switching, no daraa glide. Off = "The Room".
+@export var journey_mode: bool = false
+var surf := SwordSurf.new()
+var air_on_board := false
+## Scripted moments (drinking at a well, resting): the body holds still and
+## plays busy_anim until busy_until.
+var busy_until := -1.0
+var busy_anim := ""
 
 var species: Dictionary
 var max_hp: float = 100.0
@@ -160,7 +170,7 @@ var current_interactable: Interactable = null
 
 var camera_rig: CameraRig
 var lock_target: Node3D = null
-var model: CreatureModel
+var model: Node3D   # CreatureModel ("The Room") or BoyModel (journey)
 var fx_parent: Node
 
 ## Session stats for the playtest report and the pause screen.
@@ -199,13 +209,15 @@ func set_species(id: String) -> void:
 	climb_mult = float(species["climb"])
 	if model:
 		model.queue_free()
-	model = CreatureModel.new()
+	model = BoyModel.new() if journey_mode else CreatureModel.new()
 	add_child(model)
 	model.build(species)
 	stamina_changed.emit(stamina, max_stamina)
 
 
 func next_species() -> void:
+	if journey_mode:
+		return
 	var ids: Array = Species.DATA.keys()
 	set_species(ids[(ids.find(species_id) + 1) % ids.size()])
 	announced.emit(str(species["name"]), species["fur"])
@@ -260,6 +272,8 @@ func state_name() -> String:
 
 
 func respawn() -> void:
+	air_on_board = false
+	busy_until = -1.0
 	hp = max_hp
 	stamina = max_stamina
 	global_position = spawn_point
@@ -398,6 +412,13 @@ func _physics_process(delta: float) -> void:
 		last_floor_time = now
 
 	current_interactable = _find_interactable()
+	if now < busy_until:
+		GameInput.consume_events()
+		velocity = Vector3(0, minf(velocity.y, 0.0) - GRAVITY * delta, 0)
+		move_and_slide()
+		_tick_stamina(delta)
+		model.animate(delta, {"state": busy_anim, "move": 0.0, "vel": Vector3.ZERO})
+		return
 	for e in GameInput.consume_events():
 		_handle_input(e)
 
@@ -434,7 +455,7 @@ func _physics_process(delta: float) -> void:
 		State.GLIDE:
 			horizontal = _tick_glide(delta)
 		State.SURF:
-			horizontal = _tick_surf(delta)
+			horizontal = _tick_sword_surf(delta) if journey_mode else _tick_surf(delta)
 		State.CLIMB:
 			_tick_climb(delta)
 		State.MANTLE:
@@ -450,8 +471,13 @@ func _physics_process(delta: float) -> void:
 		velocity.x = horizontal.x + knock_velocity.x
 		velocity.z = horizontal.z + knock_velocity.z
 		if jump_requested:
-			velocity.y = JUMP_VELOCITY + (maxf(surf_vy, 0.0) if air_from_surf else 0.0)
+			if air_on_board:
+				velocity.y = JUMP_VELOCITY * 0.75 + maxf(surf.vy, 0.0)
+			else:
+				velocity.y = JUMP_VELOCITY + (maxf(surf_vy, 0.0) if air_from_surf else 0.0)
 			jump_requested = false
+		elif state == State.SURF and journey_mode and is_on_floor():
+			velocity.y = surf.vy
 		elif state == State.SURF and is_on_floor():
 			velocity.y = surf_vy          # follow the slope; at a lip we fly on
 		elif is_on_floor() and velocity.y <= 0.0:
@@ -502,6 +528,11 @@ func _handle_input(e: Dictionary) -> void:
 				else:
 					_enter(State.MOVE)
 		"special":
+			if journey_mode:
+				if pressed:
+					last_input_usec = t_usec
+					_toggle_sword_surf()
+				return
 			special_held = pressed
 			if pressed:
 				last_input_usec = t_usec
@@ -524,7 +555,7 @@ func _handle_input(e: Dictionary) -> void:
 			if pressed:
 				cycle_target()
 		"element":
-			if pressed:
+			if pressed and not journey_mode:
 				_toggle_element()
 		"species":
 			if pressed and state == State.MOVE:
@@ -565,6 +596,8 @@ func _on_dodge_pressed() -> void:
 		State.GLIDE:
 			_enter(State.AIR)
 		State.SURF:
+			if journey_mode:
+				return      # held DODGE = brake (read in _tick_sword_surf)
 			ground_vel = surf_vel * 0.6
 			floor_snap_length = 0.3
 			_enter(State.MOVE)
@@ -582,7 +615,8 @@ func _on_special_pressed() -> void:
 			return
 		State.AIR:
 			charge_cancelled = true
-			_start_glide()
+			if not journey_mode:
+				_start_glide()
 			return
 		State.GLIDE:
 			charge_cancelled = true
@@ -593,6 +627,15 @@ func _on_special_pressed() -> void:
 
 func _on_jump_pressed() -> void:
 	match state:
+		State.SURF when journey_mode:
+			# ollie: pop off the sand with the board under the feet
+			jump_requested = true
+			air_horizontal = surf.vel
+			air_on_board = true
+			air_from_surf = false
+			last_floor_time = -10.0
+			_enter(State.AIR)
+			Juice.play("jump", global_position, 1.1)
 		State.SURF:
 			# hop off the board, carrying the speed (and the slope's lift)
 			jump_requested = true
@@ -645,7 +688,7 @@ func _tick_move(delta: float) -> Vector3:
 		air_horizontal = Combat.flat(velocity)
 		_enter(State.AIR)
 		return air_horizontal
-	if _can_surf(dir):
+	if not journey_mode and _can_surf(dir):
 		_start_surf()
 		return surf_vel
 	if input.length() > 0.92 and not is_charging() and lock_target == null:
@@ -693,6 +736,8 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 		announced.emit("Out of stamina", Color(1, 0.6, 0.5))
 		_enter(State.MOVE)
 		return
+	if journey_mode:
+		atk = _heavy_sword(atk)
 	_spend(cost)
 	current_attack = atk
 	is_heavy = heavy
@@ -746,6 +791,8 @@ func _melee_hit(atk: Dictionary) -> void:
 			j.take_damage({
 				"amount": dmg, "element": blade, "from": global_position,
 				"knockback": 5.0 if is_heavy else 1.5, "stagger": int(atk["stagger"]), "counter": counter_window > 0.0,
+				# journey: the old takouba itself cuts smoke (no element, no chill)
+				"chill_seconds": 0.0 if journey_mode else 2.0,
 			})
 			if Combat.harms_jinn(blade):
 				hit_any = true
@@ -1024,7 +1071,11 @@ func _tick_air(delta: float) -> Vector3:
 	var dir := _move_vector()
 	floor_snap_length = 0.3
 	# off a dune at speed: open the daraa and glide instead of dropping
-	if air_from_surf and velocity.y < -0.5 and state_time > 0.12 and stamina > 3.0:
+	if air_on_board:
+		surf.air_step(dir, air_horizontal, delta)
+		_face_target_or(surf.heading, delta, 10.0)
+		return air_horizontal
+	if air_from_surf and not journey_mode and velocity.y < -0.5 and state_time > 0.12 and stamina > 3.0:
 		air_from_surf = false
 		_start_glide()
 		return air_horizontal
@@ -1043,6 +1094,9 @@ func _tick_air(delta: float) -> Vector3:
 
 func _land(fall_speed: float) -> void:
 	air_from_surf = false
+	if air_on_board:
+		_land_on_board(fall_speed)
+		return
 	if state == State.AIR or state == State.GLIDE:
 		ground_vel = air_horizontal
 		_enter(State.MOVE)
@@ -1433,6 +1487,11 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 			anim_state = "HEAVY"
 	elif state == State.CLIMB:
 		t = climb_velocity.y
+	if journey_mode and model is BoyModel:
+		var bm := model as BoyModel
+		bm.surf_crouch = surf.compression
+		bm.surf_lean = surf.lean
+		bm.surf_brake = 1.0 if (surf.braking and state == State.SURF) else 0.0
 	model.animate(delta, {
 		"move": clampf(horizontal.length() / (move_speed * SPRINT_MULT), 0.0, 1.0),
 		"state": anim_state,
@@ -1445,6 +1504,7 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		"rising": velocity.y > 0.5,
 		"windup_frac": _phase_frac(0) if state == State.ATTACK else 0.25,
 		"active_frac": _phase_frac(1) if state == State.ATTACK else 0.45,
+		"on_board": air_on_board and state == State.AIR,
 	})
 
 
@@ -1455,3 +1515,142 @@ func _phase_frac(which: int) -> float:
 	var a: float = current_attack["active"]
 	var r: float = current_attack["recovery"]
 	return (w if which == 0 else w + a) / maxf(w + a + r, 0.001)
+
+
+# --- Journey: sword surfing ------------------------------------------------------
+
+## SPECIAL: drop the sword under the feet (anywhere on the ground; on flat
+## sand it barely moves) or step off it.
+func _toggle_sword_surf() -> void:
+	if state == State.SURF:
+		_step_off_board()
+		return
+	if state != State.MOVE or not is_on_floor() or lock_target != null:
+		return
+	surf.start(ground_vel, _forward())
+	surf.surface = _surface_type()
+	_enter(State.SURF)
+	_surf_groove = global_position
+	floor_snap_length = 0.6
+	Juice.play("glide", global_position, 0.8, -6.0)
+	if model and model.has_method("puff"):
+		model.puff(global_position, 8)
+
+
+func _step_off_board() -> void:
+	ground_vel = surf.vel * 0.5
+	floor_snap_length = 0.3
+	air_on_board = false
+	_enter(State.MOVE)
+
+
+func _tick_sword_surf(delta: float) -> Vector3:
+	if not is_on_floor():
+		_surf_air_t += delta
+		if _surf_air_t > 0.1:
+			_launch_board(velocity.y)
+		return surf.vel
+	_surf_air_t = 0.0
+	# walls and rocks bleed speed off the board
+	var real := Combat.flat(get_real_velocity())
+	if is_on_wall() or (surf.vel.length() > 2.0 and real.length() < surf.vel.length() * 0.5):
+		surf.vel = surf.vel.lerp(real, 0.6)
+	surf.surface = _surface_type()
+	var res: Dictionary = surf.step(get_floor_normal(), _move_vector(), dodge_held, GRAVITY, delta)
+	surf_vel = surf.vel
+	floor_snap_length = 0.0 if surf.vy > 0.5 else 0.6
+	_face_target_or(surf.heading, delta, 14.0)
+	stats["surf_s"] = float(stats.get("surf_s", 0.0)) + delta
+	var sfx := get_tree().get_first_node_in_group("sand_fx")
+	if sfx and surf.surface == "sand" and global_position.distance_to(_surf_groove) > 0.15:
+		sfx.groove(_surf_groove, global_position, 0.18 if not surf.braking else 0.3, 0.7 if not surf.braking else 1.0)
+		_surf_groove = global_position
+	var spd: float = surf.speed()
+	if model and model.has_method("puff") and surf.surface == "sand":
+		var every := 4 if surf.braking else 10
+		if spd > 9.0 or (surf.braking and spd > 3.0):
+			if Engine.get_physics_frames() % every == 0:
+				model.puff(global_position - surf.heading * 0.5, 3 if not surf.braking else 6)
+	if res["launch"]:
+		_launch_board(surf.vy)
+		return surf.vel
+	if res["exit"]:
+		_step_off_board()
+	return surf.vel
+
+
+func _launch_board(vy: float) -> void:
+	air_horizontal = surf.vel
+	air_on_board = true
+	velocity.y = vy
+	floor_snap_length = 0.0
+	_enter(State.AIR)
+
+
+func _land_on_board(fall_speed: float) -> void:
+	var verdict: String = surf.land(fall_speed, air_horizontal)
+	var sfx := get_tree().get_first_node_in_group("sand_fx")
+	if sfx and fall_speed > 3.0:
+		sfx.crater(global_position, clampf(0.25 + fall_speed * 0.02, 0.25, 0.55), clampf(fall_speed / 10.0, 0.3, 1.0))
+	if model and model.has_method("puff"):
+		model.puff(global_position, clampi(int(6 + fall_speed), 6, 24))
+	stats["landings_" + verdict] = int(stats.get("landings_" + verdict, 0)) + 1
+	match verdict:
+		"clean", "rough":
+			air_on_board = false
+			_enter(State.SURF)
+			_surf_groove = global_position
+			floor_snap_length = 0.6
+			if verdict == "rough":
+				Juice.play("land", global_position, 0.9, 0.0)
+				Juice.shake(0.25)
+		_:
+			air_on_board = false
+			ground_vel = surf.vel
+			land_lag = 0.6
+			_enter(State.MOVE)
+			Juice.play("land", global_position, 0.8, 2.0)
+			Juice.shake(0.45)
+			if fall_speed > 17.0:
+				_take_damage((fall_speed - 17.0) * 6.0, Vector3.ZERO, 0.5)
+
+
+## Floor material under the player: colliders in group "rock" or "pan",
+## otherwise soft sand.
+func _surface_type() -> String:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i).get_collider()
+		if c is Node:
+			if (c as Node).is_in_group("rock"):
+				return "rock"
+			if (c as Node).is_in_group("pan"):
+				return "pan"
+	return "sand"
+
+
+## The oversized takouba: slower wind-up and recovery, more reach and damage.
+func _heavy_sword(atk: Dictionary) -> Dictionary:
+	var a := atk.duplicate()
+	a["windup"] = float(atk["windup"]) * 1.35
+	a["recovery"] = float(atk["recovery"]) * 1.25
+	a["damage"] = float(atk["damage"]) * 1.4
+	a["range"] = float(atk["range"]) * 1.2
+	a["cost"] = float(atk["cost"]) * 1.15
+	return a
+
+
+## Hold the body still and play a clip (well ritual, resting).
+func play_busy(anim: String, seconds: float) -> void:
+	busy_anim = anim
+	busy_until = now + seconds
+	velocity = Vector3.ZERO
+	ground_vel = Vector3.ZERO
+	if state != State.MOVE:
+		_enter(State.MOVE)
+
+
+func heal_full() -> void:
+	hp = max_hp
+	stamina = max_stamina
+	health_changed.emit(hp, max_hp)
+	stamina_changed.emit(stamina, max_stamina)

@@ -472,11 +472,11 @@ func _test_hand_poses() -> void:
 	m.animate(0.016, {"state": "ATTACK", "t": 0.05, "combo": 0, "windup_frac": 0.5})
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var hp0 := m.hand_r.global_position
+	var hp0: Vector3 = m.hand_r.global_position
 	m.animate(0.016, {"state": "ATTACK", "t": 0.6, "combo": 0, "windup_frac": 0.5})
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var hp1 := m.hand_r.global_position
+	var hp1: Vector3 = m.hand_r.global_position
 	_check("attack clip swings the sword hand", hp0.distance_to(hp1) > 0.15, "%.2f m" % hp0.distance_to(hp1))
 	_check("robe faces forward on the rig", m.body.global_transform.basis.z.dot(m.global_transform.basis.z) > 0.8, "")
 	m._blink_t = 0.0
