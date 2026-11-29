@@ -14,6 +14,8 @@ signal health_changed(hp: float, max_hp: float)
 signal stamina_changed(stamina: float, max_stamina: float)
 signal announced(text: String, color: Color)
 signal died
+## Journey: "act" with nothing to interact with = stop and read the sky.
+signal read_sky
 
 enum State { MOVE, ATTACK, HEAVY_CHARGE, GUARD, DODGE, CAST, MOBILITY, DEFENSE, HITSTUN, DEAD, AIR, CLIMB, MANTLE, GLIDE, SURF }
 
@@ -558,6 +560,8 @@ func _handle_input(e: Dictionary) -> void:
 		"act":
 			if pressed and current_interactable and state == State.MOVE:
 				current_interactable.interact(self)
+			elif pressed and journey_mode and state == State.MOVE:
+				read_sky.emit()
 		"lock":
 			if pressed:
 				toggle_lock()

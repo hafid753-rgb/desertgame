@@ -33,6 +33,7 @@ func _ready() -> void:
 	await _wells()
 	_astronomy()
 	await _jinn()
+	await _guiding_wind()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
 
@@ -322,3 +323,17 @@ func _jinn() -> void:
 	await _frames(100)
 	_check("at dawn the jinn come apart", dir.active_kinds().is_empty(), str(dir.active_kinds()))
 	dir.enabled = false
+
+
+func _guiding_wind() -> void:
+	var p: Node3D = j.player
+	var home: Vector2 = Wind.direction
+	j.player.read_sky.emit()
+	_check("reading the sky starts a guiding wind", Wind.guiding(), "")
+	var goal: Vector3 = Wind.guide_target
+	await _frames(240)
+	var to := Vector2(goal.x - p.global_position.x, goal.z - p.global_position.z).normalized()
+	_check("guiding wind blows toward the well", Wind.direction.normalized().dot(to) > 0.97, "dot %.3f" % Wind.direction.normalized().dot(to))
+	Wind.guide_time = 0.0
+	await _frames(300)
+	_check("wind eases back home after the guide lapses", not Wind.guiding() and Wind.direction.is_equal_approx(home), str(Wind.direction))

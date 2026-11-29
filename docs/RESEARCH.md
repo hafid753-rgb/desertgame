@@ -79,10 +79,12 @@ in this pass) or **[next]** (recommended).
     launches).
 13. **Guide with the world, not the HUD.** Ghost of Tsushima's Guiding
     Wind is a single vector from hero to goal that drives the grass and
-    particles; no fluid simulation. **[next]** It fits North's sun and star
-    navigation: when the boy holds a direction he has "read" from the
-    stars, gusts and sand streamers bend that way using the existing
-    global wind uniforms.
+    particles; no fluid simulation. **[done now]** Pressing Act with
+    nothing to interact with means "read the sky": the global wind swings
+    (0.9 rad/s) to blow from the boy toward the nearest working well and
+    freshens for 25 s, so grass, palms, dust and the daraa all point the
+    way; then it eases back to the prevailing wind. Tests in
+    `journey_test.gd`.
 14. **Procedural foot placement sells uneven ground.** AC3 predicted
     where Connor's feet would land and adapted the legs. **[next]** Two-bone
     IK foot planting on dune slopes for the boy (SkeletonIK3D or a

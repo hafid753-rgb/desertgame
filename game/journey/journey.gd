@@ -98,6 +98,7 @@ func _ready() -> void:
 	hud.main = self
 	add_child(hud)
 	player.announced.connect(hud.announce)
+	player.read_sky.connect(_on_read_sky)
 
 	for w in world.wells:
 		w.day_night = day_night
@@ -293,3 +294,21 @@ func _build_environment() -> void:
 	add_child(we)
 	get_viewport().msaa_3d = Viewport.MSAA_2X
 	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
+
+
+## The boy reads the sun or the stars; the wind turns and carries him toward
+## the nearest working well he is not standing at (Guiding Wind).
+func _on_read_sky() -> void:
+	var best: Node3D = null
+	var bd := INF
+	for w in world.wells:
+		if not w.working:
+			continue
+		var d := Vector2(w.global_position.x - player.global_position.x, w.global_position.z - player.global_position.z).length()
+		if d > 12.0 and d < bd:
+			bd = d
+			best = w
+	if best == null:
+		return
+	Wind.guide_to(best.global_position, 25.0)
+	hud.announce("The wind turns toward water", Color(0.85, 0.92, 1.0))
