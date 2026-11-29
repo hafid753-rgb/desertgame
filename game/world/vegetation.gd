@@ -15,6 +15,18 @@ const LEAF_SHADER := preload("res://game/shaders/leaf_fall.gdshader")
 const FOLIAGE_TINT := Color(0.74, 0.8, 0.64)
 
 static var _card_cache: Dictionary = {}
+## Journey look: painterly textures (game/art/painterly, same atlas layouts)
+## with smooth-filtered shaders; the plant geometry is unchanged.
+static var painterly := false
+const PAINTERLY_DIR := "res://game/art/painterly/"
+
+
+static func tex_path(path: String) -> String:
+	if painterly:
+		var p := path.replace("res://game/art/pixel/", PAINTERLY_DIR)
+		if ResourceLoader.exists(p):
+			return p
+	return path
 
 
 ## Subdivided card: width `w`, height `hgt`, `cols` x `rows` quads, root at
@@ -44,8 +56,8 @@ static func card(w: float, hgt: float, cols: int, rows: int) -> ArrayMesh:
 static func card_material(tex_path: String, cols: float, rows: float, kind: int, card_h: float,
 		bend: float, response: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = VEG_SHADER
-	m.set_shader_parameter("tex", load(tex_path))
+	m.shader = load("res://game/shaders/veg_card_smooth.gdshader") if painterly else VEG_SHADER
+	m.set_shader_parameter("tex", load(Vegetation.tex_path(tex_path)))
 	m.set_shader_parameter("atlas_cols", cols)
 	m.set_shader_parameter("atlas_rows", rows)
 	m.set_shader_parameter("kind", kind)
@@ -118,8 +130,8 @@ static func tube(spine: PackedVector3Array, r0: float, r1: float, sides: int, te
 
 static func uv_material(tex_path: String, tint: Color = Color.WHITE) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
-	m.shader = UV_SHADER
-	m.set_shader_parameter("tex", load(tex_path))
+	m.shader = load("res://game/shaders/uv_smooth.gdshader") if painterly else UV_SHADER
+	m.set_shader_parameter("tex", load(Vegetation.tex_path(tex_path)))
 	m.set_shader_parameter("tint", tint)
 	return m
 

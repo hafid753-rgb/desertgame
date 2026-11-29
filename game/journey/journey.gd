@@ -38,6 +38,7 @@ const SPAWNS := {
 
 func _ready() -> void:
 	var args := _args()
+	Vegetation.painterly = true
 	_build_environment()
 	terrain = JourneyTerrain.new()
 	add_child(terrain)
@@ -48,9 +49,15 @@ func _ready() -> void:
 	terrain.build(sand_mat)
 	world.build(terrain)
 	_far_dunes()
-	var frng := RandomNumberGenerator.new()
-	frng.seed = 77
-	oasis = Flora.oasis(world, world.oasis_center + Vector3(0, -0.22, 0), 8.0, frng)
+	# the original oasis (pond, palms, acacias, grass, reeds, rocks) with the
+	# painterly textures and the turquoise water
+	var o := Oasis.new()
+	o.name = "Oasis"
+	o.reflections = false          # SSR mirrors the water instead
+	o.position = world.oasis_center
+	add_child(o)
+	oasis = o
+	_painterly_oasis(o)
 	var flare := LensFlare.new()
 	flare.sun = sun
 	add_child(flare)
@@ -109,6 +116,34 @@ func _ready() -> void:
 	_opening.call_deferred()
 
 
+## Swap the oasis's pixel-art surfaces for the journey look: turquoise water
+## (water_smooth) and painted, smooth-filtered triplanar ground and rocks.
+func _painterly_oasis(o: Node) -> void:
+	var water := ShaderMaterial.new()
+	water.shader = load("res://game/shaders/water_smooth.gdshader")
+	for mi in o.find_children("*", "MeshInstance3D", true, false):
+		var m = (mi as MeshInstance3D).material_override
+		if not (m is ShaderMaterial) or (m as ShaderMaterial).shader == null:
+			continue
+		var path := (m as ShaderMaterial).shader.resource_path
+		if path.ends_with("pixel_water.gdshader"):
+			(mi as MeshInstance3D).material_override = water
+			o.water_mat = water
+		elif path.ends_with("pixel_world.gdshader"):
+			var tex: Texture2D = (m as ShaderMaterial).get_shader_parameter("tex")
+			var tint: Color = (m as ShaderMaterial).get_shader_parameter("tint")
+			var sm := StandardMaterial3D.new()
+			if tex:
+				sm.albedo_texture = load(Vegetation.tex_path(tex.resource_path))
+			sm.albedo_color = tint if tint != Color(0, 0, 0, 0) else Color.WHITE
+			sm.uv1_triplanar = true
+			sm.uv1_world_triplanar = true
+			sm.uv1_scale = Vector3.ONE * 0.25
+			sm.roughness = 1.0
+			sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			(mi as MeshInstance3D).material_override = sm
+
+
 func _opening() -> void:
 	await get_tree().create_timer(1.2).timeout
 	if is_inside_tree():
@@ -136,7 +171,7 @@ func _process(_delta: float) -> void:
 		if Engine.get_process_frames() % 120 == 0:
 			hud.announce("The sand here is too deep. Turn back.", Color(1, 0.8, 0.6))
 	# the haze thickens slightly at night
-	env.fog_depth_end = lerpf(420.0, 260.0, day_night.night_amount())
+	env.fog_depth_end = lerpf(520.0, 300.0, day_night.night_amount())
 
 
 func _sand_material() -> ShaderMaterial:
@@ -214,13 +249,18 @@ func _build_environment() -> void:
 	env.tonemap_white = 1.6
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 40.0
-	env.fog_depth_end = 420.0
-	env.fog_depth_curve = 1.4
-	env.fog_density = 0.85
-	env.fog_sun_scatter = 0.2
-	env.fog_aerial_perspective = 0.35
-	env.fog_sky_affect = 0.35
+	# distant dust haze ("smog"): the foreground stays clear, the haze builds
+	# with distance and swallows the horizon in warm dust; a low layer pools
+	# in the dune troughs; it glows toward the sun
+	env.fog_depth_begin = 25.0
+	env.fog_depth_end = 520.0
+	env.fog_depth_curve = 1.9
+	env.fog_density = 0.94
+	env.fog_sun_scatter = 0.38
+	env.fog_aerial_perspective = 0.55
+	env.fog_sky_affect = 0.62
+	env.fog_height = -8.0
+	env.fog_height_density = 0.01
 	env.glow_enabled = true
 	env.glow_hdr_threshold = 1.05
 	env.glow_intensity = 0.4
@@ -231,10 +271,10 @@ func _build_environment() -> void:
 	# Forward+ atmosphere: a thin warm haze that scatters the low sun (shafts
 	# at dusk), soft contact shadows, filmic glow
 	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.0035
+	env.volumetric_fog_density = 0.0026
 	env.volumetric_fog_albedo = Color(1.0, 0.86, 0.72)
-	env.volumetric_fog_anisotropy = 0.55
-	env.volumetric_fog_length = 180.0
+	env.volumetric_fog_anisotropy = 0.6
+	env.volumetric_fog_length = 260.0
 	env.volumetric_fog_detail_spread = 2.0
 	env.volumetric_fog_sky_affect = 0.15
 	env.ssao_enabled = true

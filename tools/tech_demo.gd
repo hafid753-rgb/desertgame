@@ -26,8 +26,21 @@ func _ready() -> void:
 	j.director.enabled = false
 	j.day_night.paused = true
 	_build_titles()
-	await _tour()
+	if "oasis_only" in OS.get_cmdline_user_args():
+		await _oasis_section()
+	else:
+		await _tour()
 	get_tree().quit()
+
+
+## Re-recordable oasis section (identical to stage 7 of the tour).
+func _oasis_section() -> void:
+	j.day_night.skip_to(0.66)
+	var oc := j.world.oasis_center as Vector3
+	_place(oc.x + 2, oc.z + 15, 0.0)
+	_caption("The oasis", "painterly palms and acacias, turquoise water")
+	await _orbit(oc + Vector3(0, 1.0, 0), 22.0, 6.0, 1.2, 2.6, 6.0)
+	await _dolly(oc + Vector3(14, 2.2, 6), oc + Vector3(9, 1.4, 2), oc + Vector3(0, 0.5, 0), oc + Vector3(-4, 2.0, -3), 3.5)
 
 
 func _process(_delta: float) -> void:

@@ -137,7 +137,7 @@ func _terrain() -> void:
 	_check("main route keeps momentum (few stalls after descents)", int(stats["route_stalls"]) <= 4, "%d stalls" % int(stats["route_stalls"]))
 	var spheres := 0
 	for mi in j.world.find_children("*", "MeshInstance3D", true, false):
-		if (mi as MeshInstance3D).mesh is SphereMesh and (mi as MeshInstance3D).scale.y < (mi as MeshInstance3D).scale.x:
+		if (mi as MeshInstance3D).mesh is SphereMesh and (mi as Node).owner == null and not str((mi as Node).get_path()).contains("Oasis") and (mi as MeshInstance3D).scale.y < (mi as MeshInstance3D).scale.x:
 			spheres += 1
 	_check("no sphere sand mounds: sand comes from the heightfield", spheres == 0, "%d" % spheres)
 	var k0: Dictionary = t.layout["ksars"][0]

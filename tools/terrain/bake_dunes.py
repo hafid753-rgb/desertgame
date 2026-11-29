@@ -435,9 +435,9 @@ def main():
         ksars.append(k)
     oasis = (-36.0, -446.0)
     H = pan(H, oasis[0], oasis[1], 26.0, ksars[1]["ground"] - 0.4)
-    # the pond's bowl (water sits 0.25 m below the pan, about 1.3 m deep)
+    # a shallow bowl under the oasis pond (Oasis: pond radius ~4.6 m, water at the pan)
     d = np.hypot(X - oasis[0], Z - oasis[1])
-    H = H - 1.55 * np.clip(1.0 - (d / 10.5) ** 2, 0.0, 1.0) ** 1.4
+    H = H - 0.7 * np.clip(1.0 - (d / 5.6) ** 2, 0.0, 1.0) ** 1.2
     # sand around buildings (the buried south side sinks houses in as well)
     for k in ksars:
         for hs in k["houses"]:

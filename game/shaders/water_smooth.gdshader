@@ -2,7 +2,7 @@
 // refraction of the bed, Fresnel sky reflection, slow wind ripples and a soft
 // foam line where the water meets the shore. No pixel art.
 shader_type spatial;
-render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
+render_mode cull_disabled, diffuse_lambert, specular_schlick_ggx;
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear;

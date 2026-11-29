@@ -134,7 +134,7 @@ func _apply() -> void:
 	env.fog_light_color = s[5]
 	if env.volumetric_fog_enabled:
 		env.volumetric_fog_albedo = (s[5] as Color).lerp(Color(1, 1, 1), 0.2)
-		env.volumetric_fog_density = lerpf(0.0035, 0.006, night)
+		env.volumetric_fog_density = lerpf(0.0026, 0.005, night)
 	if stars:
 		_star_mat.albedo_color = Color(1, 1, 1, night)
 		stars.visible = night > 0.02
