@@ -174,6 +174,10 @@ func _tour() -> void:
 	_caption("NORTH", "a journey through the Mauritanian Sahara  ·  tech demo")
 	await _dolly(_ground(60, 560, 38), _ground(14, 478, 4), _ground(-20, 380, 0), p.global_position + Vector3(0, 1, 0), 6.0)
 
+	# the boy: draped daraa, hawli, takouba
+	_caption("The boy", "daraa draped as cloth on a humanoid rig; hawli, serwal, babouches, an oversized takouba", 3.0)
+	await _orbit(Vector3.ZERO, 2.6, 0.5, 0.4, 2.4, 4.5, p)
+
 	# 2. footprints on the reg
 	print("TOUR stage 2")
 	_caption("Real sand deformation", "footprints press into the sand; subtle on firm flats")
@@ -274,27 +278,54 @@ func _tour() -> void:
 	_place(nz.x, nz.y, 0.0)
 	_caption("Night", "stars wheel around the Pole Star; the jinn hunt")
 	await _dolly(_ground(nz.x, nz.y + 6, 2.0), _ground(nz.x, nz.y + 4, 1.6), _ground(nz.x, nz.y - 40, 12.0), _ground(nz.x, nz.y - 20, 3.0), 3.5)
-	j.director.enabled = true
+	j.director.enabled = false
+	var fwd := Vector3(0, 0, -1)
 	var shade: Jinn = j.director._spawn("shade")
-	shade.global_position = _ground(nz.x + 2, nz.y - 6)
-	var shade2: Jinn = j.director._spawn("shade")
-	shade2.global_position = _ground(nz.x - 3, nz.y - 7)
-	_chase(0.0, -0.22, 4.4)
-	await _wait(1.0)
+	shade.global_position = _ground(nz.x + 0.6, nz.y - 2.6)
+	var walker: Jinn = j.director._spawn("walker")
+	walker.global_position = _ground(nz.x - 2.5, nz.y - 6.0)
+	_chase(0.25, -0.2, 4.6)
+	await _wait(0.8)
 	await _press("lock")
+	await _wait(0.4)
+	# parry -> counter
+	_caption("Parry, then counter", "guard in the last instant: the jinn reels, the blade answers", 2.5)
+	shade.force_attack("swipe")
+	await _wait(shade.telegraph_time("swipe") - 0.08)
+	GameInput.press("dodge")
+	await _wait(0.4)
+	GameInput.release("dodge")
+	for k in 3:
+		await _press("attack")
+		await _wait(0.42)
+	await _wait(0.6)
+	# roll through the tall walker's lunge
+	if is_instance_valid(walker):
+		_caption("Roll", "through the lunge: the roll's invulnerable frames", 2.2)
+		walker.global_position = _ground(p.global_position.x - 1.0, p.global_position.z - 4.0)
+		walker.force_attack("lunge")
+		await _wait(walker.telegraph_time("lunge") - 0.02)
+		GameInput.touch_move = Vector2(1, 0)
+		await _press("dodge")
+		await _wait(0.6)
+		GameInput.touch_move = Vector2.ZERO
+	# charged heavy blow
+	_caption("Charged blow", "hold to wind the oversized takouba up, release to bring it down", 2.5)
+	await _press("lock")
+	await _press("lock")
+	GameInput.press("attack")
+	await _wait(1.0)
+	GameInput.release("attack")
+	await _wait(1.0)
 	for k in 6:
 		await _press("attack")
-		await _wait(0.45)
-	await _press("dodge")
-	await _wait(0.6)
-	for k in 4:
-		await _press("attack")
-		await _wait(0.45)
-	await _wait(1.0)
-	j.director.enabled = false
+		await _wait(0.42)
+	await _wait(0.8)
+	print("TOUR fight stats ", p.stats, " kills ", j.director.jinn_kills, " hp ", p.hp)
 	for jj in j.director._active:
 		if is_instance_valid(jj) and not jj.is_dead():
 			jj._die()
+	await _wait(1.0)
 
 	# 10. the well: drink, rest until dawn
 	print("TOUR stage 10")

@@ -63,6 +63,7 @@ func build(t: JourneyTerrain) -> void:
 	_buttes()
 	_cairns()
 	_acacias()
+	_props()
 	_home_village()
 	_commit()
 
@@ -389,6 +390,88 @@ func _acacias() -> void:
 			continue   # acacias stand in the flat troughs (interdune corridors)
 		Vegetation.acacia(self, _ground(Vector3(x, 0, z)) - Vector3(0, 0.1, 0), _rng.randf_range(0.8, 1.3), _rng)
 		placed += 1
+
+
+# --- CC0 props (game/art/third_party: Polygonal Mind, flo-bit) ---------------------
+
+const PM := "res://game/art/third_party/polygonal_mind/"
+const FB := "res://game/art/third_party/flo_bit/"
+var _prop_cache := {}
+
+
+func _prop(path: String, at: Vector3, scale: float, yaw: float, collide: bool = false, sink: float = 0.0) -> Node3D:
+	if not _prop_cache.has(path):
+		_prop_cache[path] = load(path)
+	var n := (_prop_cache[path] as PackedScene).instantiate() as Node3D
+	add_child(n)
+	n.position = at - Vector3(0, sink * scale, 0)
+	n.rotation.y = yaw
+	n.scale = Vector3.ONE * scale
+	if collide:
+		var body := StaticBody3D.new()
+		body.add_to_group("rock")
+		n.add_child(body)
+		for mi in n.find_children("*", "MeshInstance3D", true, false):
+			var cs := CollisionShape3D.new()
+			cs.shape = (mi as MeshInstance3D).mesh.create_convex_shape(true, true)
+			cs.transform = (mi as Node3D).transform
+			body.add_child(cs)
+	return n
+
+
+func _props() -> void:
+	_rng.seed = 314
+	# sandstone formations on the dunes and at the foot of the escarpment
+	var rocks := [PM + "Mountain01.glb", PM + "Mountain03.glb", PM + "Mountain05.glb"]
+	for k in 26:
+		var x := _rng.randf_range(-470, 470)
+		var z := _rng.randf_range(-470, 470)
+		if absf(z + 65.0) < 60.0 or Vector2(x - oasis_center.x, z - oasis_center.z).length() < 40.0:
+			continue
+		if Vector2(x - empty_ksar_center.x, z - empty_ksar_center.z).length() < 45.0 or Vector2(x - oasis_ksar_center.x, z - oasis_ksar_center.z).length() < 45.0:
+			continue
+		var path: String = rocks[_rng.randi() % rocks.size()]
+		var sc := _rng.randf_range(1.6, 3.4) if not path.ends_with("05.glb") else _rng.randf_range(0.9, 1.6)
+		_prop(path, _ground(Vector3(x, 0, z)), sc, _rng.randf() * TAU, true, 0.25)
+	for k in 14:
+		var x := _rng.randf_range(-240, 260)
+		var z := _rng.randf_range(-12.0, 0.0)
+		_prop(rocks[_rng.randi() % 2], _ground(Vector3(x, 0, z)), _rng.randf_range(0.8, 1.6), _rng.randf() * TAU, true, 0.2)
+	# stones, dry bushes and dead trees scattered in the troughs and on the reg
+	for k in 90:
+		var x := _rng.randf_range(-480, 480)
+		var z := _rng.randf_range(-480, 480)
+		if absf(z + 65.0) < 50.0:
+			continue
+		var n := terrain.normal_at(x, z)
+		if n.y < 0.96:
+			continue
+		var r := _rng.randf()
+		var at := _ground(Vector3(x, 0, z))
+		if r < 0.35:
+			_prop([PM + "Stone01.glb", PM + "Stone03.glb", FB + "stone_4.glb", FB + "stone_5.glb"][_rng.randi() % 4], at,
+				_rng.randf_range(0.4, 1.1), _rng.randf() * TAU, false, 0.15)
+		elif r < 0.8:
+			_prop([PM + "Bush04.glb", PM + "Bush07.glb", FB + "bush_1.glb", FB + "bush_3.glb"][_rng.randi() % 4], at,
+				_rng.randf_range(0.5, 0.9), _rng.randf() * TAU)
+		else:
+			_prop([FB + "dead_tree_1.glb", FB + "dead_tree_2.glb", FB + "dead_tree_3.glb"][_rng.randi() % 3], at,
+				_rng.randf_range(0.45, 0.8), _rng.randf() * TAU, true)
+	# dead trees and stones around the empty ksar
+	for k in 6:
+		var a := _rng.randf() * TAU
+		var p := empty_ksar_center + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(30, 45)
+		_prop([FB + "dead_tree_1.glb", FB + "dead_tree_3.glb"][k % 2], _ground(p), _rng.randf_range(0.5, 0.8), _rng.randf() * TAU, true)
+	# pottery: water jars beside the wells and against ksar walls
+	for w in wells:
+		for k in 3:
+			var a := _rng.randf_range(-0.6, 0.6) + (PI if k == 2 else 0.0)
+			var p := w.global_position + Vector3(cos(a) * 1.9, 0, sin(a) * 1.9 + 0.4)
+			_prop([PM + "Jar01_Art.glb", PM + "Jar02_Art.glb"][k % 2], _ground(p), _rng.randf_range(0.36, 0.48), _rng.randf() * TAU, true)
+	for k0 in terrain.layout["ksars"]:
+		for h in (k0["houses"] as Array).slice(0, 6):
+			var p := Vector3(h["x"] + float(h["w"]) * 0.5 + 0.5, 0, h["z"] + _rng.randf_range(-1.0, 1.0))
+			_prop([PM + "Jar01_Art.glb", PM + "Jar02_Art.glb"][_rng.randi() % 2], _ground(p), _rng.randf_range(0.3, 0.42), _rng.randf() * TAU)
 
 
 func _home_village() -> void:

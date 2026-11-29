@@ -800,7 +800,11 @@ func _melee_hit(atk: Dictionary) -> void:
 				_hint_at = now
 				announced.emit("Steel passes through smoke: enchant with Water or Earth (ELM)", Color(0.8, 0.9, 1.0))
 	if hit_any:
-		Fx.burst(fx_parent, global_position + _forward() * 1.4 + Vector3(0, 0.9, 0), Color(1, 1, 0.9, 0.8), 0.7, 0.12)
+		if journey_mode:
+			SlashFx.spawn(fx_parent, global_position + _forward() * 1.1 + Vector3(0, 1.0, 0), _forward(), is_heavy,
+				1.0 if combo_step % 2 == 0 else -1.0)
+		else:
+			Fx.burst(fx_parent, global_position + _forward() * 1.4 + Vector3(0, 0.9, 0), Color(1, 1, 0.9, 0.8), 0.7, 0.12)
 		Juice.play("hit", global_position, 0.85 if is_heavy else 1.0)
 		Juice.hitstop(0.09 if is_heavy else 0.045)
 		Juice.shake(0.25 if is_heavy else 0.1)
@@ -823,6 +827,9 @@ func _start_dodge() -> void:
 	dodge_dir = dir.normalized() if dir.length() > 0.2 else -_forward()
 	dodge_started_at = now
 	perfect_used = false
+	if journey_mode:
+		# the boy rolls the way he dodges (the roll clip is a forward roll)
+		rotation.y = Combat.yaw_for(dodge_dir)
 	_enter(State.DODGE)
 	Juice.play("dodge", global_position)
 
@@ -830,7 +837,8 @@ func _start_dodge() -> void:
 var _groove_from := Vector3.INF
 
 func _tick_dodge() -> Vector3:
-	var k := clampf(1.0 - state_time / DODGE_TIME, 0.0, 1.0)
+	var dodge_time := 0.56 if journey_mode else DODGE_TIME
+	var k := clampf(1.0 - state_time / dodge_time, 0.0, 1.0)
 	# the roll ploughs a short groove through the sand
 	var sfx := get_tree().get_first_node_in_group("sand_fx")
 	if sfx and is_on_floor():
@@ -841,7 +849,7 @@ func _tick_dodge() -> Vector3:
 			_groove_from = global_position
 	var back := dodge_dir.dot(_forward()) < -0.7
 	var spd := DODGE_SPEED * (0.75 if back else 1.0) * sqrt(k)
-	if state_time >= DODGE_TIME:
+	if state_time >= dodge_time:
 		_enter(State.MOVE)
 	return dodge_dir * spd
 

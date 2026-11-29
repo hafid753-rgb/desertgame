@@ -15,8 +15,14 @@ func _ready() -> void:
 	var sk := get_skeleton()
 	if sk == null:
 		return
-	for b in ["upperarm.l", "upperarm.r", "lowerarm.l", "lowerarm.r", "spine", "chest", "head", "hips"]:
-		_bones[b] = sk.find_bone(b)
+	# humanoid profile names (Godot retarget) -> short keys used below
+	var names := {"upperarm.l": "LeftUpperArm", "upperarm.r": "RightUpperArm", "lowerarm.l": "LeftLowerArm",
+		"lowerarm.r": "RightLowerArm", "spine": "Spine", "chest": "UpperChest", "head": "Head", "hips": "Hips"}
+	for k in names:
+		var i := sk.find_bone(names[k])
+		if i < 0:
+			i = sk.find_bone(k)
+		_bones[k] = i
 
 
 func _rot(sk: Skeleton3D, bone: int, axis: Vector3, angle: float) -> void:

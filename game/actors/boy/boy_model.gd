@@ -1,38 +1,43 @@
 class_name BoyModel
 extends Node3D
-## The journey protagonist: a young Mauritanian boy (tools/blender/build_boy.py)
-## skinned to the KayKit Rig_Medium skeleton, so its 76 CC0 clips play on him.
+## The journey protagonist: a young Mauritanian boy (tools/blender/build_boy2.py)
+## on a full humanoid skeleton retargeted to Godot's SkeletonProfileHumanoid,
+## animated with the 85-clip melee/traversal library from Cat's Godot 4
+## Souls-Like Template (Unlicense/CC0, game/art/third_party/souls_like).
 ## Same contract as CreatureModel (player.gd calls build(), animate(),
-## set_armed(), emote(), flash(), puff()), so the Player state machine,
-## combat and traversal code are reused unchanged.
+## set_armed(), emote(), flash(), puff()).
 ##
-## Sword (oversized takouba): on the back when calm, two-handed in fights,
-## flat under the feet while sword-surfing. Surfing pose is procedural:
-## sideways stance, knees bent by board compression, the whole body rolled
-## into the turn, arms out for balance, feet pinned to the blade by
-## TwoBoneIK3D (Godot 4.6 IK nodes).
+## Sword (oversized takouba): on the back when calm, two-handed in fights
+## (heavy two-handed clip set), flat under the feet while sword-surfing.
+## Combat reads: hit frames measured from the clips (peak hand speed), a blade
+## trail during the active frames, guard / parry / blocked reactions.
+## Surfing pose is procedural: sideways stance, knees bent by compression,
+## body rolled into the turn, arms out, feet pinned by TwoBoneIK3D.
 
-const BOY_PATH := "res://game/art/boy/boy.glb"
+const BOY_PATH := "res://game/art/boy/boy2.glb"
+const LIB_PATH := "res://game/art/third_party/souls_like/melee_lib.res"
 const SWORD_PATH := "res://game/art/boy/takouba.glb"
-const LOOPS: Array[String] = ["Idle", "Unarmed_Idle", "Walking_A", "Walking_B", "Running_A", "Running_B",
-	"Blocking", "Jump_Idle", "2H_Melee_Idle", "Sit_Floor_Idle"]
-## Big sword: two-handed clips. Combo: diagonal slice, stab, spin; heavy: chop.
-const ATTACK_CLIPS: Array[String] = ["2H_Melee_Attack_Slice", "2H_Melee_Attack_Stab", "2H_Melee_Attack_Spin"]
-const HEAVY_CLIP := "2H_Melee_Attack_Chop"
-const IMPACT := {"2H_Melee_Attack_Slice": 0.42, "2H_Melee_Attack_Stab": 0.35,
-	"2H_Melee_Attack_Spin": 0.48, "2H_Melee_Attack_Chop": 0.42}
-## Diagonal across the back, hilt over the right shoulder, blade down to the
-## left hip. Model space (forward -Z, right +X); converted to chest-bone space
-## from the rest pose in _build_sword().
+const LOOPS: Array[String] = ["LightIdle", "HeavyIdle", "LightWalking", "HeavyWalking", "LightRunning",
+	"HeavyRunning", "Sprint", "Guarding", "LightFalling", "HeavyFalling", "InjuredIdle", "Ladder_Climbing02",
+	"HeavyStrafeL", "HeavyStrafeR"]
+## Two-handed heavy set for the oversized blade: a three-hit chain, the
+## charged blow, and a sprinting attack.
+const ATTACK_CLIPS: Array[String] = ["Heavy1", "Heavy2", "HeavySpin"]
+const HEAVY_CLIP := "HeavyRelease"
+const CHARGE_CLIP := "HeavyCharge"
+## Diagonal across the back, hilt over the right shoulder (model space).
 const BACK_ANGLE := 0.72
-const BACK_GRIP := Vector3(0.17, 1.36, 0.16)
+const BACK_GRIP := Vector3(0.16, 1.27, 0.15)
 var BACK_SWORD := Transform3D.IDENTITY
-const HAND_SWORD := Transform3D.IDENTITY
-const STANCE := 0.24        # half the distance between the feet on the blade
-## Sword origin (grip) while surfing: blade centred under the feet, hilt behind.
+## In the right hand: blade out of the thumb side of the fist.
+var HAND_SWORD := Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, 0.08, 0.02))
+const STANCE := 0.24
 const BOARD_AT := Vector3(0, 0.035, 0.62)
 const HAWLI := Color(0.13, 0.19, 0.42)
 const HAWLI_TRIM := Color(0.29, 0.36, 0.63)
+const STRIDE := 0.62
+
+static var _impact_cache := {}
 
 var rig: Node3D
 var skel: Skeleton3D
@@ -41,14 +46,13 @@ var anim_name := ""
 var sword: Node3D
 var armed := false
 var enchanted := false
-var garment = null           # API parity with CreatureModel (no daraa sim here)
+var garment = null
 var hand_r: Node3D
 var hand_l: Node3D
 var scarf: HawliScarf
 var surfing := false
-## 0 = upright, 1 = deep crouch (set by the surf controller: compression)
 var surf_crouch := 0.3
-var surf_lean := 0.0          # radians, + leans right
+var surf_lean := 0.0
 var surf_brake := 0.0
 
 var _sword_back: BoneAttachment3D
@@ -56,13 +60,15 @@ var _sword_hand: BoneAttachment3D
 var _anim_state := ""
 var _hit_flip := false
 var _land_t := 0.0
+var _land_clip := "LandSoft"
+var _react_t := 0.0
+var _react_clip := ""
 var _emote_t := 0.0
 var _flash := 0.0
 var _flash_color := Color.WHITE
 var _mats: Array[ShaderMaterial] = []
 var _dust: Array[CPUParticles3D] = []
 var _dust_i := 0
-var _step_prev := 0.0
 var _print_from := Vector3.INF
 var _print_right := false
 var _ik: TwoBoneIK3D
@@ -73,8 +79,14 @@ var _knee_r: Node3D
 var _balance: BoyBalance
 var _last_yaw := 0.0
 var _turn := 0.0
-
-const STRIDE := 0.62
+var _last_stats := {}
+# blade trail
+var _trail_mesh := ImmediateMesh.new()
+var _trail: MeshInstance3D
+var _trail_pts: Array = []      # [base, tip, t]
+var _trail_on := false
+var _t := 0.0
+var _fall_v := 0.0
 
 
 func has_rig() -> bool:
@@ -86,18 +98,24 @@ func build(_data: Dictionary = {}) -> void:
 	add_child(rig)
 	rig.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
 	skel = rig.find_children("*", "Skeleton3D", true, false)[0]
-	anim = rig.find_children("*", "AnimationPlayer", true, false)[0]
+	anim = AnimationPlayer.new()
+	rig.add_child(anim)
+	anim.root_node = anim.get_path_to(rig)
+	var lib: AnimationLibrary = (load(LIB_PATH) as AnimationLibrary).duplicate(true)
+	anim.add_animation_library("", lib)
 	for n in LOOPS:
 		if anim.has_animation(n):
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	anim.playback_default_blend_time = 0.15
 	_apply_materials()
-	hand_r = _attach("handslot.r")
-	hand_l = _attach("handslot.l")
+	hand_r = _attach("RightHand")
+	hand_l = _attach("LeftHand")
 	_build_sword()
 	_build_scarf()
 	_build_dust()
+	_build_trail()
 	_build_surf_ik()
-	_play("Unarmed_Idle", 0.0)
+	_play("LightIdle", 0.0)
 
 
 func _attach(bone: String) -> BoneAttachment3D:
@@ -118,11 +136,19 @@ func _apply_materials() -> void:
 	metal.set_shader_parameter("spec_strength", 0.9)
 	_mats = [skin, cloth, metal]
 	for m in _mats:
-		# build_boy.py writes linear vertex colours; no pixel-art detail
 		m.set_shader_parameter("vertex_color_linear", true)
 		m.set_shader_parameter("pixel_detail_strength", 0.0)
+	var eye := StandardMaterial3D.new()
+	eye.albedo_color = Color(0.06, 0.04, 0.03)
+	eye.roughness = 0.15
+	eye.metallic_specular = 0.9
 	for mi in rig.find_children("*", "MeshInstance3D", true, false):
-		_assign(mi as MeshInstance3D)
+		var m := mi as MeshInstance3D
+		if m.name in ["Eyes", "Lashes"]:
+			for s in m.mesh.get_surface_count():
+				m.set_surface_override_material(s, eye)
+		else:
+			_assign(m)
 
 
 func _assign(mi: MeshInstance3D) -> void:
@@ -136,11 +162,10 @@ func _build_sword() -> void:
 	sword = (load(SWORD_PATH) as PackedScene).instantiate()
 	for mi in sword.find_children("*", "MeshInstance3D", true, false):
 		_assign(mi as MeshInstance3D)
-	_sword_back = _attach("chest")
-	_sword_hand = _attach("handslot.r")
-	# blade (+Y) pointing down and to the left: rotate about the model's Z
+	_sword_back = _attach("UpperChest")
+	_sword_hand = _attach("RightHand")
 	var desired := Transform3D(Basis(Vector3.BACK, PI - BACK_ANGLE), BACK_GRIP)
-	var chest_rest := _model_xform(skel) * skel.get_bone_global_rest(skel.find_bone("chest"))
+	var chest_rest := _model_xform(skel) * skel.get_bone_global_rest(skel.find_bone("UpperChest"))
 	BACK_SWORD = chest_rest.affine_inverse() * desired
 	_sword_back.add_child(sword)
 	sword.transform = BACK_SWORD
@@ -157,21 +182,20 @@ func _model_xform(n: Node3D) -> Transform3D:
 
 
 func _build_scarf() -> void:
-	var head := _attach("head")
+	var head := _attach("Head")
 	var anchor := Node3D.new()
 	head.add_child(anchor)
-	# the knot at the back of the head (rig faces +Z in bone space: back = -Z)
-	anchor.position = Vector3(0, 0.05, -0.12)
+	anchor.position = Vector3(0, 0.08, -0.12)
 	scarf = HawliScarf.new()
 	scarf.segments = 10
-	scarf.seg_len = 0.085
+	scarf.seg_len = 0.09
 	scarf.width = 0.12
 	scarf.head_node = head
 	scarf.head_radius = 0.15
-	scarf.daraa_rx = 0.2
-	scarf.daraa_rz = 0.14
+	scarf.daraa_rx = 0.26
+	scarf.daraa_rz = 0.18
 	scarf.daraa_cz = 0.0
-	scarf.shoulder_y = 1.17
+	scarf.shoulder_y = 1.2
 	scarf.color = HAWLI
 	scarf.anchor = anchor
 	scarf.body_root = self
@@ -182,7 +206,6 @@ func _build_scarf() -> void:
 
 
 func _build_dust() -> void:
-	# soft lit puffs (no dithering): a radial gradient sprite
 	var mat := StandardMaterial3D.new()
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
@@ -227,8 +250,23 @@ func _build_dust() -> void:
 		_dust.append(p)
 
 
+func _build_trail() -> void:
+	_trail = MeshInstance3D.new()
+	_trail.mesh = _trail_mesh
+	_trail.top_level = true
+	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_trail.extra_cull_margin = 50.0
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	_trail.material_override = m
+	add_child(_trail)
+
+
 func _build_surf_ik() -> void:
-	# targets live on the model root; positions are refreshed while surfing
 	_foot_l = Node3D.new()
 	_foot_r = Node3D.new()
 	_knee_l = Node3D.new()
@@ -240,12 +278,12 @@ func _build_surf_ik() -> void:
 	_ik = TwoBoneIK3D.new()
 	skel.add_child(_ik)
 	_ik.set_setting_count(2)
-	var sides := [["l", _foot_l, _knee_l], ["r", _foot_r, _knee_r]]
+	var sides := [["Left", _foot_l, _knee_l], ["Right", _foot_r, _knee_r]]
 	for i in 2:
 		var s: String = sides[i][0]
-		_ik.set_root_bone_name(i, "upperleg." + s)
-		_ik.set_middle_bone_name(i, "lowerleg." + s)
-		_ik.set_end_bone_name(i, "foot." + s)
+		_ik.set_root_bone_name(i, s + "UpperLeg")
+		_ik.set_middle_bone_name(i, s + "LowerLeg")
+		_ik.set_end_bone_name(i, s + "Foot")
 		_ik.set_target_node(i, _ik.get_path_to(sides[i][1]))
 		_ik.set_pole_node(i, _ik.get_path_to(sides[i][2]))
 	_ik.active = false
@@ -299,25 +337,63 @@ func puff(at: Vector3, amount: int = 10) -> void:
 	p.restart()
 
 
-func attack_trail(_on: bool) -> void:
-	pass
+func attack_trail(on: bool) -> void:
+	_trail_on = on
+
+
+## Fraction of a clip where the right hand moves fastest (the hit frame),
+## measured once per clip by sampling the retargeted skeleton.
+func impact_of(clip: String) -> float:
+	if _impact_cache.has(clip):
+		return _impact_cache[clip]
+	var a := anim.get_animation(clip)
+	if a == null:
+		return 0.45
+	var prev_clip := anim.current_animation
+	var hand := skel.find_bone("RightHand")
+	var best := 0.45
+	var best_v := -1.0
+	var last := Vector3.ZERO
+	var n := 24
+	anim.play(clip, 0.0)
+	for i in n + 1:
+		var t := a.length * float(i) / n
+		anim.seek(t, true)
+		var p := skel.get_bone_global_pose(hand).origin
+		if i > 0:
+			var v := p.distance_to(last)
+			if v > best_v and float(i) / n > 0.15 and float(i) / n < 0.85:
+				best_v = v
+				best = (float(i) - 0.5) / n
+		last = p
+	_impact_cache[clip] = best
+	if prev_clip != "":
+		anim.play(prev_clip, 0.0)
+	return best
 
 
 # --- Animation --------------------------------------------------------------------
 
 func animate(delta: float, info: Dictionary) -> void:
+	_t += delta
 	var state: String = info.get("state", "MOVE")
 	var move: float = info.get("move", 0.0)
 	var t: float = info.get("t", 0.0)
 	var sprinting: bool = info.get("sprinting", false)
+	var vel: Vector3 = info.get("vel", Vector3.ZERO)
 	_emote_t = maxf(0.0, _emote_t - delta)
 	_set_surfing(state == "SURF" or (state == "AIR" and info.get("on_board", false)))
+	_watch_reactions()
 	var entered := state != _anim_state
 	var prev := _anim_state
 	_anim_state = state
 	var combo: int = info.get("combo", 0)
+	_react_t = maxf(0.0, _react_t - delta)
 	if surfing:
-		_play("Jump_Idle", 0.15, 0.0)
+		# a crouched stance: the soft-landing pose held at its deepest point
+		_scrub("LandSoft", 0.3 * anim.get_animation("LandSoft").length)
+	elif _react_t > 0.0 and state in ["GUARD", "MOVE"]:
+		_play(_react_clip, 0.06, 1.25)
 	else:
 		match state:
 			"ATTACK", "HEAVY":
@@ -325,65 +401,121 @@ func animate(delta: float, info: Dictionary) -> void:
 				var length := anim.get_animation(clip).length
 				var w: float = info.get("windup_frac", 0.25)
 				var a: float = info.get("active_frac", 0.45)
-				var imp: float = IMPACT.get(clip, 0.4)
+				var imp := impact_of(clip)
 				var at: float
 				if t < w:
 					at = (t / maxf(w, 0.01)) * imp
 				elif t < a:
 					at = imp + (t - w) / maxf(a - w, 0.01) * 0.08
 				else:
-					at = imp + 0.08 + (t - a) / maxf(1.0 - a, 0.01) * (0.92 - imp - 0.08)
+					at = imp + 0.08 + (t - a) / maxf(1.0 - a, 0.01) * (0.95 - imp - 0.08)
 				_scrub(clip, at * length)
+				attack_trail(t > w * 0.6 and t < a + 0.1)
 			"HEAVY_CHARGE":
-				_scrub(HEAVY_CLIP, 0.3 * anim.get_animation(HEAVY_CLIP).length)
+				var cl := anim.get_animation(CHARGE_CLIP).length
+				_scrub(CHARGE_CLIP, minf(cl * 0.95, (_t - _charge_start(entered)) * 1.0))
 			"GUARD", "DEFENSE":
-				_play("Blocking", 0.1)
+				_play("Guarding", 0.08)
 			"DODGE", "MOBILITY":
-				_play("Dodge_Forward", 0.06, 1.5)
+				if entered:
+					anim_name = ""
+				_play("Roll", 0.05, 1.55)
 			"HITSTUN":
 				if entered:
 					_hit_flip = not _hit_flip
 					anim_name = ""
-				_play("Hit_A" if _hit_flip else "Hit_B", 0.05, 1.2)
+				_play("Hurt1" if _hit_flip else "Hurt2", 0.04, 1.3)
 			"DEAD":
-				_play("Death_A", 0.1)
+				_play("Die1", 0.1)
 			"REST":
-				_play("Sit_Floor_Idle", 0.4)
+				_play("InjuredIdle", 0.4)
 			"DRINK":
-				_play("Interact", 0.2, 0.6)
+				_play("UsePotion", 0.2, 0.7)
 			"AIR", "GLIDE":
+				_fall_v = minf(_fall_v, vel.y)
 				if entered and prev in ["MOVE", "DODGE"] and info.get("rising", false):
 					anim_name = ""
-					_play("Jump_Start", 0.05, 1.6)
-				elif anim_name != "Jump_Start" or not anim.is_playing():
-					_play("Jump_Idle", 0.15)
+					_play("Jump", 0.05, 1.2)
+				elif anim_name != "Jump" or not anim.is_playing():
+					_play("HeavyFalling" if armed else "LightFalling", 0.2)
 			"CLIMB":
-				_play("Running_A", 0.15, clampf(absf(t) * 0.5, 0.0, 1.2))
+				_play("Ladder_Climbing02", 0.15, clampf(absf(t) * 0.7, 0.0, 1.4))
 			"MANTLE":
-				_play("Jump_Land", 0.08, 1.4)
+				_play("LadderTop_dismount", 0.08, 1.5)
 			_:
 				if entered and prev in ["AIR", "GLIDE", "SURF"]:
-					_land_t = 0.22
+					_land_t = 0.35
+					_land_clip = "LandHard" if _fall_v < -9.0 else "LandSoft"
+					_fall_v = 0.0
 					anim_name = ""
 				_land_t = maxf(0.0, _land_t - delta)
-				if _emote_t > 0.0:
-					_play("Cheer", 0.12)
-				elif _land_t > 0.0 and move < 0.5:
-					_play("Jump_Land", 0.04, 1.3)
+				if _land_t > 0.0 and move < 0.5:
+					_play(_land_clip, 0.04, 1.4)
 				elif move < 0.06:
-					_play("2H_Melee_Idle" if armed else "Unarmed_Idle", 0.25)
-				elif sprinting or move > 0.62:
-					_play("Running_A", 0.15, lerpf(0.95, 1.2, move))
+					_play("HeavyIdle" if armed else "LightIdle", 0.25)
+				elif sprinting or move > 0.75:
+					_play("Sprint" if sprinting else ("HeavyRunning" if armed else "LightRunning"), 0.15, lerpf(0.95, 1.15, move))
 					_footsteps(true)
 				else:
-					_play("Walking_A" if move < 0.38 else "Running_A", 0.18, lerpf(0.75, 1.1, move / 0.62))
+					_play(("HeavyWalking" if armed else "LightWalking") if move < 0.4 else ("HeavyRunning" if armed else "LightRunning"),
+						0.18, lerpf(0.8, 1.1, move / 0.75))
 					_footsteps(false)
+	if not state in ["ATTACK", "HEAVY"]:
+		attack_trail(false)
 	if surfing:
 		_surf_pose(delta, info)
+	_update_trail()
 	_flash = maxf(0.0, _flash - delta * 6.0)
 	for m in _mats:
 		m.set_shader_parameter("flash", _flash * 0.9)
 		m.set_shader_parameter("flash_color", _flash_color)
+
+
+var _charge_t0 := 0.0
+
+
+func _charge_start(entered: bool) -> float:
+	if entered:
+		_charge_t0 = _t
+	return _charge_t0
+
+
+## Parries and blocks register in the player's stats; play the reaction.
+func _watch_reactions() -> void:
+	var body := get_parent()
+	if body == null or not ("stats" in body):
+		return
+	var st: Dictionary = body.stats
+	for key in ["parries", "blocks"]:
+		var v := int(st.get(key, 0))
+		if _last_stats.has(key) and v > int(_last_stats[key]):
+			_react_clip = "GuardParry" if key == "parries" else "GuardBlocked"
+			_react_t = 0.45
+			anim_name = ""
+		_last_stats[key] = v
+
+
+func _update_trail() -> void:
+	# sample the blade (grip to tip) while the trail is on; fade the ribbon
+	if _trail_on and sword.is_inside_tree():
+		var base := sword.global_transform * Vector3(0, 0.3, 0)
+		var tip := sword.global_transform * Vector3(0, 1.28, 0)
+		_trail_pts.append([base, tip, _t])
+	while not _trail_pts.is_empty() and _t - float(_trail_pts[0][2]) > 0.16:
+		_trail_pts.pop_front()
+	_trail_mesh.clear_surfaces()
+	if _trail_pts.size() < 2:
+		return
+	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in _trail_pts.size():
+		var p: Array = _trail_pts[i]
+		var age := clampf((_t - float(p[2])) / 0.16, 0.0, 1.0)
+		var a := (1.0 - age) * (1.0 - age)
+		_trail_mesh.surface_set_color(Color(1.0, 0.9, 0.7, a * 0.15))
+		_trail_mesh.surface_add_vertex(p[0])
+		_trail_mesh.surface_set_color(Color(1.0, 0.95, 0.85, a * 0.85))
+		_trail_mesh.surface_add_vertex(p[1])
+	_trail_mesh.surface_end()
 
 
 func _set_surfing(on: bool) -> void:
@@ -395,7 +527,6 @@ func _set_surfing(on: bool) -> void:
 	if sword.get_parent():
 		sword.get_parent().remove_child(sword)
 	if on:
-		# flat under the feet, blade along the direction of travel
 		add_child(sword)
 		sword.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2), BOARD_AT)
 	else:
@@ -405,37 +536,27 @@ func _set_surfing(on: bool) -> void:
 		set_armed(a, true)
 
 
-func _surf_pose(delta: float, info: Dictionary) -> void:
+func _surf_pose(delta: float, _info: Dictionary) -> void:
 	var yaw := global_rotation.y
 	var turn := wrapf(yaw - _last_yaw, -PI, PI) / maxf(delta, 0.001)
 	_last_yaw = yaw
 	_turn = lerpf(_turn, turn, 1.0 - exp(-8.0 * delta))
 	var lean := clampf(surf_lean if absf(surf_lean) > 0.001 else -_turn * 0.1, -0.5, 0.5)
 	var crouch := clampf(surf_crouch, 0.0, 1.0)
-	# sideways stance (left foot forward), body rolled into the turn and
-	# lowered by the crouch; the blade stays flat on the sand
-	var drop := 0.12 + crouch * 0.18
-	# regular stance: the rig faces model +X, its left foot forward (-Z)
+	var drop := 0.06 + crouch * 0.12
 	var stance := Basis(Vector3.UP, -PI * 0.5)
 	var roll := Basis(Vector3.FORWARD, lean)
 	rig.transform = Transform3D(roll * stance * Basis(Vector3.UP, PI), Vector3(0, 0.05 - drop, 0))
 	_balance.lean = lean
 	_balance.crouch = crouch
 	_balance.brake = surf_brake
-	# feet on the blade (model space: forward = -Z)
-	_foot_l.position = Vector3(0.02, 0.105, -STANCE)
-	_foot_r.position = Vector3(0.02, 0.105, STANCE)
-	_foot_l.rotation = Vector3.ZERO
-	_foot_r.rotation = Vector3.ZERO
-	# knees point out over the toes (the rig faces model +X in this stance)
-	_knee_l.position = Vector3(0.7, 0.45, -STANCE * 1.3)
-	_knee_r.position = Vector3(0.7, 0.45, STANCE * 1.3)
+	_foot_l.position = Vector3(0.02, 0.1, -STANCE)
+	_foot_r.position = Vector3(0.02, 0.1, STANCE)
+	_knee_l.position = Vector3(0.7, 0.5, -STANCE * 1.3)
+	_knee_r.position = Vector3(0.7, 0.5, STANCE * 1.3)
 	sword.position = BOARD_AT
 
 
-## Footprints: one per stride of travelled distance (it never misses a step,
-## whatever the frame rate), placed under the hip on the stepping side and
-## pressed a little deeper when running. A rare small puff when running.
 func _footsteps(running: bool) -> void:
 	var body := get_parent() as Node3D
 	if body == null or not body.is_in_group("player"):
