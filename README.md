@@ -1,4 +1,27 @@
-# Hafid — The Room
+# Hafid
+
+## North — a journey through the Mauritanian Sahara (main scene)
+
+A boy wakes at the foot of a dune with an oversized takouba. His village is to
+the north. By day: read the dunes, surf the slip faces on the sword, cross an
+empty ksar half-buried by sand and the Adrar escarpment. At dusk the jinn
+announce themselves; at night they hunt. Reach the lantern of the oasis well,
+drink, and rest until dawn.
+
+- **Run:** open the folder in Godot **4.7.2** and press F5 (`res://game/journey/journey.tscn`).
+  Options after `--`: `time=0.72` (time of day), `spawn=ksar|escarpment|north|oasis`, `daylen=300`, `nojinn`.
+- **Controls:** move / camera as below. **SURF** (SPC / Shift / RB) drops the sword under
+  the feet or steps off; **DGE held** brakes while surfing; **JMP** pops an ollie;
+  **ACT** draws water at a well. Attack, dodge, block/parry and lock-on as in The Room.
+- **Tests:** `godot --headless --path . --fixed-fps 60 res://tests/journey_test.tscn` (33 checks).
+- **Terrain bake:** `python3 tools/terrain/bake_dunes.py` (barchan / transverse / seif dunes,
+  sand deposited around the ksour). **Boy:** `pip install bpy && python tools/blender/build_boy.py`.
+- How the dunes, deformation and surf physics work: [docs/TERRAIN.md](docs/TERRAIN.md).
+  Engine and renderer: [ADR 0003](docs/adr/0003-godot-4-7-and-forward-plus.md).
+- The boy is a placeholder (daraa, hawli, serwal, babouches on the KayKit CC0 rig, all
+  76 clips); the final character design is still to be chosen.
+
+## The Room (combat prototype, `res://game/main.tscn`)
 
 First playable prototype of **Hafid**, a Mauritanian fantasy action RPG.
 Two questions: **is touch combat fun, and does climbing and gliding feel good, on a cheap Android phone?**
@@ -11,7 +34,7 @@ it is banished. Outside the open gate: dunes, a ruined wall, a 10 m pillar, and 
 ## Run it
 
 - **Phone:** install `hafid-the-room.apk` (Android 7.0 or newer; allow "install unknown apps").
-- **PC:** open this folder in Godot **4.6.3** and press F5.
+- **PC:** open this folder in Godot **4.7.2** and run `res://game/main.tscn`.
 - **Tests:** `godot --headless --path . --fixed-fps 60 res://tests/combat_test.tscn` (45 checks: combat, traversal, species, menu; exit code 0 = pass).
 - **Elements:** Wind and Fire remain the existing attacks. **Water/Ice** chills
   jinn and creates a short frontal ice barrier. **Earth** restores HP and

@@ -1,0 +1,286 @@
+extends Node
+## Journey demo acceptance checks (headless):
+##   godot --headless --path . --fixed-fps 60 res://tests/journey_test.tscn
+## Terrain bake, surf physics (owner rule 4), sand deformation API and
+## prominence, wells/checkpoints, day-night astronomy, jinn night and dawn.
+
+var passed := 0
+var failed := 0
+var j: Node3D
+
+
+func _check(label: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		passed += 1
+		print("PASS ", label, ("  (" + detail + ")") if detail != "" else "")
+	else:
+		failed += 1
+		print("FAIL ", label, ("  (" + detail + ")") if detail != "" else "")
+
+
+func _ready() -> void:
+	JourneySave.path = "user://journey_test.json"
+	JourneySave.clear()
+	_surf_unit()
+	j = (load("res://game/journey/journey.tscn") as PackedScene).instantiate()
+	add_child(j)
+	await _frames(10)
+	j.director.enabled = false
+	j.day_night.paused = true
+	await _terrain()
+	await _player_and_sand()
+	await _wells()
+	_astronomy()
+	await _jinn()
+	print("RESULT: %d passed, %d failed" % [passed, failed])
+	get_tree().quit(1 if failed > 0 else 0)
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+# --- surf physics, no scene ------------------------------------------------------
+
+func _slope_n(deg: float, downhill: Vector3 = Vector3.FORWARD) -> Vector3:
+	# normal of a plane descending along `downhill`
+	var a := deg_to_rad(deg)
+	return (Vector3.UP * cos(a) + downhill.normalized() * sin(a)).normalized()
+
+
+func _run(s: SwordSurf, n: Vector3, dir: Vector3, brake: bool, seconds: float) -> Dictionary:
+	var res := {}
+	for i in int(seconds * 60.0):
+		res = s.step(n, dir, brake, 9.81, 1.0 / 60.0)
+	return res
+
+
+func _surf_unit() -> void:
+	var s := SwordSurf.new()
+	s.start(Vector3.ZERO, Vector3.FORWARD)
+	_run(s, Vector3.UP, Vector3.ZERO, false, 1.0)
+	_check("static friction: a resting board stays still on flat sand", s.speed() < 0.01, "%.3f m/s" % s.speed())
+	s.start(Vector3.ZERO, Vector3.FORWARD)
+	_run(s, _slope_n(5.0), Vector3.ZERO, false, 1.0)
+	_check("static friction holds on a gentle 5 deg slope", s.speed() < 0.01, "%.3f m/s" % s.speed())
+	s.start(Vector3.ZERO, Vector3.FORWARD)
+	_run(s, _slope_n(30.0), Vector3.ZERO, false, 1.0)
+	var v30 := s.speed()
+	_check("gravity along a 30 deg slip face accelerates the board", v30 > 3.0 and v30 < 6.0, "%.2f m/s after 1 s" % v30)
+	s.start(Vector3(0, 0, -8), Vector3.FORWARD)
+	var exit := false
+	var t := 0.0
+	while t < 30.0 and not exit:
+		exit = _run(s, Vector3.UP, Vector3.ZERO, false, 0.5)["exit"]
+		t += 0.5
+	_check("flat sand slows the board gradually and the rider steps off", exit and t > 4.0, "stopped after %.1f s" % t)
+	var a := SwordSurf.new()
+	var b := SwordSurf.new()
+	a.start(Vector3(0, 0, -10), Vector3.FORWARD)
+	b.start(Vector3(0, 0, -10), Vector3.FORWARD)
+	for i in 120:
+		a.step(_slope_n(12.0), Vector3.ZERO, false, 9.81, 1.0 / 60.0)
+		b.step(_slope_n(12.0), Vector3(1.0 if (i / 30) % 2 == 0 else -1.0, 0, -0.2).normalized(), false, 9.81, 1.0 / 60.0)
+	_check("aggressive turning costs speed", b.speed() < a.speed() - 0.5, "straight %.1f vs carving %.1f m/s" % [a.speed(), b.speed()])
+	var c := SwordSurf.new()
+	c.start(Vector3(0, 0, -6), Vector3.FORWARD)
+	_run(c, _slope_n(25.0), Vector3.ZERO, true, 1.0)
+	var braked := c.speed()
+	c.start(Vector3(0, 0, -6), Vector3.FORWARD)
+	_run(c, _slope_n(25.0), Vector3.ZERO, false, 1.0)
+	_check("sword braking drags the speed down", braked < c.speed() - 2.0, "%.1f vs %.1f m/s" % [braked, c.speed()])
+	# crest: uphill at speed, then the surface drops away steeply
+	var k := SwordSurf.new()
+	k.start(Vector3(0, 0, -14), Vector3.FORWARD)
+	_run(k, _slope_n(-12.0), Vector3.ZERO, false, 0.2)
+	var launch: bool = k.step(_slope_n(32.0), Vector3.ZERO, false, 9.81, 1.0 / 60.0)["launch"]
+	_check("crossing a crest at speed launches the rider", launch)
+	var l := SwordSurf.new()
+	l.start(Vector3(0, 0, -10), Vector3.FORWARD)
+	var v1 := l.land(6.0, Vector3(0, 0, -10))
+	var v2 := l.land(13.0, Vector3(0, 0, -10))
+	var v3 := l.land(19.0, Vector3(0, 0, -10))
+	l.heading = Vector3.RIGHT
+	var v4 := l.land(4.0, Vector3(0, 0, -10))
+	_check("landings depend on impact speed and board alignment", v1 == "clean" and v2 == "rough" and v3 == "fall" and v4 == "fall",
+		"%s %s %s %s" % [v1, v2, v3, v4])
+
+
+# --- terrain ----------------------------------------------------------------------
+
+func _terrain() -> void:
+	var t: JourneyTerrain = j.terrain
+	_check("baked heightfield loaded", t.heights.size() == t.n * t.n and t.n == 1101, "%d samples" % t.heights.size())
+	var space := (j as Node3D).get_world_3d().direct_space_state
+	var worst := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for i in 24:
+		var x := rng.randf_range(-400, 400)
+		var z := rng.randf_range(-400, 400)
+		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 200, z), Vector3(x, -200, z), 1)
+		q.collide_with_areas = false
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or not (hit["collider"] as Node).is_in_group("sand"):
+			continue
+		worst = maxf(worst, absf((hit["position"] as Vector3).y - t.height(x, z)))
+	_check("height() agrees with the collision surface", worst < 0.06, "worst %.3f m" % worst)
+	var stats: Dictionary = t.layout["stats"]
+	var hist: Array = stats.get("slope_hist", [])
+	var lee := 0
+	for b in range(28, 37):
+		lee += int(hist[b]) if b < hist.size() else 0
+	_check("slip faces at the angle of repose exist (28-36 deg)", lee > 2000, "%d cells" % lee)
+	var kinds: Dictionary = t.layout["kinds"]
+	_check("barchans dominate, with transverse and seif ridges", int(kinds["barchan"]) > int(kinds["transverse"]) and int(kinds["seif"]) > 0, str(kinds))
+	_check("main route keeps momentum (few stalls after descents)", int(stats["route_stalls"]) <= 4, "%d stalls" % int(stats["route_stalls"]))
+	var spheres := 0
+	for mi in j.world.find_children("*", "MeshInstance3D", true, false):
+		if (mi as MeshInstance3D).mesh is SphereMesh and (mi as MeshInstance3D).scale.y < (mi as MeshInstance3D).scale.x:
+			spheres += 1
+	_check("no sphere sand mounds: sand comes from the heightfield", spheres == 0, "%d" % spheres)
+	var k0: Dictionary = t.layout["ksars"][0]
+	_check("ksar layout from the bake", k0["houses"].size() >= 15 and j.world.wells.size() == 2, "%d houses" % k0["houses"].size())
+	await _frames(1)
+
+
+# --- player, surfing in the scene, sand ---------------------------------------------
+
+func _player_and_sand() -> void:
+	var p: Player = j.player
+	_check("journey player uses the boy model", p.journey_mode and p.model is BoyModel and (p.model as BoyModel).anim.get_animation_list().size() >= 70)
+	var d: SandDeform = j.deform
+	var flat_p := d.prominence(Vector3(10, 0, 470))
+	var face := _find_face(j.terrain, Vector2(-60, 400), 90.0)
+	var face_p := d.prominence(face)
+	_check("prints are subtle on flat reg and prominent on slip faces", flat_p < 0.4 and face_p > 0.8, "flat %.2f, face %.2f" % [flat_p, face_p])
+	# walk: footprints stamp
+	var t: JourneyTerrain = j.terrain
+	p.global_position = Vector3(10, t.height(10, 470) + 0.3, 470)
+	p.velocity = Vector3.ZERO
+	await _frames(10)
+	var before := d.stamps_sent
+	GameInput.touch_move = Vector2(0, -0.6)
+	await _frames(150)
+	GameInput.touch_move = Vector2.ZERO
+	_check("walking presses footprints into the sand", d.stamps_sent - before >= 4, "%d prints" % (d.stamps_sent - before))
+	# surf down the slip face from above
+	var top := face + Vector3(0, 0, 1.5)
+	p.global_position = Vector3(top.x, t.height(top.x, top.z) + 0.3, top.z)
+	p.velocity = Vector3.ZERO
+	var fn := t.normal_at(top.x, top.z)
+	p.ground_vel = Vector3(fn.x, 0, fn.z).normalized() * 2.0
+	p.reset_motion()
+	await _frames(45)
+	p.ground_vel = Vector3(fn.x, 0, fn.z).normalized() * 2.0
+	GameInput.press("special")
+	await _frames(2)
+	GameInput.release("special")
+	await _frames(6)
+	_check("SPECIAL drops the sword under the feet (surf)", p.state == Player.State.SURF, p.state_name())
+	before = d.stamps_sent
+	await _frames(60)
+	_check("the sword carves a continuous trail", d.stamps_sent - before >= 8, "%d segments" % (d.stamps_sent - before))
+	GameInput.press("dodge")
+	await _frames(20)
+	var braking: bool = p.surf.braking
+	GameInput.release("dodge")
+	_check("holding DODGE while surfing brakes", braking)
+	GameInput.press("special")
+	await _frames(2)
+	GameInput.release("special")
+	await _frames(30)
+
+
+func _find_face(t: JourneyTerrain, c: Vector2, r: float) -> Vector3:
+	var best := Vector3(c.x, 0, c.y)
+	var bs := 0.0
+	for x in range(int(c.x - r), int(c.x + r), 3):
+		for z in range(int(c.y - r), int(c.y + r), 3):
+			var n := t.normal_at(x, z)
+			var slope := rad_to_deg(acos(n.y))
+			if n.z < -0.3 and slope > bs and slope < 36.0:
+				bs = slope
+				best = Vector3(x, t.height(x, z), z)
+	return best
+
+
+# --- wells ---------------------------------------------------------------------------
+
+func _wells() -> void:
+	var p: Player = j.player
+	var working: Well = null
+	var dry: Well = null
+	for w in j.world.wells:
+		if w.working:
+			working = w
+		else:
+			dry = w
+	_check("one working well and one dry well", working != null and dry != null)
+	_check("the dry well cannot be used", not dry.can_interact() and dry.prompt_text() == "Dry well")
+	p.reset_motion()
+	var wp := working.global_position + Vector3(0, 0, 1.9)
+	p.global_position = Vector3(wp.x, j.terrain.height(wp.x, wp.z) + 0.3, wp.z)
+	p.hp = 20.0
+	j.day_night.skip_to(0.9)
+	await _frames(45)
+	_check("standing at the well offers it", p.current_interactable == working, working.prompt_text())
+	GameInput.press("act")
+	await _frames(2)
+	GameInput.release("act")
+	await _frames(2)
+	await get_tree().create_timer(7.0).timeout
+	_check("drinking restores health", p.hp == p.max_hp, "%.0f" % p.hp)
+	_check("resting at night skips to dawn", not j.day_night.is_night(), "time %.3f" % j.day_night.time)
+	var save := JourneySave.load_checkpoint()
+	_check("the well saves progress (checkpoint + respawn point)", save.get("well", "") != "" and p.spawn_point.distance_to(working.global_position) < 4.0)
+
+
+# --- day and night -------------------------------------------------------------------
+
+func _astronomy() -> void:
+	var dn: DayNight = j.day_night
+	dn.skip_to(0.0)
+	var night := dn.night_amount()
+	dn.skip_to(0.5)
+	var noon := dn.night_amount()
+	var noon_dir := dn.sun_direction()
+	dn.skip_to(0.25)
+	var rise := dn.sun_direction()
+	_check("midnight is night, noon is day", night > 0.95 and noon < 0.05)
+	_check("the sun rises in the east and crosses the southern sky", rise.x > 0.95 and noon_dir.z > 0.2 and noon_dir.y > 0.85)
+	var pole := dn.pole_direction()
+	var el := rad_to_deg(asin(pole.y))
+	_check("the Pole Star hangs due north at the latitude angle", pole.z < -0.9 and absf(el - 20.5) < 1.0, "elevation %.1f" % el)
+
+
+# --- jinn ----------------------------------------------------------------------------
+
+func _jinn() -> void:
+	var p: Player = j.player
+	var dir: JinnDirector = j.director
+	var t: JourneyTerrain = j.terrain
+	p.global_position = Vector3(40, t.height(40, -150) + 0.3, -150)
+	await _frames(5)
+	j.day_night.skip_to(0.95)
+	dir.enabled = true
+	dir._spawn_cd = 0.0
+	dir._night_t = 45.0
+	await _frames(30)
+	var kinds := dir.active_kinds()
+	_check("at night the jinn come (shades and a tall walker)", "shade" in kinds and "walker" in kinds, str(kinds))
+	var w: Jinn = null
+	for jj in dir._active:
+		if jj.get_meta("kind", "") == "watcher":
+			w = jj
+	if w == null:
+		w = dir._spawn("watcher")
+	await _frames(2)
+	var hp := w.hp
+	w.take_damage({"amount": 100.0, "element": Combat.Element.WATER, "from": p.global_position})
+	_check("the watcher cannot be harmed: avoid it", w.hp == hp)
+	j.day_night.skip_to(0.27)
+	await _frames(100)
+	_check("at dawn the jinn come apart", dir.active_kinds().is_empty(), str(dir.active_kinds()))
+	dir.enabled = false

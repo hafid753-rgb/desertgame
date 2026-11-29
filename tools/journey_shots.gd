@@ -20,11 +20,19 @@ func _ready() -> void:
 		["surf", 25.0, 395.0, 0.36, 0.6, -0.2, 4.6, "surf"],
 		["ksar", -36.0, 196.0, 0.42, 0.0, -0.18, 6.0, ""],
 		["escarpment", 30.0, 2.0, 0.6, 0.35, -0.08, 9.0, ""],
-		["dusk_well", 18.0, -399.0, 0.745, 2.6, -0.2, 6.5, ""],
+		["dusk_well", 18.0, -399.5, 0.742, 0.15, -0.28, 3.4, ""],
+		["oasis", -36.0, -431.0, 0.62, 0.0, -0.2, 7.0, ""],
 		["night", 34.0, -330.0, 0.9, 0.2, 0.18, 5.5, "jinn"],
 		["home", 25.0, -470.0, 0.715, 0.0, -0.02, 5.0, ""],
 	]
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("only="):
+			only = a.substr(5)
 	for s in shots:
+		if only != "" and not (s[0] in only.split(",")):
+			continue
+		p.reset_motion()
 		var x: float = s[1]
 		var z: float = s[2]
 		if s[7] == "crest":

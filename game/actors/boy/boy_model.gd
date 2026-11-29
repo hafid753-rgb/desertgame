@@ -182,11 +182,23 @@ func _build_scarf() -> void:
 
 
 func _build_dust() -> void:
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://game/shaders/dust_dither.gdshader")
-	mat.set_shader_parameter("quad_size", 0.26)
-	mat.set_shader_parameter("lit", Color(0.86, 0.68, 0.52))
-	mat.set_shader_parameter("shade", Color(0.66, 0.48, 0.38))
+	# soft lit puffs (no dithering): a radial gradient sprite
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	mat.proximity_fade_enabled = true
+	mat.proximity_fade_distance = 0.3
+	mat.albedo_color = Color(0.86, 0.68, 0.52)
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(0.5, 0.0)
+	mat.albedo_texture = gt
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.26, 0.26)
 	quad.material = mat
@@ -421,30 +433,31 @@ func _surf_pose(delta: float, info: Dictionary) -> void:
 	sword.position = BOARD_AT
 
 
-func _footsteps(dust: bool) -> void:
-	var len := anim.current_animation_length
-	if len <= 0.0:
-		return
-	var ph := fmod(anim.current_animation_position / len, 0.5)
-	if ph < _step_prev and dust:
-		puff(global_position, 2)
-	_step_prev = ph
+## Footprints: one per stride of travelled distance (it never misses a step,
+## whatever the frame rate), placed under the hip on the stepping side and
+## pressed a little deeper when running. A rare small puff when running.
+func _footsteps(running: bool) -> void:
 	var body := get_parent() as Node3D
 	if body == null or not body.is_in_group("player"):
 		return
 	var pos := body.global_position
-	if _print_from == Vector3.INF or pos.distance_to(_print_from) > STRIDE * 4.0:
+	var stride := 0.78 if running else 0.6
+	if _print_from == Vector3.INF or pos.distance_to(_print_from) > stride * 4.0:
 		_print_from = pos
 		return
 	var d := Vector3(pos.x - _print_from.x, 0, pos.z - _print_from.z)
-	if d.length() < STRIDE:
+	if d.length() < stride:
 		return
 	var fwd := d.normalized()
-	_print_from += fwd * STRIDE
+	_print_from += fwd * stride
 	_print_right = not _print_right
-	var side := Vector3(-fwd.z, 0, fwd.x) * (0.08 if _print_right else -0.08)
+	var side := Vector3(-fwd.z, 0, fwd.x) * (0.085 if _print_right else -0.085)
 	var at := Vector3(_print_from.x, pos.y, _print_from.z) + side
-	get_tree().call_group("ground_fx", "step", at, atan2(-fwd.x, -fwd.z), _print_right, 0.8)
+	var sfx := get_tree().get_first_node_in_group("sand_fx")
+	if sfx:
+		sfx.footprint(at, fwd, 1.25 if running else 0.85)
+	if running and _print_right:
+		puff(at, 1)
 
 
 func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:

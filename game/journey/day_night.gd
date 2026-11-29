@@ -9,7 +9,7 @@ extends Node3D
 
 signal phase_changed(night: bool)
 
-const DAWN := 0.235
+const DAWN := 0.255
 const LATITUDE := deg_to_rad(20.5)
 
 @export var day_seconds := 900.0
@@ -77,6 +77,11 @@ func sun_direction() -> Vector3:
 	return Vector3(x, y, zs).normalized()
 
 
+## Direction of the celestial pole (the Pole Star): due north, LATITUDE up.
+func pole_direction() -> Vector3:
+	return Vector3(0, sin(LATITUDE), -cos(LATITUDE))
+
+
 func skip_to(t: float) -> void:
 	time = t
 	_apply()
@@ -127,6 +132,9 @@ func _apply() -> void:
 	env.ambient_light_color = s[4]
 	env.ambient_light_energy = lerpf(0.55, 0.35, night)
 	env.fog_light_color = s[5]
+	if env.volumetric_fog_enabled:
+		env.volumetric_fog_albedo = (s[5] as Color).lerp(Color(1, 1, 1), 0.2)
+		env.volumetric_fog_density = lerpf(0.0035, 0.006, night)
 	if stars:
 		_star_mat.albedo_color = Color(1, 1, 1, night)
 		stars.visible = night > 0.02

@@ -483,7 +483,7 @@ func _physics_process(delta: float) -> void:
 		elif is_on_floor() and velocity.y <= 0.0:
 			velocity.y = -0.5
 		else:
-			velocity.y -= GRAVITY * delta
+			velocity.y -= (SwordSurf.AIR_G if air_on_board else GRAVITY) * delta
 			if state == State.GLIDE:
 				velocity.y = maxf(velocity.y, -GLIDE_FALL)
 	var was_airborne := is_airborne()
@@ -1527,7 +1527,7 @@ func _toggle_sword_surf() -> void:
 		return
 	if state != State.MOVE or not is_on_floor() or lock_target != null:
 		return
-	surf.start(ground_vel, _forward())
+	surf.start(ground_vel, _forward(), get_floor_normal())
 	surf.surface = _surface_type()
 	_enter(State.SURF)
 	_surf_groove = global_position
@@ -1562,21 +1562,35 @@ func _tick_sword_surf(delta: float) -> Vector3:
 	_face_target_or(surf.heading, delta, 14.0)
 	stats["surf_s"] = float(stats.get("surf_s", 0.0)) + delta
 	var sfx := get_tree().get_first_node_in_group("sand_fx")
-	if sfx and surf.surface == "sand" and global_position.distance_to(_surf_groove) > 0.15:
-		sfx.groove(_surf_groove, global_position, 0.18 if not surf.braking else 0.3, 0.7 if not surf.braking else 1.0)
+	if sfx and surf.surface == "sand" and global_position.distance_to(_surf_groove) > 0.12:
+		_carve_trail(sfx)
 		_surf_groove = global_position
 	var spd: float = surf.speed()
-	if model and model.has_method("puff") and surf.surface == "sand":
-		var every := 4 if surf.braking else 10
-		if spd > 9.0 or (surf.braking and spd > 3.0):
-			if Engine.get_physics_frames() % every == 0:
-				model.puff(global_position - surf.heading * 0.5, 3 if not surf.braking else 6)
+	# sand plumes: SandSpray (journey) reads surf speed and curvature
 	if res["launch"]:
 		_launch_board(surf.vy)
 		return surf.vel
 	if res["exit"]:
 		_step_off_board()
 	return surf.vel
+
+
+## The blade cuts a continuous trail: an edged carve is narrow and deep, a
+## flat glide wide and shallow; depth follows the load (gravity into the slope
+## plus the turn's centripetal pull); the berm is thrown to the outside.
+func _carve_trail(sfx: Node) -> void:
+	var spd := surf.speed()
+	var edge := clampf(absf(surf.lean) * 1.7 + (0.6 if surf.braking else 0.0), 0.0, 1.25)
+	var width := 0.07 + 0.17 * cos(edge)
+	var n := get_floor_normal()
+	var load := (SwordSurf.G * maxf(n.y, 0.2) + spd * spd * surf.curvature) / SwordSurf.G
+	var depth := clampf(0.022 * load * (1.0 + 0.7 * edge), 0.01, 0.075)
+	var berm := clampf(0.006 + 0.0012 * spd * spd * surf.curvature + (0.01 if surf.braking else 0.0), 0.004, 0.04)
+	var side := signf(surf.lean) * clampf(edge, 0.0, 1.0)
+	if sfx.has_method("carve"):
+		sfx.carve(_surf_groove, global_position, width, depth, berm, side)
+	else:
+		sfx.groove(_surf_groove, global_position, width, depth / 0.03)
 
 
 func _launch_board(vy: float) -> void:
@@ -1647,6 +1661,17 @@ func play_busy(anim: String, seconds: float) -> void:
 	ground_vel = Vector3.ZERO
 	if state != State.MOVE:
 		_enter(State.MOVE)
+
+
+## Put the body back into plain ground movement (tests, scripted moments).
+func reset_motion() -> void:
+	air_on_board = false
+	air_from_surf = false
+	velocity = Vector3.ZERO
+	ground_vel = Vector3.ZERO
+	busy_until = -1.0
+	floor_snap_length = 0.3
+	_enter(State.MOVE)
 
 
 func heal_full() -> void:

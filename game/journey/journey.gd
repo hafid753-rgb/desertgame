@@ -15,11 +15,12 @@ var terrain: JourneyTerrain
 var world: JourneyWorld
 var day_night: DayNight
 var director: JinnDirector
-var oasis: Oasis
+var oasis: Node3D
 var env: Environment
 var sun: DirectionalLight3D
 var sky_mat: ProceduralSkyMaterial
 var sand_mat: ShaderMaterial
+var deform: SandDeform
 var jinn_kills: int:
 	get:
 		return director.jinn_kills if director else 0
@@ -46,11 +47,9 @@ func _ready() -> void:
 	terrain.build(sand_mat)
 	world.build(terrain)
 	_far_dunes()
-	oasis = Oasis.new()
-	oasis.position = world.oasis_center
-	add_child(oasis)
-	add_child(SandInteraction.new())
-	add_child(GroundFX.new())
+	var frng := RandomNumberGenerator.new()
+	frng.seed = 77
+	oasis = Flora.oasis(world, world.oasis_center + Vector3(0, -0.13, 0), 8.5, frng)
 	var flare := LensFlare.new()
 	flare.sun = sun
 	add_child(flare)
@@ -68,6 +67,13 @@ func _ready() -> void:
 	player.position = Vector3(sp.x, terrain.height(sp.x, sp.z) + 0.3, sp.z)
 	player.rotation.y = 0.0   # facing north (-Z)
 	add_child(player)
+
+	deform = SandDeform.new()
+	add_child(deform)
+	deform.setup(terrain, player, sand_mat)
+	var spray := SandSpray.new()
+	spray.player = player
+	add_child(spray)
 
 	camera_rig = CameraRig.new()
 	camera_rig.follow = player
@@ -137,13 +143,11 @@ func _sand_material() -> ShaderMaterial:
 	m.shader = load("res://game/world/sand_dunes.gdshader")
 	m.set_shader_parameter("sand_color", Color("DC967A"))
 	m.set_shader_parameter("shadow_color", Color("C58474"))
-	m.set_shader_parameter("sand_tex", load("res://game/art/pixel/sand_128.png"))
 	# muted, painterly: a soft sheen and only a few fine glints (owner brief:
 	# no exaggerated glitter, no white streaks)
-	m.set_shader_parameter("glitter_strength", 2.2)
+	m.set_shader_parameter("glitter_strength", 0.55)
 	m.set_shader_parameter("ocean_strength", 1.1)
 	m.set_shader_parameter("ripple_strength", 0.06)
-	m.set_shader_parameter("pixel_mode", false)
 	return m
 
 
@@ -153,7 +157,7 @@ func _far_dunes() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings := 14
 	var segs := 96
-	var r0 := JourneyTerrain.SIZE * 0.5 * 1.38
+	var r0 := terrain.size * 0.5 * 1.38
 	var r1 := 2200.0
 	var pts := []
 	for i in rings + 1:
@@ -164,7 +168,7 @@ func _far_dunes() -> void:
 			var a := TAU * k / segs
 			var x := cos(a) * r
 			var z := sin(a) * r
-			var h := terrain.dunes(x * 0.6, z * 0.6) * lerpf(1.0, 2.5, t) - 4.0 + z * JourneyTerrain.TILT * 0.5
+			var h := terrain.dunes(x * 0.8, z * 0.8) * lerpf(1.0, 1.8, t) - 3.0 + z * float(terrain.layout.get("tilt", 0.024)) * 0.4
 			row.append(Vector3(x, h, z))
 		pts.append(row)
 	for i in rings:
@@ -221,8 +225,24 @@ func _build_environment() -> void:
 	env.glow_intensity = 0.4
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.88
-	env.adjustment_contrast = 0.95
+	env.adjustment_saturation = 0.9
+	env.adjustment_contrast = 0.97
+	# Forward+ atmosphere: a thin warm haze that scatters the low sun (shafts
+	# at dusk), soft contact shadows, filmic glow
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.0035
+	env.volumetric_fog_albedo = Color(1.0, 0.86, 0.72)
+	env.volumetric_fog_anisotropy = 0.55
+	env.volumetric_fog_length = 180.0
+	env.volumetric_fog_detail_spread = 2.0
+	env.volumetric_fog_sky_affect = 0.15
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.6
+	env.ssil_enabled = true
+	env.ssil_intensity = 0.6
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	get_viewport().msaa_3d = Viewport.MSAA_2X
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA

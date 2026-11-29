@@ -38,16 +38,17 @@ var _rng := RandomNumberGenerator.new()
 var oasis_center := Vector3.ZERO
 
 
-## Before the terrain mesh is built: flatten the ground under the ksour and
-## the oasis (the terrain reads `pans` while it samples heights).
+## The ksour, the oasis and the spawn come from the offline bake
+## (tools/terrain/bake_dunes.py), which also deposited and relaxed the sand
+## around these exact buildings.
 func plan(t: JourneyTerrain) -> void:
 	terrain = t
-	empty_ksar_center = _ground(Vector3(-36, 0, 175))
-	oasis_ksar_center = _ground(Vector3(18, 0, -405))
-	oasis_center = Vector3(-36, oasis_ksar_center.y - 0.4, -446)
-	terrain.pans.append([empty_ksar_center.x, empty_ksar_center.z, 34.0, empty_ksar_center.y])
-	terrain.pans.append([oasis_ksar_center.x, oasis_ksar_center.z, 34.0, oasis_ksar_center.y])
-	terrain.pans.append([oasis_center.x, oasis_center.z, 26.0, oasis_center.y])
+	var k0: Dictionary = t.layout["ksars"][0]
+	var k1: Dictionary = t.layout["ksars"][1]
+	empty_ksar_center = Vector3(k0["center"][0], k0["ground"], k0["center"][1])
+	oasis_ksar_center = Vector3(k1["center"][0], k1["ground"], k1["center"][1])
+	var o: Array = t.layout["oasis"]
+	oasis_center = Vector3(o[0], o[1], o[2])
 
 
 func build(t: JourneyTerrain) -> void:
@@ -55,8 +56,8 @@ func build(t: JourneyTerrain) -> void:
 	_rng.seed = 1979
 	_materials()
 	spawn = _ground(Vector3(10, 0, 470))
-	_ksar(empty_ksar_center, 31, 0.55, "dry")
-	_ksar(oasis_ksar_center, 47, 0.25, "working")
+	for k in terrain.layout["ksars"]:
+		_ksar_from(k)
 	_minaret(oasis_ksar_center + Vector3(-9.0, 0, -9.0), 13.0)
 	_escarpment()
 	_buttes()
@@ -169,77 +170,35 @@ func _commit() -> void:
 	_geo.clear()
 
 
-func _drift(at: Vector3, radius: float, height: float) -> void:
-	# a sand drift banked against a wall: a squashed half-ellipsoid
-	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 1.0
-	sm.height = 2.0
-	sm.radial_segments = 16
-	sm.rings = 8
-	mi.mesh = sm
-	mi.scale = Vector3(radius, height, radius * 0.7)
-	mi.position = at
-	var m := StandardMaterial3D.new()
-	m.albedo_color = SAND
-	m.roughness = 1.0
-	mi.material_override = m
-	add_child(mi)
-
-
 # --- ksar ------------------------------------------------------------------------
 
-## A ksar: house blocks on a jittered grid around a courtyard with a well,
-## narrow alleys between blocks, some roofs fallen in, windward walls
-## half-buried by drifts. `buried` 0..1.
-func _ksar(c: Vector3, seed_v: int, buried: float, well_kind: String) -> void:
-	_rng.seed = seed_v
-	var cell := 6.4
-	var cols := 6
-	var rows := 5
-	for j in rows:
-		for i in cols:
-			var gx := (i - (cols - 1) * 0.5) * cell
-			var gz := (j - (rows - 1) * 0.5) * cell
-			# courtyard in the middle, and alleys: every block keeps a 1.6-2 m gap
-			if absf(gx) < cell * 0.9 and absf(gz) < cell * 0.6:
-				continue
-			if _rng.randf() < 0.12:
-				continue   # a gap: collapsed house, rubble only
-			var w := cell - _rng.randf_range(1.5, 2.2)
-			var d := cell - _rng.randf_range(1.5, 2.2)
-			var hgt := _rng.randf_range(3.0, 4.6)
-			var sink := buried * _rng.randf_range(0.3, 1.6) if gz < 0.0 else buried * 0.3
-			var p := c + Vector3(gx + _rng.randf_range(-0.4, 0.4), 0, gz + _rng.randf_range(-0.4, 0.4))
-			var yaw := _rng.randf_range(-0.05, 0.05)
-			_house(p, Vector3(w, hgt, d), yaw, sink, gz, gx, c.y)
-	# low enclosure wall with a gate on the south side
-	var half := Vector2(cols * cell * 0.5 + 2.0, rows * cell * 0.5 + 2.0)
-	for side in 4:
-		var horiz := side < 2
-		var len := half.x * 2.0 if horiz else half.y * 2.0
-		var segs := int(len / 4.0)
-		for k in segs:
-			var t := (k + 0.5) / segs - 0.5
-			if side == 0 and absf(t) < 0.08:
-				continue  # gate
-			var pos := c + (Vector3(t * len, 0, half.y if side == 0 else -half.y) if horiz else Vector3(half.x if side == 2 else -half.x, 0, t * len))
-			var hh := _rng.randf_range(1.2, 2.2) * (0.6 if _rng.randf() < 0.2 else 1.0)
-			_box("masonry", pos + Vector3(0, hh * 0.5 - 0.3, 0), Vector3(4.05 if horiz else 0.7, hh, 0.7 if horiz else 4.05), 0.0, Color.WHITE, "rock", c.y)
-	_well(c + Vector3(0, 0, 0), well_kind)
-	# drifts on the windward (south) side
-	for k in 7:
-		_drift(c + Vector3(_rng.randf_range(-half.x, half.x), -0.5, half.y + _rng.randf_range(-1.0, 2.0)),
-			_rng.randf_range(2.5, 5.5), _rng.randf_range(0.9, 2.0 + buried * 2.0))
+## A ksar from the bake layout: dry-stone house blocks (some sunk into the
+## deposited sand, some roofs fallen in), the enclosure wall with its gate and
+## the well in the courtyard. No drift meshes: the sand is in the terrain.
+func _ksar_from(k: Dictionary) -> void:
+	var g: float = k["ground"]
+	var c := Vector3(k["center"][0], g, k["center"][1])
+	for h in k["houses"]:
+		_rng.seed = int(h["seed"])
+		var p := Vector3(h["x"], g, h["z"])
+		var gx: float = h["x"] - c.x
+		var gz: float = h["z"] - c.z
+		_house(p, Vector3(h["w"], h["h"], h["d"]), h["yaw"], float(h.get("sink", 0.0)), gz, gx, g, bool(h["fallen"]))
+	for w in k["walls"]:
+		var hh: float = w["h"]
+		var top := terrain.height(w["x"], w["z"])
+		var base := minf(g, top) - 0.5
+		var hgt := maxf(hh + (g - base), top - base + 0.4)
+		_box("masonry", Vector3(w["x"], base + hgt * 0.5, w["z"]), Vector3(w["w"], hgt, w["d"]), 0.0, Color.WHITE, "rock", base)
+	_well(c, String(k["well"]))
 
 
-func _house(p: Vector3, size: Vector3, yaw: float, sink: float, gz: float, gx: float, ground: float) -> void:
+func _house(p: Vector3, size: Vector3, yaw: float, sink: float, gz: float, gx: float, ground: float, fallen: bool = false) -> void:
 	var b := Basis(Vector3.UP, yaw)
 	var center := p + Vector3(0, size.y * 0.5 - sink, 0)
 	var tint := Color(1, 1, 1).lerp(Color(0.92, 0.9, 0.95), _rng.randf())
 	_box("masonry", center, size, yaw, tint, "rock", ground)
 	var top := center.y + size.y * 0.5
-	var fallen := _rng.randf() < 0.3
 	# flat roof: a thin slab of beams and earth; parapet with small merlons
 	if not fallen:
 		_box("plain", Vector3(center.x, top + 0.08, center.z), Vector3(size.x - 0.1, 0.16, size.z - 0.1), yaw,
@@ -316,7 +275,8 @@ func _minaret(base: Vector3, h: float) -> void:
 func _well(c: Vector3, kind: String) -> void:
 	var w := Well.new()
 	w.working = kind == "working"
-	w.position = c + Vector3(0, 0, 0)
+	# stands on the sand as deposited in the courtyard
+	w.position = Vector3(c.x, terrain.height(c.x, c.z) - 0.05, c.z)
 	add_child(w)
 	w.build(_mats["masonry"], _mats["wood"])
 	wells.append(w)
@@ -352,12 +312,32 @@ func _escarpment() -> void:
 			var hgt := tier - bottom
 			if hgt < 1.0:
 				continue
-			_box("rock", Vector3(x, bottom + hgt * 0.5, z), Vector3(cs + 0.6, hgt, cs + 0.6), _rng.randf_range(-0.06, 0.06),
-				Color(1, 1, 1).lerp(Color(0.9, 0.88, 0.92), _rng.randf()), "rock", g)
-			# a ledge band part-way up the south face: hand- and foot-holds read
-			if zi == 0 and _rng.randf() < 0.55:
-				var ly := g + _rng.randf_range(3.5, 7.0)
-				_box("rock", Vector3(x, ly, z + cs * 0.5 + 0.5), Vector3(cs * 0.8, 0.5, 1.2), 0.0, Color.WHITE, "rock", g)
+			var tint := Color(1, 1, 1).lerp(Color(0.9, 0.87, 0.92), _rng.randf())
+			if zi <= 1:
+				# the south face: stacked sandstone strata, each slab stepping in or
+				# out a little -> ledges and small overhangs (natural holds)
+				var y := bottom
+				var face := z + cs * 0.5
+				while y < tier - 0.3:
+					var th := minf(_rng.randf_range(1.6, 3.6), tier - y)
+					var out := _rng.randf_range(-1.1, 0.9) if zi == 0 else 0.0
+					var w := cs + _rng.randf_range(-0.8, 1.6)
+					var d := cs + 0.6 + out
+					_box("rock", Vector3(x + _rng.randf_range(-0.6, 0.6), y + th * 0.5, face - d * 0.5), Vector3(w, th, d),
+						_rng.randf_range(-0.08, 0.08), tint, "rock", g, Vector3(0, 0, _rng.randf_range(-0.03, 0.03)))
+					y += th
+			else:
+				_box("rock", Vector3(x, bottom + hgt * 0.5, z), Vector3(cs + 0.6, hgt, cs + 0.6), _rng.randf_range(-0.06, 0.06),
+					tint, "rock", g)
+			# talus: fallen blocks banked in the sand at the foot of the cliff
+			if zi == 0 and _rng.randf() < 0.7:
+				for k in _rng.randi_range(1, 3):
+					var bx := x + _rng.randf_range(-4, 4)
+					var bz := z + cs * 0.5 + _rng.randf_range(1.0, 6.0)
+					var bg := terrain.height(bx, bz)
+					var bs := _rng.randf_range(0.6, 2.4)
+					_box("rock", Vector3(bx, bg + bs * 0.25, bz), Vector3(bs * 1.3, bs, bs * 1.1), _rng.randf() * PI, tint, "rock", bg,
+						Vector3(_rng.randf_range(-0.35, 0.35), 0, _rng.randf_range(-0.35, 0.35)))
 	# the canyon walls lean in a little and a few fallen blocks sit in it
 	for k in 6:
 		var x := _rng.randf_range(64.0, 88.0)
@@ -407,7 +387,9 @@ func _acacias() -> void:
 		var n := terrain.normal_at(x, z)
 		if n.y < 0.97:
 			continue   # acacias stand in the flat troughs (interdune corridors)
-		Vegetation.acacia(self, _ground(Vector3(x, 0, z)) - Vector3(0, 0.1, 0), _rng.randf_range(0.8, 1.3), _rng)
+		Flora.acacia(self, _ground(Vector3(x, 0, z)) - Vector3(0, 0.1, 0), _rng.randf_range(0.8, 1.3), _rng)
+		for k in 3:
+			Flora.tuft(self, _ground(Vector3(x + _rng.randf_range(-4, 4), 0, z + _rng.randf_range(-4, 4))), _rng)
 		placed += 1
 
 

@@ -41,6 +41,10 @@ SERWAL = srgb("#565B6E")      # dark grey-indigo trousers
 HAWLI = srgb("#22306A")       # indigo
 HAWLI_TRIM = srgb("#2E3D80")
 LEATHER = srgb("#6A4128")
+BABOUCHE = srgb("#D8A53A")
+BABOUCHE_DARK = srgb("#8C6420")
+DARAA = srgb("#8DB3D6")        # pale sky-blue bazin
+DARAA_SHADE = srgb("#6F95BC")
 LEATHER_DARK = srgb("#3E2516")
 EYE = srgb("#E9DFC9")
 IRIS = srgb("#2A1A10")
@@ -337,42 +341,12 @@ def build_clothes():
     set_mat(tail, "cloth")
     parts.append(tail)
 
-    # --- tunic (a short daraa hitched up for walking), side vents
-    prof = [(1.205, 0.075), (1.17, 0.15), (1.10, 0.16), (1.00, 0.15), (0.88, 0.14),
-            (0.78, 0.145), (0.68, 0.175), (0.58, 0.205), (0.52, 0.215)]
-    tunic = lathe("Tunic", prof, seg=26, squash_y=0.72)
-    # cut short side vents so the legs can stride
-    me = tunic.data
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    vent = [f for f in bm.faces if f.calc_center_median().z < 0.63
-            and abs(f.calc_center_median().y) < 0.035 and abs(f.calc_center_median().x) > 0.15]
-    bmesh.ops.delete(bm, geom=vent, context="FACES")
-    bm.to_mesh(me)
-    bm.free()
-
-    def tunic_col(p, n):
-        if p.z < 0.545 or (p.z > 1.13 and abs(p.x) < 0.07 and p.y < 0):
-            return TUNIC_TRIM
-        # the large embroidered chest pocket, a little left of centre
-        if 0.98 < p.z < 1.09 and -0.02 < p.x < 0.07 and p.y < -0.05:
-            return TUNIC_TRIM if (abs(p.z - 1.035) > 0.038 or abs(p.x - 0.025) > 0.035) else TUNIC
-        return TUNIC
-    paint(tunic, tunic_col)
-    set_mat(tunic, "cloth")
-    parts.append(tunic)
-    for sx in (1.0, -1.0):
-        a = Vector((0.10 * sx, 0, 1.165))
-        b = Vector(((SHOULDER.x + UPPER_ARM + 0.03) * sx, 0.004, 1.155))
-        sl = tube_along("Sleeve", a, b, 0.06, 0.082, seg=16, rings=4, flare=0.008)
-        paint(sl, lambda p, n, sx=sx: TUNIC_TRIM if abs(p.x) > SHOULDER.x + UPPER_ARM + 0.012 else TUNIC)
-        set_mat(sl, "cloth")
-        parts.append(sl)
-    # sash belt
-    belt = lathe("Sash", [(0.80, 0.148), (0.765, 0.15), (0.74, 0.152)], seg=26, squash_y=0.73, wobble=0.02)
-    solid(belt, LEATHER)
-    set_mat(belt, "skin")
-    parts.append(belt)
+    # --- daraa: the boubou-family robe (docs/garment/DARAA.md): one wide
+    # rectangle folded over the shoulders, a V neck with gold embroidery and
+    # the big embroidered chest pocket, sides open from the arm to the hip.
+    # In the T-pose rest it reaches the wrists; when the arms come down its
+    # wide sides fall into folds. Mid-calf length on a boy.
+    parts.append(build_daraa())
     # sword strap across the chest (right shoulder to left hip)
     strap = tube_along("Strap", Vector((-0.12, -0.11, 1.15)), Vector((0.15, -0.10, 0.80)), 0.012, 0.012, seg=6, rings=3)
     strap.data.transform(Matrix.Scale(1.0, 4))
@@ -401,22 +375,140 @@ def build_clothes():
         solid(cuff, TUNIC_TRIM)
         set_mat(cuff, "cloth")
         parts.append(cuff)
-        # sandal sole and toe strap (naïl)
-        bm = bmesh.new()
-        bmesh.ops.create_cube(bm, size=1.0)
-        bmesh.ops.scale(bm, vec=(0.07, 0.2, 0.014), verts=bm.verts)
-        bmesh.ops.translate(bm, vec=(LEG_X * sx, -0.04, 0.007), verts=bm.verts)
-        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=0.008, segments=2, affect="EDGES")
-        sole = new_obj("Sole", bm)
-        solid(sole, LEATHER)
-        set_mat(sole, "skin")
-        parts.append(sole)
-        st = lathe("SandalStrap", [(0.05, 0.05), (0.035, 0.052)], seg=14, squash_y=0.75,
-                   center=Vector((LEG_X * sx, -0.06, 0)))
-        solid(st, LEATHER)
-        set_mat(st, "skin")
-        parts.append(st)
+        # belgha babouches: soft yellow leather slippers with a pointed toe
+        heel = Vector((LEG_X * sx, 0.045, 0.035))
+        mid = Vector((LEG_X * sx, -0.04, 0.035))
+        toe = Vector((LEG_X * sx, -0.13, 0.022))
+        shoe = skin_tube("Babouche", [heel, mid, toe], [(0, 1), (1, 2)],
+                         [(0.038, 0.034), (0.042, 0.036), (0.012, 0.012)], subsurf=2)
+        paint(shoe, lambda p, n: BABOUCHE_DARK if p.z < 0.012 else BABOUCHE)
+        set_mat(shoe, "skin")
+        parts.append(shoe)
     return parts
+
+
+def build_daraa():
+    """One continuous sheet: front hem -> shoulder seam -> back hem."""
+    top, hem = 1.215, 0.30
+    nx, nz = 56, 34
+    bm = bmesh.new()
+
+    def half_width(z):
+        t = (top - z) / (top - hem)
+        return 0.50 - 0.06 * t            # to mid-forearm at the shoulders
+
+    def torso_r(z):
+        t = (top - z) / (top - hem)
+        return 0.16 + 0.12 * t
+
+    def depth(z):
+        t = (top - z) / (top - hem)
+        return 0.115 + 0.17 * t * t       # hangs well clear of the legs below the hips
+
+    rows = []
+    for side in (-1.0, 1.0):              # front (-y) then back (+y)
+        zs = [hem + (top - hem) * k / nz for k in range(nz + 1)]
+        if side > 0:
+            zs = list(reversed(zs))[1:]   # share the shoulder row
+        for z in zs:
+            row = []
+            hw = half_width(z)
+            for i in range(nx + 1):
+                x = -hw + 2 * hw * i / nx
+                r = torso_r(z)
+                wrap = math.sqrt(max(0.0, 1.0 - (x / (r * 1.12)) ** 2))
+                y = side * (0.016 + depth(z) * wrap)
+                if z > top - 0.002:
+                    y = 0.0                # the fold over the shoulders
+                # cloth sags between the arms and the hips
+                if abs(x) > r:
+                    sag = (abs(x) - r) / max(hw - r, 0.01)
+                    y *= 1.0 - 0.5 * sag
+                row.append(bm.verts.new((x, y, z)))
+            rows.append((side, z, row))
+    for k in range(len(rows) - 1):
+        ra, rb = rows[k][2], rows[k + 1][2]
+        for i in range(nx):
+            bm.faces.new((ra[i], ra[i + 1], rb[i + 1], rb[i]))
+    # neck: a V at the front, a small round opening at the back
+    kill = []
+    for f in bm.faces:
+        c = f.calc_center_median()
+        if c.y < 0 and c.z > 1.035 and abs(c.x) < 0.012 + 0.085 * (c.z - 1.035) / 0.18:
+            kill.append(f)
+        elif c.y >= -0.02 and c.z > 1.175 and abs(c.x) < 0.075:
+            kill.append(f)
+    bmesh.ops.delete(bm, geom=kill, context="FACES")
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = new_obj("Daraa", bm)
+    for poly in ob.data.polygons:
+        poly.use_smooth = True
+    # smooth, finer cloth so the embroidery edges are clean (no stair steps)
+    sub = ob.modifiers.new("sub", "SUBSURF")
+    sub.levels = 1
+    sub.render_levels = 1
+    sub.subdivision_type = "SIMPLE"
+    apply_mods(ob)
+
+    def col(p, n):
+        ax = abs(p.x)
+        # V-neck band
+        v_edge = 0.012 + 0.085 * (p.z - 1.035) / 0.18
+        if p.y < 0 and p.z > 1.0 and abs(ax - v_edge) < 0.022:
+            return TUNIC_TRIM
+        # the large front pocket (wearer's left), triangular gold motifs
+        if p.y < 0 and 0.03 < p.x < 0.14 and 0.92 < p.z < 1.03:
+            u = (p.x - 0.03) / 0.11
+            v = (p.z - 0.92) / 0.11
+            edge = min(u, 1 - u, v, 1 - v) < 0.12
+            tri = abs((u * 4) % 1.0 - 0.5) * 2 > v * 1.6 and v < 0.55
+            return TUNIC_TRIM if (edge or tri) else DARAA
+        if p.z < hem + 0.03:
+            return TUNIC_TRIM
+        # slightly darker inside the folds at the sides
+        return DARAA_SHADE if ax > torso_r(p.z) * 1.15 and abs(p.y) < 0.02 else DARAA
+    paint(ob, col)
+    set_mat(ob, "cloth")
+    return ob
+
+
+def daraa_weights(ob):
+    """Analytic skinning: the shoulder seam and the wide sides follow the arms,
+    falling off with distance below the arm; the body of the robe hangs from
+    chest, spine and hips with only a little leg influence, so the hem swings
+    instead of stretching with every stride."""
+    names = ["chest", "spine", "hips", "upperarm.l", "upperarm.r", "lowerarm.l", "lowerarm.r", "upperleg.l", "upperleg.r"]
+    g = {n: ob.vertex_groups.new(name=n) for n in names}
+    for v in ob.data.vertices:
+        x, z = v.co.x, v.co.z
+        ax = abs(x)
+        s = "l" if x > 0 else "r"
+        arm_t = min(max((ax - 0.15) / 0.44, 0.0), 1.0)
+        near = min(max(1.0 - (1.215 - z) / 0.62, 0.0), 1.0)
+        near *= min(max((ax - 0.12) / 0.1, 0.0), 1.0)
+        w_arm = near
+        low = min(max((arm_t - 0.4) / 0.3, 0.0), 1.0)
+        w = {}
+        w["upperarm." + s] = w_arm * (1 - low)
+        w["lowerarm." + s] = w_arm * low
+        rest = 1.0 - w_arm
+        if z > 1.0:
+            w["chest"] = rest
+        elif z > 0.85:
+            t = (z - 0.85) / 0.15
+            w["chest"] = rest * t
+            w["spine"] = rest * (1 - t)
+        elif z > 0.7:
+            t = (z - 0.7) / 0.15
+            w["spine"] = rest * t
+            w["hips"] = rest * (1 - t)
+        else:
+            leg = 0.32 * min(1.0, (0.7 - z) / 0.3) * min(1.0, max(ax, 0.04) / 0.1)
+            w["hips"] = rest * (1 - leg)
+            w["upperleg." + s] = rest * leg
+        for n, val in w.items():
+            if val > 1e-4:
+                g[n].add([v.index], val, "REPLACE")
 
 
 def build_takouba():
@@ -555,9 +647,10 @@ def main():
     for c in clothes:
         if c.name.startswith(("HawliWrap", "HawliKnot")):
             continue
-        transfer_weights(body, c, arm)
-        if c.name.startswith("Tunic"):
-            calm_hem(c)
+        if c.name.startswith("Daraa"):
+            daraa_weights(c)
+        else:
+            transfer_weights(body, c, arm)
         parent_to(c, arm)
     mesh = join([body] + head_parts + thumbs + clothes, "Boy")
     # body.parent was set by ARMATURE_AUTO; make sure one armature modifier

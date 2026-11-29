@@ -103,7 +103,7 @@ func _nearest_zone(p: Vector3) -> Array:
 
 
 func _prune() -> void:
-	_active = _active.filter(func(j: Jinn) -> bool: return is_instance_valid(j))
+	_active.assign(_active.filter(func(j) -> bool: return is_instance_valid(j)))
 
 
 func _has(kind: String) -> bool:

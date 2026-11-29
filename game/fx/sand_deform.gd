@@ -1,0 +1,230 @@
+class_name SandDeform
+extends Node3D
+## Localized dynamic heightmap for the journey sand (RDR2-style), following the
+## displacement technique of Flynsarmy/gd-snow-project (MIT): a dense mesh
+## displaced in its vertex shader by a texture that is stamped where the
+## character touches the ground, with fragment normals from a Sobel filter.
+## Added here: decay, wind, displaced rims, a moving window, slope-dependent
+## prominence, sword carving and a second, coarser field for long trails.
+##
+##   Hfinal = Hterrain + Hdef
+##   Hdef(t + dt) = Hdef(t) * exp(-lambda dt)   (+ wind advection, diffusion)
+##
+## Two world-aligned toroidal fields, updated on the GPU by ping-pong
+## SubViewports (sand_deform_update.gdshader), RGBA16F:
+##   near  24 m at 2.3 cm: displaces a dense 3.75 cm patch mesh around the boy
+##         (real depressions and rims; the base terrain discards under it)
+##   far  160 m at 16 cm: shades the base terrain (Sobel normals, disturbed
+##         sand) so a surf trail stays readable far behind
+## Every stamp goes to both. Collision is unchanged (visual only).
+## Same API as SandInteraction (group "sand_fx"), so existing callers work.
+
+const MAX_STAMPS := 32
+const HALF_LIFE := 50.0          # s: tracks fade by half in under a minute
+const WIND_SPEED := 0.012        # m/s downwind drift of the field
+const DIFFUSE_RATE := 0.05       # per second: rims slump, dents fill
+const PATCH_RES := 640           # vertices per side of the patch
+const WIND := Vector2(0.38, -0.925)
+
+class Field:
+	var span: float
+	var res: int
+	var vp: Array[SubViewport] = []
+	var mat: Array[ShaderMaterial] = []
+	var flip := 0
+	var center := Vector2.ZERO
+	var prev_center := Vector2.ZERO
+	var wind_acc := Vector2.ZERO
+	var recentre := 2.0
+
+	func texel() -> float:
+		return span / res
+
+	func texture() -> Texture2D:
+		return vp[flip].get_texture()
+
+
+var terrain: JourneyTerrain
+var follow: Node3D
+var patch: MeshInstance3D
+var near := Field.new()
+var far := Field.new()
+var stamps_sent := 0
+var _queue: Array = []
+
+
+func setup(t: JourneyTerrain, p_follow: Node3D, sand_material: ShaderMaterial) -> void:
+	terrain = t
+	follow = p_follow
+	add_to_group("sand_fx")
+	_make_field(near, 24.0, 1024, 1.5)
+	_make_field(far, 160.0, 1024, 8.0)
+	patch = MeshInstance3D.new()
+	patch.name = "DeformPatch"
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(near.span, near.span)
+	pm.subdivide_width = PATCH_RES - 2
+	pm.subdivide_depth = PATCH_RES - 2
+	patch.mesh = pm
+	var m := sand_material.duplicate() as ShaderMaterial
+	m.set_shader_parameter("is_patch", true)
+	patch.material_override = m
+	patch.custom_aabb = AABB(Vector3(-near.span, -200, -near.span), Vector3(near.span * 2, 400, near.span * 2))
+	patch.top_level = true
+	add_child(patch)
+	if follow:
+		var fp := Vector2(follow.global_position.x, follow.global_position.z)
+		for f in [near, far]:
+			f.center = _snap(f, fp)
+			f.prev_center = f.center
+	_publish()
+
+
+func _make_field(f: Field, span: float, res: int, recentre: float) -> void:
+	f.span = span
+	f.res = res
+	f.recentre = recentre
+	var shader := load("res://game/shaders/sand_deform_update.gdshader")
+	for i in 2:
+		var vp := SubViewport.new()
+		vp.size = Vector2i(res, res)
+		vp.use_hdr_2d = true
+		vp.transparent_bg = false
+		vp.disable_3d = true
+		vp.render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		var rect := ColorRect.new()
+		rect.size = Vector2(res, res)
+		rect.color = Color(0, 0, 0, 1)
+		var m := ShaderMaterial.new()
+		m.shader = shader
+		m.set_shader_parameter("res", float(res))
+		m.set_shader_parameter("span", span)
+		rect.material = m
+		vp.add_child(rect)
+		add_child(vp)
+		f.vp.append(vp)
+		f.mat.append(m)
+	f.mat[0].set_shader_parameter("prev", f.vp[1].get_texture())
+	f.mat[1].set_shader_parameter("prev", f.vp[0].get_texture())
+
+
+func _snap(f: Field, p: Vector2) -> Vector2:
+	var step := near.span / (PATCH_RES - 1) if f == near else f.texel()
+	return (p / step).round() * step
+
+
+func _publish() -> void:
+	RenderingServer.global_shader_parameter_set("sand_def", near.texture())
+	RenderingServer.global_shader_parameter_set("sand_def_rect", Vector4(near.center.x, near.center.y, near.span, 1.0))
+	RenderingServer.global_shader_parameter_set("sand_far", far.texture())
+	RenderingServer.global_shader_parameter_set("sand_far_rect", Vector4(far.center.x, far.center.y, far.span, 1.0))
+
+
+## Slope- and sand-dependent strength: subtle on flat or firm ground, full on
+## loose slip faces (owner: minimal on flats, more prominent on dunes).
+func prominence(world: Vector3) -> float:
+	if terrain == null:
+		return 1.0
+	var n := terrain.normal_at(world.x, world.z)
+	var slope := rad_to_deg(acos(clampf(n.y, -1.0, 1.0)))
+	var down := Vector2(n.x, n.z).normalized()
+	var loose := 1.0 if (down.dot(WIND) > 0.3 and slope > 18.0) else (0.75 if slope > 4.0 else 0.6)
+	return loose * lerpf(0.4, 1.0, smoothstep(3.0, 24.0, slope))
+
+
+func _downslope(world: Vector3) -> Vector2:
+	if terrain == null:
+		return Vector2.ZERO
+	var n := terrain.normal_at(world.x, world.z)
+	var d := Vector2(n.x, n.z)
+	return d.normalized() * clampf(d.length() * 2.0, 0.0, 1.0) if d.length() > 0.001 else Vector2.ZERO
+
+
+func _push(a: Vector4, b: Vector4, c: Vector4) -> void:
+	_queue.append([a, b, c])
+	stamps_sent += 1
+
+
+# --- API (SandInteraction compatible) ------------------------------------------
+
+## A footstep. depth: 1 = walking (about 1 cm on flat reg, 4 cm on a slip face).
+func footprint(world: Vector3, fwd: Vector3, depth: float = 1.0) -> void:
+	var s := prominence(world)
+	var d := 0.042 * depth * s
+	var f := Vector2(fwd.x, fwd.z).normalized()
+	if f.length() < 0.5:
+		f = Vector2(0, -1)
+	var ds := _downslope(world)
+	_push(Vector4(world.x, world.z, 0.0, d), Vector4(f.x, f.y, 0.13, 0.055), Vector4(ds.x, ds.y, d * 0.42, 0.0))
+
+
+## Old groove API (slides): a symmetric carve.
+func groove(a: Vector3, b: Vector3, width: float = 0.22, depth: float = 0.8) -> void:
+	carve(a, b, width, 0.03 * depth, 0.008, 0.0)
+
+
+## Sword carve from a to b. width/depth in metres before prominence; berm =
+## displaced sand height; side = +1 / -1 throws the berm to that side of the
+## segment (the outside of the turn), 0 = symmetric.
+func carve(a: Vector3, b: Vector3, width: float, depth: float, berm: float, side: float) -> void:
+	var s := prominence(b)
+	var ds := _downslope(b)
+	_push(Vector4(a.x, a.z, 1.0, depth * s), Vector4(b.x, b.z, width, berm * s), Vector4(ds.x, ds.y, 0.0, side))
+
+
+func crater(world: Vector3, radius: float = 0.4, depth: float = 1.0, rim_amt: float = 0.7) -> void:
+	var s := prominence(world)
+	var d := 0.05 * depth * s
+	_push(Vector4(world.x, world.z, 2.0, d), Vector4(0, 0, radius, 0), Vector4(0, 0, d * rim_amt * 0.5, 0))
+
+
+func _process(delta: float) -> void:
+	if near.vp.is_empty():
+		return
+	var batch := _queue.slice(0, MAX_STAMPS)
+	_queue = _queue.slice(MAX_STAMPS)
+	var a := PackedVector4Array()
+	var b := PackedVector4Array()
+	var c := PackedVector4Array()
+	a.resize(MAX_STAMPS)
+	b.resize(MAX_STAMPS)
+	c.resize(MAX_STAMPS)
+	for i in batch.size():
+		a[i] = batch[i][0]
+		b[i] = batch[i][1]
+		c[i] = batch[i][2]
+	var fp := Vector2.ZERO
+	if follow:
+		fp = Vector2(follow.global_position.x, follow.global_position.z)
+	for f in [near, far]:
+		_step(f, fp, delta, batch.size(), a, b, c)
+	patch.global_position = Vector3(near.center.x, 0.0, near.center.y)
+	_publish()
+
+
+func _step(f: Field, fp: Vector2, delta: float, count: int, a: PackedVector4Array, b: PackedVector4Array, c: PackedVector4Array) -> void:
+	if follow and fp.distance_to(f.center) > f.recentre:
+		f.center = _snap(f, fp)
+	f.flip = 1 - f.flip
+	var m := f.mat[f.flip]
+	m.set_shader_parameter("center", f.center)
+	m.set_shader_parameter("prev_center", f.prev_center)
+	m.set_shader_parameter("decay", exp(-log(2.0) / HALF_LIFE * delta))
+	m.set_shader_parameter("dist_decay", exp(-log(2.0) / (HALF_LIFE * 0.7) * delta))
+	# advect in whole-texel steps (no per-frame bilinear blur)
+	f.wind_acc += WIND * WIND_SPEED * delta / f.texel()
+	var shift := Vector2.ZERO
+	if f.wind_acc.length() >= 1.0:
+		shift = f.wind_acc.round()
+		f.wind_acc -= shift
+	m.set_shader_parameter("wind_shift", shift)
+	# diffusion per second is defined in metres^2, so scale by texel area
+	var k := 1.0 - exp(-DIFFUSE_RATE * delta * pow(0.0234 / f.texel(), 2.0))
+	m.set_shader_parameter("diffuse", clampf(k, 0.0, 0.5))
+	m.set_shader_parameter("count", count)
+	m.set_shader_parameter("sa", a)
+	m.set_shader_parameter("sb", b)
+	m.set_shader_parameter("sc", c)
+	f.vp[f.flip].render_target_update_mode = SubViewport.UPDATE_ONCE
+	f.prev_center = f.center

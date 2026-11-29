@@ -6,13 +6,16 @@
 //
 // Dune normals carry the continuous sun reflection. Shallow ripples shade
 // the diffuse surface, and sparse mineral facets add a separate near glint.
+//
+// Journey demo additions: no pixel-art paths; the deformation patch
+// (is_patch) rebuilds the surface from the baked terrain heights and adds the
+// dynamic deformation field (SandDeform): real depressions and rims, Sobel
+// normals (after Flynsarmy/gd-snow-project, MIT), disturbed sand shading.
 shader_type spatial;
 render_mode cull_back;
-#include "res://game/shaders/pixel_common.gdshaderinc"
 
 uniform vec4 sand_color : source_color = vec4(0.89, 0.65, 0.54, 1.0);
 uniform vec4 shadow_color : source_color = vec4(0.78, 0.54, 0.47, 1.0);
-uniform sampler2D sand_tex : source_color, filter_nearest_mipmap, repeat_enable;
 uniform float detail = 0.07;
 // diffuse contrast (Zucconi part 2)
 uniform float y_squash = 0.82;
@@ -53,7 +56,15 @@ uniform vec4 tone_light : source_color = vec4(1.04, 1.03, 1.02, 1.0);
 uniform vec4 pebble_light : source_color = vec4(0.85, 0.75, 0.7, 1.0);
 uniform vec4 pebble_dark : source_color = vec4(0.66, 0.52, 0.48, 1.0);
 uniform float pebble_density = 0.0;
-uniform bool pixel_mode = true;
+uniform bool is_patch = false;
+// baked terrain heights (JourneyTerrain) and the deformation field (SandDeform)
+global uniform sampler2D terrain_height : filter_nearest, repeat_disable;
+global uniform vec4 terrain_rect;     // origin x, z, size, samples per side
+global uniform sampler2D sand_def : filter_linear, repeat_enable;
+global uniform vec4 sand_def_rect;    // centre x, z, span, enabled
+global uniform sampler2D sand_far : filter_linear, repeat_enable;
+global uniform vec4 sand_far_rect;    // the coarse 160 m field (long trails)
+uniform float def_normal_gain = 1.0;
 // debug: 1 shows (N.L, N.H, grain visibility) as colour
 uniform float debug_spec = 0.0;
 
@@ -67,6 +78,56 @@ varying vec3 v_flake_normal;
 varying float v_flake;
 varying float v_unresolved;
 varying float v_wet;
+varying float v_patch_fade;
+
+float th(ivec2 c) {
+	int n = int(terrain_rect.w);
+	return texelFetch(terrain_height, clamp(c, ivec2(0), ivec2(n - 1)), 0).r;
+}
+
+float cr(float p0, float p1, float p2, float p3, float t) {
+	return p1 + 0.5 * t * (p2 - p0 + t * (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3 + t * (3.0 * (p1 - p2) + p3 - p0)));
+}
+
+// bicubic (Catmull-Rom) height, same as JourneyTerrain.height()
+float terrain_bicubic(vec2 xz) {
+	float cell = terrain_rect.z / (terrain_rect.w - 1.0);
+	vec2 f = (xz - terrain_rect.xy) / cell;
+	ivec2 i = ivec2(floor(f));
+	vec2 t = f - vec2(i);
+	float r[4];
+	for (int k = 0; k < 4; k++) {
+		int j = i.y - 1 + k;
+		r[k] = cr(th(ivec2(i.x - 1, j)), th(ivec2(i.x, j)), th(ivec2(i.x + 1, j)), th(ivec2(i.x + 2, j)), t.x);
+	}
+	return cr(r[0], r[1], r[2], r[3], t.y);
+}
+
+// the base mesh's own triangles (diagonal from (i+1, j) to (i, j+1))
+float terrain_linear(vec2 xz) {
+	float cell = terrain_rect.z / (terrain_rect.w - 1.0);
+	vec2 f = (xz - terrain_rect.xy) / cell;
+	ivec2 i = ivec2(floor(f));
+	vec2 t = f - vec2(i);
+	float h00 = th(i), h10 = th(i + ivec2(1, 0)), h01 = th(i + ivec2(0, 1)), h11 = th(i + ivec2(1, 1));
+	if (t.x + t.y <= 1.0) return h00 + t.x * (h10 - h00) + t.y * (h01 - h00);
+	return h11 + (1.0 - t.x) * (h01 - h11) + (1.0 - t.y) * (h10 - h11);
+}
+
+// deformation (R height, G disturbance) faded toward the window edge
+vec2 def_at(vec2 xz) {
+	if (sand_def_rect.w < 0.5) return vec2(0.0);
+	vec2 d = abs(xz - sand_def_rect.xy) / (sand_def_rect.z * 0.5);
+	float fade = 1.0 - smoothstep(0.78, 0.94, max(d.x, d.y));
+	return texture(sand_def, xz / sand_def_rect.z).rg * fade;
+}
+
+vec2 far_at(vec2 xz) {
+	if (sand_far_rect.w < 0.5) return vec2(0.0);
+	vec2 d = abs(xz - sand_far_rect.xy) / (sand_far_rect.z * 0.5);
+	float fade = 1.0 - smoothstep(0.8, 0.96, max(d.x, d.y));
+	return texture(sand_far, xz / sand_far_rect.z).rg * fade;
+}
 
 // height (m) and compaction of the interaction mask at a world point
 vec2 track_at(vec2 xz) {
@@ -122,6 +183,24 @@ vec2 ripple_grad(vec2 p, vec2 d, float freq) {
 void vertex() {
 	world_p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_n = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	v_patch_fade = 0.0;
+	if (is_patch && terrain_rect.w > 1.0) {
+		// rebuild the surface: bicubic inside, the base mesh's exact triangles
+		// at the rim of the patch (no crack), plus the deformation field
+		vec2 xz = world_p.xz;
+		vec2 dd = abs(xz - sand_def_rect.xy) / (sand_def_rect.z * 0.5);
+		float edge = smoothstep(0.86, 0.97, max(dd.x, dd.y));
+		float hb = mix(terrain_bicubic(xz), terrain_linear(xz), edge);
+		float e = 0.25;
+		float hx = terrain_bicubic(xz + vec2(e, 0.0)) - terrain_bicubic(xz - vec2(e, 0.0));
+		float hz = terrain_bicubic(xz + vec2(0.0, e)) - terrain_bicubic(xz - vec2(0.0, e));
+		vec2 df = def_at(xz);
+		VERTEX.y = hb + df.x;
+		NORMAL = normalize(vec3(-hx, 2.0 * e, -hz));
+		world_p = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		world_n = NORMAL;
+		v_patch_fade = 1.0 - edge;
+	}
 	v_transfer = vec3(0.0);
 	if (terrain_span > 0.0) {
 		vec2 count = vec2(textureSize(terrain_transfer, 0));
@@ -131,6 +210,11 @@ void vertex() {
 }
 
 void fragment() {
+	// the deformation patch draws the ground around the player
+	if (!is_patch && sand_def_rect.w > 0.5) {
+		vec2 dd = abs(world_p.xz - sand_def_rect.xy);
+		if (max(dd.x, dd.y) < sand_def_rect.z * 0.5 - 0.02) discard;
+	}
 	vec3 n = normalize(world_n);
 	vec2 wind = normalize(wind_dir);
 	// damp ground near the oasis: darker, no ripples, no glitter
@@ -152,6 +236,29 @@ void fragment() {
 	g *= ripple_strength * ripple_vis * (1.0 - wet) * flat_
 		* mix(0.18, 1.0, vnoise(world_p.xz * 0.12));
 	vec3 mn = n;
+	// dynamic deformation: Sobel normal of Hdef (gd-snow technique) on the patch
+	float disturbed = 0.0;
+	float rim_light = 0.0;
+	if (!is_patch && sand_far_rect.w > 0.5) {
+		// long trails on the base terrain: shading only (normals, disturbance)
+		float s = sand_far_rect.z / 1024.0;
+		float gx = far_at(world_p.xz + vec2(s, 0.0)).x - far_at(world_p.xz - vec2(s, 0.0)).x;
+		float gz = far_at(world_p.xz + vec2(0.0, s)).x - far_at(world_p.xz - vec2(0.0, s)).x;
+		mn = normalize(mn + vec3(-gx, 0.0, -gz) / (2.0 * s) * def_normal_gain);
+		disturbed = far_at(world_p.xz).y;
+	}
+	if (is_patch) {
+		float s = sand_def_rect.z / 1024.0;
+		float h00 = def_at(world_p.xz + vec2(-s, -s)).x, h10 = def_at(world_p.xz + vec2(0.0, -s)).x, h20 = def_at(world_p.xz + vec2(s, -s)).x;
+		float h01 = def_at(world_p.xz + vec2(-s, 0.0)).x, h21 = def_at(world_p.xz + vec2(s, 0.0)).x;
+		float h02 = def_at(world_p.xz + vec2(-s, s)).x, h12 = def_at(world_p.xz + vec2(0.0, s)).x, h22 = def_at(world_p.xz + vec2(s, s)).x;
+		float gx = ((h20 + 2.0 * h21 + h22) - (h00 + 2.0 * h01 + h02)) / (8.0 * s);
+		float gz = ((h02 + 2.0 * h12 + h22) - (h00 + 2.0 * h10 + h20)) / (8.0 * s);
+		mn = normalize(mn + vec3(-gx, 0.0, -gz) * def_normal_gain);
+		vec2 df = def_at(world_p.xz);
+		disturbed = df.y * v_patch_fade;
+		rim_light = clamp(df.x * 25.0, 0.0, 1.0);
+	}
 	// footprints / grooves / craters: normal from the mask's height gradient
 	float e = sand_mask_rect.z / 256.0;
 	vec2 tr = track_at(world_p.xz);
@@ -163,7 +270,8 @@ void fragment() {
 		comp = tr.y;
 	}
 	v_macro = mn;
-	mn = normalize(mn + vec3(-g.x, 0.0, -g.y));
+	comp = max(comp, disturbed);
+	mn = normalize(mn + vec3(-g.x, 0.0, -g.y) * (1.0 - comp));
 	// One jittered facet per cell. Its location and tilt stay on the ground
 	// while the half-vector changes with the camera and the light.
 	vec3 t = normalize(cross(vec3(0.0, 0.0, 1.0), mn) + vec3(1e-4));
@@ -192,34 +300,21 @@ void fragment() {
 	float primary = flake_image(q, dx, dy, core);
 	float satellite = flake_image(q - 0.10 * (facet.xy - 0.5), dx, dy, core * 0.68);
 	v_flake = (primary + 0.55 * satellite) * (1.0 - smoothstep(0.32, 0.87, fp_mica))
-		* (1.0 - wet) * (1.0 - comp) * smoothstep(0.18, 0.5, facet.z);
+		* (1.0 - wet) * (1.0 - comp) * smoothstep(0.62, 0.9, facet.z);   // sparse: a few fine glints
 	vec2 tilt2 = (facet.xy * 2.0 - 1.0) * 1.05;
 	v_flake_normal = normalize(n + t * tilt2.x + b * tilt2.y);
-	// albedo: smooth warm sand, faint pixel micro-detail, broad soft drifts
+	// albedo: smooth warm sand, fine grain variation, broad soft drifts
 	vec3 base = sand_color.rgb;
-	if (pixel_mode) {
-		vec3 tex = texture(sand_tex, pixel_uv(world_p, vec3(0.0, 1.0, 0.0), 128.0)).rgb / vec3(0.839, 0.745, 0.58);
-		base *= mix(vec3(1.0), tex, detail);
-	}
-	base *= mix(0.98, 1.02, vnoise(world_p.xz * 0.035));
+	base *= 1.0 + detail * (vnoise(world_p.xz * 23.0) - 0.5) * (1.0 - smoothstep(0.02, 0.2, fp));
+	base *= mix(0.97, 1.03, vnoise(world_p.xz * 0.035));
 	if (wet > 0.0) {
 		float m = vnoise(world_p.xz * 0.55 + 41.0);
 		vec3 ground = mix(soil.rgb, moss.rgb, smoothstep(0.55, 0.7, m));
 		base = mix(base, ground, smoothstep(0.0, 0.7, wet));
 	}
-	if (pebble_density > 0.0) {
-		vec2 tc = floor(world_p.xz * PIXELS_PER_METRE);
-		vec2 pc = floor(tc / 6.0);
-		vec3 hp = hash33(vec3(pc, 7.0));
-		if (hp.x < pebble_density) {
-			vec2 lp = tc - pc * 6.0 - floor(1.0 + hp.yz * 3.0);
-			if (abs(lp.x) + abs(lp.y) <= 0.0 || (lp.x >= 0.0 && lp.x <= 1.0 && lp.y == 0.0)) {
-				base = lp.y < 0.0 ? pebble_light.rgb : pebble_dark.rgb;
-			}
-		}
-	}
-	// compacted sand in prints is a touch darker and smoother
-	base *= 1.0 - 0.2 * comp;
+	// disturbed sand in prints and carves: darker, the thrown rims a touch lighter
+	base *= 1.0 - 0.14 * comp;
+	base *= 1.0 + 0.05 * rim_light;
 	if (debug_spec > 1.5) {
 		base = vec3(tr.y, 0.5 + tr.x * 12.0, sand_mask_rect.w);
 	}
