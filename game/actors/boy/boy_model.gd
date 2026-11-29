@@ -617,8 +617,8 @@ func _build_glow() -> void:
 	_glow_light.position = Vector3(0, 0.75, 0)
 	sword.add_child(_glow_light)
 	_glow_motes = GPUParticles3D.new()
-	_glow_motes.amount = 60
-	_glow_motes.lifetime = 0.9
+	_glow_motes.amount = 40
+	_glow_motes.lifetime = 0.7
 	_glow_motes.local_coords = false
 	_glow_motes.emitting = false
 	var pm := ParticleProcessMaterial.new()
@@ -640,13 +640,29 @@ func _build_glow() -> void:
 	pm.color_ramp = ft
 	_glow_motes.process_material = pm
 	var q := QuadMesh.new()
-	q.size = Vector2(0.035, 0.035)
+	q.size = Vector2(0.03, 0.03)
 	var mm := StandardMaterial3D.new()
 	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	mm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mm.vertex_color_use_as_albedo = true
+	# a soft round glint: untextured quads drifted past the camera as big
+	# flat white squares
+	var mg := Gradient.new()
+	mg.set_color(0, Color(1, 1, 1, 1))
+	mg.add_point(0.35, Color(1, 1, 1, 0.5))
+	mg.set_color(mg.get_point_count() - 1, Color(1, 1, 1, 0))
+	var mt := GradientTexture2D.new()
+	mt.gradient = mg
+	mt.fill = GradientTexture2D.FILL_RADIAL
+	mt.fill_from = Vector2(0.5, 0.5)
+	mt.fill_to = Vector2(0.5, 0.0)
+	mt.width = 32
+	mt.height = 32
+	mm.albedo_texture = mt
+	mm.proximity_fade_enabled = true
+	mm.proximity_fade_distance = 0.4
 	q.material = mm
 	_glow_motes.draw_pass_1 = q
 	_glow_motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -722,7 +738,9 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 	var a_right := a_loc.x
 	var air := load < 0.5
 	var g_eff := RIDER_G * maxf(load, 0.6)
-	var bank_goal := 0.0 if air else clampf(atan2(a_right, g_eff), -0.75, 0.75)
+	# 70% of the physical lean, capped: at gameplay camera height a full
+	# 1.1 g carve angle (48 deg) read as falling over
+	var bank_goal := 0.0 if air else clampf(atan2(a_right, g_eff) * 0.7, -0.56, 0.56)
 	var fa_goal := 0.0 if air else clampf(atan2(a_fwd, g_eff) * 0.85, -0.4, 0.4)
 	fa_goal -= 0.22 * surf_brake    # brake: sit back on the tail
 	_fa_goal = lerpf(_fa_goal, fa_goal, 1.0 - exp(-delta / FA_REACT))
@@ -745,7 +763,7 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 		_knee_v += k_acc * h
 		_knee += _knee_v * h
 	_fa = clampf(_fa, -0.5, 0.5)
-	_bank = clampf(_bank, -0.8, 0.8)
+	_bank = clampf(_bank, -0.62, 0.62)
 	_knee = clampf(_knee, 0.0, 1.0)
 	var drop := 0.06 + _knee * 0.13
 	var stance := Basis(Vector3.UP, -PI * 0.5)
@@ -759,7 +777,7 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 	_balance.lean = _bank
 	_balance.crouch = _knee
 	_balance.brake = surf_brake
-	_balance.pitch = _fa * 0.6
+	_balance.pitch = _fa * 0.4
 	_balance.flail_fa = clampf((_fa_goal - _fa) * 3.0, -1.0, 1.0)
 	_balance.flail_bank = clampf(_bank_v * 0.12, -1.0, 1.0)
 	_foot_l.position = Vector3(0.02, 0.1, -STANCE)
