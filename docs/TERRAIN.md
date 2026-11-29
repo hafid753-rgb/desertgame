@@ -166,3 +166,21 @@ Pixel-art assets remain only in The Room (`game/main.tscn`).
 - `tools/sand_shots.tscn` (run with `--fixed-fps 30`): prints on flat sand and on a slip face, a carved S-turn, and the same trail after 50 s, plus deformation field dumps.
 - `tools/journey_shots.tscn`: stills at each part of the route and time of day.
 - `tests/journey_test.tscn`: 33 headless checks covering the bake, surf physics, prints and carving, wells, astronomy and jinn.
+
+
+## 6. Third-party CC0 assets (journey)
+
+All found on GitHub (the only asset host reachable from the build container),
+each with a CREDITS.md next to it in `game/art/third_party/`:
+
+| Asset | Source | License | Use |
+|---|---|---|---|
+| Mannyquin body + DEF humanoid skeleton | [Cat's Godot 4 Souls-Like Template](https://github.com/fruitiestpunch/cats-godot4-modular-souls-like-template) | Unlicense / CC0 | base of the boy (tools/blender/build_boy2.py) |
+| MeleeLib (85 retargeted clips) | same | Unlicense / CC0 | heavy two-handed combo, charge/release, rolls, guard/parry, hurt/death, landings, ladder climbing |
+| Rocks, stones, bushes, jars | [Polygonal Mind CC0 (GLB)](https://github.com/ToxSam/cc0-models-Polygonal-Mind) | CC0 | sandstone formations, scatter, pottery at the wells and ksour |
+| Dead trees, stones, dry bushes | [flo-bit Low Poly Nature Pack](https://github.com/flo-bit/low-poly-asset-packs) | CC0 | reg scatter |
+
+The daraa: no CC0 poncho was reachable (Arweave/itch/OpenGameArt are blocked here),
+so a poncho is modelled as a rectangle with a head opening, draped over the A-posed
+body by Blender's cloth simulation, then styled as a daraa (V-neck, embroidery,
+pocket, hem band) and skinned by weight transfer.
