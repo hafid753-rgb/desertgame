@@ -175,8 +175,8 @@ func _tour() -> void:
 	await _dolly(_ground(60, 560, 38), _ground(14, 478, 4), _ground(-20, 380, 0), p.global_position + Vector3(0, 1, 0), 6.0)
 
 	# the boy: draped daraa, hawli, takouba
-	_caption("The boy", "daraa draped as cloth on a humanoid rig; hawli, serwal, babouches, an oversized takouba", 3.0)
-	await _orbit(Vector3.ZERO, 2.6, 0.5, 0.4, 2.4, 4.5, p)
+	_caption("The boy", "poncho cloth-draped and styled as a daraa; hawli, serwal, babouches; takouba from a free CC0 two-hander", 3.0)
+	await _orbit(Vector3.ZERO, 2.6, 0.45, -2.5, -0.65, 5.0, p)   # sweep across his front (he faces -Z)
 
 	# 2. footprints on the reg
 	print("TOUR stage 2")
@@ -321,6 +321,37 @@ func _tour() -> void:
 		await _press("attack")
 		await _wait(0.42)
 	await _wait(0.8)
+	# a pack: three shades share one attack token; the rest hold a ring
+	_caption("A pack, one at a time", "an attack token: one jinn strikes, the others circle and wait their turn", 3.0)
+	var pack: Array[Jinn] = []
+	for k in 3:
+		var a := TAU * k / 3.0 + 0.4
+		var sj: Jinn = j.director._spawn("shade")
+		sj.global_position = _ground(p.global_position.x + cos(a) * 6.0, p.global_position.z + sin(a) * 6.0)
+		pack.append(sj)
+	_chase(0.6, -0.42, 7.5)
+	await _wait(2.2)
+	var t_end := 9.0
+	var tt := 0.0
+	while tt < t_end:
+		var acted := false
+		for sj in pack:
+			if not is_instance_valid(sj) or sj.is_dead():
+				continue
+			if sj.state == Jinn.S.TELEGRAPH and sj.state_time >= sj.telegraph_time(sj.current) - 0.1:
+				p.look_at(Vector3(sj.global_position.x, p.global_position.y, sj.global_position.z))
+				GameInput.press("dodge")
+				await _wait(0.35)
+				GameInput.release("dodge")
+				for c in 2:
+					await _press("attack")
+					await _wait(0.4)
+				tt += 1.15
+				acted = true
+				break
+		if not acted:
+			await _wait(0.05)
+			tt += 0.05
 	print("TOUR fight stats ", p.stats, " kills ", j.director.jinn_kills, " hp ", p.hp)
 	for jj in j.director._active:
 		if is_instance_valid(jj) and not jj.is_dead():

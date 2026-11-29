@@ -16,7 +16,7 @@ extends Node3D
 
 const BOY_PATH := "res://game/art/boy/boy2.glb"
 const LIB_PATH := "res://game/art/third_party/souls_like/melee_lib.res"
-const SWORD_PATH := "res://game/art/boy/takouba.glb"
+const SWORD_PATH := "res://game/art/third_party/kaykit/takouba_kaykit.glb"   # KayKit CC0 two-hander, reshaped
 const LOOPS: Array[String] = ["LightIdle", "HeavyIdle", "LightWalking", "HeavyWalking", "LightRunning",
 	"HeavyRunning", "Sprint", "Guarding", "LightFalling", "HeavyFalling", "InjuredIdle", "Ladder_Climbing02",
 	"HeavyStrafeL", "HeavyStrafeR"]
@@ -160,8 +160,11 @@ func _assign(mi: MeshInstance3D) -> void:
 
 func _build_sword() -> void:
 	sword = (load(SWORD_PATH) as PackedScene).instantiate()
-	for mi in sword.find_children("*", "MeshInstance3D", true, false):
-		_assign(mi as MeshInstance3D)
+	# keep the KayKit blade's own painted texture; only the old procedural
+	# takouba relies on the toon cloth/metal materials
+	if not SWORD_PATH.contains("third_party"):
+		for mi in sword.find_children("*", "MeshInstance3D", true, false):
+			_assign(mi as MeshInstance3D)
 	_sword_back = _attach("UpperChest")
 	_sword_hand = _attach("RightHand")
 	var desired := Transform3D(Basis(Vector3.BACK, PI - BACK_ANGLE), BACK_GRIP)
@@ -496,25 +499,38 @@ func _watch_reactions() -> void:
 
 
 func _update_trail() -> void:
-	# sample the blade (grip to tip) while the trail is on; fade the ribbon
+	# sample the blade (grip to tip) while the trail is on; between frames the
+	# blade swings around the hand, so fill the gap with slerped substeps
+	# (a straight lerp between two 30 fps samples reads as a flat card)
+	const LIFE := 0.2
 	if _trail_on and sword.is_inside_tree():
-		var base := sword.global_transform * Vector3(0, 0.3, 0)
-		var tip := sword.global_transform * Vector3(0, 1.28, 0)
+		var base := sword.global_transform * Vector3(0, 0.36, 0)
+		var tip := sword.global_transform * Vector3(0, 1.3, 0)
 		_trail_pts.append([base, tip, _t])
-	while not _trail_pts.is_empty() and _t - float(_trail_pts[0][2]) > 0.16:
+	while not _trail_pts.is_empty() and _t - float(_trail_pts[0][2]) > LIFE:
 		_trail_pts.pop_front()
 	_trail_mesh.clear_surfaces()
 	if _trail_pts.size() < 2:
 		return
 	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	for i in _trail_pts.size():
-		var p: Array = _trail_pts[i]
-		var age := clampf((_t - float(p[2])) / 0.16, 0.0, 1.0)
-		var a := (1.0 - age) * (1.0 - age)
-		_trail_mesh.surface_set_color(Color(1.0, 0.9, 0.7, a * 0.15))
-		_trail_mesh.surface_add_vertex(p[0])
-		_trail_mesh.surface_set_color(Color(1.0, 0.95, 0.85, a * 0.85))
-		_trail_mesh.surface_add_vertex(p[1])
+	var n := _trail_pts.size()
+	for i in n - 1:
+		var p0: Array = _trail_pts[i]
+		var p1: Array = _trail_pts[i + 1]
+		var d0: Vector3 = p0[1] - p0[0]
+		var d1: Vector3 = p1[1] - p1[0]
+		var sub := 6 if i < n - 2 else 7
+		for k in sub:
+			var s := float(k) / 6.0
+			var b: Vector3 = (p0[0] as Vector3).lerp(p1[0], s)
+			var d := d0.slerp(d1, s) if d0.cross(d1).length() > 1e-5 else d0.lerp(d1, s)
+			var tt := lerpf(float(p0[2]), float(p1[2]), s)
+			var age := clampf((_t - tt) / LIFE, 0.0, 1.0)
+			var a := (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.15, 1.0 - age)
+			_trail_mesh.surface_set_color(Color(1.0, 0.86, 0.62, 0.0))
+			_trail_mesh.surface_add_vertex(b + d * 0.25)
+			_trail_mesh.surface_set_color(Color(1.0, 0.95, 0.85, a * 0.9))
+			_trail_mesh.surface_add_vertex(b + d * (1.0 + 0.04 * (1.0 - age)))
 	_trail_mesh.surface_end()
 
 

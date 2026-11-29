@@ -462,6 +462,41 @@ func _props() -> void:
 		var a := _rng.randf() * TAU
 		var p := empty_ksar_center + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(30, 45)
 		_prop([FB + "dead_tree_1.glb", FB + "dead_tree_3.glb"][k % 2], _ground(p), _rng.randf_range(0.5, 0.8), _rng.randf() * TAU, true)
+	# oasis: a grove of date palms around the pool, reeds of grass at the
+	# water's edge, broad-leaved plants and agave between the trunks
+	var palms := [FB + "palm_tree_1.glb", FB + "palm_tree_2.glb", FB + "palm_tree_3.glb"]
+	for k in 11:
+		var a := TAU * k / 11.0 + _rng.randf_range(-0.2, 0.2)
+		var p := oasis_center + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(7.0, 13.5)
+		_prop(palms[k % 3], _ground(p), _rng.randf_range(0.8, 1.25), _rng.randf() * TAU, true, 0.1)
+	for k in 46:
+		var a := _rng.randf() * TAU
+		var r := _rng.randf_range(5.4, 9.0) if k < 30 else _rng.randf_range(8.0, 15.0)
+		var p := oasis_center + Vector3(cos(a), 0, sin(a)) * r
+		var pick: String
+		if k < 30:
+			pick = [FB + "grass_1.glb", FB + "grass_2.glb", PM + "SmallGrass01.glb"][k % 3]
+		else:
+			pick = [FB + "plant_1.glb", FB + "plant_2.glb", PM + "Bush02.glb", PM + "Bush08.glb"][k % 4]
+		var sc := _rng.randf_range(1.6, 2.6) if pick.contains("grass_") else _rng.randf_range(0.55, 0.95)
+		_prop(pick, _ground(p), sc, _rng.randf() * TAU)
+	# a few lone palms and agave where the water table is near: the ksour
+	for c in [oasis_ksar_center, empty_ksar_center]:
+		for k in 4:
+			var a := _rng.randf() * TAU
+			var p: Vector3 = c + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(22, 34)
+			if k < 2 and c == oasis_ksar_center:
+				_prop(palms[_rng.randi() % 3], _ground(p), _rng.randf_range(0.7, 1.0), _rng.randf() * TAU, true, 0.1)
+			else:
+				_prop([PM + "Bush02.glb", PM + "Bush08.glb"][k % 2], _ground(p), _rng.randf_range(0.5, 0.8), _rng.randf() * TAU)
+	# agave in the interdune troughs
+	for k in 40:
+		var x := _rng.randf_range(-460, 460)
+		var z := _rng.randf_range(-460, 460)
+		if absf(z + 65.0) < 50.0 or terrain.normal_at(x, z).y < 0.97:
+			continue
+		_prop([PM + "Bush02.glb", PM + "Bush08.glb", FB + "plant_2.glb"][k % 3], _ground(Vector3(x, 0, z)),
+			_rng.randf_range(0.45, 0.75), _rng.randf() * TAU)
 	# pottery: water jars beside the wells and against ksar walls
 	for w in wells:
 		for k in 3:

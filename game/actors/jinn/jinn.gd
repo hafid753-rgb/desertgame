@@ -58,6 +58,11 @@ var home: Vector3 = Vector3.ZERO
 var aggro_radius: float = 1.0e9
 var subdued: bool = false
 var state: int = S.IDLE
+## Attack token: only one jinn per target telegraphs or strikes at a time;
+## the others keep their distance and circle, waiting their turn (the
+## souls-like "one at a time" rule, so a pack reads instead of swarming).
+static var _token: Dictionary = {}   # target instance id -> holder Jinn
+var _wait_time := 0.0
 var state_time: float = 0.0
 var current: String = ""
 var attack_hit_done: bool = false
@@ -302,9 +307,40 @@ func _physics_process(delta: float) -> void:
 	_animate(delta)
 
 
+func _has_token() -> bool:
+	if target == null:
+		return true
+	var h: Variant = _token.get(target.get_instance_id())
+	return h == self or h == null or not is_instance_valid(h) or (h as Jinn).is_dead() or not (h as Jinn)._fighting()
+
+
+func _fighting() -> bool:
+	return state == S.TELEGRAPH or state == S.ATTACK or state == S.RECOVER or state == S.STAGGER and _token.values().has(self)
+
+
+func _take_token() -> bool:
+	if not _has_token():
+		return false
+	if target:
+		_token[target.get_instance_id()] = self
+	return true
+
+
+func _release_token() -> void:
+	for k in _token.keys():
+		if _token[k] == self:
+			_token.erase(k)
+
+
+func _exit_tree() -> void:
+	_release_token()
+
+
 func _enter(s: int) -> void:
 	state = s
 	state_time = 0.0
+	if s != S.TELEGRAPH and s != S.ATTACK and s != S.RECOVER and s != S.STAGGER:
+		_release_token()
 	_ring.visible = s == S.TELEGRAPH
 	if s == S.CIRCLE:
 		circle_time = _rng.randf_range(0.8, 1.8)
@@ -319,11 +355,11 @@ func _tick_chase(delta: float) -> Vector3:
 		return Vector3.ZERO
 	var to := Combat.flat(target.global_position - global_position)
 	_face(to, 1.0 - exp(-6.0 * delta))
-	if to.length() < 3.2:
+	if to.length() < (5.2 if not _has_token() else 3.2):
 		_enter(S.CIRCLE)
 		return Vector3.ZERO
 	# from range: throw fire or step into the shadows
-	if ai_enabled and state_time > 1.0 and to.length() > 5.0 and to.length() < 13.0 and _range_cd <= 0.0 and attacks.has("fireball"):
+	if ai_enabled and state_time > 1.0 and to.length() > 5.0 and to.length() < 13.0 and _range_cd <= 0.0 and attacks.has("fireball") and _take_token():
 		_range_cd = 2.5
 		_begin_telegraph("vanish" if attacks.has("vanish") and _vanish_cd <= 0.0 and _rng.randf() < 0.3 else "fireball")
 		return Vector3.ZERO
@@ -338,16 +374,27 @@ func _tick_circle(delta: float) -> Vector3:
 	var dist := to.length()
 	_face(to, 1.0 - exp(-8.0 * delta))
 	var tangent := Vector3(-to.z, 0, to.x).normalized() * circle_dir
+	# waiting for the token: hold a wider ring and drift around the boy
+	var waiting := not _has_token()
+	var near := 4.6 if waiting else 2.6
+	var far := 5.6 if waiting else 3.4
 	var radial := 0.0
-	if dist > 3.4:
+	if dist > far:
 		radial = 1.0
-	elif dist < 2.6:
+	elif dist < near:
 		radial = -0.7
-	var h := (tangent + to.normalized() * radial).normalized() * CIRCLE_SPEED * chill_multiplier
-	if dist > 6.0:
+	var h := (tangent + to.normalized() * radial).normalized() * CIRCLE_SPEED * chill_multiplier * (0.75 if waiting else 1.0)
+	if dist > (9.0 if waiting else 6.0):
 		_enter(S.CHASE)
 	elif state_time >= circle_time and ai_enabled:
-		_begin_telegraph(_choose_attack(dist))
+		if _take_token():
+			_begin_telegraph(_choose_attack(dist))
+		else:
+			# feint now and then while waiting: a step in, then back to the ring
+			_wait_time += delta
+			if _wait_time > 1.6:
+				_wait_time = 0.0
+				circle_dir = -circle_dir
 	return h
 
 
@@ -378,6 +425,8 @@ func _choose_attack(dist: float) -> String:
 
 
 func _begin_telegraph(name: String) -> void:
+	if target:
+		_token[target.get_instance_id()] = self
 	current = name
 	attack_hit_done = false
 	last_result = ""
