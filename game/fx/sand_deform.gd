@@ -78,6 +78,12 @@ func setup(t: JourneyTerrain, p_follow: Node3D, sand_material: ShaderMaterial) -
 	patch.material_override = m
 	patch.custom_aabb = AABB(Vector3(-near.span, -200, -near.span), Vector3(near.span * 2, 400, near.span * 2))
 	patch.top_level = true
+	# the base terrain discards exactly sand_def_rect (set immediately); the
+	# patch must move in lockstep. With physics interpolation on, its
+	# transform lagged a frame on every recentre and a strip along the
+	# leading edges had no ground at all: the fog showed through as a grey V
+	# ahead of the boy every ~0.35 s at surf speed.
+	patch.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(patch)
 	if follow:
 		var fp := Vector2(follow.global_position.x, follow.global_position.z)
