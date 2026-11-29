@@ -72,8 +72,14 @@ func _physics_process(delta: float) -> void:
 	m.animate(delta, {"state": "SURF", "move": 0.0})
 	# side view: camera to the boy's right, level
 	var right := body.global_basis.x
-	cam.global_position = body.global_position + right * 3.4 + Vector3(0, 1.0, 0)
-	cam.look_at(body.global_position + Vector3(0, 0.8, 0))
+	if OS.has_environment("RIDER_CLOSE"):
+		# low, close, three-quarter from the front: feet on the blade
+		var fwd2 := -body.global_basis.z
+		cam.global_position = body.global_position + right * 1.0 + fwd2 * 0.9 + Vector3(0, 0.55, 0)
+		cam.look_at(body.global_position + Vector3(0, 0.15, 0))
+	else:
+		cam.global_position = body.global_position + right * 3.4 + Vector3(0, 1.0, 0)
+		cam.look_at(body.global_position + Vector3(0, 0.8, 0))
 	for k in shots:
 		if t >= k and not done.has(k):
 			done[k] = true

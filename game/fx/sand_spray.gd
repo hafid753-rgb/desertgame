@@ -33,6 +33,9 @@ var _wake: MeshInstance3D
 var _pts: Array = []        # [pos, side, width, born]
 var _t := 0.0
 var dust: GPUParticles3D
+## A big slow cloud that rolls up behind the board at speed (owner: a more
+## prominent sand cloud when speeding).
+var billow: GPUParticles3D
 const SWEEP_LIFE := 0.95
 const SWEEP_STEP := 0.09
 const PROFILE := 9
@@ -50,6 +53,7 @@ func _ready() -> void:
 	grains = _make(90, 0.65, Vector2(0.045, 0.045), Color(0.8, 0.6, 0.44, 0.95), false)
 	(grains.process_material as ParticleProcessMaterial).gravity = Vector3(0, -9.8, 0)
 	dust = _make_dust()
+	billow = _make_billow()
 	_sweep = MeshInstance3D.new()
 	_sweep.mesh = _sweep_mesh
 	_sweep.top_level = true
@@ -70,10 +74,35 @@ func _ready() -> void:
 	add_child(_wake)
 
 
+func _make_billow() -> GPUParticles3D:
+	var p := _make_dust()
+	p.amount = 60
+	p.lifetime = 3.4
+	p.visibility_aabb = AABB(Vector3(-25, -3, -25), Vector3(50, 14, 50))
+	var pm := p.process_material as ParticleProcessMaterial
+	pm.emission_sphere_radius = 0.5
+	pm.spread = 25.0
+	pm.initial_velocity_min = 0.6
+	pm.initial_velocity_max = 2.2
+	pm.gravity = Vector3(0, 0.45, 0)
+	pm.damping_min = 0.6
+	pm.damping_max = 1.2
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.93, 0.78, 0.62, 0.0))
+	fade.add_point(0.15, Color(0.93, 0.78, 0.62, 0.32))
+	fade.add_point(0.55, Color(0.92, 0.79, 0.66, 0.2))
+	fade.set_color(fade.get_point_count() - 1, Color(0.92, 0.8, 0.68, 0.0))
+	var ft := GradientTexture1D.new()
+	ft.gradient = fade
+	pm.color_ramp = ft
+	(p.draw_pass_1 as QuadMesh).size = Vector2(2.0, 2.0)
+	return p
+
+
 func _make_dust() -> GPUParticles3D:
 	var p := GPUParticles3D.new()
-	p.amount = 70
-	p.lifetime = 1.8
+	p.amount = 160
+	p.lifetime = 2.3
 	p.emitting = false
 	p.local_coords = false
 	p.visibility_aabb = AABB(Vector3(-12, -3, -12), Vector3(24, 10, 24))
@@ -96,7 +125,7 @@ func _make_dust() -> GPUParticles3D:
 	pm.scale_curve = gt
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.92, 0.76, 0.6, 0.0))
-	fade.add_point(0.12, Color(0.92, 0.76, 0.6, 0.42))
+	fade.add_point(0.12, Color(0.92, 0.76, 0.6, 0.55))
 	fade.set_color(fade.get_point_count() - 1, Color(0.92, 0.78, 0.64, 0.0))
 	var ft := GradientTexture1D.new()
 	ft.gradient = fade
@@ -121,7 +150,7 @@ func _make_dust() -> GPUParticles3D:
 	tex.fill_to = Vector2(0.5, 0.0)
 	m.albedo_texture = tex
 	var q := QuadMesh.new()
-	q.size = Vector2(0.9, 0.9)
+	q.size = Vector2(1.15, 1.15)
 	q.material = m
 	p.draw_pass_1 = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -227,9 +256,19 @@ func _process(delta: float) -> void:
 		pm.initial_velocity_min = 0.3 * v + 1.0
 		pm.initial_velocity_max = 0.55 * v + 2.0
 		pm.spread = lerpf(18.0, 6.0, carve)
-	dust.emitting = surfing and r > 0.08
-	dust.amount_ratio = clampf(r * 1.4, 0.0, 1.0)
-	(dust.process_material as ParticleProcessMaterial).direction = (back + Vector3(0, 0.6, 0)).normalized()
+	# speed makes the cloud: more, bigger puffs thrown back along the path,
+	# and above ~6 m/s a big billowing layer rolls up behind
+	var sp := smoothstep(4.0, 12.0, v)
+	dust.emitting = surfing and (r > 0.06 or sp > 0.1)
+	dust.amount_ratio = clampf(r * 1.2 + sp * 0.7, 0.0, 1.0)
+	var dpm := dust.process_material as ParticleProcessMaterial
+	dpm.direction = (back + Vector3(0, 0.6 - 0.3 * sp, 0)).normalized()
+	dpm.initial_velocity_min = 0.4 + 0.15 * v
+	dpm.initial_velocity_max = 1.4 + 0.3 * v
+	dpm.emission_sphere_radius = 0.25 + 0.3 * sp
+	billow.emitting = surfing and sp > 0.2
+	billow.amount_ratio = clampf(sp * 1.1, 0.0, 1.0)
+	(billow.process_material as ParticleProcessMaterial).direction = (back + Vector3(0, 0.5, 0)).normalized()
 	_update_wake(surfing, v, s)
 	_update_sweep(surfing, v, s, r, carve, outward)
 

@@ -30,7 +30,7 @@ func _ready() -> void:
 		await _oasis_section()
 	elif "surf_only" in OS.get_cmdline_user_args():
 		j.day_night.skip_to(0.62)
-		await _surf_section()
+		await _surf_section(true)
 		await _wait(0.5)
 	elif "fight_only" in OS.get_cmdline_user_args():
 		await _night_fight()
@@ -489,12 +489,15 @@ func _fight(foes: Array, seconds: float, heavy_opener: bool = false) -> void:
 
 
 ## 3. surfing a slip face (also recordable alone: -- surf_only)
-func _surf_section() -> void:
+func _surf_section(showcase: bool = false) -> void:
 	print("TOUR stage 3")
 	var face := _find_face(Vector2(-60, 400), 90.0)
 	var top := face + Vector3(0, 0, 3.5)
 	_place(top.x, top.z, 0.0)
 	await _wait(0.6)
+	if showcase:
+		_caption("The boy", "poncho daraa embroidered at the neck, tagelmust, leather sandals, amulet and bangles")
+		await _orbit(p.global_position + Vector3(0, 0.85, 0), 2.3, 0.35, 0.3, 2.5, 5.0, p)
 	_caption("Sword surfing", "the takouba hovers 50 cm up on a spring-damper field; it glows while it carries him")
 	# camera (and so the stick's "forward") down the fall line of the face
 	var fn := t.normal_at(face.x, face.z)
@@ -503,10 +506,12 @@ func _surf_section() -> void:
 	p.ground_vel = dn * 3.0
 	await _press("special")
 	GameInput.touch_move = Vector2(0, -0.9)
-	await _wait(1.6)
+	await _wait(1.6 if not showcase else 2.8)
 	_log_surf("straight")
+	if showcase:
+		_caption("Speed", "above 6 m/s the blade paints a streak of light; the sand cloud rolls up behind")
 	for k in 5:
-		GameInput.touch_move = Vector2(0.38 if k % 2 == 0 else -0.38, -0.9)
+		GameInput.touch_move = Vector2(0.38 if k % 2 == 0 else -0.38, -0.9) if not showcase else Vector2(0.2 if k % 2 == 0 else -0.2, -1.0)
 		await _wait(0.7)
 		_log_surf("carve %d" % k)
 	GameInput.touch_move = Vector2(0, -0.5)

@@ -32,7 +32,15 @@ var BACK_SWORD := Transform3D.IDENTITY
 ## In the right hand: blade out of the thumb side of the fist.
 var HAND_SWORD := Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, 0.08, 0.02))
 const STANCE := 0.24
-const BOARD_AT := Vector3(0, 0.035, 0.62)
+## Grip position when the takouba is the board: the blade (guard 0.3 m,
+## tip 1.3 m from the grip) is centred under the rider.
+const BOARD_AT := Vector3(0, 0.035, 0.8)
+## IK ankle targets: the foot's middle (not the ankle) over the blade's
+## centreline (toes point +X in the sideways stance, the foot's centre is
+## ~7 cm toe-ward of the ankle), the sandal sole on the blade's top face
+## (blade top ~0.05, sole 1.6 cm, ankle 8.7 cm above the sole).
+const FOOT_X := -0.07
+const FOOT_Y := 0.155
 const HAWLI := Color(0.15, 0.23, 0.53)   # matches the fitted wrap (#263A86)
 const HAWLI_TRIM := Color(0.29, 0.36, 0.63)
 const STRIDE := 0.62
@@ -519,6 +527,8 @@ func animate(delta: float, info: Dictionary) -> void:
 		attack_trail(false)
 	if surfing:
 		_surf_pose(delta, info)
+	elif not _streak_pts.is_empty():
+		_tick_streak(delta, 0.0)      # off the board: the light fades out
 	_update_trail()
 	_flash = maxf(0.0, _flash - delta * 6.0)
 	for m in _mats:
@@ -584,6 +594,88 @@ func _update_trail() -> void:
 			_trail_mesh.surface_set_color(Color(1.0, 0.95, 0.85, a * 0.9))
 			_trail_mesh.surface_add_vertex(b + d * (1.0 + 0.04 * (1.0 - age)))
 	_trail_mesh.surface_end()
+
+
+# --- Light streak behind the board at speed -------------------------------------
+# A long ribbon of the blade's light laid along the path (light painting):
+# soft cyan edges, a white-hot core, ~1 s of path so at 12 m/s it trails
+# ~12 m; it only appears above ~6 m/s and grows with speed.
+const STREAK_LIFE := 1.0
+const STREAK_STEP := 0.12
+var _streak_mesh := ImmediateMesh.new()
+var _streak: MeshInstance3D
+var _streak_pts: Array = []     # [pos, side, born, strength]
+var _streak_t := 0.0
+
+
+func _build_streak() -> void:
+	_streak = MeshInstance3D.new()
+	_streak.mesh = _streak_mesh
+	_streak.top_level = true
+	_streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_streak.extra_cull_margin = 200.0
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	m.no_depth_test = false
+	_streak.material_override = m
+	add_child(_streak)
+
+
+func _tick_streak(delta: float, speed: float) -> void:
+	if _streak == null:
+		_build_streak()
+	_streak_t += delta
+	var k := smoothstep(6.0, 13.0, speed) if surfing else 0.0
+	if k > 0.01 and sword.is_inside_tree():
+		# the board's rear: the guard end of the blade, at blade height
+		var at := sword.global_transform * Vector3(0, 0.45, 0)
+		var side := global_basis.x.normalized()
+		if _streak_pts.is_empty() or (_streak_pts[_streak_pts.size() - 1][0] as Vector3).distance_to(at) > STREAK_STEP:
+			_streak_pts.append([at, side, _streak_t, k])
+		else:
+			_streak_pts[_streak_pts.size() - 1][0] = at   # the head follows the blade
+	while not _streak_pts.is_empty() and _streak_t - float(_streak_pts[0][2]) > STREAK_LIFE:
+		_streak_pts.pop_front()
+	_streak_mesh.clear_surfaces()
+	var n := _streak_pts.size()
+	if n < 2:
+		return
+	_streak_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows: Array = []
+	for i in n:
+		var p: Array = _streak_pts[i]
+		var age := (_streak_t - float(p[2])) / STREAK_LIFE
+		var head := clampf(float(n - 1 - i) / 2.0, 0.0, 1.0)
+		var tail := 1.0 - age
+		var a := float(p[3]) * tail * tail * maxf(head, 0.35)
+		var w := 0.05 + 0.22 * (1.0 - tail * 0.5)        # spreads and softens as it ages
+		var c := 0.022 * tail + 0.006
+		var pos: Vector3 = p[0]
+		var sd: Vector3 = p[1]
+		rows.append([pos - sd * w, pos - sd * c, pos + sd * c, pos + sd * w, a])
+	var glow := Color(0.45, 0.9, 1.0)
+	var core := Color(0.92, 1.0, 1.0)
+	for i in n - 1:
+		var r0: Array = rows[i]
+		var r1: Array = rows[i + 1]
+		# columns: edge(0) -> core(1) -> core(2) -> edge(3)
+		var cols := [Color(glow, 0.0), Color(core, 1.0), Color(core, 1.0), Color(glow, 0.0)]
+		for j in 3:
+			var ca0: Color = cols[j]
+			var cb0: Color = cols[j + 1]
+			var a0: float = r0[4]
+			var a1: float = r1[4]
+			var mid := 0.55 if j != 1 else 1.0
+			var q := [[r0[j], ca0, a0], [r1[j], ca0, a1], [r1[j + 1], cb0, a1], [r0[j], ca0, a0], [r1[j + 1], cb0, a1], [r0[j + 1], cb0, a0]]
+			for e in q:
+				var cc: Color = e[1]
+				_streak_mesh.surface_set_color(Color(cc.r, cc.g, cc.b, cc.a * float(e[2]) * mid))
+				_streak_mesh.surface_add_vertex(e[0])
+	_streak_mesh.surface_end()
 
 
 # --- The takouba's glow while it carries the boy -------------------------------
@@ -770,7 +862,8 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 	# whole body pivots about the feet: bank about the board (travel) axis,
 	# fore-aft about the lateral axis; the trunk adds more on top (BoyBalance)
 	var tilt := Basis(Vector3(0, 0, 1), -_bank) * Basis(Vector3.RIGHT, -_fa * 0.5)
-	rig.transform = Transform3D(tilt * stance * Basis(Vector3.UP, PI), Vector3(0, 0.05 - drop, 0))
+	# +5 cm: the feet now stand ON the blade instead of 3 cm into it
+	rig.transform = Transform3D(tilt * stance * Basis(Vector3.UP, PI), Vector3(0, 0.1 - drop, 0))
 	# board directions in skeleton space for the upper-body layer
 	var sk_inv := skel.global_basis.orthonormalized().inverse()
 	_balance.nose = (sk_inv * -global_basis.z.normalized()).normalized()
@@ -780,10 +873,12 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 	_balance.pitch = _fa * 0.4
 	_balance.flail_fa = clampf((_fa_goal - _fa) * 3.0, -1.0, 1.0)
 	_balance.flail_bank = clampf(_bank_v * 0.12, -1.0, 1.0)
-	_foot_l.position = Vector3(0.02, 0.1, -STANCE)
-	_foot_r.position = Vector3(0.02, 0.1, STANCE)
-	_knee_l.position = Vector3(0.7, 0.5, -STANCE * 1.3)
-	_knee_r.position = Vector3(0.7, 0.5, STANCE * 1.3)
+	# feet ride the board: they follow its edge roll about the travel axis
+	var edge := Basis(Vector3(0, 0, 1), -_bank * 0.7)
+	_foot_l.position = edge * (Vector3(FOOT_X, FOOT_Y, -STANCE) - Vector3(0, BOARD_AT.y, 0)) + Vector3(0, BOARD_AT.y, 0)
+	_foot_r.position = edge * (Vector3(FOOT_X, FOOT_Y, STANCE) - Vector3(0, BOARD_AT.y, 0)) + Vector3(0, BOARD_AT.y, 0)
+	_knee_l.position = Vector3(0.7, 0.55, -STANCE * 1.3)
+	_knee_r.position = Vector3(0.7, 0.55, STANCE * 1.3)
 	# the board edges into the carve with the rider (roll about the travel
 	# axis) and the nose lifts a touch under hard thrust / drops when braking
 	sword.transform = Transform3D(Basis(Vector3(0, 0, 1), -_bank * 0.7) * Basis(Vector3.RIGHT, -_fa * 0.15) * Basis(Vector3.RIGHT, -PI / 2), BOARD_AT)
@@ -791,6 +886,7 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 	var head_m := to_local(skel.to_global(skel.get_bone_global_pose(hb).origin)) if hb >= 0 else Vector3.ZERO
 	rider_debug = {"head_fwd": -head_m.z, "a_fwd": a_fwd, "a_right": a_right, "load": load, "fa": _fa, "fa_goal": _fa_goal, "bank": _bank, "knee": _knee}
 	_tick_glow(delta, Vector3(v.x, 0, v.z).length())
+	_tick_streak(delta, Vector3(v.x, 0, v.z).length())
 
 
 func _footsteps(running: bool) -> void:

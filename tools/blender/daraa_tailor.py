@@ -541,6 +541,22 @@ def build_poncho(arm, body, colors):
                 v.co.x = math.copysign(half, v.co.x if abs(v.co.x) > 1e-4 else 1.0)
     _outward(bm, lambda v: Vector((v.co.x, v.co.y - neck.y, 0.0)))
     _clear_body(bm, body, 0.02)
+    # finer mesh around the neck so the vertex-colour embroidery is crisp
+    # (new vertices inherit the fold info of their nearest original vertex)
+    from mathutils.kdtree import KDTree
+    orig = [v for v in bm.verts if v in info]
+    kd = KDTree(len(orig))
+    for k, v in enumerate(orig):
+        kd.insert(v.co, k)
+    kd.balance()
+    region = [f for f in bm.faces if f.calc_center_median().z > v_bot - 0.14
+              and Vector((f.calc_center_median().x, f.calc_center_median().y - neck.y, 0)).length < 0.2]
+    edges = list({e for f in region for e in f.edges})
+    bmesh.ops.subdivide_edges(bm, edges=edges, cuts=2, use_grid_fill=True)
+    for v in bm.verts:
+        if v not in info:
+            co, k, dist = kd.find(v.co)
+            info[v] = info[orig[k]]
     D, SH, G = colors["DARAA"], colors["SHADE"], colors["GOLD"]
     IND = colors.get("INDIGO", (0.08, 0.12, 0.32, 1.0))
     pz0, pz1 = chest.z - 0.19, chest.z - 0.06
@@ -550,23 +566,25 @@ def build_poncho(arm, body, colors):
         p = v.co
         front = p.y < neck.y
         col = D
+        # owner: embroidery at the NECK only; the body and hem stay one colour.
+        # A gold V border with an indigo inner line and gold dots, a collar
+        # band all round the neck opening, and a chain of small diamonds
+        # running down from the point of the V.
         if front and v_bot - 0.02 < p.z < v_top + 0.01:
             half = 0.012 + 0.065 * (p.z - v_bot) / (v_top - v_bot)
-            if abs(abs(p.x) - half) < 0.016:
+            d = abs(abs(p.x) - half)
+            if d < 0.011:
                 col = G
-        if front and 0.035 < p.x < 0.15 and pz0 < p.z < pz1:
-            u = (p.x - 0.035) / 0.115
-            w = (p.z - pz0) / (pz1 - pz0)
-            if min(u, 1 - u, w, 1 - w) < 0.1 or (abs((u * 4) % 1.0 - 0.5) * 2 > w * 1.6 and w < 0.55):
+            elif 0.017 < d < 0.024:
+                col = IND
+            elif 0.03 < d < 0.04 and ((p.z - v_bot) / 0.022) % 1.0 < 0.45:
                 col = G
-        # woven bands following the hem: gold, indigo, gold
-        d = p.z - hem
-        if d < 0.022:
+        if p.z > v_top - 0.016 and (p - Vector((0.0, neck.y, p.z))).length < 0.16:
             col = G
-        elif 0.045 < d < 0.075:
-            col = IND
-        elif 0.09 < d < 0.105:
-            col = G
+        if front and v_bot - 0.11 < p.z < v_bot - 0.01:
+            f = ((v_bot - p.z) / 0.033) % 1.0
+            if abs(p.x) + abs(f - 0.5) * 0.034 < 0.017:
+                col = G if abs(p.x) + abs(f - 0.5) * 0.034 > 0.007 else IND
         k = 0.5 + 0.5 * crest
         tone = 0.9 + 0.12 * k
         ao = 1.0 - (1.0 - k) * 0.5 * min(1.0, s * 1.6)

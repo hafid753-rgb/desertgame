@@ -15,7 +15,7 @@ the template's 85 melee/traversal clips (MeleeLib) play on the boy directly.
     (body as collider), then styled as a daraa: V-neck, gold embroidery on the
     neck and the big chest pocket, hem band, pale bazin blue, open sides
   * hawli head wrap with an eye slit (the real eyes show through), serwal,
-    belgha babouches, sword strap
+    leather sandals, an amulet on a cord, wrist bangles
   * clothes are skinned by transferring weights from the body; the robe's
     lower part is calmed toward the hips so it swings instead of stretching
 
@@ -291,7 +291,7 @@ def build_extras(arm, body):
     kit.solid(collar, kit.HAWLI)
     kit.set_mat(collar, "cloth")
     parts.append(("transfer", collar))
-    # serwal and babouches
+    # serwal and sandals
     for side, sx in (("L", 1.0), ("R", -1.0)):
         th = bone_world(arm, "DEF-thigh." + side)
         kn = bone_world(arm, "DEF-shin." + side)
@@ -303,14 +303,13 @@ def build_extras(arm, body):
         kit.solid(leg, kit.SERWAL)
         kit.set_mat(leg, "cloth")
         parts.append(("transfer", leg))
-        heel = Vector((an.x, an.y + 0.045, 0.035))
-        mid2 = Vector((an.x, (an.y + toe.y) * 0.5, 0.035))
-        tip = Vector((an.x, toe.y + 0.01, 0.022))
-        shoe = kit.skin_tube("Babouche", [heel, mid2, tip], [(0, 1), (1, 2)],
-                             [(0.038, 0.034), (0.043, 0.036), (0.012, 0.012)], subsurf=2)
-        kit.paint(shoe, lambda p, n: kit.BABOUCHE_DARK if p.z < 0.012 else kit.BABOUCHE)
-        kit.set_mat(shoe, "skin")
-        parts.append(("transfer", shoe))
+        # owner: sandals, not babouches. A leather sole under the foot (the
+        # foot bones: sole at z 0, heel y +0.075, toe tip y -0.165) and three
+        # straps: toe thong, instep band, heel sling. Bare toes show.
+        for ob in build_sandal(an, sx):
+            kit.set_mat(ob, "skin")
+            parts.append(("transfer", ob))
+
     ch = bone_world(arm, "DEF-spine.003")
     hp = bone_world(arm, "DEF-hips")
     strap = kit.tube_along("Strap", Vector((-0.12, ch.y - 0.15, ch.z + 0.1)), Vector((0.17, hp.y - 0.19, hp.z + 0.05)),
@@ -349,6 +348,125 @@ def paint_eyes(arm, eyes):
                 ca.data[i].color = c
         me.color_attributes.active_color = ca
         print("EYES verts", len(me.vertices))
+
+
+SANDAL_SOLE = kit.srgb("#3E2516")
+SANDAL_STRAP = kit.srgb("#8A3B22")
+SILVER = kit.srgb("#C9CDD2")
+
+
+def _slab(name, outline, z0, z1):
+    """Extruded closed outline (list of (x, y)) between z0 and z1."""
+    bm = bmesh.new()
+    bot = [bm.verts.new((x, y, z0)) for x, y in outline]
+    top = [bm.verts.new((x, y, z1)) for x, y in outline]
+    n = len(outline)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((bot[i], bot[j], top[j], top[i]))
+    bm.faces.new(list(reversed(bot)))
+    bm.faces.new(top)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return kit.new_obj(name, bm)
+
+
+def build_sandal(an, sx):
+    cx = an.x + 0.004 * sx
+    heel_y, toe_y = 0.082, -0.172
+    out = []
+    pts = []
+    for i in range(28):
+        a = 2 * math.pi * i / 28
+        t = 0.5 - 0.5 * math.cos(a)              # 0 at the heel, 1 at the toe
+        y = heel_y + (toe_y - heel_y) * t
+        w = 0.036 + 0.014 * math.sin(math.pi * min(1.0, t * 1.25)) ** 0.8   # wider at the ball
+        if t > 0.85:
+            w *= 1.0 - (t - 0.85) / 0.15 * 0.45
+        pts.append((cx + math.sin(a) * w * sx * (1.0 if math.sin(a) * sx > 0 else 0.92), y))
+    sole = _slab("SandalSole", pts, -0.016, -0.002)
+    kit.paint(sole, lambda p, n: SANDAL_STRAP if p.z > -0.004 and n.z > 0.5 else SANDAL_SOLE)
+    out.append(sole)
+    inner = an.x - 0.026 * sx
+    outer = an.x + 0.03 * sx
+    straps = [
+        # toe thong: between the big toe and the second toe up to the instep
+        ([Vector((inner + 0.012 * sx, -0.128, 0.0)), Vector((inner + 0.016 * sx, -0.105, 0.03)),
+          Vector((an.x, -0.07, 0.05))], (0.0045, 0.0035)),
+        # instep band, over the arch
+        ([Vector((outer + 0.008 * sx, -0.07, 0.0)), Vector((outer, -0.068, 0.04)), Vector((an.x, -0.066, 0.06)),
+          Vector((inner, -0.064, 0.042)), Vector((inner - 0.008 * sx, -0.062, 0.0))], (0.008, 0.0035)),
+        # heel sling round the back of the ankle
+        ([Vector((outer + 0.006 * sx, 0.02, 0.012)), Vector((outer + 0.004 * sx, 0.06, 0.035)), Vector((an.x, 0.088, 0.04)),
+          Vector((inner - 0.004 * sx, 0.06, 0.035)), Vector((inner - 0.006 * sx, 0.02, 0.012))], (0.006, 0.0035)),
+    ]
+    for chain, r in straps:
+        st = kit.skin_tube("SandalStrap", chain, [(i, i + 1) for i in range(len(chain) - 1)], [r] * len(chain), subsurf=1)
+        kit.solid(st, SANDAL_STRAP)
+        out.append(st)
+    return out
+
+
+def _ring(name, centre, axis, r, minor, seg=20, mseg=6):
+    """Torus around `axis` through `centre`."""
+    bm = bmesh.new()
+    q = axis.normalized().to_track_quat("Z", "Y")
+    rings = []
+    for i in range(seg):
+        a = 2 * math.pi * i / seg
+        ring = []
+        for k in range(mseg):
+            b = 2 * math.pi * k / mseg
+            rr = r + minor * math.cos(b)
+            ring.append(bm.verts.new(centre + q @ Vector((math.cos(a) * rr, math.sin(a) * rr, minor * math.sin(b)))))
+        rings.append(ring)
+    for i in range(seg):
+        for k in range(mseg):
+            bm.faces.new((rings[i][k], rings[(i + 1) % seg][k], rings[(i + 1) % seg][(k + 1) % mseg], rings[i][(k + 1) % mseg]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = kit.new_obj(name, bm)
+    for pp in ob.data.polygons:
+        pp.use_smooth = True
+    return ob
+
+
+def build_details(arm, poncho):
+    """Small things that make him a person: a leather amulet (tcherot) on a
+    cord over the daraa, a silver bracelet and a leather wrist cord."""
+    parts = []
+    neck = bone_world(arm, "DEF-neck")
+    chest = bone_world(arm, "DEF-spine.003")
+    # amulet: a flat leather square with a silver plate, on the chest just
+    # below the V; cords run up to the neck (under the litham)
+    c = Vector((0.0, neck.y - 0.12, chest.z - 0.02))
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=Vector((0.042, 0.012, 0.048)), verts=bm.verts)
+    bmesh.ops.rotate(bm, cent=Vector(), matrix=Matrix.Rotation(math.radians(45), 3, "Y"), verts=bm.verts)
+    bmesh.ops.translate(bm, vec=c, verts=bm.verts)
+    am = kit.new_obj("Amulet", bm)
+    sub = am.modifiers.new("sub", "SUBSURF")
+    sub.levels = 1
+    kit.apply_mods(am)
+    kit.paint(am, lambda p, n: SILVER if n.y < -0.5 and abs(p.x - c.x) + abs(p.z - c.z) < 0.014 else kit.srgb("#5A3420"))
+    daraa_tailor.hug(am, poncho, 0.012)
+    parts.append(am)
+    top = am.matrix_world @ max((v.co for v in am.data.vertices), key=lambda v: v.z)
+    for sx in (1.0, -1.0):
+        cord = kit.skin_tube("AmuletCord", [top, Vector((0.035 * sx, neck.y - 0.1, neck.z - 0.02)),
+                                            Vector((0.06 * sx, neck.y - 0.04, neck.z + 0.03))], [(0, 1), (1, 2)],
+                             [(0.0025, 0.0025)] * 3, subsurf=1)
+        daraa_tailor.hug(cord, poncho, 0.006)
+        kit.solid(cord, kit.srgb("#2A1810"))
+        parts.append(cord)
+    # wrists: silver bangle on the right, a knotted leather cord on the left
+    for side, col, minor in (("R", SILVER, 0.0055), ("L", kit.srgb("#6A2E1A"), 0.004)):
+        f = bone_world(arm, "DEF-forearm." + side)
+        h = bone_world(arm, "DEF-hand." + side)
+        at = f.lerp(h, 0.9)
+        ring = _ring("Bangle", at, h - f, 0.034, minor)
+        kit.solid(ring, col)
+        parts.append(ring)
+    return parts
 
 
 def calm_hem(ob, hip_z):
@@ -407,9 +525,14 @@ def main():
                 bpy.data.objects.remove(ob, do_unlink=True)
             else:
                 daraa_tailor.hug(ob, poncho, 0.004)
+    for ob in build_details(arm, poncho):
+        kit.set_mat(ob, "skin")
+        extras.append(("transfer", ob))
     for kind, ob in extras:
         if ob.name.startswith("Serwal"):
             daraa_tailor.push_out(ob, body, 0.012)    # knees showed through
+        if ob.name.startswith("SandalStrap"):
+            daraa_tailor.push_out(ob, body, 0.004)    # straps rest on the skin
     to_join = []
     for kind, ob in extras:
         if kind == "head":
