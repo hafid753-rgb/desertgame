@@ -175,7 +175,7 @@ func _tour() -> void:
 	await _dolly(_ground(60, 560, 38), _ground(14, 478, 4), _ground(-20, 380, 0), p.global_position + Vector3(0, 1, 0), 6.0)
 
 	# the boy: draped daraa, hawli, takouba
-	_caption("The boy", "poncho cloth-draped and styled as a daraa; hawli, serwal, babouches; takouba from a free CC0 two-hander", 3.0)
+	_caption("The boy", "a poncho with the daraa's embroidery and woven bands; hawli, serwal, babouches; a CC0 two-handed takouba", 3.0)
 	await _orbit(Vector3.ZERO, 2.6, 0.45, -2.5, -0.65, 5.0, p)   # sweep across his front (he faces -Z)
 
 	# 2. footprints on the reg
@@ -194,7 +194,7 @@ func _tour() -> void:
 	var top := face + Vector3(0, 0, 3.5)
 	_place(top.x, top.z, 0.0)
 	await _wait(0.6)
-	_caption("Sword surfing", "gravity along the slope, friction, drag; carving costs speed")
+	_caption("Sword surfing", "the takouba hovers 50 cm up on a spring-damper field; it glows while it carries him")
 	_chase(0.0, -0.22, 4.6)
 	var fn := t.normal_at(top.x, top.z)
 	p.ground_vel = Vector3(fn.x, 0, fn.z).normalized() * 3.0
@@ -213,7 +213,7 @@ func _tour() -> void:
 
 	# 4. the carved trail
 	print("TOUR stage 4")
-	_caption("Carved trail", "width from the blade's edge, depth from load, berm on the outside of the turn")
+	_caption("Carving", "turn radius v\u00b2/a: the keel's grip limits it; skids cost speed; the field's cushion grooves the sand")
 	var trail_at := p.global_position
 	await _dolly(trail_at + Vector3(4, 4, 8), trail_at + Vector3(-3, 6, 14), trail_at + Vector3(0, 0, 3), trail_at + Vector3(0, 0, 8), 4.0)
 	await _press("special")
@@ -251,6 +251,33 @@ func _tour() -> void:
 	await _dolly(oc + Vector3(14, 2.2, 6), oc + Vector3(9, 1.4, 2), oc + Vector3(0, 0.5, 0), oc + Vector3(-4, 2.0, -3), 3.5)
 
 	# 8. sunset surf
+	# 7b. climbing a house of the living ksar
+	print("TOUR stage 7b")
+	var best := {}
+	for hh in (j.terrain.layout["ksars"][1]["houses"] as Array):
+		if not bool(hh.get("fallen", false)) and (best.is_empty() or float(hh["h"]) > float(best["h"])):
+			best = hh
+	if not best.is_empty():
+		j.day_night.skip_to(0.66)
+		var hx := float(best["x"])
+		var hz := float(best["z"]) + float(best["d"]) * 0.5 + 1.4
+		_place(hx, hz, 0.0)
+		_caption("Climbing", "push into a wall to grab it; mantle over the top", 3.0)
+		_chase(0.3, -0.12, 5.2)
+		await _wait(0.5)
+		GameInput.touch_move = Vector2(0, -1.0)
+		var mantled := false
+		for k in 80:
+			await _wait(0.1)
+			if p.state_name() == "MANTLE":
+				mantled = true
+			elif mantled:
+				break
+		GameInput.touch_move = Vector2.ZERO
+		print("TOUR climb state ", p.state_name(), " mantled ", mantled, " y ", p.global_position.y)
+		await _wait(1.2)
+		await _orbit(Vector3.ZERO, 6.5, 2.5, -2.3, -0.9, 3.0, p)
+
 	print("TOUR stage 8")
 	var face2 := _find_face(Vector2(30, -300), 90.0)
 	var top2 := face2 + Vector3(0, 0, 1.0)   # start on the face itself, not the flat above the brink

@@ -369,7 +369,7 @@ def thicken(ob, t=0.007):
     sol.thickness = t
     sol.offset = -1.0     # grow inward: the fitted surface stays outside
     sol.use_rim = True
-    sol.use_even_offset = True
+    sol.use_even_offset = False    # even offset spikes on near-degenerate hem faces
     sol.shell_vertex_group = "inner"
     ob.vertex_groups.new(name="inner")
     bpy.context.view_layer.objects.active = ob
@@ -446,3 +446,214 @@ def hug(ob, target, gap=0.01):
         # keep the strap's own thickness, but rest it on the cloth
         p = p - nrm * (d - gap - 0.011) if d > gap + 0.011 else p + nrm * (gap - d)
         v.co = ow.inverted() @ p
+
+
+# --- Poncho (owner: "I don't like this robe, try a poncho") ------------------------
+#
+# One piece of cloth over the head: a bell that falls from the collar over the
+# shoulders and the upper arms, its hem pointed front and back (a square of
+# cloth worn on the diagonal) and lifted at the sides where the forearms come
+# out. Styled like the daraa: pale bazin blue, gold-embroidered V-neck and
+# pocket, and woven bands above the hem. Under it a white cotton shirt
+# (narrow sleeves) and the serwal.
+
+PONCHO_SIDE_Z = 0.80      # hem height at the sides (forearms come out below)
+PONCHO_TIP_Z = 0.52       # hem height at the front and back points
+
+
+def _poncho_rings(arm, body):
+    neck = _bw(arm, "DEF-neck")
+    sh = _bw(arm, "DEF-upper_arm.L")
+    el = _bw(arm, "DEF-forearm.L")
+    top = neck.z + 0.025
+    zs = []
+    z = top
+    while z > PONCHO_TIP_Z - 0.02:
+        zs.append(z)
+        z -= 0.016
+    rings = []
+    for z in zs:
+        # bell: collar -> over the shoulder point -> past the elbows
+        if z > sh.z:
+            k = _smoothstep(top, sh.z, z)
+            rx = NECK_RX + (sh.x + 0.07 - NECK_RX) * math.sin(k * math.pi * 0.5)
+            ry = NECK_RY + (0.14 - NECK_RY) * math.sin(k * math.pi * 0.5)
+        else:
+            s = (sh.z - z) / (sh.z - PONCHO_TIP_Z)
+            rx = sh.x + 0.07 + (el.x + 0.09 - sh.x - 0.07) * min(1.0, s * 1.6) + 0.04 * s
+            ry = 0.14 + 0.1 * s ** 0.8
+        rings.append([z, rx, ry, neck.y * (1.0 - _smoothstep(top, sh.z, z)) + 0.01])
+    return rings
+
+
+def build_poncho(arm, body, colors):
+    rings = _poncho_rings(arm, body)
+    neck = _bw(arm, "DEF-neck")
+    chest = _bw(arm, "DEF-spine.003")
+    sh = _bw(arm, "DEF-upper_arm.L")
+    bm = bmesh.new()
+    grid = []
+    info = {}
+    nr = len(rings)
+    for j, (z, rx, ry, cy) in enumerate(rings):
+        row = []
+        for i in range(N_THETA):
+            th = 2 * math.pi * i / N_THETA
+            # hem line: low at front/back (|sin| = 1), high at the sides
+            hem = PONCHO_SIDE_Z + (PONCHO_TIP_Z - PONCHO_SIDE_Z) * abs(math.sin(th)) ** 1.6
+            x, y = _superellipse(th, rx, ry, 2.0)
+            s = max(0.0, (sh.z - z) / (sh.z - PONCHO_TIP_Z))
+            df, crest = _fold(th, z, s * 0.9)
+            r = math.hypot(x, y) + 1e-6
+            x += x / r * df
+            y += y / r * df
+            zz = max(z, hem)          # rows below the hem collapse onto it
+            v = bm.verts.new((x, y + cy, zz))
+            info[v] = (th, z, crest, s, hem)
+            row.append(v)
+        grid.append(row)
+    for j in range(nr - 1):
+        for i in range(N_THETA):
+            a, b = grid[j][i], grid[j][(i + 1) % N_THETA]
+            c, d = grid[j + 1][(i + 1) % N_THETA], grid[j + 1][i]
+            # drop faces entirely below the hem (collapsed)
+            if min(info[a][1], info[b][1]) < min(info[a][4], info[b][4]) - 0.017 and \
+               info[c][1] < info[c][4] - 0.017 and info[d][1] < info[d][4] - 0.017:
+                continue
+            bm.faces.new((a, d, c, b))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.004)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=0.002)
+    v_top = neck.z + 0.03
+    v_bot = chest.z - 0.04
+    kill = []
+    for f in bm.faces:
+        c = f.calc_center_median()
+        if c.y < neck.y and v_bot < c.z < v_top:
+            half = 0.012 + 0.065 * (c.z - v_bot) / (v_top - v_bot)
+            if abs(c.x) < half:
+                kill.append(f)
+    bmesh.ops.delete(bm, geom=kill, context="FACES")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    for v in bm.verts:
+        if v.is_boundary and v.co.y < neck.y and v_bot - 0.03 < v.co.z < v_top + 0.01:
+            half = 0.012 + 0.065 * max(0.0, (v.co.z - v_bot)) / (v_top - v_bot)
+            if abs(v.co.x) < half + 0.03:
+                v.co.x = math.copysign(half, v.co.x if abs(v.co.x) > 1e-4 else 1.0)
+    _outward(bm, lambda v: Vector((v.co.x, v.co.y - neck.y, 0.0)))
+    _clear_body(bm, body, 0.02)
+    D, SH, G = colors["DARAA"], colors["SHADE"], colors["GOLD"]
+    IND = colors.get("INDIGO", (0.08, 0.12, 0.32, 1.0))
+    pz0, pz1 = chest.z - 0.19, chest.z - 0.06
+
+    def paint(v):
+        th, z, crest, s, hem = info.get(v, (0, v.co.z, 0, 0, PONCHO_SIDE_Z))
+        p = v.co
+        front = p.y < neck.y
+        col = D
+        if front and v_bot - 0.02 < p.z < v_top + 0.01:
+            half = 0.012 + 0.065 * (p.z - v_bot) / (v_top - v_bot)
+            if abs(abs(p.x) - half) < 0.016:
+                col = G
+        if front and 0.035 < p.x < 0.15 and pz0 < p.z < pz1:
+            u = (p.x - 0.035) / 0.115
+            w = (p.z - pz0) / (pz1 - pz0)
+            if min(u, 1 - u, w, 1 - w) < 0.1 or (abs((u * 4) % 1.0 - 0.5) * 2 > w * 1.6 and w < 0.55):
+                col = G
+        # woven bands following the hem: gold, indigo, gold
+        d = p.z - hem
+        if d < 0.022:
+            col = G
+        elif 0.045 < d < 0.075:
+            col = IND
+        elif 0.09 < d < 0.105:
+            col = G
+        k = 0.5 + 0.5 * crest
+        tone = 0.9 + 0.12 * k
+        ao = 1.0 - (1.0 - k) * 0.5 * min(1.0, s * 1.6)
+        base = (col[0] * tone, col[1] * tone, col[2] * tone, 1.0) if col is D else col
+        return (base[0], base[1], base[2], ao)
+    me = bpy.data.meshes.new("PonchoBody")
+    vcols = {v.index: paint(v) for v in bm.verts}
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("Daraa", me)
+    bpy.context.scene.collection.objects.link(ob)
+    _write_colors(ob, vcols)
+    return ob
+
+
+def build_shirt_sleeve(arm, side, color):
+    """Narrow white cotton shirt sleeve, shoulder to wrist."""
+    sx = 1.0 if side == "L" else -1.0
+    a = _bw(arm, "DEF-upper_arm." + side)
+    e = _bw(arm, "DEF-forearm." + side)
+    w = _bw(arm, "DEF-forearm." + side, True)
+    start = a + Vector((-0.03 * sx, 0, 0.02))
+    pts, rad = [], []
+    n = 14
+    for k in range(n + 1):
+        t = k / n
+        p = start.lerp(e, t / 0.5) if t < 0.5 else e.lerp(w - (w - e).normalized() * 0.02, (t - 0.5) / 0.5)
+        pts.append(p)
+        rad.append(0.045 + 0.013 * _smoothstep(0.0, 0.25, t) - 0.012 * t + 0.008 * _smoothstep(0.85, 1.0, t))
+    bm = bmesh.new()
+    rows = []
+    M = 16
+    for k, p in enumerate(pts):
+        d = (pts[min(k + 1, n)] - pts[max(k - 1, 0)]).normalized()
+        u = d.cross(Vector((0, 0, 1))).normalized()
+        if u.length < 0.5:
+            u = Vector((0, 1, 0))
+        v = u.cross(d).normalized()
+        rows.append([bm.verts.new(p + (u * math.cos(2 * math.pi * i / M) + v * math.sin(2 * math.pi * i / M)) * rad[k]
+                                  * (1.0 + 0.05 * math.sin(3 * 2 * math.pi * i / M + k))) for i in range(M)])
+    for k in range(n):
+        for i in range(M):
+            bm.faces.new((rows[k][i], rows[k][(i + 1) % M], rows[k + 1][(i + 1) % M], rows[k + 1][i]))
+    _outward(bm, lambda vv: vv.co - pts[min(n, max(0, round((vv.index // M))))])
+    me = bpy.data.meshes.new("Shirt" + side)
+    vcols = {vv.index: (color[0], color[1], color[2], 0.85 + 0.15 * (vv.index % M > M // 2)) for vv in bm.verts}
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("Shirt" + side, me)
+    bpy.context.scene.collection.objects.link(ob)
+    _write_colors(ob, vcols)
+    ga = ob.vertex_groups.new(name="DEF-upper_arm." + side)
+    gf = ob.vertex_groups.new(name="DEF-forearm." + side)
+    for k in range(n + 1):
+        wf = _smoothstep(0.4, 0.6, k / n)
+        idx = [k * M + i for i in range(M)]
+        ga.add(idx, 1.0 - wf, "REPLACE")
+        gf.add(idx, wf, "REPLACE")
+    return ob
+
+
+def weight_poncho(ob, body, arm):
+    """Body weights, but the cloth over the arms follows the upper arms a
+    little so lifted arms raise the poncho instead of piercing it."""
+    weight_body(ob, body, arm)
+    ga = {s: ob.vertex_groups.get("DEF-upper_arm." + s) or ob.vertex_groups.new(name="DEF-upper_arm." + s) for s in ("L", "R")}
+    sh = _bw(arm, "DEF-upper_arm.L")
+    for v in ob.data.vertices:
+        p = ob.matrix_world @ v.co
+        side = "L" if p.x > 0 else "R"
+        k = _smoothstep(sh.x - 0.02, sh.x + 0.16, abs(p.x)) * _smoothstep(0.6, 1.0, p.z) * 0.65
+        if k <= 0.0:
+            continue
+        for g in v.groups:
+            grp = ob.vertex_groups[g.group]
+            grp.add([v.index], g.weight * (1.0 - k), "REPLACE")
+        ga[side].add([v.index], k, "ADD")
+
+
+def push_out(ob, body, gap=0.01):
+    """Push an existing mesh (serwal, ...) out of the body by `gap`."""
+    me = ob.data
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    mw = ob.matrix_world
+    bm.transform(mw)
+    _clear_body(bm, body, gap)
+    bm.transform(mw.inverted())
+    bm.to_mesh(me)
+    bm.free()

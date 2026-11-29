@@ -90,6 +90,8 @@ def enlarge_head(arm, meshes):
 
 
 A_POSE_DEG = 58.0
+# "poncho" (owner's current pick) or "daraa" (the tailored robe)
+GARMENT = "poncho"
 
 
 def a_pose(arm, meshes):
@@ -309,7 +311,7 @@ def build_extras(arm):
         toe = bone_world(arm, "DEF-toe." + side, True)
         mid = kn.lerp(an, 0.55)
         leg = kit.skin_tube("Serwal", [th + Vector((0, 0, 0.02)), kn, mid, an + Vector((0, 0, 0.03))],
-                            [(0, 1), (1, 2), (2, 3)], [(0.095, 0.095), (0.07, 0.07), (0.062, 0.06), (0.042, 0.042)], subsurf=2)
+                            [(0, 1), (1, 2), (2, 3)], [(0.1, 0.1), (0.082, 0.082), (0.068, 0.066), (0.046, 0.046)], subsurf=2)
         kit.solid(leg, kit.SERWAL)
         kit.set_mat(leg, "cloth")
         parts.append(("transfer", leg))
@@ -355,22 +357,40 @@ def main():
     recolor_body(body)
     # v3: a tailored coat/poncho cut (daraa_tailor) replaces the cloth-sim
     # sheet (drape_poncho/style_daraa, kept for reference)
-    cols = {"DARAA": DARAA, "SHADE": DARAA_SHADE, "GOLD": GOLD}
-    poncho = daraa_tailor.build_body(arm, body, cols)
-    daraa_tailor.thicken(poncho)
-    daraa_tailor.weight_body(poncho, body, arm)
+    cols = {"DARAA": DARAA, "SHADE": DARAA_SHADE, "GOLD": GOLD, "INDIGO": kit.srgb("#1E2F6B")}
     sleeves = []
-    for side in ("L", "R"):
-        sl = daraa_tailor.build_sleeve(arm, side, cols)
-        daraa_tailor.thicken(sl, 0.006)
-        kit.parent_to(sl, arm)
-        sleeves.append(sl)
+    if GARMENT == "poncho":
+        poncho = daraa_tailor.build_poncho(arm, body, cols)
+        daraa_tailor.thicken(poncho)
+        daraa_tailor.weight_poncho(poncho, body, arm)
+        for side in ("L", "R"):
+            sl = daraa_tailor.build_shirt_sleeve(arm, side, kit.srgb("#EDE6D8"))
+            daraa_tailor.push_out(sl, body, 0.01)
+            kit.parent_to(sl, arm)
+            sleeves.append(sl)
+    else:
+        poncho = daraa_tailor.build_body(arm, body, cols)
+        daraa_tailor.thicken(poncho)
+        daraa_tailor.weight_body(poncho, body, arm)
+        for side in ("L", "R"):
+            sl = daraa_tailor.build_sleeve(arm, side, cols)
+            daraa_tailor.thicken(sl, 0.006)
+            kit.parent_to(sl, arm)
+            sleeves.append(sl)
     for ob in [poncho] + sleeves:
         kit.set_mat(ob, "cloth")
     extras = build_extras(arm)
-    for kind, ob in extras:
+    for kind, ob in list(extras):
         if ob.name.startswith("Strap"):
-            daraa_tailor.hug(ob, poncho, 0.004)
+            if GARMENT == "poncho":
+                # the sword's strap runs under the poncho: not worth a mesh
+                extras.remove((kind, ob))
+                bpy.data.objects.remove(ob, do_unlink=True)
+            else:
+                daraa_tailor.hug(ob, poncho, 0.004)
+    for kind, ob in extras:
+        if ob.name.startswith("Serwal"):
+            daraa_tailor.push_out(ob, body, 0.012)    # knees showed through
     to_join = []
     for kind, ob in extras:
         if kind == "head":
