@@ -460,6 +460,10 @@ func _fight(foes: Array, seconds: float, heavy_opener: bool = false) -> void:
 				if d < bd:
 					bd = d
 					foe = x
+			# duel framing: the camera swings behind the boy toward the foe
+			# (keeps the giant walker from walling off the shot)
+			if foes.size() == 1:
+				rig.lock_target = foe
 			var dist := Combat.flat(foe.global_position - p.global_position).length()
 			var reach := 1.6 + foe.radius
 			swing_cd -= get_physics_process_delta_time()
@@ -487,6 +491,7 @@ func _fight(foes: Array, seconds: float, heavy_opener: bool = false) -> void:
 		await get_tree().physics_frame
 		tt += get_physics_process_delta_time()
 	GameInput.touch_move = Vector2.ZERO
+	rig.lock_target = null
 	if guard_t >= 0.0:
 		GameInput.release("dodge")
 	print("TOUR fight %.1fs alive %d parries %d hits %d" % [tt, foes.filter(func(x): return is_instance_valid(x) and not x.is_dead()).size(), p.stats["parries"], p.stats["hits_taken"]])
