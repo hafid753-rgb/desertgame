@@ -28,6 +28,8 @@ func _ready() -> void:
 	_build_titles()
 	if "oasis_only" in OS.get_cmdline_user_args():
 		await _oasis_section()
+	elif "fight_only" in OS.get_cmdline_user_args():
+		await _night_fight()
 	else:
 		await _tour()
 	get_tree().quit()
@@ -298,92 +300,7 @@ func _tour() -> void:
 	GameInput.touch_move = Vector2.ZERO
 	await _press("special")
 
-	# 9. night: the jinn
-	print("TOUR stage 9")
-	j.day_night.skip_to(0.88)
-	var nz := Vector2(40, -150)
-	_place(nz.x, nz.y, 0.0)
-	_caption("Night", "stars wheel around the Pole Star; the jinn hunt")
-	await _dolly(_ground(nz.x, nz.y + 6, 2.0), _ground(nz.x, nz.y + 4, 1.6), _ground(nz.x, nz.y - 40, 12.0), _ground(nz.x, nz.y - 20, 3.0), 3.5)
-	j.director.enabled = false
-	var fwd := Vector3(0, 0, -1)
-	var shade: Jinn = j.director._spawn("shade")
-	shade.global_position = _ground(nz.x + 0.6, nz.y - 2.6)
-	var walker: Jinn = j.director._spawn("walker")
-	walker.global_position = _ground(nz.x - 2.5, nz.y - 6.0)
-	_chase(0.25, -0.2, 4.6)
-	await _wait(0.8)
-	await _press("lock")
-	await _wait(0.4)
-	# parry -> counter
-	_caption("Parry, then counter", "guard in the last instant: the jinn reels, the blade answers", 2.5)
-	shade.force_attack("swipe")
-	await _wait(shade.telegraph_time("swipe") - 0.08)
-	GameInput.press("dodge")
-	await _wait(0.4)
-	GameInput.release("dodge")
-	for k in 3:
-		await _press("attack")
-		await _wait(0.42)
-	await _wait(0.6)
-	# roll through the tall walker's lunge
-	if is_instance_valid(walker):
-		_caption("Roll", "through the lunge: the roll's invulnerable frames", 2.2)
-		walker.global_position = _ground(p.global_position.x - 1.0, p.global_position.z - 4.0)
-		walker.force_attack("lunge")
-		await _wait(walker.telegraph_time("lunge") - 0.02)
-		GameInput.touch_move = Vector2(1, 0)
-		await _press("dodge")
-		await _wait(0.6)
-		GameInput.touch_move = Vector2.ZERO
-	# charged heavy blow
-	_caption("Charged blow", "hold to wind the oversized takouba up, release to bring it down", 2.5)
-	await _press("lock")
-	await _press("lock")
-	GameInput.press("attack")
-	await _wait(1.0)
-	GameInput.release("attack")
-	await _wait(1.0)
-	for k in 6:
-		await _press("attack")
-		await _wait(0.42)
-	await _wait(0.8)
-	# a pack: three shades share one attack token; the rest hold a ring
-	_caption("A pack, one at a time", "an attack token: one jinn strikes, the others circle and wait their turn", 3.0)
-	var pack: Array[Jinn] = []
-	for k in 3:
-		var a := TAU * k / 3.0 + 0.4
-		var sj: Jinn = j.director._spawn("shade")
-		sj.global_position = _ground(p.global_position.x + cos(a) * 6.0, p.global_position.z + sin(a) * 6.0)
-		pack.append(sj)
-	_chase(0.6, -0.42, 7.5)
-	await _wait(2.2)
-	var t_end := 9.0
-	var tt := 0.0
-	while tt < t_end:
-		var acted := false
-		for sj in pack:
-			if not is_instance_valid(sj) or sj.is_dead():
-				continue
-			if sj.state == Jinn.S.TELEGRAPH and sj.state_time >= sj.telegraph_time(sj.current) - 0.1:
-				p.look_at(Vector3(sj.global_position.x, p.global_position.y, sj.global_position.z))
-				GameInput.press("dodge")
-				await _wait(0.35)
-				GameInput.release("dodge")
-				for c in 2:
-					await _press("attack")
-					await _wait(0.4)
-				tt += 1.15
-				acted = true
-				break
-		if not acted:
-			await _wait(0.05)
-			tt += 0.05
-	print("TOUR fight stats ", p.stats, " kills ", j.director.jinn_kills, " hp ", p.hp)
-	for jj in j.director._active:
-		if is_instance_valid(jj) and not jj.is_dead():
-			jj._die()
-	await _wait(1.0)
+	await _night_fight()
 
 	# 10. the well: drink, rest until dawn
 	print("TOUR stage 10")
@@ -407,3 +324,169 @@ func _tour() -> void:
 	_caption("NORTH", "Godot 4.7 · Forward+ · baked barchan dunes · GPU sand deformation", 3.0)
 	await _dolly(well.global_position + Vector3(6, 3, 8), well.global_position + Vector3(10, 18, 30),
 		well.global_position + Vector3(0, 1, 0), well.global_position + Vector3(0, 6, -80), 4.5)
+
+
+# --- 9. night fight: a reactive fighter ---------------------------------------
+
+## The boy fights like a player would: watch every tell, guard in the last
+## 0.1 s before a blow or a fireball lands (= parry), punish the staggered
+## jinn, otherwise close in and press with the combo.
+var _bot_counter := 0
+var _bot_foe: Jinn = null
+
+
+func _night_fight() -> void:
+	print("TOUR stage 9")
+	j.day_night.skip_to(0.88)
+	var nz := Vector2(40, -150)
+	_place(nz.x, nz.y, 0.0)
+	_caption("Night", "stars wheel around the Pole Star; the jinn hunt")
+	await _dolly(_ground(nz.x, nz.y + 6, 2.0), _ground(nz.x, nz.y + 4, 1.6), _ground(nz.x, nz.y - 40, 12.0), _ground(nz.x, nz.y - 20, 3.0), 3.5)
+	j.director.enabled = false
+	_chase(0.25, -0.2, 4.6)
+	# parry -> counter
+	var shade: Jinn = j.director._spawn("shade")
+	shade.global_position = _ground(p.global_position.x + 0.6, p.global_position.z - 2.6)
+	_caption("Parry, then counter", "guard in the last instant: the jinn reels, the blade answers", 2.5)
+	await _wait(0.5)
+	shade.force_attack("swipe")
+	await _fight([shade], 6.0)
+	# roll through the tall walker's lunge
+	var walker: Jinn = j.director._spawn("walker")
+	walker.global_position = _ground(p.global_position.x - 1.0, p.global_position.z - 4.0)
+	await _wait(0.3)
+	_caption("Roll", "through the lunge: the roll's invulnerable frames", 2.2)
+	walker.force_attack("lunge")
+	await _wait(walker.telegraph_time("lunge") - 0.14)
+	GameInput.touch_move = Vector2(1, 0)
+	await _press("dodge")
+	await _wait(0.7)
+	GameInput.touch_move = Vector2.ZERO
+	_caption("Charged blow", "hold to wind the oversized takouba up, release to bring it down", 2.5)
+	await _fight([walker], 9.0, true)
+	# a pack: three shades share one attack token; the rest hold a ring
+	_caption("A pack, one at a time", "an attack token: one jinn strikes, the others circle and wait their turn", 3.0)
+	var pack: Array = []
+	for k in 3:
+		var a := TAU * k / 3.0 + 0.4
+		var sj: Jinn = j.director._spawn("shade")
+		sj.global_position = _ground(p.global_position.x + cos(a) * 6.0, p.global_position.z + sin(a) * 6.0)
+		pack.append(sj)
+	_chase(0.6, -0.42, 7.5)
+	await _fight(pack, 14.0)
+	print("TOUR fight stats ", p.stats, " kills ", j.director.jinn_kills, " hp ", p.hp)
+	for jj in j.director._active:
+		if is_instance_valid(jj) and not jj.is_dead():
+			jj._die()
+	GameInput.touch_move = Vector2.ZERO
+	await _wait(1.0)
+
+
+## Seconds until the earliest blow lands on the boy, and who throws it.
+func _next_threat() -> Array:
+	var best := 99.0
+	var src: Node3D = null
+	for jj in get_tree().get_nodes_in_group("jinn"):
+		var jn := jj as Jinn
+		if jn == null or jn.is_dead() or jn.state != Jinn.S.TELEGRAPH or jn.current == "fireball":
+			continue
+		var atk: Dictionary = jn.attacks[jn.current]
+		var d := Combat.flat(jn.global_position - p.global_position).length()
+		if d > float(atk["range"]) + 2.5 and jn.current != "lunge":
+			continue
+		var rem := jn.telegraph_time(jn.current) - jn.state_time
+		if jn.current == "lunge":
+			rem += maxf(0.0, d - 1.8) / float(atk.get("dash_speed", 14.0))
+		if rem < best:
+			best = rem
+			src = jn
+	for fb in get_tree().get_nodes_in_group("fireball"):
+		var f := fb as Node3D
+		var d := f.global_position.distance_to(p.global_position + Vector3(0, 0.9, 0)) - Fireball.HIT_RADIUS
+		var rem := d / Fireball.SPEED
+		if rem < best:
+			best = rem
+			src = f
+	return [best, src]
+
+
+func _face(at: Vector3) -> void:
+	var to := Combat.flat(at - p.global_position)
+	if to.length() > 0.05:
+		p.rotation.y = Combat.yaw_for(to)
+
+
+func _steer(dir: Vector3) -> void:
+	var f := Combat.flat(-cam.global_basis.z).normalized()
+	var r := Combat.flat(cam.global_basis.x).normalized()
+	dir = Combat.flat(dir).normalized()
+	GameInput.touch_move = Vector2(dir.dot(r), -dir.dot(f)) if dir.length() > 0.1 else Vector2.ZERO
+
+
+func _fight(foes: Array, seconds: float, heavy_opener: bool = false) -> void:
+	var t_end := seconds
+	var tt := 0.0
+	var guard_t := -1.0
+	var swing_cd := 0.0
+	var heavy_done := not heavy_opener
+	while tt < t_end:
+		var alive: Array = foes.filter(func(x): return is_instance_valid(x) and not x.is_dead())
+		if alive.is_empty() or p.is_dead():
+			break
+		var th := _next_threat()
+		var rem: float = th[0]
+		var src: Node3D = th[1]
+		if guard_t >= 0.0:
+			guard_t += get_physics_process_delta_time()
+			if src:
+				_face(src.global_position)
+			if (p.guard_absorbed and guard_t > 0.22) or guard_t > 0.7:
+				GameInput.release("dodge")
+				guard_t = -1.0
+				if p.counter_window > 0.0:
+					_bot_counter = 4
+		elif rem <= 0.1 and (p.state == Player.State.MOVE or p.state == Player.State.ATTACK and p.state_time > 0.3):
+			GameInput.touch_move = Vector2.ZERO
+			if src:
+				_face(src.global_position)
+			GameInput.press("dodge")
+			guard_t = 0.0
+		else:
+			# offense: punish the staggered first, else the nearest
+			var foe: Jinn = null
+			var bd := 1e9
+			for x in alive:
+				var d := Combat.flat(x.global_position - p.global_position).length() - (6.0 if x.state == Jinn.S.STAGGER else 0.0)
+				if d < bd:
+					bd = d
+					foe = x
+			var dist := Combat.flat(foe.global_position - p.global_position).length()
+			var reach := 1.6 + foe.radius
+			swing_cd -= get_physics_process_delta_time()
+			var safe := rem > 0.75 or _bot_counter > 0 or foe.state == Jinn.S.STAGGER
+			if dist > reach and safe:
+				_steer(foe.global_position - p.global_position)
+			elif dist > reach + 2.5:
+				_steer(foe.global_position - p.global_position)
+			else:
+				GameInput.touch_move = Vector2.ZERO
+				if safe and swing_cd <= 0.0 and (p.state == Player.State.MOVE or p.state == Player.State.ATTACK):
+					_face(foe.global_position)
+					if not heavy_done and foe.state != Jinn.S.TELEGRAPH:
+						heavy_done = true
+						GameInput.press("attack")
+						await _wait(0.9)
+						GameInput.release("attack")
+						swing_cd = 0.6
+					else:
+						GameInput.press("attack")
+						await get_tree().physics_frame
+						GameInput.release("attack")
+						swing_cd = 0.2
+						_bot_counter = maxi(0, _bot_counter - 1)
+		await get_tree().physics_frame
+		tt += get_physics_process_delta_time()
+	GameInput.touch_move = Vector2.ZERO
+	if guard_t >= 0.0:
+		GameInput.release("dodge")
+	print("TOUR fight %.1fs alive %d parries %d hits %d" % [tt, foes.filter(func(x): return is_instance_valid(x) and not x.is_dead()).size(), p.stats["parries"], p.stats["hits_taken"]])

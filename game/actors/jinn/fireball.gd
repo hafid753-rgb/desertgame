@@ -32,6 +32,7 @@ static func spawn(parent: Node, at: Vector3, direction: Vector3, attack: Diction
 
 
 func _ready() -> void:
+	add_to_group("fireball")
 	var core := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.2
