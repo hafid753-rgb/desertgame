@@ -79,6 +79,44 @@ var _knee_r: Node3D
 var _balance: BoyBalance
 var _last_yaw := 0.0
 var _turn := 0.0
+# --- rider dynamics (sword surf) ---------------------------------------------
+# The body is driven by the board's measured acceleration, not by keyframes:
+#  * fore-aft: an inverted pendulum on the board. The rider wants to lean
+#    INTO acceleration (theta* = atan(a_fwd / g_eff)) so the board does not
+#    shoot out from under him, but he reacts ~0.12 s late, and the inertial
+#    pseudo-force (-a_fwd / L) throws the trunk back first. Kick the thrust
+#    on: shoulders snap back, then he pitches forward over the front foot.
+#  * bank: lean so gravity + centripetal pass through the feet,
+#    phi* = atan(a_lat / g_eff); a 2nd-order spring gives the small overshoot
+#    on turn entry and the settle on exit.
+#  * crouch: knees as a spring-damper on the measured load (g's). Landings
+#    and compressions over crests bounce through the legs.
+#  * arms: respond to the balance ERROR (where the trunk wants to be minus
+#    where it is), so they only fly out when he is actually caught out.
+# g_eff = g * load, load = (a_y + g) / g; in the air (load ~ 0) he tucks.
+const RIDER_G := 9.8
+const RIDER_L := 0.95          # hips-to-chest pendulum length (m)
+const FA_W := 7.5              # fore-aft spring (rad/s)
+const FA_Z := 0.55
+const FA_REACT := 0.12         # reaction delay (s)
+const BANK_W := 9.0
+const BANK_Z := 0.6
+const KNEE_W := 13.0
+const KNEE_Z := 0.42
+## Stylised inertia: the trunk snap on a thrust kick is exaggerated (BotW
+## proportions read small at gameplay distance).
+const FA_PASSIVE := 4.0
+var _v_prev := Vector3.INF
+var _acc := Vector3.ZERO
+var _fa := 0.0
+var _fa_v := 0.0
+var _fa_goal := 0.0
+var _afwd_lp := 0.0
+var _bank := 0.0
+var _bank_v := 0.0
+var _knee := 0.3
+var _knee_v := 0.0
+var rider_debug := {}
 var _last_stats := {}
 # blade trail
 var _trail_mesh := ImmediateMesh.new()
@@ -635,6 +673,16 @@ func _set_surfing(on: bool) -> void:
 	if on == surfing:
 		return
 	surfing = on
+	_v_prev = Vector3.INF
+	_acc = Vector3.ZERO
+	_fa = 0.0
+	_fa_v = 0.0
+	_fa_goal = 0.0
+	_bank = 0.0
+	_bank_v = 0.0
+	_knee = surf_crouch
+	_knee_v = 0.0
+	_afwd_lp = 0.0
 	_set_glow(on)
 	_ik.active = on
 	_balance.active = on
@@ -651,29 +699,74 @@ func _set_surfing(on: bool) -> void:
 
 
 func _surf_pose(delta: float, _info: Dictionary) -> void:
-	var yaw := global_rotation.y
-	var turn := wrapf(yaw - _last_yaw, -PI, PI) / maxf(delta, 0.001)
-	_last_yaw = yaw
-	_turn = lerpf(_turn, turn, 1.0 - exp(-8.0 * delta))
-	var lean := clampf(surf_lean if absf(surf_lean) > 0.001 else -_turn * 0.1, -0.5, 0.5)
-	var crouch := clampf(surf_crouch, 0.0, 1.0)
-	var drop := 0.06 + crouch * 0.12
+	var body := get_parent() as Node3D
+	var v := Vector3.ZERO
+	if body is CharacterBody3D:
+		v = (body as CharacterBody3D).velocity
+	if _v_prev == Vector3.INF or delta <= 0.0:
+		_v_prev = v
+	var a_raw := (v - _v_prev) / maxf(delta, 0.0001)
+	_v_prev = v
+	# measured acceleration, low-passed (~10 Hz: the terrain and the hover
+	# substeps make the raw derivative noisy)
+	_acc = _acc.lerp(a_raw.limit_length(60.0), 1.0 - exp(-10.0 * delta))
+	var load := clampf((_acc.y + RIDER_G) / RIDER_G, 0.0, 3.5)
+	var a_loc := global_basis.orthonormalized().inverse() * _acc
+	var a_fwd := -a_loc.z          # models face -Z
+	var a_right := a_loc.x
+	var air := load < 0.5
+	var g_eff := RIDER_G * maxf(load, 0.6)
+	var bank_goal := 0.0 if air else clampf(atan2(a_right, g_eff), -0.75, 0.75)
+	var fa_goal := 0.0 if air else clampf(atan2(a_fwd, g_eff) * 0.85, -0.4, 0.4)
+	fa_goal -= 0.22 * surf_brake    # brake: sit back on the tail
+	_fa_goal = lerpf(_fa_goal, fa_goal, 1.0 - exp(-delta / FA_REACT))
+	# inertia acts on CHANGES of acceleration (high-pass, ~0.3 s): the snap
+	# back on a kick, without cancelling the steady lean into a long push
+	_afwd_lp = lerpf(_afwd_lp, a_fwd, 1.0 - exp(-delta / 0.3))
+	var a_kick := a_fwd - _afwd_lp
+	var knee_goal := clampf(surf_crouch, 0.0, 1.0) + (0.2 if air else 0.0)
+	var n := 3
+	var h := delta / n
+	for i in n:
+		var fa_acc := FA_W * FA_W * (_fa_goal - _fa) - 2.0 * FA_Z * FA_W * _fa_v - (0.0 if air else FA_PASSIVE * a_kick / RIDER_L)
+		_fa_v += fa_acc * h
+		_fa += _fa_v * h
+		var b_acc := BANK_W * BANK_W * (bank_goal - _bank) - 2.0 * BANK_Z * BANK_W * _bank_v
+		_bank_v += b_acc * h
+		_bank += _bank_v * h
+		# the load itself presses the knees (landings, crest compressions)
+		var k_acc := KNEE_W * KNEE_W * (knee_goal - _knee) - 2.0 * KNEE_Z * KNEE_W * _knee_v + maxf(0.0, load - 1.0) * 2.2
+		_knee_v += k_acc * h
+		_knee += _knee_v * h
+	_fa = clampf(_fa, -0.5, 0.5)
+	_bank = clampf(_bank, -0.8, 0.8)
+	_knee = clampf(_knee, 0.0, 1.0)
+	var drop := 0.06 + _knee * 0.13
 	var stance := Basis(Vector3.UP, -PI * 0.5)
-	var roll := Basis(Vector3.FORWARD, lean)
-	rig.transform = Transform3D(roll * stance * Basis(Vector3.UP, PI), Vector3(0, 0.05 - drop, 0))
-	_balance.lean = lean
-	_balance.crouch = crouch
+	# whole body pivots about the feet: bank about the board (travel) axis,
+	# fore-aft about the lateral axis; the trunk adds more on top (BoyBalance)
+	var tilt := Basis(Vector3(0, 0, 1), -_bank) * Basis(Vector3.RIGHT, -_fa * 0.5)
+	rig.transform = Transform3D(tilt * stance * Basis(Vector3.UP, PI), Vector3(0, 0.05 - drop, 0))
+	# board directions in skeleton space for the upper-body layer
+	var sk_inv := skel.global_basis.orthonormalized().inverse()
+	_balance.nose = (sk_inv * -global_basis.z.normalized()).normalized()
+	_balance.lean = _bank
+	_balance.crouch = _knee
 	_balance.brake = surf_brake
+	_balance.pitch = _fa * 0.6
+	_balance.flail_fa = clampf((_fa_goal - _fa) * 3.0, -1.0, 1.0)
+	_balance.flail_bank = clampf(_bank_v * 0.12, -1.0, 1.0)
 	_foot_l.position = Vector3(0.02, 0.1, -STANCE)
 	_foot_r.position = Vector3(0.02, 0.1, STANCE)
 	_knee_l.position = Vector3(0.7, 0.5, -STANCE * 1.3)
 	_knee_r.position = Vector3(0.7, 0.5, STANCE * 1.3)
-	sword.position = BOARD_AT
-	var body := get_parent() as Node3D
-	var spd := 0.0
-	if body is CharacterBody3D:
-		spd = (body as CharacterBody3D).velocity.length()
-	_tick_glow(delta, spd)
+	# the board edges into the carve with the rider (roll about the travel
+	# axis) and the nose lifts a touch under hard thrust / drops when braking
+	sword.transform = Transform3D(Basis(Vector3(0, 0, 1), -_bank * 0.7) * Basis(Vector3.RIGHT, -_fa * 0.15) * Basis(Vector3.RIGHT, -PI / 2), BOARD_AT)
+	var hb := skel.find_bone("Head")
+	var head_m := to_local(skel.to_global(skel.get_bone_global_pose(hb).origin)) if hb >= 0 else Vector3.ZERO
+	rider_debug = {"head_fwd": -head_m.z, "a_fwd": a_fwd, "a_right": a_right, "load": load, "fa": _fa, "fa_goal": _fa_goal, "bank": _bank, "knee": _knee}
+	_tick_glow(delta, Vector3(v.x, 0, v.z).length())
 
 
 func _footsteps(running: bool) -> void:

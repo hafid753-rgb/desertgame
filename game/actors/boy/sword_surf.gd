@@ -262,7 +262,11 @@ func hover_step(p: Vector3, ground_y: float, n: Vector3, dir: Vector3, brake: bo
 			a -= vt / spd * mu * f
 		a -= v3 * HOVER_DRAG * v3.length()
 		# heading: steered by the stick within the tangent plane
-		var hd := (heading - n * heading.dot(n)).normalized()
+		# lift the horizontal heading straight up onto the sand plane (the
+		# exact inverse of flattening it below). Projecting along the normal
+		# instead shrank the downhill component every substep and pinned the
+		# board across steep faces: it could not be steered down the fall line.
+		var hd := _lift(heading, n)
 		if dir.length() > 0.15:
 			var want := (dir - n * dir.dot(n)).normalized()
 			var rate := TURN_RATE * lerpf(1.0, 0.6, clampf(spd / MAX_SPEED, 0.0, 1.0)) * dir.length()
@@ -333,6 +337,16 @@ func _mu(n: Vector3) -> float:
 	var down := Vector2(n.x, n.z).normalized()
 	var lee := down.dot(WIND_DIR) > 0.3 and slope > 20.0
 	return MU["lee"] if lee else lerpf(MU["sand"], MU["windward"], smoothstep(2.0, 10.0, slope))
+
+
+## Horizontal direction -> the tangent direction on the plane with normal n
+## that has the same horizontal heading.
+static func _lift(h: Vector3, n: Vector3) -> Vector3:
+	var hz := Vector3(h.x, 0, h.z)
+	if n.y < 0.05 or hz.length() < 0.0001:
+		return (h - n * h.dot(n)).normalized()
+	hz.y = -(n.x * hz.x + n.z * hz.z) / n.y
+	return hz.normalized()
 
 
 static func _turn_toward_n(from: Vector3, to: Vector3, n: Vector3, max_angle: float) -> Vector3:

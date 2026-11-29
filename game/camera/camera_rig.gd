@@ -27,6 +27,13 @@ var _current_distance: float = 3.6
 ## reads as a jolt instead of jitter. Rotation (incl. roll) carries most of it.
 var _shake: float = 0.0
 var _combat_extra: float = 0.0
+## Speed feel (surf): the lens widens with speed and the camera drops back a
+## little when the boy accelerates and catches up when he slows; it reads
+## acceleration without any shake.
+const BASE_FOV := 55.0
+var _cam_v_prev := Vector3.INF
+var _cam_acc := 0.0
+var _speed_lag := 0.0
 const CROWD_RADIUS := 8.0
 var _shake_t: float = 0.0
 var _noise := FastNoiseLite.new()
@@ -91,7 +98,18 @@ func _process(delta: float) -> void:
 				crowd += 1
 	var want_extra := 1.6 if crowd >= 3 else (0.6 if locked else (0.5 if crowd >= 2 else 0.0))
 	_combat_extra = lerpf(_combat_extra, want_extra, 1.0 - exp(-2.0 * delta))
-	var dist := distance + _combat_extra
+	var spd := 0.0
+	var a_fwd := 0.0
+	if follow is CharacterBody3D:
+		var fv := Combat.flat((follow as CharacterBody3D).velocity)
+		spd = fv.length()
+		if _cam_v_prev != Vector3.INF and delta > 0.0 and spd > 0.5:
+			a_fwd = (fv - _cam_v_prev).dot(fv / spd) / delta
+		_cam_v_prev = fv
+	_cam_acc = lerpf(_cam_acc, clampf(a_fwd, -15.0, 15.0), 1.0 - exp(-4.0 * delta))
+	_speed_lag = lerpf(_speed_lag, clampf(_cam_acc * 0.09, -0.35, 0.7), 1.0 - exp(-3.0 * delta))
+	camera.fov = lerpf(camera.fov, BASE_FOV + clampf((spd - 5.0) * 0.75, 0.0, 13.0), 1.0 - exp(-2.5 * delta))
+	var dist := distance + _combat_extra + _speed_lag
 	var desired := focus + basis * Vector3(0.0, 0.0, dist)
 
 	# Pull in when a wall is between the player and the camera.

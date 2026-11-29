@@ -28,6 +28,10 @@ func _ready() -> void:
 	_build_titles()
 	if "oasis_only" in OS.get_cmdline_user_args():
 		await _oasis_section()
+	elif "surf_only" in OS.get_cmdline_user_args():
+		j.day_night.skip_to(0.62)
+		await _surf_section()
+		await _wait(0.5)
 	elif "fight_only" in OS.get_cmdline_user_args():
 		await _night_fight()
 	else:
@@ -190,28 +194,7 @@ func _tour() -> void:
 	var here := p.global_position
 	await _dolly(here + Vector3(2.2, 1.3, 1.5), here + Vector3(1.4, 1.0, 4.0), here + Vector3(0, 0, 1.0), here + Vector3(0, 0, 3.5), 3.0)
 
-	# 3. surfing a slip face
-	print("TOUR stage 3")
-	var face := _find_face(Vector2(-60, 400), 90.0)
-	var top := face + Vector3(0, 0, 3.5)
-	_place(top.x, top.z, 0.0)
-	await _wait(0.6)
-	_caption("Sword surfing", "the takouba hovers 50 cm up on a spring-damper field; it glows while it carries him")
-	_chase(0.0, -0.22, 4.6)
-	var fn := t.normal_at(top.x, top.z)
-	p.ground_vel = Vector3(fn.x, 0, fn.z).normalized() * 3.0
-	await _press("special")
-	GameInput.touch_move = Vector2(0, -0.9)
-	await _wait(1.6)
-	for k in 5:
-		GameInput.touch_move = Vector2(0.38 if k % 2 == 0 else -0.38, -0.9)
-		await _wait(0.7)
-	GameInput.touch_move = Vector2(0, -0.5)
-	print("TOUR wake points ", j.spray._pts.size(), " speed ", p.surf.speed(), " state ", p.state_name())
-	await _press("jump")
-	await _wait(1.4)
-	GameInput.touch_move = Vector2.ZERO
-	await _wait(1.0)
+	await _surf_section()
 
 	# 4. the carved trail
 	print("TOUR stage 4")
@@ -495,3 +478,39 @@ func _fight(foes: Array, seconds: float, heavy_opener: bool = false) -> void:
 	if guard_t >= 0.0:
 		GameInput.release("dodge")
 	print("TOUR fight %.1fs alive %d parries %d hits %d" % [tt, foes.filter(func(x): return is_instance_valid(x) and not x.is_dead()).size(), p.stats["parries"], p.stats["hits_taken"]])
+
+
+## 3. surfing a slip face (also recordable alone: -- surf_only)
+func _surf_section() -> void:
+	print("TOUR stage 3")
+	var face := _find_face(Vector2(-60, 400), 90.0)
+	var top := face + Vector3(0, 0, 3.5)
+	_place(top.x, top.z, 0.0)
+	await _wait(0.6)
+	_caption("Sword surfing", "the takouba hovers 50 cm up on a spring-damper field; it glows while it carries him")
+	# camera (and so the stick's "forward") down the fall line of the face
+	var fn := t.normal_at(face.x, face.z)
+	var dn := Vector3(fn.x, 0, fn.z).normalized()
+	_chase(atan2(-dn.x, -dn.z), -0.22, 4.6)
+	p.ground_vel = dn * 3.0
+	await _press("special")
+	GameInput.touch_move = Vector2(0, -0.9)
+	await _wait(1.6)
+	_log_surf("straight")
+	for k in 5:
+		GameInput.touch_move = Vector2(0.38 if k % 2 == 0 else -0.38, -0.9)
+		await _wait(0.7)
+		_log_surf("carve %d" % k)
+	GameInput.touch_move = Vector2(0, -0.5)
+	print("TOUR wake points ", j.spray._pts.size(), " speed ", p.surf.speed(), " state ", p.state_name())
+	await _press("jump")
+	await _wait(1.4)
+	GameInput.touch_move = Vector2.ZERO
+	await _wait(1.0)
+
+
+
+func _log_surf(tag: String) -> void:
+	var n := t.normal_at(p.global_position.x, p.global_position.z)
+	var down := Vector3(n.x, 0, n.z).normalized()
+	print("SURF %-8s spd %.1f slope %.0f deg  heading.down %.2f ride %.2f load %.2f" % [tag, p.surf.speed(), rad_to_deg(acos(clampf(n.y, -1, 1))), p.surf.heading.dot(down), p.surf.ride, p.surf.hover_load], " dir.down %.2f yaw %.2f" % [p._move_vector().normalized().dot(down), rig.yaw], " vel ", p.surf.v3)
