@@ -6,13 +6,14 @@ shader_type spatial;
 render_mode specular_disabled, diffuse_lambert;
 #include "res://game/shaders/wind.gdshaderinc"
 
-uniform vec4 plate_a : source_color = vec4(0.45, 0.28, 0.30, 1.0);   // purple-brown
-uniform vec4 plate_b : source_color = vec4(0.66, 0.36, 0.25, 1.0);   // red-brown
-uniform vec4 plate_c : source_color = vec4(0.86, 0.52, 0.32, 1.0);   // orange (lit plates)
-uniform vec4 crack_col : source_color = vec4(0.16, 0.10, 0.12, 1.0);
+// owner: desaturated wood - grey-browns with only a hint of warmth
+uniform vec4 plate_a : source_color = vec4(0.36, 0.31, 0.31, 1.0);   // grey-brown
+uniform vec4 plate_b : source_color = vec4(0.50, 0.41, 0.36, 1.0);   // weathered brown
+uniform vec4 plate_c : source_color = vec4(0.66, 0.57, 0.49, 1.0);   // sun-bleached
+uniform vec4 crack_col : source_color = vec4(0.15, 0.13, 0.13, 1.0);
 uniform vec4 shadow_col : source_color = vec4(0.17, 0.13, 0.24, 1.0);
 uniform vec2 plate_size = vec2(0.13, 0.38);
-uniform float sway = 0.04;
+uniform float sway = 0.3;
 uniform float sway_height = 4.0;
 uniform float ambient_keep = 0.35;
 

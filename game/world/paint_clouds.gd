@@ -17,18 +17,23 @@ var _mat: ShaderMaterial
 var _rng := RandomNumberGenerator.new()
 
 
+var _dabs: Array = []          # [pos (ring space), scale, normal, opacity, custom, cloud index]
+var _clouds: Array = []        # [[puff centre, radius], ...] per cloud (ring space)
+var _sorted_from := Vector3.INF
+var _occ_sun := Vector3.ZERO
+const PARALLAX := 0.97         # the ring follows the camera 97%: a little depth when travelling
+
+
 func _ready() -> void:
 	top_level = true
 	_rng.seed = seed
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://game/shaders/paint_cloud.gdshader")
-	var dabs: Array = []
 	for c in cloud_count:
 		var az := TAU * (float(c) + _rng.randf_range(-0.3, 0.3)) / cloud_count
 		var el := deg_to_rad(_rng.randf_range(4.0, 9.0))
 		var dir := Vector3(cos(az) * cos(el), sin(el), sin(az) * cos(el))
-		_cloud(dir * radius, _rng.randf_range(45.0, 72.0), dabs)
-	dabs.sort_custom(func(a, b): return a[0] > b[0])
+		_cloud(dir * radius, _rng.randf_range(45.0, 72.0), c)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
@@ -36,62 +41,99 @@ func _ready() -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
 	mm.mesh = q
-	mm.instance_count = dabs.size()
-	for i in dabs.size():
-		var d: Array = dabs[i]
-		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * float(d[2])), d[1]))
-		var n: Vector3 = d[3]
-		mm.set_instance_color(i, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, float(d[4])))
-		mm.set_instance_custom_data(i, d[5])
+	mm.instance_count = _dabs.size()
 	_mm = MultiMeshInstance3D.new()
 	_mm.multimesh = mm
 	_mm.material_override = _mat
 	_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mm.custom_aabb = AABB(Vector3(-radius * 1.3, -50, -radius * 1.3), Vector3(radius * 2.6, 200, radius * 2.6))
-	_mm.extra_cull_margin = 500.0
+	_mm.custom_aabb = AABB(Vector3(-radius * 1.4, -60, -radius * 1.4), Vector3(radius * 2.8, 260, radius * 2.8))
+	_mm.extra_cull_margin = 600.0
 	add_child(_mm)
+	_resort(Vector3.ZERO)
 
 
-## One cumulus: a flat-bottomed heap of puffs; each puff is painted with dabs
-## on the hemisphere that faces the viewer, plus long drags along the base.
-func _cloud(centre: Vector3, size: float, dabs: Array) -> void:
+## One cumulus as a VOLUME: puffs stacked into a flat-bottomed heap; dabs
+## fill each puff in 3D (weighted to the outer shell, where they show), so
+## the cloud has a back, a top and an underside from every angle.
+func _cloud(centre: Vector3, size: float, ci: int) -> void:
 	var to_cam := -centre.normalized()
 	var side := Vector3.UP.cross(to_cam).normalized()
 	var puffs: Array = []
-	var n_p := _rng.randi_range(5, 9)
+	var n_p := _rng.randi_range(6, 10)
 	for i in n_p:
 		var u := _rng.randf_range(-1.0, 1.0)
 		var r := size * _rng.randf_range(0.28, 0.5) * (1.0 - absf(u) * 0.45)
 		var h := r * 0.6 + size * 0.55 * (1.0 - absf(u)) * _rng.randf_range(0.4, 1.0)
-		puffs.append([centre + side * u * size * 1.2 + Vector3(0, h, 0) + to_cam * _rng.randf_range(-0.3, 0.3) * size, r])
+		var depth := _rng.randf_range(-0.6, 0.6) * size
+		puffs.append([centre + side * u * size * 1.2 + Vector3(0, h, 0) + to_cam * depth, r])
+	_clouds.append(puffs)
 	for pf in puffs:
 		var pc: Vector3 = pf[0]
 		var r: float = pf[1]
-		var k := int(r * 1.1)
-		for j in k:
-			# points on the hemisphere toward the camera, biased to the rim
-			var n := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.35, 1), _rng.randf_range(-1, 1)).normalized()
-			if n.dot(to_cam) < -0.2:
-				n = (n + to_cam * 1.2).normalized()
-			var at := pc + n * r * _rng.randf_range(0.55, 0.95)
+		for j in int(r * 2.0):
+			var n := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.5, 1), _rng.randf_range(-1, 1)).normalized()
+			var at := pc + n * r * pow(_rng.randf_range(0.25, 1.0), 0.45)
 			if at.y < centre.y - 1.0:
 				at.y = centre.y - 1.0 + _rng.randf() * 0.5
+				n = (n + Vector3.DOWN).normalized()
 			var sc := r * _rng.randf_range(0.5, 0.95)
 			var roll := _rng.randf_range(-0.45, 0.45) + (PI * 0.5 if _rng.randf() < 0.15 else 0.0)
-			dabs.append([at.length(), at, sc, n, _rng.randf_range(0.92, 1.0),
-				Color(_rng.randf(), 0.0, roll, _rng.randf_range(1.3, 2.6))])
+			_dabs.append([at, sc, n, _rng.randf_range(0.92, 1.0), Color(_rng.randf(), 0.0, roll, _rng.randf_range(1.3, 2.6)), ci])
 	# flat dragged base
 	for j in int(size * 0.6):
 		var u := _rng.randf_range(-1.3, 1.3)
-		var at := centre + side * u * size + Vector3(0, _rng.randf_range(-1.5, 2.0), 0) + to_cam * size * 0.2
-		dabs.append([at.length(), at, size * _rng.randf_range(0.25, 0.45), Vector3(0, -1, 0), _rng.randf_range(0.5, 0.8),
-			Color(_rng.randf(), 1.0, _rng.randf_range(-0.06, 0.06), _rng.randf_range(3.0, 5.0))])
+		var at := centre + side * u * size + Vector3(0, _rng.randf_range(-1.5, 2.0), 0) + to_cam * _rng.randf_range(-0.5, 0.5) * size
+		_dabs.append([at, size * _rng.randf_range(0.25, 0.45), Vector3(0, -1, 0), _rng.randf_range(0.5, 0.8),
+			Color(_rng.randf(), 1.0, _rng.randf_range(-0.06, 0.06), _rng.randf_range(3.0, 5.0)), ci])
+
+
+## Optical depth toward the sun through the cloud's puffs (analytic ray /
+## sphere chords): 0 = in full sun, 1 = deep in the cloud's own shadow.
+func _occlusion(p: Vector3, puffs: Array, sun_d: Vector3) -> float:
+	var path := 0.0
+	for pf in puffs:
+		var c: Vector3 = pf[0]
+		var r: float = pf[1]
+		var oc := p - c
+		var b := oc.dot(sun_d)
+		var cc := oc.length_squared() - r * r
+		var disc := b * b - cc
+		if disc <= 0.0:
+			continue
+		var sq := sqrt(disc)
+		var t0 := maxf(-b - sq, 0.0)
+		var t1 := -b + sq
+		if t1 > t0:
+			path += (t1 - t0) / r
+	return 1.0 - exp(-path * 0.9)
+
+
+## Far-to-near order for the camera at `rel` (ring space); rewrites the
+## instance buffer (also when the sun has moved enough to re-shadow).
+func _resort(rel: Vector3) -> void:
+	_sorted_from = rel
+	var order := range(_dabs.size())
+	order.sort_custom(func(a, b): return (_dabs[a][0] as Vector3).distance_squared_to(rel) > (_dabs[b][0] as Vector3).distance_squared_to(rel))
+	var mm := _mm.multimesh
+	for i in order.size():
+		var d: Array = _dabs[order[i]]
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * float(d[1])), d[0]))
+		var n: Vector3 = d[2]
+		mm.set_instance_color(i, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, float(d[3])))
+		var cu: Color = d[4]
+		var occ := _occlusion(d[0], _clouds[int(d[5])], _occ_sun) if _occ_sun != Vector3.ZERO else 0.0
+		mm.set_instance_custom_data(i, Color(cu.r, cu.g + occ * 0.9, cu.b, cu.a))
 
 
 func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam:
-		global_position = cam.global_position
+		global_position = cam.global_position * PARALLAX
+		var rel := cam.global_position - global_position
+		var sd := sun.global_transform.basis.z.normalized() if sun else Vector3.UP
+		if rel.distance_to(_sorted_from) > 15.0 or sd.angle_to(_occ_sun) > 0.06:
+			_occ_sun = sd
+			_resort(rel)
 	if sun:
 		var d := sun.global_transform.basis.z.normalized()
 		_mat.set_shader_parameter("sun_dir", d)

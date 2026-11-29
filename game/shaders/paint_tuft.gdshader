@@ -4,7 +4,10 @@
 // Opaque with alpha scissor (sorts and casts shadows like geometry).
 // Per instance: COLOR.rgb = crown normal * 0.5 + 0.5 (smooth crown lighting,
 // not the card's flat normal), COLOR.a = baked AO (inner tufts darker);
-// INSTANCE_CUSTOM.x = seed, .y = dryness (0 green .. 1 orange dead needles).
+// INSTANCE_CUSTOM.x = seed, .y = dryness (0 green .. 1 orange dead needles),
+// .z = height up its tree / the tree's sway height, .w = the tree's wind
+// phase: the tuft rides the same whole-tree bend as the bark (they move as
+// one plant), plus its own flutter.
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert;
 #include "res://game/shaders/wind.gdshaderinc"
@@ -16,7 +19,8 @@ uniform vec4 dry_col : source_color = vec4(0.88, 0.52, 0.20, 1.0);    // orange 
 uniform vec4 shade_col : source_color = vec4(0.12, 0.17, 0.26, 1.0);  // blue-teal shadow
 uniform float strokes = 9.0;
 uniform float spread = 0.85;          // half fan angle (rad)
-uniform float sway = 0.12;
+uniform float sway = 0.3;            // whole-tree bend, metres per unit wind at rel 1
+uniform float flutter = 0.06;
 uniform float ambient_keep = 0.35;
 uniform float shadow_strength = 0.8;
 
@@ -30,9 +34,13 @@ float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float rel = clamp(1.0 - UV.y, 0.0, 1.0);
-	vec3 w = wind_at(root, root.x * 0.37 + root.z * 0.21, 0.6) * sway * (0.35 + rel);
+	float rt = clamp(INSTANCE_CUSTOM.z, 0.0, 1.5);
+	// the tree's bend at this height (same field, phase and response as the
+	// bark), then the tuft's own flutter growing toward its tip
+	vec3 w = wind_at(root, INSTANCE_CUSTOM.w, 0.4) * sway * rt * rt;
+	float gust = 0.5 + wind_strength + wind_gust * wind_gust_at(root);
 	float ph = wind_time * 3.4 + root.x * 1.3 + root.z * 0.9;
-	w += vec3(sin(ph), 0.0, cos(ph * 1.1)) * 0.025 * rel * (0.5 + wind_gust * wind_gust_at(root));
+	w += vec3(sin(ph), 0.3 * sin(ph * 1.7), cos(ph * 1.1)) * flutter * rel * gust;
 	VERTEX += (inverse(MODEL_MATRIX) * vec4(w, 0.0)).xyz;
 	v_crown = normalize(COLOR.rgb * 2.0 - 1.0);
 	v_ao = COLOR.a;

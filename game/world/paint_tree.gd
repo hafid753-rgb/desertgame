@@ -79,6 +79,7 @@ static func _limb(a: Vector3, b: Vector3, lift: float, rng: RandomNumberGenerato
 
 
 static func _add_bark(root: Node3D, spine: Array, r0: float, r1: float, height: float) -> void:
+	root.set_meta("sway_h", height)
 	var mi := MeshInstance3D.new()
 	mi.mesh = _tube(spine, r0, r1)
 	var m := _bark_mat.duplicate() as ShaderMaterial
@@ -118,7 +119,10 @@ static func _foliage(root: Node3D, items: Array) -> void:
 		mm.set_instance_transform(i, it[0])
 		var n: Vector3 = it[1]
 		mm.set_instance_color(i, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, float(it[2])))
-		mm.set_instance_custom_data(i, Color(float(it[3]), float(it[4]), 0, 0))
+		# tree bend: height up the tree / sway height and the tree's phase
+		var rel: float = float(it[5]) if it.size() > 5 else (it[0] as Transform3D).origin.y / maxf(float(root.get_meta("sway_h", 4.0)), 0.5)
+		var phase: float = float(it[6]) if it.size() > 6 else root.position.x * 0.37
+		mm.set_instance_custom_data(i, Color(float(it[3]), float(it[4]), rel, phase))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.multimesh = mm
 	mmi.material_override = _tuft_mat
@@ -211,7 +215,8 @@ static func shrub_items(items: Array, at: Vector3, size: float, rng: RandomNumbe
 		var s := size * rng.randf_range(0.7, 1.2)
 		var n := (pos + up * s * 0.6 - (centre - Vector3(0, size * 0.4, 0))).normalized()
 		var ao := clampf(0.5 + 0.5 * sin(pitch), 0.4, 1.0)
-		items.append([Transform3D(basis.scaled(Vector3.ONE * s), pos), n, ao, rng.randf(), dry * rng.randf_range(0.7, 1.0)])
+		items.append([Transform3D(basis.scaled(Vector3.ONE * s), pos), n, ao, rng.randf(), dry * rng.randf_range(0.7, 1.0),
+			0.55, at.x * 0.37])
 
 
 static func foliage_multimesh(items: Array) -> MultiMeshInstance3D:
