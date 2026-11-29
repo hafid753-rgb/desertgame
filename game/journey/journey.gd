@@ -54,8 +54,10 @@ func _ready() -> void:
 	var o := Oasis.new()
 	o.name = "Oasis"
 	o.reflections = false          # SSR mirrors the water instead
+	o.procedural_palms = false     # CC0 palm meshes with the same wind instead
 	o.position = world.oasis_center
 	add_child(o)
+	world.oasis_palms(o)
 	oasis = o
 	_painterly_oasis(o)
 	var flare := LensFlare.new()
@@ -75,6 +77,7 @@ func _ready() -> void:
 	player.position = Vector3(sp.x, terrain.height(sp.x, sp.z) + 0.3, sp.z)
 	player.rotation.y = 0.0   # facing north (-Z)
 	add_child(player)
+	player.hover_ground = terrain     # the takouba hovers over this sand
 
 	deform = SandDeform.new()
 	add_child(deform)
@@ -179,10 +182,10 @@ func _sand_material() -> ShaderMaterial:
 	m.shader = load("res://game/world/sand_dunes.gdshader")
 	m.set_shader_parameter("sand_color", Color("DC967A"))
 	m.set_shader_parameter("shadow_color", Color("C58474"))
-	# muted, painterly: a soft sheen and only a few fine glints (owner brief:
-	# no exaggerated glitter, no white streaks)
-	m.set_shader_parameter("glitter_strength", 0.55)
-	m.set_shader_parameter("ocean_strength", 1.1)
+	# the driving game's sand light (owner: bring back the glitter and sheen):
+	# full grain glitter and mica glints, the sun's sheen across the faces
+	m.set_shader_parameter("glitter_strength", 6.0)
+	m.set_shader_parameter("ocean_strength", 0.35)
 	m.set_shader_parameter("ripple_strength", 0.06)
 	return m
 

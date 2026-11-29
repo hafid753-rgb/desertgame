@@ -136,6 +136,38 @@ static func uv_material(tex_path: String, tint: Color = Color.WHITE) -> ShaderMa
 	return m
 
 
+## Imported plant meshes (CC0 palms, shrubs): swap each surface's material for
+## prop_sway.gdshader (same wind field, root bend + frond flutter), keeping the
+## original colour/texture.
+static func sway_material(src: Material, local_height: float, sway: float, flutter: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://game/shaders/prop_sway.gdshader")
+	if src is BaseMaterial3D:
+		var b := src as BaseMaterial3D
+		m.set_shader_parameter("albedo", b.albedo_color)
+		if b.albedo_texture:
+			m.set_shader_parameter("albedo_tex", b.albedo_texture)
+		m.set_shader_parameter("use_vertex_color", b.vertex_color_use_as_albedo)
+	m.set_shader_parameter("local_height", local_height)
+	m.set_shader_parameter("sway", sway)
+	m.set_shader_parameter("flutter", flutter)
+	return m
+
+
+static func sway_model(root: Node3D, local_height: float, sway: float, flutter: float) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var g := mi as MeshInstance3D
+		for si in g.mesh.get_surface_count():
+			g.set_surface_override_material(si, sway_material(g.get_active_material(si), local_height, sway, flutter))
+
+
+static func sway_mesh(mesh: Mesh, local_height: float, sway: float, flutter: float) -> Mesh:
+	var m := mesh.duplicate() as Mesh
+	for si in m.get_surface_count():
+		m.surface_set_material(si, sway_material(mesh.surface_get_material(si), local_height, sway, flutter))
+	return m
+
+
 static func set_sway(mat: ShaderMaterial, root: Vector3, height: float, amount: float) -> void:
 	mat.set_shader_parameter("sway_root", root)
 	mat.set_shader_parameter("sway_height", height)

@@ -202,14 +202,19 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 	_t += delta
-	var surfing := player.state == Player.State.SURF and player.is_on_floor()
+	var hover := player.hovering()
+	var surfing := player.state == Player.State.SURF and (player.is_on_floor() or (hover and player.surf.ride < 1.0))
 	var s := player.surf
 	var v := s.speed() if surfing else 0.0
 	emission = K1 * v + K2 * v * v * s.curvature
 	if s.braking and surfing:
 		emission += 6.0 * v
 	var r := clampf(emission / E_MAX, 0.0, 1.0)
-	global_position = player.global_position + Vector3(0, 0.06, 0)
+	var under := _under()
+	global_position = under + Vector3(0, 0.06, 0)
+	if hover:
+		# the field throws less sand the higher the board rides
+		r *= clampf(1.25 - player.surf.ride * 0.5, 0.35, 1.2)
 	var back := -s.heading
 	var outward := s.heading.cross(Vector3.UP) * signf(-s.lean)   # outside of the turn
 	var carve := clampf(s.curvature * v * 0.25, 0.0, 1.0)
@@ -229,10 +234,18 @@ func _process(delta: float) -> void:
 	_update_sweep(surfing, v, s, r, carve, outward)
 
 
+## The sand point under the player (the hovering board rides ~0.5 m above it).
+func _under() -> Vector3:
+	var p := player.global_position
+	if player.hovering():
+		return Vector3(p.x, player.hover_ground.height(p.x, p.z), p.z)
+	return p
+
+
 ## Geosweep: a sheet swept along the path; every sample carries a plume
 ## cross-section that evolves with its age.
 func _update_sweep(surfing: bool, v: float, s: SwordSurf, r: float, carve: float, outward: Vector3) -> void:
-	var here := player.global_position + Vector3(0, 0.04, 0)
+	var here := _under() + Vector3(0, 0.04, 0)
 	if surfing and v > 1.5 and r > 0.05:
 		if _sw.is_empty() or (_sw[_sw.size() - 1][0] as Vector3).distance_to(here) > SWEEP_STEP:
 			var o := outward if outward.length() > 0.5 else s.heading.cross(Vector3.UP).normalized()
@@ -300,7 +313,7 @@ func _strip(side_sign: float, scale: float) -> void:
 
 
 func _update_wake(surfing: bool, v: float, s: SwordSurf) -> void:
-	var here := player.global_position + Vector3(0, 0.035, 0)
+	var here := _under() + Vector3(0, 0.035, 0)
 	if surfing and v > 0.8:
 		if _pts.is_empty() or (_pts[_pts.size() - 1][0] as Vector3).distance_to(here) > WAKE_STEP:
 			var side := s.heading.cross(Vector3.UP).normalized()

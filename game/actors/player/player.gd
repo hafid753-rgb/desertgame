@@ -476,6 +476,8 @@ func _physics_process(delta: float) -> void:
 			else:
 				velocity.y = JUMP_VELOCITY + (maxf(surf_vy, 0.0) if air_from_surf else 0.0)
 			jump_requested = false
+		elif state == State.SURF and hovering():
+			velocity.y = _hover_vy
 		elif state == State.SURF and journey_mode and is_on_floor():
 			velocity.y = surf.vy
 		elif state == State.SURF and is_on_floor():
@@ -493,6 +495,8 @@ func _physics_process(delta: float) -> void:
 		respawn()
 	if was_airborne and is_on_floor() and state_time > 0.05:
 		_land(fall_speed)
+	if state == State.SURF and hovering():
+		_hover_after_move()
 	highest_y = maxf(highest_y, global_position.y)
 	stats["max_height_m"] = maxf(float(stats["max_height_m"]), global_position.y)
 
@@ -627,6 +631,10 @@ func _on_special_pressed() -> void:
 
 func _on_jump_pressed() -> void:
 	match state:
+		State.SURF when journey_mode and hover_ground != null:
+			# hover ollie: a kick along the sand normal; the field does the rest
+			_hover_jump = true
+			Juice.play("jump", global_position, 1.1)
 		State.SURF when journey_mode:
 			# ollie: pop off the sand with the board under the feet
 			jump_requested = true
@@ -1529,11 +1537,33 @@ func _phase_frac(which: int) -> float:
 
 ## SPECIAL: drop the sword under the feet (anywhere on the ground; on flat
 ## sand it barely moves) or step off it.
+## Journey: the terrain the hovering board reads (height(x, z), normal_at(x, z)).
+var hover_ground: Node = null
+var _hover_jump := false
+var _hover_vy := 0.0
+var _hover_air := false
+var _hover_peak := 0.0
+
+
+func hovering() -> bool:
+	return journey_mode and hover_ground != null
+
+
 func _toggle_sword_surf() -> void:
 	if state == State.SURF:
 		_step_off_board()
 		return
 	if state != State.MOVE or not is_on_floor() or lock_target != null:
+		return
+	if hovering():
+		surf.hover_start(ground_vel, _forward())
+		_hover_air = false
+		floor_snap_length = 0.0
+		_enter(State.SURF)
+		_surf_groove = global_position
+		Juice.play("glide", global_position, 0.8, -6.0)
+		if model and model.has_method("puff"):
+			model.puff(global_position, 10)
 		return
 	surf.start(ground_vel, _forward(), get_floor_normal())
 	surf.surface = _surface_type()
@@ -1553,6 +1583,8 @@ func _step_off_board() -> void:
 
 
 func _tick_sword_surf(delta: float) -> Vector3:
+	if hovering():
+		return _tick_hover(delta)
 	if not is_on_floor():
 		_surf_air_t += delta
 		if _surf_air_t > 0.1:
@@ -1581,6 +1613,83 @@ func _tick_sword_surf(delta: float) -> Vector3:
 	if res["exit"]:
 		_step_off_board()
 	return surf.vel
+
+
+## Hovering takouba (SwordSurf.hover_step): the board's own integrator moves it;
+## the body follows with move_and_slide so walls and rocks still stop it.
+func _tick_hover(delta: float) -> Vector3:
+	var p := global_position
+	var gy: float = hover_ground.height(p.x, p.z)
+	var n: Vector3 = hover_ground.normal_at(p.x, p.z)
+	# walls and rocks bleed speed off the board
+	var real := get_real_velocity()
+	if is_on_wall() and surf.v3.length() > 1.0:
+		surf.v3 = surf.v3.lerp(real, 0.6)
+	var res: Dictionary = surf.hover_step(p, gy, n, _move_vector(), dodge_held, _hover_jump, delta)
+	_hover_jump = false
+	var to: Vector3 = res["pos"]
+	_hover_vy = (to.y - p.y) / maxf(delta, 0.0001)
+	surf_vel = surf.vel
+	floor_snap_length = 0.0
+	_face_target_or(surf.heading, delta, 14.0)
+	stats["surf_s"] = float(stats.get("surf_s", 0.0)) + delta
+	# the cushion blows a shallow groove in the sand under the blade
+	var sfx := get_tree().get_first_node_in_group("sand_fx")
+	var under := Vector3(p.x, gy, p.z)
+	if sfx and surf.ride < 0.9 and under.distance_to(_surf_groove) > 0.12:
+		_carve_hover(sfx, under)
+		_surf_groove = under
+	elif surf.ride >= 0.9:
+		_surf_groove = under
+	# airborne bookkeeping and landing verdicts from the field's catch
+	if surf.airborne and not _hover_air:
+		_hover_air = true
+		_hover_peak = p.y
+		stats["airs"] = int(stats.get("airs", 0)) + 1
+	_hover_peak = maxf(_hover_peak, p.y)
+	var impact: float = res["impact"]
+	if _hover_air and not surf.airborne:
+		_hover_air = false
+		var verdict := "clean" if impact < 9.0 else ("rough" if impact < 14.0 else "fall")
+		stats["landings_" + verdict] = int(stats.get("landings_" + verdict, 0)) + 1
+		if sfx and impact > 3.0:
+			sfx.crater(under, clampf(0.3 + impact * 0.02, 0.3, 0.6), clampf(impact / 10.0, 0.3, 1.0))
+		if model and model.has_method("puff"):
+			model.puff(under, clampi(int(8 + impact), 8, 24))
+		if verdict == "rough":
+			Juice.shake(0.25)
+			surf.v3 *= 0.7
+		elif verdict == "fall":
+			Juice.shake(0.45)
+			ground_vel = surf.vel * 0.3
+			land_lag = 0.6
+			if impact > 17.0:
+				_take_damage((impact - 17.0) * 6.0, Vector3.ZERO, 0.5)
+			_enter(State.MOVE)
+			floor_snap_length = 0.6
+			return ground_vel
+	if res["exit"]:
+		_step_off_board()
+	var h := surf.v3
+	return Vector3(h.x, 0, h.z)
+
+
+func _hover_after_move() -> void:
+	# keep the integrator in step with where the body actually ended up
+	var moved := global_position
+	if moved.y < hover_ground.height(moved.x, moved.z) + 0.05:
+		global_position.y = hover_ground.height(moved.x, moved.z) + 0.08
+
+
+func _carve_hover(sfx: Node, at: Vector3) -> void:
+	var spd := surf.speed()
+	var k := clampf(1.0 - (surf.ride - 0.1) / 0.8, 0.0, 1.0)      # closer = deeper
+	var edge := clampf(absf(surf.lean) * 1.5 + (0.6 if surf.braking else 0.0), 0.0, 1.2)
+	var width := (0.16 + 0.22 * cos(edge)) * (0.7 + 0.6 * k)
+	var depth := clampf(0.012 * surf.hover_load * k * (1.0 + 0.8 * edge) + (0.03 if surf.braking else 0.0), 0.003, 0.06)
+	var berm := clampf(0.004 + 0.001 * spd * spd * surf.curvature * k, 0.002, 0.03)
+	if sfx.has_method("carve"):
+		sfx.carve(_surf_groove, at, width, depth, berm, signf(surf.lean) * clampf(edge, 0.0, 1.0))
 
 
 ## The blade cuts a continuous trail: an edged carve is narrow and deep, a

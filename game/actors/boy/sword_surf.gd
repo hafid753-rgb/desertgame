@@ -158,6 +158,169 @@ func step(n: Vector3, dir: Vector3, brake: bool, _gravity_unused: float, delta: 
 	return {"launch": launch, "exit": exit}
 
 
+# --- Hover mode (journey): the takouba levitates ~0.5 m above the sand -----------
+##
+## The board is a point mass m held off the ground by a levitation field that
+## acts along the ground normal n, like a spring-damper on the ride height h
+## (normal distance from the sand to the board):
+##
+##     F_lev / m = s(h) * max(0,  w^2 (h0 - h)  -  2 z w (v.n))
+##     s(h)      = 1 - smoothstep(H_FADE0, H_FADE1, h)      field fades out
+##
+## w = 2 pi f (f = HOVER_HZ) is the natural frequency, z the damping ratio.
+## On flat sand the equilibrium is h* = h0 - g/w^2, so h0 = RIDE + g/w^2 makes
+## the board settle at RIDE (0.5 m). max(0, ...) means the field can only
+## push: over a crest the ground falls away faster than gravity pulls the
+## board down, h grows past the fade band and the board flies ballistically.
+## No special launch rule, and landings are the field catching the board.
+##
+## Total acceleration (v is the full 3D velocity):
+##
+##     a = g  +  (F_lev/m) n                         gravity + field
+##           - mu_c (F_lev/m) t^                     cushion drag (load-scaled)
+##           - c |v| v                                air drag
+##           + a_grip                                 keel grip / carving
+##           + a_thrust                               the glowing blade's push
+##
+## Downhill acceleration is not scripted: the field pushes along n, and on a
+## slope n leans downhill, so (F_lev/m) n has a horizontal part ~ g tan(theta).
+##
+## Carving: the board has a heading h^ (in the tangent plane). The keel can
+## supply at most a_max = mu_lat * F_lev/m of sideways acceleration, so the
+## tightest turn at speed v has radius R = v^2 / a_max (turns widen with
+## speed, the BotW/Journey feel). Within that budget the tangential velocity
+## is rotated toward h^ (energy kept: a real carve); anything beyond it is a
+## skid, scrubbed with loss. Lean for the pose: tan(phi) = a_lat / (F_lev/m).
+##
+## Braking digs the blade: the ride height target drops to BRAKE_RIDE and the
+## blade drags in the sand (mu_brake) once it is that low.
+## Integrated with semi-implicit Euler in HOVER_SUBSTEPS substeps (the field
+## is stiff: w dt must stay well below 1).
+
+const RIDE := 0.5
+const HOVER_HZ := 1.5
+const HOVER_ZETA := 0.42
+const H_FADE0 := 1.0
+const H_FADE1 := 1.6
+const MU_CUSHION := 0.018        # air cushion: much slicker than sand contact
+const MU_LAT := 1.1              # keel grip (g's of sideways pull per g of load)
+const MU_BRAKE := 0.6
+const BRAKE_RIDE := 0.16
+const HOVER_DRAG := 0.0045       # terminal ~28 m/s on a 30 deg slip face
+const THRUST := 2.6              # m/s^2, the blade's push on flats
+const THRUST_MAX := 7.0          # thrust fades out by this speed
+const HOVER_SUBSTEPS := 4
+const JUMP_DV := 5.5
+
+var v3 := Vector3.ZERO           # full 3D board velocity (hover mode)
+var ride := RIDE                 # current ride height (h)
+var hover_load := 1.0            # F_lev / (m g), for the pose and the FX
+var airborne := false
+
+
+func hover_start(initial_vel: Vector3, facing: Vector3) -> void:
+	v3 = Vector3(initial_vel.x, 0.0, initial_vel.z)
+	var f := Vector3(facing.x, 0, facing.z)
+	heading = v3.normalized() if v3.length() > 0.6 else f.normalized()
+	if heading.length() < 0.5:
+		heading = Vector3.FORWARD
+	ride = RIDE
+	airborne = false
+	compression = 0.5
+	vel = Vector3(v3.x, 0, v3.z)
+	vy = 0.0
+
+
+## p: board position; ground_y: sand height under it; n: sand normal.
+## Returns {"pos": new position, "impact": closing speed when the field
+## catches a falling board (0 otherwise), "exit": bool}.
+func hover_step(p: Vector3, ground_y: float, n: Vector3, dir: Vector3, brake: bool, jump: bool, delta: float) -> Dictionary:
+	braking = brake
+	n = n.normalized()
+	var w := TAU * HOVER_HZ
+	var target := BRAKE_RIDE if brake else RIDE
+	var h0 := target + G / (w * w)
+	var before := heading
+	var impact := 0.0
+	var was_air := airborne
+	var mu_ground := _mu(n)
+	var dt := delta / HOVER_SUBSTEPS
+	if jump and not airborne:
+		v3 += n * JUMP_DV
+	for _i in HOVER_SUBSTEPS:
+		# normal ride height (ground treated as a plane for this substep)
+		var h := (p.y - ground_y) * n.y
+		var hdot := v3.dot(n)
+		var s := 1.0 - smoothstep(H_FADE0, H_FADE1, h)
+		var f := s * maxf(0.0, w * w * (h0 - h) - 2.0 * HOVER_ZETA * w * hdot)
+		hover_load = f / G
+		var a := Vector3(0, -G, 0) + n * f
+		var vt := v3 - n * v3.dot(n)
+		var spd := vt.length()
+		if spd > 0.001:
+			var mu := MU_CUSHION + (MU_BRAKE + mu_ground if brake and h < BRAKE_RIDE + 0.12 else 0.0)
+			a -= vt / spd * mu * f
+		a -= v3 * HOVER_DRAG * v3.length()
+		# heading: steered by the stick within the tangent plane
+		var hd := (heading - n * heading.dot(n)).normalized()
+		if dir.length() > 0.15:
+			var want := (dir - n * dir.dot(n)).normalized()
+			var rate := TURN_RATE * lerpf(1.0, 0.6, clampf(spd / MAX_SPEED, 0.0, 1.0)) * dir.length()
+			hd = _turn_toward_n(hd, want, n, rate * dt)
+		elif spd > 0.8 and f > 0.5:
+			hd = _turn_toward_n(hd, vt / spd, n, 1.2 * dt)
+		# keel: rotate the tangential velocity toward the heading within the
+		# grip budget (a carve keeps its energy), scrub the rest (a skid)
+		if spd > 0.05 and f > 0.2:
+			var sgn := 1.0 if vt.dot(hd) >= 0.0 else -1.0
+			var goal := hd * sgn
+			var ang := (vt / spd).signed_angle_to(goal, n)
+			var max_ang := MU_LAT * f / spd * dt        # omega = a_max / v
+			var turn := clampf(ang, -max_ang, max_ang)
+			vt = vt.rotated(n, turn)
+			var rest := ang - turn
+			if absf(rest) > 0.001:
+				# skid: the part the keel could not carve loses speed
+				vt *= maxf(0.0, 1.0 - absf(sin(rest)) * 3.0 * dt)
+			v3 = vt + n * v3.dot(n)
+		# the blade's push on flat sand and gentle rises
+		if dir.length() > 0.5 and f > 0.2 and spd < THRUST_MAX and dir.normalized().dot(Vector3(hd.x, 0, hd.z).normalized()) > 0.3:
+			a += hd * THRUST * (1.0 - spd / THRUST_MAX)
+		v3 += a * dt
+		if v3.length() > MAX_SPEED:
+			v3 = v3.normalized() * MAX_SPEED
+		p += v3 * dt
+		# never sink into the sand: a hard floor at the blade
+		var h2 := (p.y - ground_y) * n.y
+		if h2 < 0.08:
+			var into := -v3.dot(n)
+			if into > 0.0:
+				impact = maxf(impact, into)
+				v3 += n * into
+			p.y = ground_y + 0.08 / maxf(n.y, 0.2)
+		heading = Vector3(hd.x, 0, hd.z).normalized() if Vector3(hd.x, 0, hd.z).length() > 0.01 else heading
+	ride = (p.y - ground_y) * n.y
+	airborne = ride > H_FADE0 + 0.1
+	if was_air and not airborne:
+		impact = maxf(impact, -v3.dot(n))
+	vel = Vector3(v3.x, 0, v3.z)
+	vy = v3.y
+	var spd2 := vel.length()
+	_yaw_rate = lerpf(_yaw_rate, before.signed_angle_to(heading, Vector3.UP) / maxf(delta, 0.0001), 1.0 - exp(-10.0 * delta))
+	curvature = absf(_yaw_rate) / maxf(spd2, 0.5)
+	# pose: crouch with load (the field compressing), lean = atan(a_lat / load)
+	var a_lat := _yaw_rate * spd2
+	compression = lerpf(compression, clampf(0.25 + (hover_load - 1.0) * 0.35 + (0.3 if brake else 0.0) + (0.25 if airborne else 0.0), 0.0, 1.0), 1.0 - exp(-8.0 * delta))
+	lean = lerpf(lean, clampf(-atan2(a_lat, G * maxf(hover_load, 0.3)), -0.7, 0.7), 1.0 - exp(-9.0 * delta))
+	var exit := false
+	if spd2 < STOP_SPEED and not airborne and n.y > cos(deg_to_rad(6.0)) and dir.length() < 0.2:
+		_idle_t += delta
+		exit = _idle_t > STOP_TIME * 2.0
+	else:
+		_idle_t = 0.0
+	return {"pos": p, "impact": impact if was_air or impact > 0.0 else 0.0, "exit": exit}
+
+
 ## Friction from the surface: loose slip-face sand is the fastest, the firmer
 ## windward slopes a little slower, gravel reg slower still, rock scrapes.
 func _mu(n: Vector3) -> float:

@@ -253,11 +253,11 @@ func _tour() -> void:
 	# 8. sunset surf
 	print("TOUR stage 8")
 	var face2 := _find_face(Vector2(30, -300), 90.0)
-	var top2 := face2 + Vector3(0, 0, 3.5)
+	var top2 := face2 + Vector3(0, 0, 1.0)   # start on the face itself, not the flat above the brink
 	_place(top2.x, top2.z, 0.0)
 	j.day_night.skip_to(0.728)
 	_caption("Golden hour", "warm low sun through a thin volumetric haze")
-	_chase(0.5, -0.18, 5.0)
+	_chase(0.0, -0.2, 5.0)   # steer down the fall line (yaw 0.5 sent him across the face and he stalled)
 	var fn2 := t.normal_at(top2.x, top2.z)
 	p.ground_vel = Vector3(fn2.x, 0, fn2.z).normalized() * 3.0
 	await _wait(0.3)

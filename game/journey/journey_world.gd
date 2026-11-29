@@ -400,11 +400,60 @@ const FB := "res://game/art/third_party/flo_bit/"
 var _prop_cache := {}
 
 
+## Plants move with the shared wind (prop_sway.gdshader); rocks and jars don't.
+static func _sway_params(path: String) -> Vector2:
+	var f := path.get_file()
+	if f.begins_with("palm"):
+		return Vector2(0.45, 0.09)
+	if f.begins_with("grass") or f.begins_with("SmallGrass"):
+		return Vector2(0.12, 0.05)
+	if f.begins_with("plant") or f.begins_with("Bush") or f.begins_with("bush"):
+		return Vector2(0.08, 0.035)
+	if f.begins_with("dead_tree"):
+		return Vector2(0.05, 0.0)
+	return Vector2.ZERO
+
+
+func _wind(path: String, n: Node3D) -> void:
+	var sp := _sway_params(path)
+	if sp == Vector2.ZERO:
+		return
+	var top := 0.0
+	for mi in n.find_children("*", "MeshInstance3D", true, false):
+		var bb := (mi as MeshInstance3D).get_aabb()
+		top = maxf(top, bb.position.y + bb.size.y)
+	Vegetation.sway_model(n, maxf(top, 0.2), sp.x, sp.y)
+
+
+## The oasis's own palms: CC0 palm meshes in the hand-built palms' places,
+## with wind and shed leaves drifting down from the crowns.
+func oasis_palms(o: Node3D) -> void:
+	var spots := [[Vector3(-2.2, 0, -4.9), 1.05, "palm_tree_1"], [Vector3(4.3, 0, -2.8), 1.0, "palm_tree_2"],
+		[Vector3(1.6, 0, 5.2), 1.1, "palm_tree_3"], [Vector3(-5.6, 0, 2.4), 0.8, "palm_tree_2"]]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 404
+	for sp in spots:
+		var path: String = FB + str(sp[2]) + ".glb"
+		var at: Vector3 = o.global_position + sp[0]
+		var palm := _prop(path, _ground(at), float(sp[1]), rng.randf() * TAU, true, 0.1)
+		var top := 4.0
+		for mi in palm.find_children("*", "MeshInstance3D", true, false):
+			var bb := (mi as MeshInstance3D).get_aabb()
+			top = maxf(top, bb.position.y + bb.size.y)
+		var shed := []
+		for k in 24:
+			var a := rng.randf() * TAU
+			shed.append(Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.6, 2.2) + Vector3(0, top * rng.randf_range(0.82, 0.98), 0))
+		Vegetation.falling_leaves(palm, shed, Vegetation.tex_path("res://game/art/pixel/veg_leaf_fine.png"), 8.0,
+			[5, 6, 5, 6, 0, 7], 0.12, 0.12, 0.0, rng, 0.45, 15.0)
+
+
 func _prop(path: String, at: Vector3, scale: float, yaw: float, collide: bool = false, sink: float = 0.0) -> Node3D:
 	if not _prop_cache.has(path):
 		_prop_cache[path] = load(path)
 	var n := (_prop_cache[path] as PackedScene).instantiate() as Node3D
 	add_child(n)
+	_wind(path, n)
 	n.position = at - Vector3(0, sink * scale, 0)
 	n.rotation.y = yaw
 	n.scale = Vector3.ONE * scale
@@ -589,6 +638,11 @@ func _steppe() -> void:
 	var count := 0
 	for path in xf:
 		var parts := _mesh_parts(path)
+		var sp := _sway_params(path)
+		if sp != Vector2.ZERO:
+			for part in parts:
+				var bb := (part[0] as Mesh).get_aabb()
+				part[0] = Vegetation.sway_mesh(part[0], maxf(bb.position.y + bb.size.y, 0.2), sp.x, sp.y)
 		for key in xf[path]:
 			var list: Array = xf[path][key]
 			for part in parts:

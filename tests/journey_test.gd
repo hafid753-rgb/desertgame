@@ -22,6 +22,7 @@ func _ready() -> void:
 	JourneySave.path = "user://journey_test.json"
 	JourneySave.clear()
 	_surf_unit()
+	_hover_unit()
 	j = (load("res://game/journey/journey.tscn") as PackedScene).instantiate()
 	add_child(j)
 	await _frames(10)
@@ -34,6 +35,43 @@ func _ready() -> void:
 	await _jinn()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
+
+
+## Hover takouba (SwordSurf.hover_step) on analytic ground: a plane of slope
+## theta, and a crest that falls away.
+func _hover_sim(slope_deg: float, seconds: float, v0: Vector3, crest_at: float = INF) -> Dictionary:
+	var s := SwordSurf.new()
+	s.hover_start(v0, Vector3.FORWARD)
+	var t := tan(deg_to_rad(slope_deg))
+	var ground := func(z: float) -> float:
+		# downhill toward -z; past the crest the ground drops at 60 degrees
+		var y := z * t
+		if -z > crest_at:
+			y -= (-z - crest_at) * tan(deg_to_rad(60.0))
+		return y
+	var n := Vector3(0, cos(deg_to_rad(slope_deg)), -sin(deg_to_rad(slope_deg))).normalized()   # plane y = z tan(theta)
+	var p := Vector3(0, 0.1, 0)
+	var dt := 1.0 / 60.0
+	var max_ride := 0.0
+	var flew := false
+	for i in int(seconds / dt):
+		var r: Dictionary = s.hover_step(p, ground.call(p.z), n, Vector3.ZERO, false, false, dt)
+		p = r["pos"]
+		max_ride = maxf(max_ride, s.ride)
+		flew = flew or s.airborne
+	return {"ride": s.ride, "speed": s.v3.length(), "max_ride": max_ride, "flew": flew, "load": s.hover_load}
+
+
+func _hover_unit() -> void:
+	var flat := _hover_sim(0.0, 4.0, Vector3.ZERO)
+	_check("hover: settles at ~0.5 m on flat sand", absf(float(flat["ride"]) - 0.5) < 0.05, "ride %.3f m" % flat["ride"])
+	_check("hover: field carries the weight (load ~1 g)", absf(float(flat["load"]) - 1.0) < 0.08, "load %.2f g" % flat["load"])
+	var slope := _hover_sim(25.0, 3.0, Vector3.ZERO)
+	_check("hover: the field's lean drives the board downhill", float(slope["speed"]) > 9.0, "%.1f m/s after 3 s on 25 deg" % slope["speed"])
+	var glide := _hover_sim(0.0, 3.0, Vector3(0, 0, -10))
+	_check("hover: the air cushion keeps momentum on flats", float(glide["speed"]) > 8.0, "10 -> %.1f m/s in 3 s" % glide["speed"])
+	var crest := _hover_sim(8.0, 4.0, Vector3(0, 0, -16), 12.0)
+	_check("hover: a crest that drops away launches the board", bool(crest["flew"]), "peak ride %.2f m" % crest["max_ride"])
 
 
 func _frames(n: int) -> void:

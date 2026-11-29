@@ -156,6 +156,13 @@ func _spawn(kind: String) -> Jinn:
 			j.set_meta("aggro", 40.0)
 		"watcher":
 			j.set_meta("aggro", 46.0)
+	# owner: in the journey the jinn fight straight and throw fire; no
+	# vanishing into the pool and reappearing behind the boy
+	if kind != "watcher":
+		j.attacks.erase("vanish")
+		j.attacks.erase("ambush")
+		if not j.attacks.has("fireball"):
+			j.attacks["fireball"] = Jinn.ATTACKS["fireball"].duplicate(true)
 	j.set_meta("kind", kind)
 	j.position = _spawn_point(46.0 if kind == "watcher" else 20.0, 64.0 if kind == "watcher" else 32.0)
 	j.fx_parent = get_parent()

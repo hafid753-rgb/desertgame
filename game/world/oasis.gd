@@ -9,6 +9,8 @@ extends Node3D
 const PPM := 32.0
 @export var pond_radius := 4.6
 @export var area_radius := 15.0
+## The journey plants CC0 palm meshes (with the same wind) instead.
+var procedural_palms := true
 @export var seed_value := 7
 ## Planar reflection of palms/acacias/player in the pond (second camera;
 ## measured ~+18 % frame time on the arrival view in software rendering).
@@ -37,10 +39,11 @@ func _ready() -> void:
 	_build_pond()
 	_build_shore_ring()
 	_build_grass_and_flowers()
-	Vegetation.date_palm(self, Vector3(-2.2, 0, -4.9), 6.2, Vector3(-0.9, 0, -0.5), rng)
-	Vegetation.date_palm(self, Vector3(4.3, 0, -2.8), 5.1, Vector3(1.1, 0, -0.2), rng)
-	Vegetation.date_palm(self, Vector3(1.6, 0, 5.2), 4.4, Vector3(0.3, 0, 1.0), rng)
-	Vegetation.date_palm(self, Vector3(-5.6, 0, 2.4), 3.4, Vector3(-0.5, 0, 0.6), rng)
+	if procedural_palms:
+		Vegetation.date_palm(self, Vector3(-2.2, 0, -4.9), 6.2, Vector3(-0.9, 0, -0.5), rng)
+		Vegetation.date_palm(self, Vector3(4.3, 0, -2.8), 5.1, Vector3(1.1, 0, -0.2), rng)
+		Vegetation.date_palm(self, Vector3(1.6, 0, 5.2), 4.4, Vector3(0.3, 0, 1.0), rng)
+		Vegetation.date_palm(self, Vector3(-5.6, 0, 2.4), 3.4, Vector3(-0.5, 0, 0.6), rng)
 	Vegetation.acacia(self, Vector3(-10.5, 0, -6.5), 1.15, rng)
 	Vegetation.acacia(self, Vector3(9.5, 0, 8.0), 0.9, rng)
 	_build_shrubs()

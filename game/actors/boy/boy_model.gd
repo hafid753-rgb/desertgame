@@ -542,10 +542,100 @@ func _update_trail() -> void:
 	_trail_mesh.surface_end()
 
 
+# --- The takouba's glow while it carries the boy -------------------------------
+
+const GLOW := Color(0.55, 0.95, 1.0)
+var _glow_light: OmniLight3D
+var _glow_motes: GPUParticles3D
+var _glow_mats := {}       # MeshInstance3D -> Array[Material] (emissive copies)
+var _glow_t := 0.0
+
+
+func _build_glow() -> void:
+	for mi in sword.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var arr: Array = []
+		for si in m.mesh.get_surface_count():
+			var src := m.get_active_material(si)
+			var g: StandardMaterial3D = (src.duplicate() as StandardMaterial3D) if src is StandardMaterial3D else StandardMaterial3D.new()
+			g.emission_enabled = true
+			g.emission = GLOW
+			g.emission_energy_multiplier = 2.0
+			g.rim_enabled = true
+			g.rim = 0.8
+			arr.append(g)
+		_glow_mats[m] = arr
+	_glow_light = OmniLight3D.new()
+	_glow_light.light_color = GLOW
+	_glow_light.omni_range = 3.6
+	_glow_light.light_energy = 0.0
+	_glow_light.shadow_enabled = false
+	_glow_light.position = Vector3(0, 0.75, 0)
+	sword.add_child(_glow_light)
+	_glow_motes = GPUParticles3D.new()
+	_glow_motes.amount = 60
+	_glow_motes.lifetime = 0.9
+	_glow_motes.local_coords = false
+	_glow_motes.emitting = false
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.04, 0.6, 0.04)
+	pm.emission_shape_offset = Vector3(0, 0.7, 0)
+	pm.direction = Vector3(0, 0, 1)
+	pm.spread = 180.0
+	pm.initial_velocity_min = 0.1
+	pm.initial_velocity_max = 0.5
+	pm.gravity = Vector3(0, -1.2, 0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.0
+	var fade := Gradient.new()
+	fade.set_color(0, Color(GLOW, 1.0))
+	fade.set_color(1, Color(GLOW, 0.0))
+	var ft := GradientTexture1D.new()
+	ft.gradient = fade
+	pm.color_ramp = ft
+	_glow_motes.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.035, 0.035)
+	var mm := StandardMaterial3D.new()
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mm.vertex_color_use_as_albedo = true
+	q.material = mm
+	_glow_motes.draw_pass_1 = q
+	_glow_motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sword.add_child(_glow_motes)
+
+
+func _set_glow(on: bool) -> void:
+	if _glow_light == null:
+		_build_glow()
+	for m in _glow_mats:
+		var arr: Array = _glow_mats[m]
+		for si in arr.size():
+			(m as MeshInstance3D).set_surface_override_material(si, arr[si] if on else null)
+	_glow_motes.emitting = on
+	_glow_light.light_energy = 1.4 if on else 0.0
+
+
+func _tick_glow(delta: float, speed: float) -> void:
+	if _glow_light == null or not surfing:
+		return
+	_glow_t += delta
+	var pulse := 0.85 + 0.15 * sin(_glow_t * 5.0) + clampf(speed / 25.0, 0.0, 0.6)
+	_glow_light.light_energy = 1.3 * pulse
+	for m in _glow_mats:
+		for g in _glow_mats[m]:
+			(g as StandardMaterial3D).emission_energy_multiplier = 1.6 * pulse
+
+
 func _set_surfing(on: bool) -> void:
 	if on == surfing:
 		return
 	surfing = on
+	_set_glow(on)
 	_ik.active = on
 	_balance.active = on
 	if sword.get_parent():
@@ -579,6 +669,11 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 	_knee_l.position = Vector3(0.7, 0.5, -STANCE * 1.3)
 	_knee_r.position = Vector3(0.7, 0.5, STANCE * 1.3)
 	sword.position = BOARD_AT
+	var body := get_parent() as Node3D
+	var spd := 0.0
+	if body is CharacterBody3D:
+		spd = (body as CharacterBody3D).velocity.length()
+	_tick_glow(delta, spd)
 
 
 func _footsteps(running: bool) -> void:
