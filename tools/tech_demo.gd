@@ -32,6 +32,7 @@ func _ready() -> void:
 		j.day_night.skip_to(0.62)
 		await _surf_section(true)
 		await _wait(0.5)
+		await _env_section()
 	elif "fight_only" in OS.get_cmdline_user_args():
 		await _night_fight()
 	else:
@@ -497,7 +498,10 @@ func _surf_section(showcase: bool = false) -> void:
 	await _wait(0.6)
 	if showcase:
 		_caption("The boy", "poncho daraa embroidered at the neck, tagelmust, leather sandals, amulet and bangles")
-		await _orbit(p.global_position + Vector3(0, 0.85, 0), 2.3, 0.35, 0.3, 2.5, 5.0, p)
+		# sweep across his front (models face -Z)
+		var f := -p.global_basis.z
+		var af := atan2(f.z, f.x)
+		await _orbit(p.global_position + Vector3(0, 0.85, 0), 2.3, 0.2, af - 1.3, af + 1.1, 5.5, p)
 	_caption("Sword surfing", "the takouba hovers 50 cm up on a spring-damper field; it glows while it carries him")
 	# camera (and so the stick's "forward") down the fall line of the face
 	var fn := t.normal_at(face.x, face.z)
@@ -527,3 +531,43 @@ func _log_surf(tag: String) -> void:
 	var n := t.normal_at(p.global_position.x, p.global_position.z)
 	var down := Vector3(n.x, 0, n.z).normalized()
 	print("SURF %-8s spd %.1f slope %.0f deg  heading.down %.2f ride %.2f load %.2f" % [tag, p.surf.speed(), rad_to_deg(acos(clampf(n.y, -1, 1))), p.surf.heading.dot(down), p.surf.ride, p.surf.hover_load], " dir.down %.2f yaw %.2f" % [p._move_vector().normalized().dot(down), rig.yaw], " vel ", p.surf.v3)
+
+
+## The painterly environment (owner's paintings): palette-knife rock, brush
+## tuft trees and scrub, rectangular-dab cumulus.
+func _env_section() -> void:
+	print("TOUR env")
+	GameInput.touch_move = Vector2.ZERO
+	j.day_night.skip_to(0.63)
+	# escarpment
+	var ex := 30.0
+	var ez := 4.0
+	_place(ex, ez, 0.0)
+	await _wait(0.3)
+	_caption("Painted rock", "palette-knife strokes: flat planes, light breaking along the stroke edges, purple shadow")
+	var g := _ground(ex, ez)
+	await _dolly(g + Vector3(-9, 2.5, 7), g + Vector3(7, 3.5, 5), g + Vector3(-4, 7, -14), g + Vector3(3, 6, -14), 6.0)
+	# the nearest painted acacia
+	var tree: Node3D = null
+	var best := INF
+	for c in j.world.get_children():
+		if c is Node3D and c.has_meta("tuft_count") and int(c.get_meta("tuft_count")) > 80:
+			var d := (c as Node3D).global_position.distance_to(Vector3(0, 0, 300))
+			if d < best:
+				best = d
+				tree = c
+	if tree:
+		var tp := tree.global_position
+		_place(tp.x + 4.5, tp.z + 3.0, 0.0)
+		await _wait(0.3)
+		_caption("Painted trees", "brush-stroke tufts: dark inside, sunlit tips, blue-teal shade; painted bark plates")
+		await _orbit(tp + Vector3(0, 2.4, 0), 8.0, 0.6, 0.2, 1.9, 7.0)
+	# clouds from a dune crest
+	var cx := 25.0
+	var cz := 395.0
+	_place(cx, cz, 0.0)
+	await _wait(0.3)
+	_caption("Painted sky", "cumulus built from rectangular brush dabs: pink-white tops, lavender undersides")
+	var c0 := _ground(cx, cz) + Vector3(0, 2.0, 0)
+	await _dolly(c0, c0 + Vector3(0, 0.3, 0), c0 + Vector3(150, 22, -90), c0 + Vector3(40, 24, -170), 7.0)
+	print("TOUR env end")

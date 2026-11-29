@@ -39,6 +39,8 @@ void fragment() {
 	float scene_z = -wp.z / wp.w;
 	a *= clamp((scene_z - (-VERTEX.z)) / 0.25, 0.0, 1.0);
 	ALBEDO = mix(sand.rgb, sand_lit.rgb, n);
+	// plumes that fly past the chase camera fade out near the lens
+	a *= smoothstep(1.2, 3.5, -VERTEX.z);
 	ALPHA = clamp(a, 0.0, 1.0);
 	BACKLIGHT = vec3(0.55, 0.42, 0.3);     // sun through the sand
 }

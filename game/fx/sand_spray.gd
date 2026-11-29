@@ -89,13 +89,19 @@ func _make_billow() -> GPUParticles3D:
 	pm.damping_max = 1.2
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.93, 0.78, 0.62, 0.0))
-	fade.add_point(0.15, Color(0.93, 0.78, 0.62, 0.32))
-	fade.add_point(0.55, Color(0.92, 0.79, 0.66, 0.2))
+	fade.add_point(0.15, Color(0.93, 0.78, 0.62, 0.24))
+	fade.add_point(0.55, Color(0.92, 0.79, 0.66, 0.14))
 	fade.set_color(fade.get_point_count() - 1, Color(0.92, 0.8, 0.68, 0.0))
 	var ft := GradientTexture1D.new()
 	ft.gradient = fade
 	pm.color_ramp = ft
-	(p.draw_pass_1 as QuadMesh).size = Vector2(2.0, 2.0)
+	(p.draw_pass_1 as QuadMesh).size = Vector2(1.7, 1.7)
+	# never let the cloud swallow the camera: fade puffs near the lens
+	var bm := ((p.draw_pass_1 as QuadMesh).material as StandardMaterial3D).duplicate() as StandardMaterial3D
+	bm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	bm.distance_fade_min_distance = 1.5
+	bm.distance_fade_max_distance = 5.0
+	(p.draw_pass_1 as QuadMesh).material = bm
 	return p
 
 
@@ -139,6 +145,9 @@ func _make_dust() -> GPUParticles3D:
 	m.proximity_fade_distance = 0.5
 	m.backlight_enabled = true
 	m.backlight = Color(0.5, 0.4, 0.3)
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 1.0
+	m.distance_fade_max_distance = 3.0
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
 	g.add_point(0.45, Color(1, 1, 1, 0.55))
@@ -186,6 +195,11 @@ func _make(amount: int, life: float, size: Vector2, col: Color, stretch: bool) -
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.vertex_color_use_as_albedo = true
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# grains and streaks fly back toward the chase camera: fade them out near
+	# the lens or they cross the frame as long beams
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 1.2
+	m.distance_fade_max_distance = 3.5
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if stretch else BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))

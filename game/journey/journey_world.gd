@@ -80,14 +80,19 @@ func _materials() -> void:
 	var masonry := ShaderMaterial.new()
 	masonry.shader = sh
 	_mats["masonry"] = masonry
+	# owner's environment paintings: palette-knife rock (paint_rock.gdshader)
 	var rock := ShaderMaterial.new()
-	rock.shader = sh
-	rock.set_shader_parameter("mode", 1)
-	rock.set_shader_parameter("stone_a", Color(0.55, 0.33, 0.24))
-	rock.set_shader_parameter("stone_b", Color(0.48, 0.3, 0.23))
-	rock.set_shader_parameter("stone_c", Color(0.66, 0.45, 0.33))
+	rock.shader = load("res://game/shaders/paint_rock.gdshader")
 	rock.set_shader_parameter("sand_height", 1.2)
 	_mats["rock"] = rock
+	var rock_small := rock.duplicate() as ShaderMaterial
+	rock_small.set_shader_parameter("stroke_len", 0.55)
+	rock_small.set_shader_parameter("stroke_w", 0.2)
+	rock_small.set_shader_parameter("sand_height", 0.0)
+	_mats["rock_small"] = rock_small
+	var rock_prop := rock.duplicate() as ShaderMaterial
+	rock_prop.set_shader_parameter("sand_height", 0.0)
+	_mats["rock_prop"] = rock_prop
 	var wood := StandardMaterial3D.new()
 	wood.vertex_color_use_as_albedo = true
 	wood.roughness = 0.95
@@ -389,7 +394,7 @@ func _acacias() -> void:
 		var n := terrain.normal_at(x, z)
 		if n.y < 0.97:
 			continue   # acacias stand in the flat troughs (interdune corridors)
-		Vegetation.acacia(self, _ground(Vector3(x, 0, z)) - Vector3(0, 0.1, 0), _rng.randf_range(0.8, 1.3), _rng)
+		PaintTree.acacia(self, _ground(Vector3(x, 0, z)) - Vector3(0, 0.1, 0), _rng.randf_range(0.8, 1.3), _rng)
 		placed += 1
 
 
@@ -457,6 +462,11 @@ func _prop(path: String, at: Vector3, scale: float, yaw: float, collide: bool = 
 	n.position = at - Vector3(0, sink * scale, 0)
 	n.rotation.y = yaw
 	n.scale = Vector3.ONE * scale
+	# rocks take the painterly palette-knife material
+	if path.contains("Mountain") or path.contains("Stone") or path.contains("stone_"):
+		var m: Material = _mats["rock_prop"] if path.contains("Mountain") else _mats["rock_small"]
+		for mi in n.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).material_override = m
 	if collide:
 		var body := StaticBody3D.new()
 		body.add_to_group("rock")
@@ -505,13 +515,12 @@ func _props() -> void:
 			_prop([PM + "Bush04.glb", PM + "Bush07.glb", FB + "bush_1.glb", FB + "bush_3.glb"][_rng.randi() % 4], at,
 				_rng.randf_range(0.5, 0.9), _rng.randf() * TAU)
 		else:
-			_prop([FB + "dead_tree_1.glb", FB + "dead_tree_2.glb", FB + "dead_tree_3.glb"][_rng.randi() % 3], at,
-				_rng.randf_range(0.45, 0.8), _rng.randf() * TAU, true)
+			PaintTree.dead(self, at - Vector3(0, 0.05, 0), _rng.randf_range(0.8, 1.2), _rng)
 	# dead trees and stones around the empty ksar
 	for k in 6:
 		var a := _rng.randf() * TAU
 		var p := empty_ksar_center + Vector3(cos(a), 0, sin(a)) * _rng.randf_range(30, 45)
-		_prop([FB + "dead_tree_1.glb", FB + "dead_tree_3.glb"][k % 2], _ground(p), _rng.randf_range(0.5, 0.8), _rng.randf() * TAU, true)
+		PaintTree.dead(self, _ground(p) - Vector3(0, 0.05, 0), _rng.randf_range(0.9, 1.3), _rng)
 	# oasis: a grove of date palms around the pool, reeds of grass at the
 	# water's edge, broad-leaved plants and agave between the trunks
 	var palms := [FB + "palm_tree_1.glb", FB + "palm_tree_2.glb", FB + "palm_tree_3.glb"]
@@ -601,7 +610,7 @@ func _steppe() -> void:
 		if roll < 0.55:
 			if _rng.randf() > flat * smoothstep(0.35, 0.8, c) * 0.9:
 				continue
-			path = kinds["shrub"][_rng.randi() % 6]
+			path = "paint_shrub"
 			sc = _rng.randf_range(0.35, 0.8) * (0.7 + 0.5 * c)
 		elif roll < 0.75:
 			if _rng.randf() > flat * smoothstep(0.3, 0.7, c):
@@ -636,6 +645,20 @@ func _steppe() -> void:
 			xf[path][key] = []
 		xf[path][key].append(Transform3D(b.scaled(Vector3.ONE * sc), at))
 	var count := 0
+	# painted scrub: one tuft MultiMesh per tile (paint_tuft.gdshader)
+	if xf.has("paint_shrub"):
+		for key in xf["paint_shrub"]:
+			var items: Array = []
+			for t in xf["paint_shrub"][key]:
+				var tr := t as Transform3D
+				PaintTree.shrub_items(items, tr.origin, 0.45 + 0.75 * tr.basis.get_scale().x, _rng)
+			var mmi := PaintTree.foliage_multimesh(items)
+			mmi.visibility_range_end = 230.0
+			mmi.visibility_range_end_margin = 20.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			add_child(mmi)
+			count += (xf["paint_shrub"][key] as Array).size()
+		xf.erase("paint_shrub")
 	for path in xf:
 		var parts := _mesh_parts(path)
 		var sp := _sway_params(path)
@@ -654,6 +677,13 @@ func _steppe() -> void:
 					mm.set_instance_transform(i, (list[i] as Transform3D) * (part[1] as Transform3D))
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
+				if path.contains("Stone") or path.contains("stone"):
+					mmi.material_override = _mats["rock_small"]
+				elif path.contains("dead_tree"):
+					var bw := StandardMaterial3D.new()
+					bw.albedo_color = Color(0.42, 0.27, 0.22)
+					bw.roughness = 1.0
+					mmi.material_override = bw
 				mmi.visibility_range_end = 260.0 if not path.contains("Stone") and not path.contains("stone") else 160.0
 				mmi.visibility_range_end_margin = 20.0
 				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF

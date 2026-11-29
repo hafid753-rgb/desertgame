@@ -69,6 +69,11 @@ func _ready() -> void:
 	day_night.day_seconds = float(args.get("daylen", "900"))
 	day_night.time = float(args.get("time", "0.30"))
 	day_night.setup(sun, env, sky_mat)
+	# owner's environment paintings: palette-knife cumulus over the horizon
+	var clouds := PaintClouds.new()
+	clouds.sun = sun
+	clouds.sky = sky_mat
+	add_child(clouds)
 
 	player = Player.new()
 	player.journey_mode = true

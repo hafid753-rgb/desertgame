@@ -600,7 +600,7 @@ func _update_trail() -> void:
 # A long ribbon of the blade's light laid along the path (light painting):
 # soft cyan edges, a white-hot core, ~1 s of path so at 12 m/s it trails
 # ~12 m; it only appears above ~6 m/s and grows with speed.
-const STREAK_LIFE := 1.0
+const STREAK_LIFE := 0.7
 const STREAK_STEP := 0.12
 var _streak_mesh := ImmediateMesh.new()
 var _streak: MeshInstance3D
@@ -620,7 +620,11 @@ func _build_streak() -> void:
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.vertex_color_use_as_albedo = true
-	m.no_depth_test = false
+	# the trail runs back toward the chase camera: fade it out close to the
+	# lens or a carve swings it past the camera as a screen-wide beam
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 1.5
+	m.distance_fade_max_distance = 4.5
 	_streak.material_override = m
 	add_child(_streak)
 
