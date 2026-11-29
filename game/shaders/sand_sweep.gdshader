@@ -32,7 +32,7 @@ void fragment() {
 	float body = smoothstep(0.0, 0.12, UV.x) * (1.0 - smoothstep(0.55, 1.0, UV.x));
 	float a = COLOR.a * body * (0.35 + 0.9 * n * streak) * opacity;
 	// dissolve: older sheets break up into clumps first
-	a *= smoothstep(1.0 - COLOR.a, 1.0 - COLOR.a + 0.35, n);
+	a *= smoothstep(0.75 - COLOR.r * 0.8, 1.05 - COLOR.r * 0.8, n);
 	// soft intersection with the dune
 	float d = textureLod(depth_tex, SCREEN_UV, 0.0).r;
 	vec4 wp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);

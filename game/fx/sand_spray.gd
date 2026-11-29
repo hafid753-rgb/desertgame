@@ -43,7 +43,7 @@ var _sw: Array = []         # [pos, outward, heading, born, strength, carve, spe
 
 func _ready() -> void:
 	top_level = true
-	streaks = _make(420, 0.36, Vector2(0.06, 0.62), Color(1.0, 0.93, 0.82, 0.95), true)
+	streaks = _make(420, 0.36, Vector2(0.06, 0.62), Color(0.98, 0.83, 0.64, 0.9), true)
 	(streaks.process_material as ParticleProcessMaterial).gravity = Vector3(0, -2.0, 0)
 	(streaks.process_material as ParticleProcessMaterial).damping_min = 0.1
 	(streaks.process_material as ParticleProcessMaterial).damping_max = 0.3
@@ -263,7 +263,7 @@ func _strip(side_sign: float, scale: float) -> void:
 		var carve: float = p[5]
 		var spd: float = p[6]
 		var head := clampf(float(_sw.size() - 1 - i) / 2.0, 0.0, 1.0)
-		var a := (1.0 - age) * head * clampf(str_ * 1.6, 0.0, 1.0)
+		var a := (1.0 - age) * head * clampf(0.45 + str_ * 1.6, 0.0, 1.0) * float(str_ > 0.0)
 		var o: Vector3 = (p[1] as Vector3) * side_sign
 		var hd: Vector3 = p[2]
 		var reach := (0.25 + 1.5 * carve + 0.6 * str_) * scale * (1.0 + age * 1.3)
@@ -276,7 +276,7 @@ func _strip(side_sign: float, scale: float) -> void:
 			pos += Vector3.UP * (lift * sin(u * PI * 0.62) - 4.9 * age * age * u * 0.6)
 			pos -= hd * age * spd * 0.12 * u
 			row.append([pos, u])
-		rows.append([row, dist, a])
+		rows.append([row, dist, a, 1.0 - age])
 	var any := false
 	for i in rows.size() - 1:
 		var r0: Array = rows[i]
@@ -291,7 +291,7 @@ func _strip(side_sign: float, scale: float) -> void:
 			for c in quad:
 				var rr: Array = c[0]
 				var e: Array = rr[0][c[1]]
-				_sweep_mesh.surface_set_color(Color(1, 1, 1, float(rr[2])))
+				_sweep_mesh.surface_set_color(Color(float(rr[3]), 1, 1, float(rr[2])))
 				_sweep_mesh.surface_set_uv(Vector2(float(e[1]), float(rr[1])))
 				_sweep_mesh.surface_set_normal(Vector3.UP)
 				_sweep_mesh.surface_add_vertex(e[0])

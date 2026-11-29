@@ -64,6 +64,7 @@ func build(t: JourneyTerrain) -> void:
 	_cairns()
 	_acacias()
 	_props()
+	_steppe()
 	_home_village()
 	_commit()
 
@@ -379,7 +380,7 @@ func _cairns() -> void:
 func _acacias() -> void:
 	var placed := 0
 	var tries := 0
-	while placed < 26 and tries < 400:
+	while placed < 60 and tries < 1200:
 		tries += 1
 		var x := _rng.randf_range(-480, 480)
 		var z := _rng.randf_range(-480, 480)
@@ -507,6 +508,123 @@ func _props() -> void:
 		for h in (k0["houses"] as Array).slice(0, 6):
 			var p := Vector3(h["x"] + float(h["w"]) * 0.5 + 0.5, 0, h["z"] + _rng.randf_range(-1.0, 1.0))
 			_prop([PM + "Jar01_Art.glb", PM + "Jar02_Art.glb"][_rng.randi() % 2], _ground(p), _rng.randf_range(0.3, 0.42), _rng.randf() * TAU)
+
+
+# --- Steppe cover (owner's references: Tidjikja's Idwaali dunes, a red-dune
+# erg at sunset): hundreds of small dark-green shrub clumps in the troughs and
+# on the lower flanks, clustered, thinning up the dunes; dark gravel (reg)
+# patches on the interdune flats; dead branches lying on the sand. Instanced
+# per 128 m tile and mesh, each tile with a visibility range.
+
+const TILE := 128.0
+
+
+func _steppe() -> void:
+	_rng.seed = 2718
+	var cluster := FastNoiseLite.new()
+	cluster.seed = 77
+	cluster.frequency = 0.022
+	cluster.fractal_octaves = 3
+	var reg := FastNoiseLite.new()
+	reg.seed = 91
+	reg.frequency = 0.012
+	var kinds := {
+		"shrub": [PM + "Bush04.glb", PM + "Bush07.glb", FB + "bush_1.glb", FB + "bush_3.glb", FB + "plant_2.glb", PM + "Bush02.glb"],
+		"tuft": [PM + "SmallGrass01.glb", FB + "grass_2.glb"],
+		"gravel": [PM + "Stone01.glb", PM + "Stone03.glb", FB + "stone_4.glb"],
+		"branch": [FB + "dead_tree_2.glb"],
+	}
+	var xf := {}     # path -> {tile key -> Array[Transform3D]}
+	for k in 26000:
+		var x := _rng.randf_range(-500, 500)
+		var z := _rng.randf_range(-500, 500)
+		if z < 2.0 and z > -115.0:
+			continue    # escarpment
+		if Vector2(x - oasis_center.x, z - oasis_center.z).length() < 16.0:
+			continue
+		var n := terrain.normal_at(x, z)
+		var flat := smoothstep(0.86, 0.985, n.y)
+		var c := 0.5 + 0.5 * cluster.get_noise_2d(x, z)
+		var roll := _rng.randf()
+		var path := ""
+		var sc := 1.0
+		var tilt := 0.0
+		if roll < 0.55:
+			if _rng.randf() > flat * smoothstep(0.35, 0.8, c) * 0.9:
+				continue
+			path = kinds["shrub"][_rng.randi() % 6]
+			sc = _rng.randf_range(0.35, 0.8) * (0.7 + 0.5 * c)
+		elif roll < 0.75:
+			if _rng.randf() > flat * smoothstep(0.3, 0.7, c):
+				continue
+			path = kinds["tuft"][_rng.randi() % 2]
+			sc = _rng.randf_range(0.6, 1.4) if path.contains("grass_") else _rng.randf_range(0.3, 0.55)
+		elif roll < 0.97:
+			var rg := 0.5 + 0.5 * reg.get_noise_2d(x, z)
+			if n.y < 0.975 or _rng.randf() > smoothstep(0.62, 0.8, rg):
+				continue
+			path = kinds["gravel"][_rng.randi() % 3]
+			sc = _rng.randf_range(0.12, 0.38)
+		else:
+			if _rng.randf() > flat:
+				continue
+			path = kinds["branch"][0]
+			sc = _rng.randf_range(0.18, 0.32)
+			tilt = _rng.randf_range(1.2, 1.5)    # lying on the sand
+		var at := _ground(Vector3(x, 0, z)) - Vector3(0, 0.04, 0)
+		var b := Basis(Vector3.UP, _rng.randf() * TAU)
+		if tilt > 0.0:
+			b = b * Basis(Vector3.RIGHT, tilt)
+		else:
+			# lean with the slope a little
+			var axis := Vector3.UP.cross(n)
+			if axis.length() > 1e-3:
+				b = Basis(axis.normalized(), Vector3.UP.angle_to(n) * 0.5) * b
+		var key := Vector2i(floori(x / TILE), floori(z / TILE))
+		if not xf.has(path):
+			xf[path] = {}
+		if not xf[path].has(key):
+			xf[path][key] = []
+		xf[path][key].append(Transform3D(b.scaled(Vector3.ONE * sc), at))
+	var count := 0
+	for path in xf:
+		var parts := _mesh_parts(path)
+		for key in xf[path]:
+			var list: Array = xf[path][key]
+			for part in parts:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.mesh = part[0]
+				mm.instance_count = list.size()
+				for i in list.size():
+					mm.set_instance_transform(i, (list[i] as Transform3D) * (part[1] as Transform3D))
+				var mmi := MultiMeshInstance3D.new()
+				mmi.multimesh = mm
+				mmi.visibility_range_end = 260.0 if not path.contains("Stone") and not path.contains("stone") else 160.0
+				mmi.visibility_range_end_margin = 20.0
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if path.contains("Bush") or path.contains("bush") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(mmi)
+			count += list.size()
+	steppe_count = count
+
+
+var steppe_count := 0
+
+
+## Meshes inside a .glb with their transforms relative to the scene root.
+func _mesh_parts(path: String) -> Array:
+	var root := (load(path) as PackedScene).instantiate() as Node3D
+	var out := []
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var x := Transform3D.IDENTITY
+		var cur: Node = mi
+		while cur != null and cur != root:
+			x = (cur as Node3D).transform * x
+			cur = cur.get_parent()
+		out.append([(mi as MeshInstance3D).mesh, x])
+	root.free()
+	return out
 
 
 func _home_village() -> void:
