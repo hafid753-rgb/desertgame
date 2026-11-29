@@ -36,12 +36,19 @@ class Field:
 	var prev_center := Vector2.ZERO
 	var wind_acc := Vector2.ZERO
 	var recentre := 2.0
+	# What the sand SAMPLES: the viewport finished last frame and the window
+	# centre it was rendered for. Publishing this frame's target with this
+	# frame's centre read a not-yet-rendered texture on recentre frames, so
+	# the wrapped-around trail flashed ahead of the boy as a grey V (toroidal
+	# field). One frame of latency on the dents is invisible.
+	var shown := 0
+	var shown_center := Vector2.ZERO
 
 	func texel() -> float:
 		return span / res
 
 	func texture() -> Texture2D:
-		return vp[flip].get_texture()
+		return vp[shown].get_texture()
 
 
 var terrain: JourneyTerrain
@@ -77,6 +84,7 @@ func setup(t: JourneyTerrain, p_follow: Node3D, sand_material: ShaderMaterial) -
 		for f in [near, far]:
 			f.center = _snap(f, fp)
 			f.prev_center = f.center
+			f.shown_center = f.center
 	_publish()
 
 
@@ -116,9 +124,9 @@ func _snap(f: Field, p: Vector2) -> Vector2:
 
 func _publish() -> void:
 	RenderingServer.global_shader_parameter_set("sand_def", near.texture())
-	RenderingServer.global_shader_parameter_set("sand_def_rect", Vector4(near.center.x, near.center.y, near.span, 1.0))
+	RenderingServer.global_shader_parameter_set("sand_def_rect", Vector4(near.shown_center.x, near.shown_center.y, near.span, 1.0))
 	RenderingServer.global_shader_parameter_set("sand_far", far.texture())
-	RenderingServer.global_shader_parameter_set("sand_far_rect", Vector4(far.center.x, far.center.y, far.span, 1.0))
+	RenderingServer.global_shader_parameter_set("sand_far_rect", Vector4(far.shown_center.x, far.shown_center.y, far.span, 1.0))
 
 
 ## Slope- and sand-dependent strength: subtle on flat or firm ground, full on
@@ -199,11 +207,13 @@ func _process(delta: float) -> void:
 		fp = Vector2(follow.global_position.x, follow.global_position.z)
 	for f in [near, far]:
 		_step(f, fp, delta, batch.size(), a, b, c)
-	patch.global_position = Vector3(near.center.x, 0.0, near.center.y)
+	patch.global_position = Vector3(near.shown_center.x, 0.0, near.shown_center.y)
 	_publish()
 
 
 func _step(f: Field, fp: Vector2, delta: float, count: int, a: PackedVector4Array, b: PackedVector4Array, c: PackedVector4Array) -> void:
+	f.shown = f.flip
+	f.shown_center = f.center
 	if follow and fp.distance_to(f.center) > f.recentre:
 		f.center = _snap(f, fp)
 	f.flip = 1 - f.flip

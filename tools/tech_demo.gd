@@ -52,6 +52,14 @@ func _oasis_section() -> void:
 func _process(_delta: float) -> void:
 	if _cam_driver.is_valid():
 		_cam_driver.call()
+	if OS.has_environment("MESH_WATCH") and p:
+		for mi in j.find_children("*", "MeshInstance3D", true, false):
+			var m := (mi as MeshInstance3D).mesh
+			if m is ImmediateMesh and m.get_surface_count() > 0:
+				var bb := (m as ImmediateMesh).get_aabb()
+				var far := maxf(absf(bb.position.distance_to(p.global_position)), absf(bb.end.distance_to(p.global_position)))
+				if bb.size.length() > 25.0 or far > 40.0:
+					print("MESHWATCH f%d %s parent %s size %s far %.1f" % [Engine.get_process_frames(), mi.name, mi.get_parent().name, bb.size, far])
 
 
 # --- helpers ----------------------------------------------------------------------
