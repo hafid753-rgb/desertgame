@@ -21,6 +21,7 @@ var sun: DirectionalLight3D
 var sky_mat: ProceduralSkyMaterial
 var sand_mat: ShaderMaterial
 var deform: SandDeform
+var spray: SandSpray
 var jinn_kills: int:
 	get:
 		return director.jinn_kills if director else 0
@@ -49,7 +50,7 @@ func _ready() -> void:
 	_far_dunes()
 	var frng := RandomNumberGenerator.new()
 	frng.seed = 77
-	oasis = Flora.oasis(world, world.oasis_center + Vector3(0, -0.13, 0), 8.5, frng)
+	oasis = Flora.oasis(world, world.oasis_center + Vector3(0, -0.22, 0), 8.0, frng)
 	var flare := LensFlare.new()
 	flare.sun = sun
 	add_child(flare)
@@ -71,7 +72,7 @@ func _ready() -> void:
 	deform = SandDeform.new()
 	add_child(deform)
 	deform.setup(terrain, player, sand_mat)
-	var spray := SandSpray.new()
+	spray = SandSpray.new()
 	spray.player = player
 	add_child(spray)
 
@@ -241,6 +242,9 @@ func _build_environment() -> void:
 	env.ssao_intensity = 1.6
 	env.ssil_enabled = true
 	env.ssil_intensity = 0.6
+	# the turquoise oasis water mirrors palms and sky
+	env.ssr_enabled = true
+	env.ssr_max_steps = 48
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

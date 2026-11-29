@@ -390,6 +390,7 @@ func _acacias() -> void:
 		Flora.acacia(self, _ground(Vector3(x, 0, z)) - Vector3(0, 0.1, 0), _rng.randf_range(0.8, 1.3), _rng)
 		for k in 3:
 			Flora.tuft(self, _ground(Vector3(x + _rng.randf_range(-4, 4), 0, z + _rng.randf_range(-4, 4))), _rng)
+		Flora.shrub(self, _ground(Vector3(x + _rng.randf_range(-6, 6), 0, z + _rng.randf_range(-6, 6))), _rng.randf_range(0.6, 1.1), _rng)
 		placed += 1
 
 

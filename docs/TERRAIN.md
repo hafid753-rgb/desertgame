@@ -133,9 +133,14 @@ moving toroidal windows, slope prominence, sword carving and a far field.
   ~1 cm prints on flat reg, ~3-4 cm on a slip face.
 - **Collision** is unchanged: the deformation is visual only.
 
-Sand emission (`game/fx/sand_spray.gd`): `E = 4 v + 1.8 v² |κ|` (plus braking).
-GPU particles throw a fine plume and heavier grains backward and to the outside
-of the turn. The sheet gets tighter the harder the carve.
+Sand emission (`game/fx/sand_spray.gd`): `E = 4 v + 1.8 v² |κ|` (plus braking),
+styled after the owner's wake reference (crisp streaks, no smoke):
+- **Wake ribbon** (`wake_ribbon.gdshader`): a bright core streak inside a softer
+  sand sheet laid behind the blade. It fades over 1.6 s, widens when braking or
+  carving, and spreads as it settles.
+- **Spray streaks:** velocity-aligned crossed quads fanned back and to the
+  outside of the turn, tighter the harder the carve, plus a few heavier grains
+  that arc and fall.
 
 ## 5. Look
 
@@ -143,8 +148,16 @@ Forward+ (ADR 0003) with:
 - volumetric fog (thin, warm, sun scattering)
 - SSAO and SSIL, MSAA 2× plus SMAA
 - the desert-drive sand shader revision, with no pixel paths and sparse glints
-- smooth geometry vegetation (`journey/flora.gd`, `foliage_smooth.gdshader`)
-- a depth-faded oasis water shader (`water_smooth.gdshader`)
+- painterly vegetation after the owner's stylized-tree reference (`journey/flora.gd`):
+  - organic foliage clumps of procedurally cut leaf cards (`foliage_painterly.gdshader`),
+    with a dark-to-light gradient, baked AO, per-card hue noise, rim light,
+    backlight and spherified normals
+  - painted bark plates and palm boots (`bark_painterly.gdshader`)
+  - noise-displaced boulders
+- an organic oasis: a noise-shaped pond outline, reed beds and grass banks in
+  patches, palms in leaning clusters, boulders on one bank
+- turquoise oasis water with depth fade, edge foam and subtle screen-space
+  reflections (`water_smooth.gdshader`)
 
 Pixel-art assets remain only in The Room (`game/main.tscn`).
 

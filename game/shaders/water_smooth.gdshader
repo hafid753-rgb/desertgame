@@ -1,4 +1,4 @@
-// Oasis water (Forward+): clear shallows fading to deep green-blue with depth,
+// Oasis water (Forward+): clear turquoise shallows fading to deep teal with depth,
 // refraction of the bed, Fresnel sky reflection, slow wind ripples and a soft
 // foam line where the water meets the shore. No pixel art.
 shader_type spatial;
@@ -6,9 +6,9 @@ render_mode cull_back, diffuse_lambert, specular_schlick_ggx;
 
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
-uniform vec4 shallow : source_color = vec4(0.42, 0.66, 0.6, 1.0);
-uniform vec4 deep : source_color = vec4(0.07, 0.24, 0.27, 1.0);
-uniform float depth_scale = 1.2;
+uniform vec4 shallow : source_color = vec4(0.32, 0.9, 0.82, 1.0);
+uniform vec4 deep : source_color = vec4(0.03, 0.52, 0.56, 1.0);
+uniform float depth_scale = 1.4;
 uniform float refraction = 0.025;
 global uniform float wind_time;
 global uniform vec2 wind_dir;
@@ -43,13 +43,16 @@ void fragment() {
 	vec2 ruv = SCREEN_UV + n.xz * refraction * depth;
 	vec3 bed = textureLod(screen_tex, ruv, 1.0).rgb;
 	float k = smoothstep(0.0, 1.0, depth);
-	float foam = 1.0 - smoothstep(0.0, 0.08, depth);
+	float foam = 1.0 - smoothstep(0.0, 0.06, depth);
 	foam *= 0.5 + 0.5 * noise(p * 6.0 + drift * 3.0);
-	// the refracted bed is already lit: show it as emission in the shallows;
-	// the deep colour and the foam take the scene light normally
-	ALBEDO = mix(deep.rgb * k, vec3(0.95, 0.92, 0.85), foam * 0.6);
-	EMISSION = bed * shallow.rgb * 1.25 * (1.0 - k) * (1.0 - foam * 0.6);
-	ROUGHNESS = 0.06;
+	// saturated turquoise (owner reference): the bed shows only at the very
+	// edge, the body of the pond is clear bright teal deepening to the centre
+	float edge = 1.0 - smoothstep(0.0, 0.18, depth);
+	vec3 water = mix(shallow.rgb, deep.rgb, k);
+	ALBEDO = mix(water * 0.65, vec3(0.95, 0.95, 0.9), foam * 0.7);
+	// stylized: the teal body leads even at grazing angles (reflections stay subtle)
+	EMISSION = bed * shallow.rgb * edge * 0.6 + water * 0.38 * (1.0 - foam * 0.7);
+	ROUGHNESS = 0.12;
 	METALLIC = 0.0;
-	SPECULAR = 0.6;
+	SPECULAR = 0.22;
 }
