@@ -15,6 +15,9 @@ shader_type spatial;
 render_mode cull_back;
 
 uniform vec4 sand_color : source_color = vec4(0.89, 0.65, 0.54, 1.0);
+// owner's reference painting: the ground is laid in with long horizontal
+// knife smears (rust, cream and ochre strokes along the ripple crests)
+uniform float paint_amount = 1.0;
 uniform vec4 shadow_color : source_color = vec4(0.78, 0.54, 0.47, 1.0);
 uniform float detail = 0.07;
 // diffuse contrast (Zucconi part 2)
@@ -209,6 +212,28 @@ void vertex() {
 	}
 }
 
+float pk_hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 15731.743); }
+
+// knife smears on the sand: two stroke layers along the crest direction;
+// returns an albedo multiplier
+vec3 paint_smears(vec2 xz, vec2 wd) {
+	vec2 q = vec2(dot(xz, vec2(-wd.y, wd.x)), dot(xz, wd));
+	vec3 m = vec3(1.0);
+	for (int l = 0; l < 2; l++) {
+		float len = l == 0 ? 7.0 : 2.6;
+		float hgt = l == 0 ? 1.3 : 0.45;
+		float row = floor(q.y / hgt);
+		float u = (q.x + pk_hash(vec2(row, 3.7 + float(l))) * len) / len;
+		vec2 id = vec2(floor(u), row) + float(l) * 17.0;
+		float fu = fract(u);
+		float h = pk_hash(id);
+		float on = step(0.35 + 0.25 * float(l), pk_hash(id + 1.3)) * smoothstep(0.0, 0.06, fu) * smoothstep(1.0, 0.9, fu);
+		vec3 tint = h < 0.34 ? vec3(1.06, 0.88, 0.8) : (h < 0.68 ? vec3(1.1, 1.05, 0.98) : vec3(0.9, 0.84, 0.82));
+		m = mix(m, tint, on * (l == 0 ? 0.8 : 0.6));
+	}
+	return mix(vec3(1.0), m, paint_amount);
+}
+
 void fragment() {
 	// the deformation patch draws the ground around the player
 	if (!is_patch && sand_def_rect.w > 0.5) {
@@ -307,6 +332,7 @@ void fragment() {
 	vec3 base = sand_color.rgb;
 	base *= 1.0 + detail * (vnoise(world_p.xz * 23.0) - 0.5) * (1.0 - smoothstep(0.02, 0.2, fp));
 	base *= mix(0.97, 1.03, vnoise(world_p.xz * 0.035));
+	base *= paint_smears(world_p.xz, normalize(wind));
 	if (wet > 0.0) {
 		float m = vnoise(world_p.xz * 0.55 + 41.0);
 		vec3 ground = mix(soil.rgb, moss.rgb, smoothstep(0.55, 0.7, m));

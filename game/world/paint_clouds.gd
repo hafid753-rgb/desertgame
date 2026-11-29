@@ -95,6 +95,9 @@ func _process(_delta: float) -> void:
 	if sun:
 		var d := sun.global_transform.basis.z.normalized()
 		_mat.set_shader_parameter("sun_dir", d)
+		# shared with the painterly dust / ground
+		RenderingServer.global_shader_parameter_set("paint_sun_dir", d)
+		RenderingServer.global_shader_parameter_set("paint_sun_col", sun.light_color * sun.light_energy)
 		var lc := sun.light_color * clampf(sun.light_energy, 0.15, 1.2)
 		var day := clampf(d.y * 4.0 + 0.3, 0.0, 1.0)
 		_mat.set_shader_parameter("lit_col", Color(0.97, 0.88, 0.8).lerp(lc, 0.3) * lerpf(0.35, 0.95, day))
@@ -102,5 +105,9 @@ func _process(_delta: float) -> void:
 	if sky:
 		var top := sky.sky_top_color
 		var hz := sky.sky_horizon_color
-		_mat.set_shader_parameter("shade_col", hz.lerp(top, 0.35).lerp(Color(0.6, 0.6, 0.78), 0.4))
-		_mat.set_shader_parameter("deep_col", top.lerp(Color(0.35, 0.36, 0.55), 0.5))
+		# shade takes the sky's own colour (lavender at noon, gold at golden
+		# hour - owner's painting: no grey-blue clouds in an amber sky)
+		var warm := clampf((hz.r - hz.b) * 2.5, 0.0, 1.0)
+		var shade := hz.lerp(top, 0.4).darkened(0.12).lerp(Color(0.6, 0.6, 0.78), 0.35 * (1.0 - warm))
+		_mat.set_shader_parameter("shade_col", shade)
+		_mat.set_shader_parameter("deep_col", shade.darkened(0.18))

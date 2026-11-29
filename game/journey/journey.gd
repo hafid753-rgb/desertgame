@@ -262,11 +262,11 @@ func _build_environment() -> void:
 	# with distance and swallows the horizon in warm dust; a low layer pools
 	# in the dune troughs; it glows toward the sun
 	env.fog_depth_begin = 25.0
-	env.fog_depth_end = 520.0
+	env.fog_depth_end = 420.0
 	env.fog_depth_curve = 1.9
 	env.fog_density = 0.94
-	env.fog_sun_scatter = 0.38
-	env.fog_aerial_perspective = 0.55
+	env.fog_sun_scatter = 0.55
+	env.fog_aerial_perspective = 0.65
 	env.fog_sky_affect = 0.62
 	env.fog_height = -8.0
 	env.fog_height_density = 0.01

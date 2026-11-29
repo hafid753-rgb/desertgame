@@ -49,6 +49,15 @@ lights_and_shadows/directional_shadow/size.mobile=1024
 
 [shader_globals]
 
+paint_sun_dir={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+paint_sun_col={
+"type": "color",
+"value": Color(1, 0.9, 0.75, 1)
+}
+
 terrain_height={
 "type": "sampler2D",
 "value": ""

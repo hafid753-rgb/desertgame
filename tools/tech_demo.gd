@@ -29,7 +29,7 @@ func _ready() -> void:
 	if "oasis_only" in OS.get_cmdline_user_args():
 		await _oasis_section()
 	elif "surf_only" in OS.get_cmdline_user_args():
-		j.day_night.skip_to(0.62)
+		j.day_night.skip_to(0.67)
 		await _surf_section(true)
 		await _wait(0.5)
 		await _env_section()
@@ -538,7 +538,7 @@ func _log_surf(tag: String) -> void:
 func _env_section() -> void:
 	print("TOUR env")
 	GameInput.touch_move = Vector2.ZERO
-	j.day_night.skip_to(0.63)
+	j.day_night.skip_to(0.68)
 	# escarpment
 	var ex := 30.0
 	var ez := 4.0

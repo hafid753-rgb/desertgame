@@ -76,8 +76,8 @@ func _ready() -> void:
 
 func _make_billow() -> GPUParticles3D:
 	var p := _make_dust()
-	p.amount = 60
-	p.lifetime = 3.4
+	p.amount = 90
+	p.lifetime = 3.6
 	p.visibility_aabb = AABB(Vector3(-25, -3, -25), Vector3(50, 14, 50))
 	var pm := p.process_material as ParticleProcessMaterial
 	pm.emission_sphere_radius = 0.5
@@ -89,18 +89,17 @@ func _make_billow() -> GPUParticles3D:
 	pm.damping_max = 1.2
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.93, 0.78, 0.62, 0.0))
-	fade.add_point(0.15, Color(0.93, 0.78, 0.62, 0.24))
-	fade.add_point(0.55, Color(0.92, 0.79, 0.66, 0.14))
+	fade.add_point(0.15, Color(1.0, 0.86, 0.62, 0.5))
+	fade.add_point(0.55, Color(0.98, 0.84, 0.64, 0.3))
 	fade.set_color(fade.get_point_count() - 1, Color(0.92, 0.8, 0.68, 0.0))
 	var ft := GradientTexture1D.new()
 	ft.gradient = fade
 	pm.color_ramp = ft
-	(p.draw_pass_1 as QuadMesh).size = Vector2(1.7, 1.7)
+	(p.draw_pass_1 as QuadMesh).size = Vector2(2.6, 2.6)
 	# never let the cloud swallow the camera: fade puffs near the lens
-	var bm := ((p.draw_pass_1 as QuadMesh).material as StandardMaterial3D).duplicate() as StandardMaterial3D
-	bm.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	bm.distance_fade_min_distance = 1.5
-	bm.distance_fade_max_distance = 5.0
+	var bm := ((p.draw_pass_1 as QuadMesh).material as ShaderMaterial).duplicate() as ShaderMaterial
+	bm.set_shader_parameter("near_fade", 5.0)
+	bm.set_shader_parameter("aspect", 2.0)
 	(p.draw_pass_1 as QuadMesh).material = bm
 	return p
 
@@ -131,33 +130,16 @@ func _make_dust() -> GPUParticles3D:
 	pm.scale_curve = gt
 	var fade := Gradient.new()
 	fade.set_color(0, Color(0.92, 0.76, 0.6, 0.0))
-	fade.add_point(0.12, Color(0.92, 0.76, 0.6, 0.55))
+	fade.add_point(0.12, Color(1.0, 0.86, 0.64, 0.75))
 	fade.set_color(fade.get_point_count() - 1, Color(0.92, 0.78, 0.64, 0.0))
 	var ft := GradientTexture1D.new()
 	ft.gradient = fade
 	pm.color_ramp = ft
 	p.process_material = pm
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.vertex_color_use_as_albedo = true
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.proximity_fade_enabled = true
-	m.proximity_fade_distance = 0.5
-	m.backlight_enabled = true
-	m.backlight = Color(0.5, 0.4, 0.3)
-	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	m.distance_fade_min_distance = 1.0
-	m.distance_fade_max_distance = 3.0
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 1))
-	g.add_point(0.45, Color(1, 1, 1, 0.55))
-	g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0))
-	var tex := GradientTexture2D.new()
-	tex.gradient = g
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(0.5, 0.0)
-	m.albedo_texture = tex
+	# painterly dust (owner's reference painting): knife-stroke dabs that
+	# glow against the sun (paint_dust.gdshader)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://game/shaders/paint_dust.gdshader")
 	var q := QuadMesh.new()
 	q.size = Vector2(1.15, 1.15)
 	q.material = m
