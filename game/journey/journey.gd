@@ -49,6 +49,7 @@ func _ready() -> void:
 	terrain.build(sand_mat)
 	world.build(terrain)
 	_far_dunes()
+	_spawn_crawlers()
 	# the original oasis (pond, palms, acacias, grass, reeds, rocks) with the
 	# painterly textures and the turquoise water
 	var o := Oasis.new()
@@ -313,3 +314,24 @@ func _on_read_sky() -> void:
 		return
 	Wind.guide_to(best.global_position, 25.0)
 	hud.announce("The wind turns toward water", Color(0.85, 0.92, 1.0))
+
+
+## Spider-like ink jinn haunt the ABANDONED ksars (dry well): a few per
+## village, idling in the ruins until the boy comes near.
+var crawlers: Array[Node3D] = []
+func _spawn_crawlers() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6061
+	for k in terrain.layout["ksars"]:
+		if String(k["well"]) != "dry":
+			continue
+		var c := Vector3(float(k["center"][0]), 0, float(k["center"][1]))
+		for i in 4:
+			var a := rng.randf() * TAU
+			var at := c + Vector3(cos(a), 0, sin(a)) * rng.randf_range(4.0, 12.0)
+			at.y = terrain.height(at.x, at.z) + 0.4
+			var cr := InkCrawler.new()
+			cr.position = at
+			add_child(cr)
+			crawlers.append(cr)
+
