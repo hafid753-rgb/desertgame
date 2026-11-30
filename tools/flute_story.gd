@@ -266,11 +266,13 @@ func _to_the_water() -> void:
 	var walk := from.distance_to(seat) / 1.5
 	_face_boy(seat)
 	boy_info = {"state": "MOVE", "move": 0.32}
+	# the walk's framing direction is fixed at the start: once he arrives,
+	# (seat - b) is zero and must not swing the camera over his head
+	var walk_dir := Combat.flat(seat - from).normalized()
+	var walk_side := walk_dir.cross(Vector3.UP)
 	_shot = func() -> Array:
 		var b := p.global_position
-		var to := Combat.flat(seat - b).normalized()
-		var sd := to.cross(Vector3.UP)
-		return [b - to * 3.2 + sd * 1.6 + Vector3.UP * 1.5, b + to * 4.0 + Vector3.UP * 1.0]
+		return [b - walk_dir * 3.2 + walk_side * 1.6 + Vector3.UP * 1.5, b + walk_dir * 4.0 + Vector3.UP * 1.0]
 	var tw := create_tween()
 	tw.tween_method(func(k: float) -> void:
 		p.global_position = _gpos(from.lerp(seat, k)), 0.0, 1.0, walk)
