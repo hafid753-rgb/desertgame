@@ -38,6 +38,7 @@ const LEAP_ANGLE := deg_to_rad(34.0)
 const SENSE := 13.0
 const LEAP_RANGE := 5.5
 const HP := 30.0
+const SLEEP_D := 40.0           # m: beyond this an idle crawler sleeps
 
 var radius := 0.5
 var state: int = -1            # Jinn.S values while telegraphing / attacking
@@ -217,6 +218,12 @@ func _physics_process(delta: float) -> void:
 		return
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D
+	# far from the boy it sleeps: no leg rays, no stepping, no AI (distance
+	# LOD; it wakes well before it could be seen up close or sense him)
+	if _player and global_position.distance_squared_to(_player.global_position) > SLEEP_D * SLEEP_D and mode == C.IDLE:
+		_legs_mi.visible = global_position.distance_squared_to(_player.global_position) < 120.0 * 120.0
+		return
+	_legs_mi.visible = true
 	_t += delta
 	_cool = maxf(0.0, _cool - delta)
 	var to_p := Vector3.ZERO
