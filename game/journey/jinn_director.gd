@@ -198,7 +198,7 @@ func _spawn(kind: String) -> Jinn:
 			j.visual_scale = 2.0
 			j.max_hp = 240.0
 			j.max_posture = 100.0
-			j.climbable = true
+			j.climbable = false    # owner: no Shadow of the Colossus system for now
 			j.delay_chance = 0.3
 			j.radius = 0.75
 			j.chase_speed = 2.3

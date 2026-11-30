@@ -62,6 +62,10 @@ var surfing := false
 var surf_crouch := 0.3
 var surf_lean := 0.0
 var surf_brake := 0.0
+## World attitude of the board (SwordSurf.board) while hovering: the blade
+## lies on the slope and flies by physics; the feet stay on it.
+var board_world := Basis.IDENTITY
+var has_board := false
 
 var _sword_back: BoneAttachment3D
 var _sword_hand: BoneAttachment3D
@@ -893,15 +897,18 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 	_balance.pitch = _fa * 0.4
 	_balance.flail_fa = clampf((_fa_goal - _fa) * 3.0, -1.0, 1.0)
 	_balance.flail_bank = clampf(_bank_v * 0.12, -1.0, 1.0)
-	# feet ride the board: they follow its edge roll about the travel axis
-	var edge := Basis(Vector3(0, 0, 1), -_bank * 0.7)
-	_foot_l.position = edge * (Vector3(FOOT_X, FOOT_Y, -STANCE) - Vector3(0, BOARD_AT.y, 0)) + Vector3(0, BOARD_AT.y, 0)
-	_foot_r.position = edge * (Vector3(FOOT_X, FOOT_Y, STANCE) - Vector3(0, BOARD_AT.y, 0)) + Vector3(0, BOARD_AT.y, 0)
-	_knee_l.position = Vector3(0.7, 0.55, -STANCE * 1.3)
-	_knee_r.position = Vector3(0.7, 0.55, STANCE * 1.3)
-	# the board edges into the carve with the rider (roll about the travel
-	# axis) and the nose lifts a touch under hard thrust / drops when braking
-	sword.transform = Transform3D(Basis(Vector3(0, 0, 1), -_bank * 0.7) * Basis(Vector3.RIGHT, -_fa * 0.15) * Basis(Vector3.RIGHT, -PI / 2), BOARD_AT)
+	# the board's attitude relative to the model (slope pitch/roll from the
+	# sand or its flight), plus its edge roll in the carve; the feet stand on
+	# it wherever it points
+	var rel := global_basis.orthonormalized().inverse() * board_world if has_board else Basis.IDENTITY
+	var edge_b := rel * Basis(Vector3(0, 0, 1), -_bank * 0.7)
+	var centre := Vector3(0, BOARD_AT.y, 0)
+	_foot_l.position = centre + edge_b * Vector3(FOOT_X, FOOT_Y - BOARD_AT.y, -STANCE)
+	_foot_r.position = centre + edge_b * Vector3(FOOT_X, FOOT_Y - BOARD_AT.y, STANCE)
+	_knee_l.position = centre + rel * Vector3(0.7, 0.5, -STANCE * 1.3)
+	_knee_r.position = centre + rel * Vector3(0.7, 0.5, STANCE * 1.3)
+	sword.transform = Transform3D(edge_b * Basis(Vector3.RIGHT, -_fa * 0.15) * Basis(Vector3.RIGHT, -PI / 2),
+		centre + edge_b * Vector3(0, 0, BOARD_AT.z))
 	var hb := skel.find_bone("Head")
 	var head_m := to_local(skel.to_global(skel.get_bone_global_pose(hb).origin)) if hb >= 0 else Vector3.ZERO
 	rider_debug = {"head_fwd": -head_m.z, "a_fwd": a_fwd, "a_right": a_right, "load": load, "fa": _fa, "fa_goal": _fa_goal, "bank": _bank, "knee": _knee}

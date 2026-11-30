@@ -65,7 +65,33 @@ func _hover_sim(slope_deg: float, seconds: float, v0: Vector3, crest_at: float =
 	return {"ride": s.ride, "speed": s.v3.length(), "max_ride": max_ride, "flew": flew, "load": s.hover_load}
 
 
+func _board_unit() -> void:
+	# on a 25 deg slope the blade lies in the sand plane
+	var s := SwordSurf.new()
+	s.hover_start(Vector3(0, 0, -3), Vector3.FORWARD)
+	var th := deg_to_rad(25.0)
+	var n := Vector3(0, cos(th), -sin(th))      # falls toward -z
+	var p := Vector3(0, 0.5, 0)
+	for i in 90:
+		var gy := p.z * tan(th)
+		var r: Dictionary = s.hover_step(p, gy, n, Vector3(0, 0, -0.5), false, false, 1.0 / 60.0)
+		p = r["pos"]
+	_check("board lies on the slope (blade normal = sand normal)", s.board.y.dot(n) > 0.99, "dot %.3f" % s.board.y.dot(n))
+	_check("board nose points down the fall line", (-s.board.z).dot(Vector3(0, -sin(th), -cos(th))) > 0.97,
+		"dot %.3f" % (-s.board.z).dot(Vector3(0, -sin(th), -cos(th))))
+	# airborne: the nose weathervanes into the velocity
+	s.airborne = true
+	s.v3 = Vector3(0, -6, -12)
+	s.board = Basis.IDENTITY
+	s.board_w = Vector3.ZERO
+	for i in 40:
+		s._board_step(Vector3.UP, 1.0 / 60.0)
+	_check("in the air the nose turns into the airflow (weathervane)", (-s.board.z).dot(s.v3.normalized()) > 0.97,
+		"dot %.3f" % (-s.board.z).dot(s.v3.normalized()))
+
+
 func _hover_unit() -> void:
+	_board_unit()
 	var flat := _hover_sim(0.0, 4.0, Vector3.ZERO)
 	_check("hover: settles at ~0.5 m on flat sand", absf(float(flat["ride"]) - 0.5) < 0.05, "ride %.3f m" % flat["ride"])
 	_check("hover: field carries the weight (load ~1 g)", absf(float(flat["load"]) - 1.0) < 0.08, "load %.2f g" % flat["load"])
@@ -341,54 +367,24 @@ func _guiding_wind() -> void:
 	_check("wind eases back home after the guide lapses", not Wind.guiding() and Wind.direction.is_equal_approx(home), str(Wind.direction))
 
 
-## Shadow of the Colossus: climb the walker, ride it as it moves, stab it.
+## Celeste wall-kick grace against a plain wall (the climb on the jinn is
+## off for now, owner).
 func _climb_walker() -> void:
 	var p: Player = j.player
 	var t: JourneyTerrain = j.terrain
-	var dir: JinnDirector = j.director
-	dir.enabled = false
-	for jj in dir._active:
-		if is_instance_valid(jj):
-			jj.queue_free()
-	await _frames(3)
 	var base := Vector3(60, 0, 120)
 	base.y = t.height(base.x, base.z)
-	var w: Jinn = dir._spawn("walker")
-	w.ai_enabled = false
-	w.global_position = base
-	p.global_position = base + Vector3(0, 0.3, 1.25)
-	p.reset_motion()
-	await _frames(4)
-	p._start_climb(Vector3(0, 0, 1))
-	await _frames(6)
-	_check("the boy can climb the walker (it carries him)", p.state == Player.State.CLIMB and p.climb_carrier != null,
-		"%s carrier %s" % [p.state_name(), p.climb_carrier])
-	var x0 := p.global_position.x
-	for f in 30:
-		w.global_position += Vector3(0.1, 0, 0)
-		await _frames(1)
-	_check("climbing rides the walker as it moves", p.state == Player.State.CLIMB and absf(p.global_position.x - x0 - 3.0) < 0.6,
-		"moved %.2f state %s" % [p.global_position.x - x0, p.state_name()])
-	var hp0 := w.hp
-	var post0 := w.posture
-	p.stamina = p.max_stamina
-	GameInput.press("attack")
+	var wall := StaticBody3D.new()
+	wall.collision_layer = Combat.LAYER_WORLD
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(4, 6, 0.5)
+	cs.shape = bs
+	wall.add_child(cs)
+	j.add_child(wall)
+	wall.global_position = base + Vector3(0, 3, 0)
 	await _frames(2)
-	GameInput.release("attack")
-	await _frames(2)
-	_check("stabbing while clinging hurts it and builds posture", w.hp < hp0 and w.posture > post0,
-		"hp %.0f->%.0f posture %.0f->%.0f" % [hp0, w.hp, post0, w.posture])
-	# momentum storage: let go while it strides; the boy keeps its speed
-	await _frames(45)
-	Engine.time_scale = 1.0          # the stab's hitstop
-	for f in 6:
-		w.global_position += Vector3(0.15, 0, 0)
-		await _frames(1)
-	p._let_go(false)
-	_check("letting go of a moving walker keeps its momentum", p.air_horizontal.x > 4.0 and p.air_horizontal.x < 12.5, "air vx %.2f" % p.air_horizontal.x)
-	# wall kick grace: airborne, 0.8 m from the walker's side, jump kicks off
-	await _frames(40)
-	p.global_position = w.global_position + Vector3(0, 1.2, 1.35)
+	p.global_position = base + Vector3(0, 1.2, 1.05)
 	p.reset_motion()
 	p.rotation.y = 0.0
 	p.stamina = p.max_stamina
@@ -397,7 +393,8 @@ func _climb_walker() -> void:
 	var kicked: bool = p._wall_kick()
 	_check("a wall within reach gives an air kick (no grab needed)", kicked and p.velocity.y > 4.0 and p.air_horizontal.z > 3.0,
 		"kicked %s vy %.1f az %.1f" % [kicked, p.velocity.y, p.air_horizontal.z])
-	w.queue_free()
+	wall.queue_free()
+	await _frames(2)
 
 
 ## Left 4 Dead pacing: hurt -> peak -> relax (no spawns) -> build again.

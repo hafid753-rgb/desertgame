@@ -1629,6 +1629,8 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		bm.surf_crouch = surf.compression
 		bm.surf_lean = surf.lean
 		bm.surf_brake = 1.0 if (surf.braking and state == State.SURF) else 0.0
+		bm.has_board = state == State.SURF and hovering()
+		bm.board_world = surf.board
 	model.animate(delta, {
 		"move": clampf(horizontal.length() / (move_speed * SPRINT_MULT), 0.0, 1.0),
 		"state": anim_state,

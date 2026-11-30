@@ -18,7 +18,7 @@ var _crown_mat: ShaderMaterial
 func _init() -> void:
 	max_hp = 650.0
 	max_posture = 160.0
-	climbable = true
+	climbable = false    # owner: no Shadow of the Colossus system for now
 	delay_chance = 0.35
 	radius = 1.05
 	visual_scale = 2.1

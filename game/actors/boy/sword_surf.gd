@@ -213,6 +213,24 @@ const HOVER_SUBSTEPS := 4
 const JUMP_DV := 5.5
 
 var v3 := Vector3.ZERO           # full 3D board velocity (hover mode)
+
+# --- Board attitude (the blade lies on the sand; flies by physics) -----------
+# Grounded: the levitation field's restoring torque is a rotational spring-
+# damper toward the sand plane with the nose along the heading:
+#   alpha = wn^2 * e - 2 zeta wn * w        (e: axis*angle to the target)
+# Airborne: a free rigid body. Torques per unit inertia:
+#   weathervane  alpha = Cwv |v|^2 (f x v^)   (the flat blade turns its nose
+#                into the airflow; grows with dynamic pressure ~ v^2)
+#   rider        alpha = Kr (u x n_ground)    (he levels it for the landing)
+#   damping      alpha = -c w
+# and the angular velocity it leaves a crest with is kept (angular momentum).
+var board := Basis.IDENTITY      # world attitude: x right, y blade normal, -z nose
+var board_w := Vector3.ZERO      # angular velocity (rad/s, world)
+const BOARD_HZ := 3.0
+const BOARD_ZETA := 0.8
+const WEATHERVANE := 0.16        # (rad/s^2) per (m/s)^2 per rad: wn = 4 rad/s at 10 m/s
+const RIDER_LEVEL := 5.0         # rad/s^2 per rad
+const AIR_ANG_DAMP := 1.4        # 1/s
 var ride := RIDE                 # current ride height (h)
 var hover_load := 1.0            # F_lev / (m g), for the pose and the FX
 var airborne := false
@@ -229,6 +247,55 @@ func hover_start(initial_vel: Vector3, facing: Vector3) -> void:
 	compression = 0.5
 	vel = Vector3(v3.x, 0, v3.z)
 	vy = 0.0
+	board = _board_target(Vector3.UP)
+	board_w = Vector3.ZERO
+
+
+static func _axis_angle(q: Quaternion) -> Vector3:
+	q = q.normalized()
+	if q.w < 0.0:
+		q = -q
+	var s := sqrt(maxf(0.0, 1.0 - q.w * q.w))
+	if s < 1e-5:
+		return Vector3.ZERO
+	return Vector3(q.x, q.y, q.z) / s * (2.0 * acos(clampf(q.w, -1.0, 1.0)))
+
+
+## The attitude the sand asks for: blade normal = sand normal, nose = heading
+## projected onto the sand plane.
+func _board_target(n: Vector3) -> Basis:
+	var fwd := (heading - n * heading.dot(n)).normalized()
+	if fwd.length() < 0.5:
+		fwd = Vector3.FORWARD
+	var z := -fwd
+	var x := n.cross(z).normalized()
+	return Basis(x, n, z).orthonormalized()
+
+
+func _board_step(n: Vector3, dt: float) -> void:
+	var alpha := Vector3.ZERO
+	if not airborne:
+		var e := _axis_angle((_board_target(n) * board.inverse()).get_rotation_quaternion())
+		var wn := TAU * BOARD_HZ
+		alpha = e * wn * wn - board_w * 2.0 * BOARD_ZETA * wn
+	else:
+		var f := -board.z
+		var spd := v3.length()
+		if spd > 0.5:
+			var vh := v3 / spd
+			var c := f.cross(vh)
+			alpha += c * WEATHERVANE * spd * spd
+		alpha += board.y.cross(n) * RIDER_LEVEL
+		# yaw follows the heading the rider holds (he twists the blade)
+		var hf := Vector3(f.x, 0, f.z).normalized()
+		if hf.length() > 0.5:
+			alpha += Vector3.UP * hf.signed_angle_to(heading, Vector3.UP) * RIDER_LEVEL
+		alpha -= board_w * AIR_ANG_DAMP
+	board_w += alpha * dt
+	var wl := board_w.length()
+	if wl > 1e-5:
+		board = Basis(board_w / wl, wl * dt) * board
+	board = board.orthonormalized()
 
 
 ## p: board position; ground_y: sand height under it; n: sand normal.
@@ -303,6 +370,7 @@ func hover_step(p: Vector3, ground_y: float, n: Vector3, dir: Vector3, brake: bo
 				v3 += n * into
 			p.y = ground_y + 0.08 / maxf(n.y, 0.2)
 		heading = Vector3(hd.x, 0, hd.z).normalized() if Vector3(hd.x, 0, hd.z).length() > 0.01 else heading
+		_board_step(n, dt)
 	ride = (p.y - ground_y) * n.y
 	airborne = ride > H_FADE0 + 0.1
 	if was_air and not airborne:
