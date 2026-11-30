@@ -69,10 +69,10 @@ func _ready() -> void:
 			stalk_z = cr.global_position.z
 		var a_busy := false
 		var b_busy := false
-		for i in 6:
+		for i in InkCrawler.LEGS:
 			if cr._step_k[i] >= 0.0:
 				stepped += 1
-				if i % 2 == 0:
+				if InkCrawler.leg_set(i) == 0:
 					a_busy = true
 				else:
 					b_busy = true
@@ -86,7 +86,7 @@ func _ready() -> void:
 			saw_leap = true
 	_check("it stalks toward the boy", stalk_z < -0.8, "z %.2f" % stalk_z)
 	_check("its legs step (procedural gait)", stepped > 5, "%d step-frames" % stepped)
-	_check("tripod gait: the two leg sets never lift together", not both, "")
+	_check("alternating gait: the two leg sets never lift together", not both, "")
 	_check("planted feet stand on the ground", max_planted_y < 0.08, "max |y| %.3f" % max_planted_y)
 	_check("it crouches first (readable anticipation)", saw_crouch, "")
 	_check("then throws itself at the boy", saw_leap, "")

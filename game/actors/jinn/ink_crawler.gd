@@ -23,13 +23,14 @@ extends Node3D
 signal defeated(who: Node3D)
 
 enum C { IDLE, STALK, CROUCH, LEAP, RECOVER, DEAD }
-const LEGS := 6
-const BODY_H := 0.32
-const STEP_DIST := 0.34
-const STEP_T := 0.11
-const STEP_LIFT := 0.13
-const THIGH := 0.34
-const SHIN := 0.42
+const LEGS := 8                 # four per side, like a spider
+const BODY_H := 0.26
+const STEP_DIST := 0.3
+const STEP_T := 0.14
+const STEP_LIFT := 0.16
+const THIGH := 0.44              # femur: up from the body to a high knee
+const SHIN := 0.42               # tibia: down to the ankle
+const TARSUS := 0.13             # the short foot segment to the tip
 const SPEED := 3.4
 const CROUCH_T := 0.55
 const RECOVER_T := 0.9
@@ -74,12 +75,14 @@ func _ready() -> void:
 	home = global_position
 	_wander = home
 	for i in LEGS:
-		var side := -1.0 if i < 3 else 1.0
-		var k := float(i % 3)                       # front, middle, back
-		var z := lerpf(-0.22, 0.24, k / 2.0)
-		_hips.append(Vector3(side * 0.13, 0.04, z))
-		var spread := lerpf(0.62, 0.55, absf(k - 1.0))
-		_rest.append(Vector3(side * spread, -BODY_H, z * 2.2 + (k - 1.0) * 0.12))
+		var side := -1.0 if i < 4 else 1.0
+		var k := float(i % 4)                       # 0 front .. 3 back
+		# legs fan from the thorax: the front pair reaches forward, the back
+		# pair backward, the middle two out to the side
+		var fan := lerpf(-0.95, 0.85, k / 3.0)
+		_hips.append(Vector3(side * 0.1, 0.03, -0.12 + k * 0.05))
+		var reach := lerpf(0.82, 0.74, absf(k - 1.5) / 1.5)
+		_rest.append(Vector3(side * reach * cos(fan * 0.9), -BODY_H, reach * sin(fan) * 1.05 - 0.02))
 		_feet.append(Vector3.ZERO)
 		_step_from.append(Vector3.ZERO)
 		_step_to.append(Vector3.ZERO)
@@ -128,7 +131,7 @@ func _build_body() -> void:
 	_legs_mi.top_level = true
 	_legs_mi.extra_cull_margin = 4.0
 	_leg_mat = ShaderMaterial.new()
-	_leg_mat.shader = preload("res://game/shaders/ink_ribbon.gdshader")
+	_leg_mat.shader = preload("res://game/shaders/ink_leg.gdshader")
 	_legs_mi.material_override = _leg_mat
 	add_child(_legs_mi)
 
@@ -172,6 +175,11 @@ func _ground(p: Vector3) -> Vector3:
 	if hit.is_empty():
 		return Vector3(p.x, p.y - BODY_H, p.z)
 	return hit["position"]
+
+
+## Which alternating set a leg belongs to (0 or 1).
+static func leg_set(i: int) -> int:
+	return (i % 4 + (0 if i < 4 else 1)) % 2
 
 
 ## Where the next leap starts its arc to land at `to` (exact projectile).
@@ -267,15 +275,19 @@ func _settle_body(delta: float) -> void:
 	for f in _feet:
 		mean += f
 	mean /= LEGS
-	var left := (_feet[0] + _feet[1] + _feet[2]) / 3.0
-	var right := (_feet[3] + _feet[4] + _feet[5]) / 3.0
-	var front := (_feet[0] + _feet[3]) * 0.5
-	var back := (_feet[2] + _feet[5]) * 0.5
+	var left := (_feet[0] + _feet[1] + _feet[2] + _feet[3]) * 0.25
+	var right := (_feet[4] + _feet[5] + _feet[6] + _feet[7]) * 0.25
+	var front := (_feet[0] + _feet[4]) * 0.5
+	var back := (_feet[3] + _feet[7]) * 0.5
 	var n := (right - left).cross(front - back).normalized()
 	if n.y < 0.0:
 		n = -n
 	_up = _up.lerp(n, 1.0 - exp(-8.0 * delta)).normalized()
-	var h := BODY_H * (1.0 - 0.45 * _crouch) + (0.0 if mode != C.RECOVER else -0.1)
+	var lifting := 0
+	for k in _step_k:
+		if k >= 0.0:
+			lifting += 1
+	var h := BODY_H * (1.0 - 0.45 * _crouch) + (0.0 if mode != C.RECOVER else -0.1) + 0.012 * lifting
 	global_position.y = lerpf(global_position.y, mean.y + h, 1.0 - exp(-14.0 * delta))
 	var fwd := -global_basis.z
 	var x := fwd.cross(_up).normalized()
@@ -295,16 +307,17 @@ func _legs(delta: float) -> void:
 		if _step_k[i] >= 0.0:
 			_step_k[i] += delta / STEP_T
 			var k := minf(_step_k[i], 1.0)
-			_feet[i] = _step_from[i].lerp(_step_to[i], k) + Vector3.UP * STEP_LIFT * sin(PI * k)
+			var e := k * k * (3.0 - 2.0 * k)          # eased: the foot accelerates, then sets down
+			_feet[i] = _step_from[i].lerp(_step_to[i], e) + Vector3.UP * STEP_LIFT * sin(PI * k)
 			if _step_k[i] >= 1.0:
 				_step_k[i] = -1.0
 				_feet[i] = _step_to[i]
 		elif _feet[i].distance_to(spot) > STEP_DIST * (0.6 if mode == C.RECOVER else 1.0):
-			# tripod gait: {left front, left back, right middle} = legs 0,2,4
-			# alternate with {left middle, right front, right back} = 1,3,5
+			# alternating tetrapod gait (spiders): L1 R2 L3 R4 step together,
+			# then R1 L2 R3 L4; a set lifts only while the other is planted
 			var other_busy := false
 			for j in LEGS:
-				if j % 2 != i % 2 and _step_k[j] >= 0.0:
+				if leg_set(j) != leg_set(i) and _step_k[j] >= 0.0:
 					other_busy = true
 			if not other_busy:
 				_step_from[i] = _feet[i]
@@ -314,8 +327,10 @@ func _legs(delta: float) -> void:
 	_draw_legs()
 
 
-## Two-bone IK (law of cosines), knee up and out; drawn as curved, tapering
-## brush strokes facing the camera.
+## Two-bone IK (law of cosines) from the hip to the ANKLE (just above and
+## inside the foot), the knee arched HIGH above the body as a spider's is;
+## the tarsus runs from the ankle down to the tip. Drawn as tapering brush
+## strokes with an ink blob at each knee.
 func _draw_legs() -> void:
 	var cam := get_viewport().get_camera_3d()
 	_im.clear_surfaces()
@@ -326,20 +341,37 @@ func _draw_legs() -> void:
 	for i in LEGS:
 		var hip := bx * _hips[i]
 		var foot := _feet[i]
-		var to := foot - hip
+		var out := Vector3(foot.x - global_position.x, 0, foot.z - global_position.z).normalized()
+		var ankle := foot + _up * TARSUS * 0.85 - out * TARSUS * 0.45
+		var to := ankle - hip
 		var dist := clampf(to.length(), 0.05, THIGH + SHIN - 0.01)
 		var dir := to.normalized()
 		var cos_a := clampf((THIGH * THIGH + dist * dist - SHIN * SHIN) / (2.0 * THIGH * dist), -1.0, 1.0)
 		var a := acos(cos_a)
-		var out := Vector3(hip.x - global_position.x, 0, hip.z - global_position.z).normalized()
-		var pole := (_up * 1.0 + out * 0.4).normalized()
+		# the knee bends up and slightly out: pole high above the hip
+		var pole := (_up * 1.0 + out * 0.25).normalized()
 		var axis := dir.cross(pole).normalized()
 		if axis.length() < 0.1:
 			axis = global_basis.x
 		var knee := hip + dir.rotated(axis, -a) * THIGH
-		_stroke(cam, hip, knee, 0.045, 0.03, out * 0.04 + _up * 0.03)
-		_stroke(cam, knee, foot, 0.03, 0.006, out * 0.03)
+		_stroke(cam, hip, knee, 0.05, 0.034, _up * 0.03)
+		_stroke(cam, knee, ankle, 0.032, 0.018, out * 0.025)
+		_stroke(cam, ankle, foot, 0.018, 0.003, Vector3.ZERO)
+		_blob(cam, knee, 0.038)
 	_im.surface_end()
+
+
+func _blob(cam: Camera3D, c: Vector3, r: float) -> void:
+	var right := cam.global_basis.x * r
+	var up := cam.global_basis.y * r
+	var n := 8
+	for k in n:
+		var a0 := TAU * k / n
+		var a1 := TAU * (k + 1) / n
+		for v in [[c, 0.5, 0.0], [c + right * cos(a1) + up * sin(a1), 1.0, 0.3], [c + right * cos(a0) + up * sin(a0), 0.0, 0.3]]:
+			_im.surface_set_uv(Vector2(v[1], v[2]))
+			_im.surface_set_color(Color(1, 1, 1, 1))
+			_im.surface_add_vertex(v[0])
 
 
 func _stroke(cam: Camera3D, a: Vector3, b: Vector3, w0: float, w1: float, bow: Vector3) -> void:
@@ -350,7 +382,10 @@ func _stroke(cam: Camera3D, a: Vector3, b: Vector3, w0: float, w1: float, bow: V
 		var t := float(k) / n
 		var p := a.lerp(b, t) + bow * sin(PI * t)
 		var tg := (b - a).normalized()
-		var side := tg.cross(cam.global_position - p).normalized() * lerpf(w0, w1, t)
+		var sd := tg.cross(cam.global_position - p)
+		if sd.length() < 1e-3:
+			sd = cam.global_basis.x      # seen end-on: keep a width
+		var side := sd.normalized() * lerpf(w0, w1, t)
 		var l := p - side
 		var r := p + side
 		if k > 0:
