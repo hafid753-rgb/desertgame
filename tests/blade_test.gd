@@ -1,0 +1,166 @@
+extends Node3D
+## Swept blade collision (BladeSweep / BladeTracker / Hurtbox), plan step 2.
+##   godot --headless --path . --fixed-fps 60 res://tests/blade_test.tscn
+var passed := 0
+var failed := 0
+
+
+func _check(label: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		passed += 1
+		print("PASS ", label, "  (", detail, ")")
+	else:
+		failed += 1
+		print("FAIL ", label, "  (", detail, ")")
+
+
+func _hurt(at: Vector3, r: float, tag: String) -> Hurtbox:
+	var hb := Hurtbox.new()
+	hb.region = tag
+	hb.collision_layer = Combat.LAYER_HURTBOX
+	hb.collision_mask = 0
+	hb.monitoring = false
+	var cs := CollisionShape3D.new()
+	var sp := SphereShape3D.new()
+	sp.radius = r
+	cs.shape = sp
+	hb.add_child(cs)
+	add_child(hb)
+	hb.global_position = at
+	return hb
+
+
+## Blade of length L at the grip `g`, pointing at yaw `a` (rad, 0 = +X).
+func _blade(g: Vector3, a: float, l: float = 1.1) -> Array:
+	return [g, g + Vector3(cos(a), 0, -sin(a)) * l]
+
+
+func _sweep(a0: float, a1: float) -> Array:
+	var g := Vector3(0, 1, 0)
+	var p0 := _blade(g, a0)
+	var p1 := _blade(g, a1)
+	return BladeSweep.sweep(get_world_3d().direct_space_state, p0[0], p0[1], p1[0], p1[1], 1.0 / 60.0, [], Combat.LAYER_WORLD)
+
+
+func _clear() -> void:
+	for c in get_children():
+		if c is Hurtbox or c is StaticBody3D:
+			c.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+
+
+func _ready() -> void:
+	await get_tree().physics_frame
+	# 1. a fast cut (150 deg in ONE tick) still meets a small target mid-arc
+	_hurt(Vector3(0, 1, -0.9), 0.12, "mid")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var h := _sweep(deg_to_rad(10.0), deg_to_rad(160.0))
+	_check("no tunnelling: a 150 deg one-tick cut hits a 12 cm target", h.size() == 1, "%d hits, N=%d" % [h.size(), BladeSweep.subdivisions(Vector3(0,1,0), _blade(Vector3(0,1,0), 0.17)[1], Vector3(0,1,0), _blade(Vector3(0,1,0), 2.79)[1])])
+	await _clear()
+	# 2. nothing outside the blade's path
+	_hurt(Vector3(0, 1.6, -0.9), 0.12, "above")
+	_hurt(Vector3(0, 1, 0.9), 0.12, "behind")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	h = _sweep(deg_to_rad(10.0), deg_to_rad(160.0))
+	_check("no hit above the swing plane or behind the arc", h.is_empty(), "%d hits" % h.size())
+	await _clear()
+	# 3. a wall between the grip and the target
+	_hurt(Vector3(0, 1, -0.9), 0.12, "mid")
+	var wall := StaticBody3D.new()
+	wall.collision_layer = Combat.LAYER_WORLD
+	var wc := CollisionShape3D.new()
+	var wb := BoxShape3D.new()
+	wb.size = Vector3(1.0, 1.0, 0.1)
+	wc.shape = wb
+	wall.add_child(wc)
+	add_child(wall)
+	wall.global_position = Vector3(0, 1, -0.5)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	h = _sweep(deg_to_rad(10.0), deg_to_rad(160.0))
+	_check("no damage through a wall", h.is_empty(), "%d hits" % h.size())
+	await _clear()
+	# 4. two enemies in one legitimate swing; each once
+	_hurt(Vector3(0.6, 1, -0.6), 0.12, "a")
+	_hurt(Vector3(-0.6, 1, -0.6), 0.12, "b")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	h = _sweep(deg_to_rad(10.0), deg_to_rad(170.0))
+	_check("one swing hits two enemies, once each", h.size() == 2, "%d hits" % h.size())
+	await _clear()
+	# 5. handle vs tip, and the tip is faster
+	_hurt(Vector3(0, 1, -0.12), 0.05, "near")
+	_hurt(Vector3(0, 1, -1.05), 0.05, "far")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	h = _sweep(deg_to_rad(60.0), deg_to_rad(120.0))
+	var near_s := -1.0
+	var far_s := -1.0
+	var near_v := 0.0
+	var far_v := 0.0
+	for e in h:
+		if (e["hurtbox"] as Hurtbox).region == "near":
+			near_s = e["s"]
+			near_v = (e["v"] as Vector3).length()
+		else:
+			far_s = e["s"]
+			far_v = (e["v"] as Vector3).length()
+	_check("contact near the grip is the handle end (s < 0.2)", near_s >= 0.0 and near_s < 0.2, "s %.2f" % near_s)
+	_check("contact at the far end is the tip (s > 0.8)", far_s > 0.8, "s %.2f" % far_s)
+	_check("the tip moves faster than the handle", far_v > 3.0 * near_v, "%.1f vs %.1f m/s" % [far_v, near_v])
+	await _clear()
+	# 6. subdivision grows with the angle swept
+	var g := Vector3(0, 1, 0)
+	var n_small := BladeSweep.subdivisions(g, _blade(g, 0.0)[1], g, _blade(g, deg_to_rad(5.0))[1])
+	var n_big := BladeSweep.subdivisions(g, _blade(g, 0.0)[1], g, _blade(g, deg_to_rad(90.0))[1])
+	_check("subdivision N = ceil(max(dx/eps, dtheta/theta_max)) grows with the cut", n_big > n_small and n_big >= 13, "%d vs %d" % [n_small, n_big])
+	# 7. the boy's real animated swing: hits a jinn in front, not one behind
+	var floor_body := StaticBody3D.new()
+	floor_body.collision_layer = Combat.LAYER_WORLD
+	var fc := CollisionShape3D.new()
+	var fb := BoxShape3D.new()
+	fb.size = Vector3(30, 1, 30)
+	fc.shape = fb
+	fc.position = Vector3(0, -0.5, 0)
+	floor_body.add_child(fc)
+	add_child(floor_body)
+	var front := await _swing_at(Vector3(0, 0, -1.25))
+	_check("the boy's real swing hits a jinn in front of him", front > 0, "%d contacts" % front)
+	var back := await _swing_at(Vector3(0, 0, 2.0))
+	_check("and never one behind him", back == 0, "%d contacts" % back)
+	print("\nRESULT: %d passed, %d failed" % [passed, failed])
+	get_tree().quit(1 if failed > 0 else 0)
+
+
+func _swing_at(jinn_at: Vector3) -> int:
+	var j := Jinn.new()
+	j.ai_enabled = false
+	add_child(j)
+	j.global_position = jinn_at
+	var boy := BoyModel.new()
+	add_child(boy)
+	boy.build()
+	boy.set_armed(true, true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var contacts := 0
+	var dur := 0.78
+	var tt := 0.0
+	while tt < dur:
+		var dt := get_physics_process_delta_time()
+		tt += dt
+		boy.animate(dt, {"state": "ATTACK", "t": tt / dur, "combo": 0, "windup_frac": 0.36, "active_frac": 0.54})
+		boy.blade.armed = tt / dur > 0.3 and tt / dur < 0.6
+		if OS.has_environment("BLADE_DEBUG") and int(tt * 60.0) % 6 == 0:
+			print("DBG t=%.2f B=%s T=%s valid=%d" % [tt, boy.blade.b1, boy.blade.t1, boy.blade.valid])
+		for hit in boy.blade.take_hits():
+			if (hit["hurtbox"] as Hurtbox).target == j:
+				contacts += 1
+		await get_tree().physics_frame
+	boy.queue_free()
+	j.queue_free()
+	await get_tree().physics_frame
+	return contacts

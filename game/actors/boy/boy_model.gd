@@ -68,6 +68,7 @@ var board_world := Basis.IDENTITY
 var has_board := false
 
 var _sword_back: BoneAttachment3D
+var blade: BladeTracker
 var _sword_hand: BoneAttachment3D
 var _anim_state := ""
 var _hit_flip := false
@@ -168,6 +169,10 @@ func build(_data: Dictionary = {}) -> void:
 	_build_dust()
 	_build_trail()
 	_build_surf_ik()
+	# the blade's real path for hit detection (BladeTracker, last modifier)
+	blade = BladeTracker.new()
+	skel.add_child(blade)
+	blade.calibrate(sword)
 	_play("LightIdle", 0.0)
 
 

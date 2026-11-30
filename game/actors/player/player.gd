@@ -911,6 +911,11 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 	queued_attack = false
 	# no snap: the attack turns toward its target at a bounded rate (_tick_attack)
 	_aim_node = _aim_candidate()
+	_blade_hit_set.clear()
+	var tracker: BladeTracker = model.get("blade") if model else null
+	if tracker:
+		tracker.armed = false
+		tracker.take_hits()
 	_enter(State.ATTACK)
 	Juice.play("swing", global_position, 0.8 if heavy else 1.0 + combo_step * 0.08)
 	PerfLogger.record_latency(last_input_usec)
@@ -941,9 +946,16 @@ func _tick_attack(delta: float) -> Vector3:
 		var spd := root * 6.0 * u * (1.0 - u) / strike
 		if _aim_node and is_instance_valid(_aim_node):
 			var gap := Combat.flat(_aim_node.global_position - global_position).length() - float(_aim_node.get("radius") if _aim_node.get("radius") != null else 0.5)
-			spd *= clampf((gap - 1.0) / 0.6, 0.0, 1.0)
+			spd *= clampf((gap - 0.55) / 0.5, 0.0, 1.0)
 		h = _forward() * spd
-	if not attack_hit_done and state_time >= windup:
+	var tracker: BladeTracker = model.get("blade") if model else null
+	if tracker:
+		# the sword's real swept path decides what is hit (BladeSweep), only
+		# while the attack is live; one hit per target per swing
+		tracker.armed = state_time >= windup - 0.02 and state_time <= strike + 0.02
+		for hit in tracker.take_hits():
+			_blade_hit(hit, current_attack)
+	elif not attack_hit_done and state_time >= windup:
 		attack_hit_done = true
 		_melee_hit(current_attack)
 	var rec_u := (state_time - strike) / maxf(recovery, 0.001)
@@ -1000,6 +1012,44 @@ func _aim_candidate() -> Node3D:
 ## the enchantments that can cut through jinn smoke.
 func sword_element() -> int:
 	return element if Combat.harms_jinn(element) else Combat.Element.NONE
+
+
+var _blade_hit_set := {}
+
+
+## One contact of the swept blade (BladeSweep): damage with the hurtbox's
+## location multiplier; the handle barely hurts; the same target is hit once
+## per swing; criticals still only hit their critical target.
+func _blade_hit(hit: Dictionary, atk: Dictionary) -> void:
+	var hb: Hurtbox = hit["hurtbox"]
+	var j = hb.target
+	if j == null or not is_instance_valid(j) or _blade_hit_set.has(j) or j.is_dead():
+		return
+	if critical_target != null and j != critical_target:
+		return
+	_blade_hit_set[j] = true
+	var s: float = hit["s"]
+	var mult := 1.5 if counter_window > 0.0 and critical_target == null else 1.0
+	var where := hb.mult * (0.3 if s < 0.12 else 1.0)
+	var hit_dmg: float = float(atk["damage"]) * mult * where
+	if critical_target == null and j.state == Jinn.S.ATTACK:
+		hit_dmg *= COUNTER_HIT
+	var blade := sword_element()
+	j.take_damage({
+		"amount": hit_dmg, "element": blade, "from": global_position,
+		"knockback": 5.0 if is_heavy else 1.5, "stagger": int(atk["stagger"]), "counter": counter_window > 0.0, "melee": true,
+		"chill_seconds": 0.0 if journey_mode else 2.0, "point": hit["point"], "velocity": hit["v"], "region": hb.region,
+	})
+	stats["blade_hits"] = int(stats.get("blade_hits", 0)) + 1
+	if Combat.harms_jinn(blade):
+		var at: Vector3 = hit["point"]
+		if journey_mode:
+			SlashFx.spawn(fx_parent, at, _forward(), is_heavy, 1.0 if combo_step % 2 == 0 else -1.0)
+		Juice.play("hit", at, 0.85 if is_heavy else 1.0)
+		Juice.hitstop(0.09 if is_heavy else 0.045)
+	elif now - _hint_at > 6.0:
+		_hint_at = now
+		announced.emit("Steel passes through smoke: enchant with Water or Earth (ELM)", Color(0.8, 0.9, 1.0))
 
 
 func _melee_hit(atk: Dictionary) -> void:

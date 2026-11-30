@@ -862,6 +862,16 @@ func _drive_anim(delta: float) -> void:
 		_exag.amount = lerpf(_exag.amount, ex, 1.0 - exp(-12.0 * delta))
 
 
+## [bone, child bone, radius (m, in the model's scale), region, damage x]
+const HURTBOXES := [
+	["head", "", 0.22, "head", 1.2], ["chest", "head", 0.26, "torso", 1.0], ["hips", "chest", 0.24, "torso", 1.0],
+	["upperarm.l", "lowerarm.l", 0.09, "arm", 0.8], ["lowerarm.l", "wrist.l", 0.08, "arm", 0.8],
+	["upperarm.r", "lowerarm.r", 0.09, "arm", 0.8], ["lowerarm.r", "wrist.r", 0.08, "arm", 0.8],
+	["upperleg.l", "lowerleg.l", 0.11, "leg", 0.8], ["lowerleg.l", "foot.l", 0.09, "leg", 0.8],
+	["upperleg.r", "lowerleg.r", 0.11, "leg", 0.8], ["lowerleg.r", "foot.r", 0.09, "leg", 0.8],
+]
+
+
 func _build_visual() -> void:
 	var look := ShadowLook.build(self, visual_scale, ring_count)
 	_visual = look["visual"]
@@ -878,6 +888,8 @@ func _build_visual() -> void:
 	_pool = look["pool"]
 	_pool_mat = look["pool_mat"]
 	_skel = look["skel"]
+	# where the blade can land (Hurtbox, bone-attached; movement collider apart)
+	Hurtbox.add_to_skeleton(self, _skel, HURTBOXES, 1.0)
 	head_anchor = BoneAttachment3D.new()
 	(head_anchor as BoneAttachment3D).bone_name = "head"
 	_skel.add_child(head_anchor)

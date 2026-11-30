@@ -126,6 +126,22 @@ func _build_body() -> void:
 	mask.position = Vector3(0, 0.08, -0.34)
 	mask.rotation.y = PI
 	_body.add_child(mask)
+	# the blade's target: body and head (Hurtbox)
+	for hbspec in [[Vector3(0, 0.02, 0.15), 0.28, "torso", 1.0], [Vector3(0, 0.05, -0.22), 0.14, "head", 1.2]]:
+		var hb := Hurtbox.new()
+		hb.target = self
+		hb.region = hbspec[2]
+		hb.mult = hbspec[3]
+		hb.collision_layer = Combat.LAYER_HURTBOX
+		hb.collision_mask = 0
+		hb.monitoring = false
+		var cs := CollisionShape3D.new()
+		var sph := SphereShape3D.new()
+		sph.radius = hbspec[1]
+		cs.shape = sph
+		hb.add_child(cs)
+		hb.position = hbspec[0]
+		_body.add_child(hb)
 	_legs_mi = MeshInstance3D.new()
 	_legs_mi.mesh = _im
 	_legs_mi.top_level = true

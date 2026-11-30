@@ -23,6 +23,8 @@ const ELEMENT_COLORS := {
 const LAYER_WORLD := 1
 const LAYER_PLAYER := 2
 const LAYER_JINN := 4
+## combat hurtboxes (Area3D on bones), separate from movement colliders
+const LAYER_HURTBOX := 16
 
 
 ## Jinn are smoke: only a Water- or Earth-enchanted blade or spell harms
