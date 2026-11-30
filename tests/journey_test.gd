@@ -90,8 +90,27 @@ func _board_unit() -> void:
 		"dot %.3f" % (-s.board.z).dot(s.v3.normalized()))
 
 
+func _boost_unit() -> void:
+	var s := SwordSurf.new()
+	s.hover_start(Vector3(0, 0, -8), Vector3.FORWARD)
+	var p := Vector3(0, 0.5, 0)
+	var v0 := s.v3.length()
+	_check("boost fires, then is on cooldown", s.try_boost() and not s.try_boost(), "")
+	for i in int(SwordSurf.BOOST_TIME * 60.0):
+		var r: Dictionary = s.hover_step(p, 0.0, Vector3.UP, Vector3(0, 0, -1), false, false, 1.0 / 60.0)
+		p = r["pos"]
+	var v1 := s.v3.length()
+	# expected from the physics: dv ~ (14 - drag) * t; a lower bound with the
+	# drag at the end speed
+	_check("boost adds ~a*t of speed (thrust minus drag)", v1 - v0 > 20.0 and v1 < 40.0, "%.1f -> %.1f m/s" % [v0, v1])
+	for i in int((SwordSurf.BOOST_COOLDOWN - SwordSurf.BOOST_TIME) * 60.0) + 2:
+		s.hover_step(p, 0.0, Vector3.UP, Vector3.ZERO, false, false, 1.0 / 60.0)
+	_check("boost is ready again after its cooldown", s.try_boost(), "cd %.2f" % s.boost_cd)
+
+
 func _hover_unit() -> void:
 	_board_unit()
+	_boost_unit()
 	var flat := _hover_sim(0.0, 4.0, Vector3.ZERO)
 	_check("hover: settles at ~0.5 m on flat sand", absf(float(flat["ride"]) - 0.5) < 0.05, "ride %.3f m" % flat["ride"])
 	_check("hover: field carries the weight (load ~1 g)", absf(float(flat["load"]) - 1.0) < 0.08, "load %.2f g" % flat["load"])

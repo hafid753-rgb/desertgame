@@ -29,7 +29,7 @@ const BRAKE_MU := 0.55
 const TURN_DRAG := 0.06        # per (rad/s)^2 of heading change
 const CARVE_KEEP := 0.62        # share of scrubbed lateral speed kept as forward speed
 const TURN_RATE := 2.5          # rad/s at low speed
-const MAX_SPEED := 30.0
+const MAX_SPEED := 42.0          # safety cap; drag sets the real terminal speed
 const LAUNCH_MIN_SPEED := 6.5
 const PUSH_ACCEL := 1.6
 const PUSH_MAX := 2.6
@@ -231,6 +231,29 @@ const BOARD_ZETA := 0.8
 const WEATHERVANE := 0.16        # (rad/s^2) per (m/s)^2 per rad: wn = 4 rad/s at 10 m/s
 const RIDER_LEVEL := 5.0         # rad/s^2 per rad
 const AIR_ANG_DAMP := 1.4        # 1/s
+
+# --- Boost (the takouba's magic, player-activated, with a cooldown) --------
+# A thrust along the blade's nose: 14 m/s^2 (~1.4 g, a sports car's launch)
+# for 2.2 s. Nothing caps the speed but physics: air drag c v^2 (c = HOVER_DRAG)
+# already takes 4.9 m/s^2 at 33 m/s (120 km/h); on flat sand the boost alone
+# would settle at sqrt(14 / c) ~ 56 m/s, so it ends long before that.
+const BOOST_ACCEL := 14.0
+const BOOST_TIME := 2.2
+const BOOST_COOLDOWN := 9.0
+var boost_t := 0.0
+var boost_cd := 0.0
+
+
+func try_boost() -> bool:
+	if boost_cd > 0.0:
+		return false
+	boost_t = BOOST_TIME
+	boost_cd = BOOST_COOLDOWN
+	return true
+
+
+func boosting() -> bool:
+	return boost_t > 0.0
 var ride := RIDE                 # current ride height (h)
 var hover_load := 1.0            # F_lev / (m g), for the pose and the FX
 var airborne := false
@@ -312,6 +335,8 @@ func hover_step(p: Vector3, ground_y: float, n: Vector3, dir: Vector3, brake: bo
 	var was_air := airborne
 	var mu_ground := _mu(n)
 	var dt := delta / HOVER_SUBSTEPS
+	boost_t = maxf(0.0, boost_t - delta)
+	boost_cd = maxf(0.0, boost_cd - delta)
 	if jump and not airborne:
 		v3 += n * JUMP_DV
 	for _i in HOVER_SUBSTEPS:
@@ -357,6 +382,8 @@ func hover_step(p: Vector3, ground_y: float, n: Vector3, dir: Vector3, brake: bo
 		# the blade's push on flat sand and gentle rises
 		if dir.length() > 0.5 and f > 0.2 and spd < THRUST_MAX and dir.normalized().dot(Vector3(hd.x, 0, hd.z).normalized()) > 0.3:
 			a += hd * THRUST * (1.0 - spd / THRUST_MAX)
+		if boost_t > 0.0:
+			a += -board.z * BOOST_ACCEL       # along the nose: up a rise, down a face
 		v3 += a * dt
 		if v3.length() > MAX_SPEED:
 			v3 = v3.normalized() * MAX_SPEED

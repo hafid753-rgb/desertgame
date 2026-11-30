@@ -588,6 +588,12 @@ func _handle_input(e: Dictionary) -> void:
 		"element":
 			if pressed and not journey_mode:
 				_toggle_element()
+			elif pressed and journey_mode and state == State.SURF and hovering():
+				if surf.try_boost():
+					stats["boosts"] = int(stats.get("boosts", 0)) + 1
+					Juice.play("wind", global_position, 1.4)
+					if model and model.has_method("boost_burst"):
+						model.boost_burst()
 		"species":
 			if pressed and state == State.MOVE:
 				next_species()

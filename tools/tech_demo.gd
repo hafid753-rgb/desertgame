@@ -12,6 +12,9 @@ var t: JourneyTerrain
 var title: Label
 var sub: Label
 var _cam_driver: Callable = Callable()
+var speedo: Label
+var _speedo_on := false
+var _top_speed := 0.0
 
 
 func _ready() -> void:
@@ -28,6 +31,10 @@ func _ready() -> void:
 	_build_titles()
 	if "oasis_only" in OS.get_cmdline_user_args():
 		await _oasis_section()
+	elif "speed_only" in OS.get_cmdline_user_args():
+		j.day_night.skip_to(0.67)
+		await _speed_section()
+		await _wait(0.5)
 	elif "surf_only" in OS.get_cmdline_user_args():
 		j.day_night.skip_to(0.67)
 		await _surf_section(true)
@@ -53,6 +60,10 @@ func _oasis_section() -> void:
 func _process(_delta: float) -> void:
 	if _cam_driver.is_valid():
 		_cam_driver.call()
+	if _speedo_on and p:
+		var kmh := p.surf.v3.length() * 3.6 if p.hovering() else Combat.flat(p.velocity).length() * 3.6
+		_top_speed = maxf(_top_speed, kmh)
+		speedo.text = "%d km/h%s" % [roundi(kmh), "  BOOST" if p.surf.boosting() else ""]
 	if OS.has_environment("MESH_WATCH") and p:
 		for mi in j.find_children("*", "MeshInstance3D", true, false):
 			var m := (mi as MeshInstance3D).mesh
@@ -83,6 +94,17 @@ func _build_titles() -> void:
 		l.add_theme_color_override("font_outline_color", Color(0.15, 0.08, 0.05, 0.85))
 		l.modulate.a = 0.0
 		layer.add_child(l)
+	speedo = Label.new()
+	speedo.add_theme_font_size_override("font_size", 40)
+	speedo.add_theme_constant_override("outline_size", 8)
+	speedo.add_theme_color_override("font_color", Color(1.0, 0.95, 0.86))
+	speedo.add_theme_color_override("font_outline_color", Color(0.15, 0.08, 0.05, 0.85))
+	speedo.anchor_left = 0.74
+	speedo.anchor_right = 0.98
+	speedo.anchor_top = 0.05
+	speedo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	speedo.visible = false
+	layer.add_child(speedo)
 	title.add_theme_font_size_override("font_size", 44)
 	title.add_theme_constant_override("outline_size", 8)
 	title.anchor_top = 0.78
@@ -571,3 +593,38 @@ func _env_section() -> void:
 	var c0 := _ground(cx, cz) + Vector3(0, 2.0, 0)
 	await _dolly(c0, c0 + Vector3(0, 0.3, 0), c0 + Vector3(150, 22, -90), c0 + Vector3(40, 24, -170), 7.0)
 	print("TOUR env end")
+
+
+## 120 km/h: down the steepest face on the fall line, then the takouba's
+## boost. The speed is pure physics: gravity along the slope, thrust 14 m/s^2,
+## air drag c v^2 and the cushion; the speedo reads the board's |v|.
+func _speed_section() -> void:
+	print("TOUR speed")
+	var face := _find_face(Vector2(-60, 400), 90.0)
+	var top := face + Vector3(0, 0, 3.5)
+	_place(top.x, top.z, 0.0)
+	await _wait(0.5)
+	var fn := t.normal_at(face.x, face.z)
+	var dn := Vector3(fn.x, 0, fn.z).normalized()
+	_chase(atan2(-dn.x, -dn.z), -0.16, 5.2)
+	p.ground_vel = dn * 4.0
+	speedo.visible = true
+	_speedo_on = true
+	_caption("120 km/h", "gravity down the slip face, then the takouba's boost: 14 m/s\u00b2 against drag c\u00b7v\u00b2")
+	await _press("special")
+	GameInput.touch_move = Vector2(0, -1.0)
+	await _wait(1.0)
+	await _press("element")          # BOOST
+	await _wait(2.6)
+	_log_surf("boosted")
+	for k in 4:
+		GameInput.touch_move = Vector2(0.22 if k % 2 == 0 else -0.22, -1.0)
+		await _wait(0.8)
+	GameInput.touch_move = Vector2(0, -0.7)
+	await _press("jump")
+	await _wait(1.6)
+	GameInput.touch_move = Vector2.ZERO
+	await _wait(1.0)
+	print("TOUR top speed %.0f km/h" % _top_speed)
+	_speedo_on = false
+	speedo.visible = false

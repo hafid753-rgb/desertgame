@@ -649,11 +649,25 @@ func _build_streak() -> void:
 	add_child(_streak)
 
 
+var _boost_k := 0.0
+
+
+## The boost lights the blade: a flash, then a hot glow and a full streak.
+func boost_burst() -> void:
+	_boost_k = 1.0
+	puff(global_position + Vector3(0, 0.1, 0), 24)
+
+
 func _tick_streak(delta: float, speed: float) -> void:
 	if _streak == null:
 		_build_streak()
 	_streak_t += delta
-	var k := smoothstep(6.0, 13.0, speed) if surfing else 0.0
+	var bst := 0.0
+	var body := get_parent()
+	if body is Player and (body as Player).surf.boosting():
+		bst = 1.0
+	_boost_k = lerpf(_boost_k, bst, 1.0 - exp(-6.0 * delta))
+	var k := maxf(smoothstep(6.0, 13.0, speed), _boost_k) if surfing else 0.0
 	if k > 0.01 and sword.is_inside_tree():
 		# the board's rear: the guard end of the blade, at blade height
 		var at := sword.global_transform * Vector3(0, 0.45, 0)
@@ -800,7 +814,7 @@ func _tick_glow(delta: float, speed: float) -> void:
 	if _glow_light == null or not surfing:
 		return
 	_glow_t += delta
-	var pulse := 0.85 + 0.15 * sin(_glow_t * 5.0) + clampf(speed / 25.0, 0.0, 0.6)
+	var pulse := 0.85 + 0.15 * sin(_glow_t * 5.0) + clampf(speed / 25.0, 0.0, 0.6) + _boost_k * (1.6 + 0.4 * sin(_glow_t * 31.0))
 	_glow_light.light_energy = 1.3 * pulse
 	for m in _glow_mats:
 		for g in _glow_mats[m]:

@@ -105,7 +105,7 @@ func _button_visible(id: String) -> bool:
 	if id == "act":
 		return player != null and player.current_interactable != null
 	if id == "element" and player != null and player.journey_mode:
-		return false
+		return player.state == Player.State.SURF     # the boost, while riding
 	return true
 
 
@@ -336,6 +336,11 @@ func _draw_hud() -> void:
 		if pressed:
 			_canvas.draw_circle(c, r, Color(col, 0.3))
 		_canvas.draw_arc(c, r, 0, TAU, 48, Color(col, 0.8), 3.0)
+		if id == "element" and player and player.journey_mode:
+			# cooldown ring
+			var cd := player.surf.boost_cd / SwordSurf.BOOST_COOLDOWN
+			if cd > 0.0:
+				_canvas.draw_arc(c, r + 5.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - cd), 48, Color(0.55, 0.95, 1.0, 0.9), 4.0)
 		var label: String = b["label"]
 		if player:
 			if id == "lock" and player.lock_target:
@@ -344,6 +349,8 @@ func _draw_hud() -> void:
 				label = "STEP" if player.state == Player.State.SURF else "SURF"
 			elif player.journey_mode and id == "dodge" and player.state == Player.State.SURF:
 				label = "BRAKE"
+			elif player.journey_mode and id == "element":
+				label = "BOOST"
 			elif id == "special" and player.is_airborne():
 				label = "GLIDE" if player.state == Player.State.AIR else "CLOSE"
 			elif id == "jump" and player.state == Player.State.CLIMB:
