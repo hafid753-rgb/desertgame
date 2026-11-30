@@ -40,7 +40,8 @@ func _ready() -> void:
 		await _kasbah()
 	if on.call("surf"):
 		await _surf()
-		print("SHOW after surf deaths=%d" % int(p.stats.get("deaths", 0)))
+	if on.call("town"):
+		await _town()
 	if on.call("crawlers"):
 		await _crawlers()
 	if on.call("duel"):
@@ -92,6 +93,40 @@ func _surf() -> void:
 		await _wait(0.8)
 	GameInput.touch_move = Vector2.ZERO
 	await _wait(1.0)
+	await _fade(1.0, 0.5)
+
+
+# 2b. the lowland ksar and its town (OpenCastle's planner): over the roofs,
+# then the boy walks the market street up to the gate
+func _town() -> void:
+	j.day_night.skip_to(0.68)
+	var tp: TownPlanner = j.world.town
+	var c: Vector3 = j.world.town_center()
+	var m := _ground(tp.market.x, tp.market.y)
+	var gp: Vector2 = tp.ksar["gp"]
+	var gate := _ground(gp.x, gp.y)
+	var mid := (c + m) * 0.5
+	_place(m.x, m.z, 0.0)
+	_orbit(mid + Vector3(0, 4, 0), 62.0, 30.0, PI * 0.55, PI * 1.05, 8.0)
+	await _wait(0.2)
+	_fade(0.0, 0.6)
+	_caption("A lowland ksar", "laid out by OpenCastle's planner: walls, agadir, mosque, market, courtyard houses")
+	await _wait(7.8)
+	await _fade(1.0, 0.4)
+	# the market street, on foot, toward the gate
+	var to_gate := Combat.flat(gate - m).normalized()
+	var start := m - to_gate * 6.0
+	_place(start.x, start.z, Combat.yaw_for(to_gate))
+	_chase(Combat.yaw_for(to_gate), -0.12, 4.6)
+	await _wait(0.3)
+	_fade(0.0, 0.5)
+	var tt := 0.0
+	while tt < 6.5 and Combat.flat(gate - p.global_position).length() > 9.0:
+		_steer(gate - p.global_position)
+		await get_tree().physics_frame
+		tt += get_physics_process_delta_time()
+	GameInput.touch_move = Vector2.ZERO
+	await _wait(0.8)
 	await _fade(1.0, 0.5)
 
 
@@ -190,8 +225,6 @@ func _one_crawler(c: InkCrawler, use_sign: bool) -> void:
 		await get_tree().physics_frame
 		tt += get_physics_process_delta_time()
 	GameInput.touch_move = Vector2.ZERO
-	print("SHOW crawler fight %.1f s" % tt)
-	print("SHOW crawler dead=%s blade_hits=%d boy hp=%.0f" % [str(not is_instance_valid(c) or c.is_dead()), int(p.stats.get("blade_hits", 0)), p.hp])
 
 
 # 4. dusk duel: a shade's attacks paced (its decisions), everything else real
@@ -236,7 +269,6 @@ func _duel() -> void:
 	await _wait(1.2)
 	GameInput.release("attack")
 	await _wait(1.4)
-	print("SHOW duel walker hp=%s blade_hits=%d boy hp=%.0f deaths=%d parries=%d blocks=%d taken=%d last=%s" % [str(w.hp) if is_instance_valid(w) else "dead", int(p.stats.get("blade_hits", 0)), p.hp, int(p.stats.get("deaths", 0)), int(p.stats.get("parries", 0)), int(p.stats.get("blocks", 0)), int(p.stats.get("hits_taken", 0)), w.last_result if is_instance_valid(w) else "-"])
 	rig.lock_target = null
 	p.lock_target = null
 	for jj in j.director._active:
