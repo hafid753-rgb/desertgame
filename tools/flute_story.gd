@@ -56,8 +56,9 @@ func _ready() -> void:
 	# he arrives from the north-west; he sits on that shore facing the water
 	fwd = -Combat.flat(RUN_START - oc).normalized()
 	side = fwd.cross(Vector3.UP).normalized()
-	seat = _gpos(oc - fwd * 7.4)
-	fc = _gpos(oc - fwd * 16.0)
+	# on the open sand just outside the oasis's grass ring, facing the water
+	seat = _gpos(oc - fwd * 13.5)
+	fc = _gpos(oc - fwd * 25.0)
 	_clear_plants(seat, 2.8)
 	_clear_plants(fc, 7.5)
 	await _run_in()
@@ -204,7 +205,7 @@ func _eyes_flare() -> void:
 
 func _run_in() -> void:
 	var start := RUN_START
-	var approach := oc + Combat.flat(start - oc).normalized() * 22.0
+	var approach := oc + Combat.flat(start - oc).normalized() * 12.0
 	_run_target = Vector3(approach.x, 0, approach.z)
 	var dir := Combat.flat(_run_target - start).normalized()
 	_place(start.x, start.z, Combat.yaw_for(dir))
@@ -262,7 +263,7 @@ func _to_the_water() -> void:
 	add_child(fl)
 	fl.setup(bm)
 	var from := p.global_position
-	var walk := from.distance_to(seat) / 1.25
+	var walk := from.distance_to(seat) / 1.5
 	_face_boy(seat)
 	boy_info = {"state": "MOVE", "move": 0.32}
 	_shot = func() -> Array:
@@ -287,9 +288,11 @@ func _flute_shots(seconds: float) -> void:
 		el[0] += get_process_delta_time()
 		var k: float = clampf(el[0] / seconds, 0.0, 1.0)
 		var b := seat + Vector3.UP * 0.62
-		# a three-quarter front view, warm sunlight on him, drifting round
-		var a: float = lerpf(0.75, 0.35, k)
-		var at := b + (fwd * cos(a) + side * sin(a)) * 1.85 + Vector3.UP * 0.12
+		# beside him on the sand (never between him and the plants), turning
+		# from his profile to three-quarters, the oasis behind him
+		var a: float = lerpf(1.35, 1.0, k)
+		var at := b + (fwd * cos(a) * 0.55 + side * sin(a)) * 1.9 + Vector3.UP * 0.1
+		at.y = maxf(at.y, t.height(at.x, at.z) + 0.4)
 		return [at, b + Vector3.UP * 0.02]
 
 
@@ -306,7 +309,7 @@ func _play_flute(seconds: float) -> void:
 		el[0] += get_process_delta_time()
 		var k: float = clampf(el[0] / (seconds * 0.45), 0.0, 1.0)
 		var b := seat + Vector3.UP * 0.7
-		return [b - fwd * lerpf(1.9, 2.3, k) - side * 0.7 + Vector3.UP * 0.45, b + fwd * 6.0 + Vector3.UP * 0.6]
+		return [b - fwd * lerpf(2.0, 2.6, k) - side * 0.6 + Vector3.UP * 0.5, b + fwd * 10.0 + Vector3.UP * 0.8]
 	await _wait(seconds * 0.45)
 
 

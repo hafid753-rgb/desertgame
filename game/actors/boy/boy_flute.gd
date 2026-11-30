@@ -23,6 +23,7 @@ var _u_axis := Vector3.UP
 var _r_axis := Vector3.RIGHT
 const DROP := 0.62
 const LENGTH := 0.58
+const PALM := 0.075           # wrist to the middle of the closed hand (m)
 
 
 func setup(model: BoyModel) -> void:
@@ -48,6 +49,9 @@ func setup(model: BoyModel) -> void:
 		arm_ik.set_target_node(i, arm_ik.get_path_to(ht))
 		arm_ik.set_pole_node(i, arm_ik.get_path_to(et))
 	arm_ik.active = false
+	var sync := FluteSync.new()
+	sync.flute_rig = self
+	bm.skel.add_child(sync)      # last: after the hips and the arm IK
 	_head = bm.skel.find_bone("Head")
 	# which head-bone axes point forward / up / right in the rest pose
 	var rest := (bm.skel.global_transform * bm.skel.get_bone_global_rest(_head)).basis.orthonormalized()
@@ -136,16 +140,20 @@ func _process(_delta: float) -> void:
 	var d: Vector3 = md[1]
 	var f: Vector3 = md[2]
 	var r: Vector3 = md[4]
-	var y := d
-	var x := y.cross(f).normalized()
-	flute.global_transform = Transform3D(Basis(x, y, x.cross(y)), mouth + d * LENGTH * 0.5)
 	flute.visible = flute_k > 0.5
 	arm_ik.active = flute_k > 0.0
 	arm_ik.influence = flute_k
-	# the left hand high on the flute, the right lower (a player's grip)
-	hand_t[0].global_position = mouth + d * 0.17 - r * 0.012
-	hand_t[1].global_position = mouth + d * 0.33 + r * 0.012
+	# the left hand high on the flute, the right lower (a player's grip).
+	# The IK end is the WRIST: it sits a palm's length (PALM) back along the
+	# forearm from the grip point, so the closed hand wraps the flute itself.
 	var chest := mouth - Vector3.UP * 0.4
 	var side := bm.global_basis.x.normalized()
 	elbow_t[0].global_position = chest - side * 0.5 - Vector3.UP * 0.25
 	elbow_t[1].global_position = chest + side * 0.5 - Vector3.UP * 0.25
+	var grips := [mouth + d * 0.18, mouth + d * 0.34]
+	for i in 2:
+		var g: Vector3 = grips[i]
+		var sh := chest + (side if i == 1 else -side) * 0.18 + Vector3.UP * 0.25
+		var elbow: Vector3 = (sh + g) * 0.5 + ((elbow_t[i].global_position - (sh + g) * 0.5) * 0.35)
+		var fore := (g - elbow).normalized()
+		hand_t[i].global_position = g - fore * PALM
