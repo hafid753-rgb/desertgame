@@ -45,8 +45,8 @@ void fragment() {
 	vec3 behind = textureLod(screen_tex, SCREEN_UV + off, 0.0).rgb;
 	// flame edge: where the body meets the air (grazing angles), flickering
 	// with the same temperature field; no smoke anywhere
-	float edge = smoothstep(0.45, 0.1, facing) * smoothstep(0.25, 0.6, t0);
-	vec3 col = mix(behind * (1.0 + 0.06 * t0), mix(flame.rgb, core.rgb, t0), edge);
+	float edge = smoothstep(0.55, 0.12, facing) * smoothstep(0.2, 0.55, t0);
+	vec3 col = mix(behind * (1.0 + 0.12 * t0), mix(flame.rgb, core.rgb, t0) * 1.7, edge);
 	ALBEDO = col;
 	ALPHA = 1.0;
 }

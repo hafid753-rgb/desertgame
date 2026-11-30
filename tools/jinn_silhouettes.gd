@@ -37,9 +37,6 @@ func _ready() -> void:
 	grey_mat.albedo_color = Color(0.55, 0.5, 0.48)
 	black.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	black.albedo_color = Color(0.05, 0.04, 0.04)
-	var z := ZawbaaBody.new()
-	z.position = Vector3(-6, 0, 0)
-	add_child(z)
 	_nasnas(Vector3(0, 0, 0))
 	_ghul(Vector3(6, 0, 0))
 	_ifrit(Vector3(2.9, 0, -3.5))

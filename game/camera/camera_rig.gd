@@ -46,6 +46,11 @@ const SHAKE_MAX_OFFSET := 0.18  # m at full trauma
 ## Owner: no camera shake. Hits sell through hitstop, flashes, sparks and
 ## sound instead. The trauma model stays in place behind this switch.
 var shake_enabled := false
+var speed_blur: SpeedBlur
+## blur ramps in between these speeds (m/s): a run (~6) stays sharp, the
+## surf at 30 km/h starts streaking, 120 km/h is the full shutter
+const BLUR_FROM := 8.0
+const BLUR_FULL := 30.0
 
 
 func shake(amount: float) -> void:
@@ -64,6 +69,11 @@ func _ready() -> void:
 	camera.far = 250.0
 	add_child(camera)
 	camera.current = true
+	# speed blur: a shutter on the HDR buffer, driven by the boy's speed
+	speed_blur = SpeedBlur.new()
+	var comp := Compositor.new()
+	comp.compositor_effects = [speed_blur]
+	camera.compositor = comp
 	if follow:
 		focus = follow.global_position + Vector3(0, height, 0)
 
@@ -108,6 +118,8 @@ func _process(delta: float) -> void:
 		_cam_v_prev = fv
 	_cam_acc = lerpf(_cam_acc, clampf(a_fwd, -15.0, 15.0), 1.0 - exp(-4.0 * delta))
 	_speed_lag = lerpf(_speed_lag, clampf(_cam_acc * 0.09, -0.35, 0.7), 1.0 - exp(-3.0 * delta))
+	if speed_blur and delta > 0.0:
+		speed_blur.set_speed(smoothstep(BLUR_FROM, BLUR_FULL, spd), 1.0 / delta)
 	camera.fov = lerpf(camera.fov, BASE_FOV + clampf((spd - 5.0) * 0.75, 0.0, 13.0), 1.0 - exp(-2.5 * delta))
 	var dist := distance + _combat_extra + _speed_lag
 	var desired := focus + basis * Vector3(0.0, 0.0, dist)

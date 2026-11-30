@@ -251,3 +251,47 @@ in this pass) or **[next]** (recommended).
 - [League of Legends VFX style guide](https://nexus.leagueoflegends.com/en-us/2017/10/dev-leagues-vfx-style-guide/) · [10 tips from it](https://www.vfxapprentice.com/blog/10-league-of-legends-vfx-design-tips)
 - [Math for Game Programmers: Juicing Your Cameras With Math (GDC 2016)](https://gdcvault.com/play/1023146/Math-for-Game-Programmers-Juicing) · [Bevy trauma shake example](https://bevy.org/examples/camera/2d-screen-shake/)
 - [Game feel (Wikipedia)](https://Www.wikipedia.org/wiki/Game_feel) · [Juice that matters](https://molbv.github.io/blog/2025-06-24-juice-polish.html) · [arXiv: juice critique](https://arxiv.org/pdf/2011.09201)
+
+## Speed, light and fire (owner: motion blur, sword light like the reference clip, better fireballs)
+
+- **Motion blur is a shutter, not a smear.** A film camera integrates light
+  while its shutter is open: exposure = (shutter angle / 360) / fps. Per
+  pixel, blur = screen velocity x exposure. Godot 4's velocity buffer holds
+  `prev_uv - uv` per frame (forward_clustered shader, `motion_vector`), so
+  blur(uv) = velocity x exposure x fps, which keeps the same length at 30
+  and 60 fps (`tests/light_test.gd`). Taps whose own velocity is much
+  smaller than the centre's are rejected so a foreground that moves with
+  the camera (the boy) does not smear into the background (the idea behind
+  McGuire et al., "A reconstruction filter for plausible motion blur", I3D
+  2012). Applied after transparents on the HDR buffer, before glow and
+  tonemapping, as light accumulates. Exposure ramps 0 -> 1/100 s between
+  8 and 30 m/s: combat stays sharp (Dark Souls readability).
+- **Lateral chromatic aberration** grows linearly with field height in a
+  real lens; a slight amount, scaled by speed, sells velocity without shake.
+- **The reference clip's rainbow spokes are a crossed diffraction grating.**
+  Grating equation d sin(theta) = m lambda; a crossed grating has orders on a
+  lattice (m, n), each at angle ~ lambda |(m, n)| / d in direction (m, n).
+  So each order is a dash running violet (inner) to red (outer); orders on
+  one lattice line make a spoke of repeating rainbows; orders 2 and 3
+  overlap (3 x 380 nm < 2 x 700 nm). Orders up to 2 give the 16 spoke
+  directions seen in the clip. Each wavelength is weighted by the source's
+  Planck spectrum, so a red-hot blade throws spokes with no blue.
+  Monochromatic spectral colours lie outside sRGB; they are mapped to the
+  gamut edge.
+- **Colour from temperature.** Planck's law integrated against the CIE 1931
+  colour-matching functions (Wyman, Sloan and Shirley 2013 multi-lobe fit,
+  JCGT 2(2)) then XYZ -> linear sRGB. 1500 K ember red, 6500 K white,
+  16000 K blue-white: the clip's red -> white -> blue sequence is a body
+  heating up. The blade heats with a first-order lag (tau 0.18 s) and cools
+  by Newton's law (tau 0.6 s).
+- **Smokeless fire.** Below the Draper point (~798 K) a hot body or gas
+  gives no visible light, so fire that does not soot simply ends at its
+  edge. Embers cool by Newton's law and vanish at that temperature: no smoke,
+  no ash (the jinn are made of *marij min nar*, smokeless fire).
+- **A flame streams along the relative wind and rises by buoyancy.** Rise
+  speed of hot gas (Froude scaling) u = sqrt(g L dT / T_air): a 0.6 m ball at
+  1900 K in 310 K air rises at ~5.5 m/s, so at 10.5 m/s the tail sits ~28 deg
+  above the flight line.
+- **Blasts grow as R ~ t^(2/5)** (Sedov-Taylor, R = xi (E t^2 / rho)^(1/5)):
+  fast at first, then slowing; a ground burst is a hemisphere.
+- Sources: [Godot forward_clustered shader (motion vectors)](https://github.com/godotengine/godot/blob/4.4-stable/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl) · [Godot CompositorEffect docs](https://docs.godotengine.org/en/stable/classes/class_compositoreffect.html) · [McGuire et al. 2012, plausible motion blur](https://casual-effects.com/research/McGuire2012Blur/index.html) · [Wyman, Sloan, Shirley 2013, analytic CIE fits](https://jcgt.org/published/0002/02/01/) · [Diffraction grating (HyperPhysics)](http://hyperphysics.phy-astr.gsu.edu/hbase/phyopt/grating.html) · [Draper point](https://en.wikipedia.org/wiki/Draper_point) · [Taylor-von Neumann-Sedov blast wave](https://en.wikipedia.org/wiki/Taylor%E2%80%93von_Neumann%E2%80%93Sedov_blast_wave)

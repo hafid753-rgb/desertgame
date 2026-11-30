@@ -1,0 +1,114 @@
+class_name KinModel
+extends BoyModel
+## Jinn that look like the boy (owner: "other enemies should look like the
+## kid, emulate him"). Jinn take borrowed shapes; these have borrowed HIS,
+## and each copy is wrong in one way, which is the melancholy of them:
+##   NASNAS  half of him: one arm, one leg, one eye; his daraa faded by sun,
+##           the empty side's sleeve and trouser folded away. Hops (ballistic,
+##           NasnasProto), drags an old blade.
+##   GHUL    a traveller in indigo, a grown man's size (1.75 m), eyes gone
+##           from the hawli slit; up close it stretches to 2.8 m, too tall and
+##           too thin (vertical scale only, so it thins as it grows), forearms
+##           lengthening toward the sand.
+##   IFRIT   his shape in smokeless fire: heat shimmer with a flame edge whose
+##           colour is a blackbody temperature, no smoke; taller (1.3x).
+## Same rig, same souls-like clips, same toon art as the boy.
+
+enum Kind { NASNAS, GHUL, IFRIT }
+
+var kind := Kind.NASNAS
+var bones: KinBones
+var unfold_u := 0.0
+var _unfold_t := -1.0
+const GHUL_UNFOLD_T := 1.2           # matches GhulProto.UNFOLD_T
+const GHUL_H0 := 1.75 / 1.535        # traveller: a man's height over the boy's
+const GHUL_H1 := 2.82 / 1.535        # unfolded height (GhulProto geometry)
+const GHUL_ARM := 1.4                # forearm length factor when unfolded
+
+
+func build(data: Dictionary = {}) -> void:
+	kind = data.get("kind", Kind.NASNAS)
+	super.build(data)
+	# one leg (Nasnas) or a stretched skeleton (Ghul): no two-foot planting
+	foot_plant = kind == Kind.IFRIT
+	bones = KinBones.new()
+	skel.add_child(bones)
+	skel.move_child(bones, 0)
+	match kind:
+		Kind.NASNAS:
+			_tint(Color(1.12, 0.98, 0.82), Color(0.82, 0.8, 0.84))
+			# the left half is gone; the right hand keeps the blade
+			bones.scales = {"LeftUpperArm": Vector3.ONE * 0.02, "LeftUpperLeg": Vector3.ONE * 0.02,
+				"LeftEye": Vector3.ONE * 0.02}
+			bones.hips_offset = Vector3(-0.07, 0, 0)   # the body over its one foot
+			set_armed(true, true)
+		Kind.GHUL:
+			_tint(Color(0.42, 0.42, 0.66), Color(0.62, 0.55, 0.52))
+			bones.scales = {"LeftEye": Vector3.ONE * 0.02, "RightEye": Vector3.ONE * 0.02}
+			sword.visible = false
+			_apply_unfold(0.0)
+		Kind.IFRIT:
+			_fire_body()
+			sword.visible = false
+			scale = Vector3.ONE * 1.3
+	if scarf:
+		scarf.visible = kind != Kind.IFRIT
+
+
+func _tint(cloth: Color, skin: Color) -> void:
+	# _mats = [skin, cloth, metal] (BoyModel); the glb's vertex colours carry
+	# the patterns, the tint shifts the whole palette
+	_mats = _mats.duplicate()
+	for i in _mats.size():
+		_mats[i] = (_mats[i] as ShaderMaterial).duplicate()
+	(_mats[0] as ShaderMaterial).set_shader_parameter("tint", skin)
+	(_mats[1] as ShaderMaterial).set_shader_parameter("tint", cloth)
+	(_mats[2] as ShaderMaterial).set_shader_parameter("tint", skin)
+	for mi in rig.find_children("*", "MeshInstance3D", true, false):
+		if not (mi.name in ["Eyes", "Lashes"]):
+			_assign(mi as MeshInstance3D)
+
+
+func _fire_body() -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://game/shaders/ifrit_shimmer.gdshader")
+	var edge := Blackbody.color(1500.0)
+	var core := Blackbody.color(2300.0)
+	m.set_shader_parameter("flame", edge)
+	m.set_shader_parameter("core", core)
+	for mi in rig.find_children("*", "MeshInstance3D", true, false):
+		var mm := mi as MeshInstance3D
+		for s in mm.mesh.get_surface_count():
+			mm.set_surface_override_material(s, m)
+	var l := OmniLight3D.new()
+	l.light_color = Blackbody.color(1800.0)
+	l.light_energy = 1.2
+	l.omni_range = 4.0
+	l.omni_attenuation = 2.0
+	l.position = Vector3(0, 1.0, 0)
+	add_child(l)
+
+
+## Ghul: begin the unfold (traveller -> creature).
+func unfold() -> void:
+	if kind == Kind.GHUL and _unfold_t < 0.0:
+		_unfold_t = 0.0
+
+
+func _apply_unfold(u: float) -> void:
+	unfold_u = u
+	var h := lerpf(GHUL_H0, GHUL_H1, u)
+	scale = Vector3(GHUL_H0, h, GHUL_H0)
+	var a := lerpf(1.0, GHUL_ARM, u)
+	bones.scales["LeftLowerArm"] = Vector3(1, a, 1)
+	bones.scales["RightLowerArm"] = Vector3(1, a, 1)
+	bones.scales["LeftHand"] = Vector3(1, 1.0 / a, 1)
+	bones.scales["RightHand"] = Vector3(1, 1.0 / a, 1)
+
+
+func animate(delta: float, info: Dictionary) -> void:
+	super.animate(delta, info)
+	if kind == Kind.GHUL and _unfold_t >= 0.0 and _unfold_t <= GHUL_UNFOLD_T:
+		_unfold_t += delta
+		# smoothstep: zero velocity at both ends, no snap (GhulProto)
+		_apply_unfold(smoothstep(0.0, GHUL_UNFOLD_T, _unfold_t))

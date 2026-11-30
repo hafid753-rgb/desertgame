@@ -9,7 +9,8 @@ extends RefCounted
 ## Near the ground friction slows the swirl, so air (and sand) spirals
 ## INWARD in a thin boundary layer and rises in the core (the updraft);
 ## grains flung out of the core fall out ballistically. Particles in the
-## shader (zawbaa_sand.gdshader) use exactly these formulas.
+## shader use exactly these formulas. (The Zawba'a enemy was dropped by the
+## owner; the field stays as a tested utility for ambient dust devils.)
 
 static func v_theta(r: float, gamma: float, core: float) -> float:
 	if r <= core:

@@ -36,9 +36,6 @@ func _ready() -> void:
 	g.material_override = gm
 	add_child(g)
 	grey_mat.albedo_color = Color(0.55, 0.5, 0.48)
-	var z := ZawbaaBody.new()
-	z.position = Vector3(-7, 0, -2)
-	add_child(z)
 	# the Nasnas greybox rides its behaviour node
 	nas = NasnasProto.new()
 	add_child(nas)

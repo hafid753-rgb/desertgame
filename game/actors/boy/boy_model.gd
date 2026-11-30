@@ -694,8 +694,9 @@ func _tick_streak(delta: float, speed: float) -> void:
 		var pos: Vector3 = p[0]
 		var sd: Vector3 = p[1]
 		rows.append([pos - sd * w, pos - sd * c, pos + sd * c, pos + sd * w, a])
-	var glow := Color(0.45, 0.9, 1.0)
-	var core := Color(0.92, 1.0, 1.0)
+	# the streak is the blade's light: same blackbody colour
+	var glow := blade_col
+	var core := Color.WHITE.lerp(blade_col, 0.2)
 	for i in n - 1:
 		var r0: Array = rows[i]
 		var r1: Array = rows[i + 1]
@@ -715,13 +716,37 @@ func _tick_streak(delta: float, speed: float) -> void:
 	_streak_mesh.surface_end()
 
 
-# --- The takouba's glow while it carries the boy -------------------------------
+# --- The takouba's light while it carries the boy -----------------------------
+# Owner: "the boy shouldn't be glowing, just the sword", with light like the
+# reference clip (red through skin, then a white-blue burst with rainbow
+# diffraction spokes). The blade is a hot body: its colour is a blackbody
+# temperature (Blackbody.color, Planck x CIE), its brightness rises steeply
+# with temperature (Stefan-Boltzmann, compressed for the screen). Cruising it
+# sits at 6500 K (white) rising to 10000 K with speed. A boost first drops it
+# to an ember (1500 K, the red of the clip) and heats it toward 16000 K
+# (blue-white) with a first-order lag (tau 0.18 s), so it passes red ->
+# orange -> white -> blue in ~0.5 s; afterwards it cools back by Newton's
+# law (tau 0.6 s). The light falls on the sand and the world but not on the
+# boy (his meshes sit on BOY_LAYER, outside the light's cull mask); the lens
+# flare is sword_flare.gdshader (crossed diffraction grating).
 
-const GLOW := Color(0.55, 0.95, 1.0)
+const BOY_LAYER := 1 << 11       # render layer 12: the boy, unlit by the blade
+const T_CRUISE := 6500.0
+const T_FAST := 10000.0
+const T_EMBER := 1500.0
+const T_BOOST := 16000.0
+const TAU_HEAT := 0.18
+const TAU_COOL := 0.6
 var _glow_light: OmniLight3D
 var _glow_motes: GPUParticles3D
+var _mote_mat: StandardMaterial3D
 var _glow_mats := {}       # MeshInstance3D -> Array[Material] (emissive copies)
 var _glow_t := 0.0
+var _flare: SwordFlare
+var blade_temp := T_CRUISE
+var blade_bright := 0.0
+var blade_col := Color(0.8, 0.88, 1.0)
+var _was_boosting := false
 
 
 func _build_glow() -> void:
@@ -732,17 +757,16 @@ func _build_glow() -> void:
 			var src := m.get_active_material(si)
 			var g: StandardMaterial3D = (src.duplicate() as StandardMaterial3D) if src is StandardMaterial3D else StandardMaterial3D.new()
 			g.emission_enabled = true
-			g.emission = GLOW
+			g.emission = Color.WHITE
 			g.emission_energy_multiplier = 2.0
-			g.rim_enabled = true
-			g.rim = 0.8
 			arr.append(g)
 		_glow_mats[m] = arr
 	_glow_light = OmniLight3D.new()
-	_glow_light.light_color = GLOW
-	_glow_light.omni_range = 3.6
+	_glow_light.omni_range = 6.0
+	_glow_light.omni_attenuation = 2.0      # inverse-square falloff
 	_glow_light.light_energy = 0.0
 	_glow_light.shadow_enabled = false
+	_glow_light.light_cull_mask = 1          # the world, not the boy
 	_glow_light.position = Vector3(0, 0.75, 0)
 	sword.add_child(_glow_light)
 	_glow_motes = GPUParticles3D.new()
@@ -762,8 +786,8 @@ func _build_glow() -> void:
 	pm.scale_min = 0.5
 	pm.scale_max = 1.0
 	var fade := Gradient.new()
-	fade.set_color(0, Color(GLOW, 1.0))
-	fade.set_color(1, Color(GLOW, 0.0))
+	fade.set_color(0, Color(1, 1, 1, 1.0))
+	fade.set_color(1, Color(1, 1, 1, 0.0))
 	var ft := GradientTexture1D.new()
 	ft.gradient = fade
 	pm.color_ramp = ft
@@ -793,31 +817,76 @@ func _build_glow() -> void:
 	mm.proximity_fade_enabled = true
 	mm.proximity_fade_distance = 0.4
 	q.material = mm
+	_mote_mat = mm
 	_glow_motes.draw_pass_1 = q
 	_glow_motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sword.add_child(_glow_motes)
+	_flare = SwordFlare.new()
+	add_child(_flare)
+
+
+## The boy's own meshes leave render layer 1 for BOY_LAYER so the blade's
+## light (cull mask 1) does not light him; every camera still draws him.
+func _mark_boy_layer() -> void:
+	for gi in find_children("*", "GeometryInstance3D", true, false):
+		var g := gi as GeometryInstance3D
+		if g == _streak or g == _trail or sword.is_ancestor_of(g) or g is CPUParticles3D or g is GPUParticles3D:
+			continue
+		g.layers = (g.layers & ~1) | BOY_LAYER
 
 
 func _set_glow(on: bool) -> void:
 	if _glow_light == null:
 		_build_glow()
+		_mark_boy_layer()
 	for m in _glow_mats:
 		var arr: Array = _glow_mats[m]
 		for si in arr.size():
 			(m as MeshInstance3D).set_surface_override_material(si, arr[si] if on else null)
 	_glow_motes.emitting = on
-	_glow_light.light_energy = 1.4 if on else 0.0
+	if not on:
+		_glow_light.light_energy = 0.0
+		blade_bright = 0.0
+		_flare.brightness = 0.0
+
+
+## Blade temperature (K) one step on: heat toward the target with TAU_HEAT,
+## cool with TAU_COOL; a fresh boost starts from an ember.
+static func blade_temp_step(t: float, target: float, dt: float) -> float:
+	var tau := TAU_HEAT if target > t else TAU_COOL
+	return target + (t - target) * exp(-dt / tau)
 
 
 func _tick_glow(delta: float, speed: float) -> void:
 	if _glow_light == null or not surfing:
 		return
 	_glow_t += delta
-	var pulse := 0.85 + 0.15 * sin(_glow_t * 5.0) + clampf(speed / 25.0, 0.0, 0.6) + _boost_k * (1.6 + 0.4 * sin(_glow_t * 31.0))
-	_glow_light.light_energy = 1.3 * pulse
+	var boosting := false
+	var body := get_parent()
+	if body is Player:
+		boosting = (body as Player).surf.boosting()
+	if boosting and not _was_boosting:
+		blade_temp = T_EMBER
+	_was_boosting = boosting
+	var spd_k := smoothstep(4.0, 30.0, speed)
+	var target := T_BOOST if boosting else lerpf(T_CRUISE, T_FAST, spd_k)
+	blade_temp = blade_temp_step(blade_temp, target, delta)
+	var c := Blackbody.color(blade_temp)
+	blade_col = c
+	# brightness ~ (T/T0)^1.6: steep like Stefan-Boltzmann's T^4, compressed
+	var b := pow(blade_temp / T_CRUISE, 1.6) * (0.92 + 0.08 * sin(_glow_t * 5.0))
+	blade_bright = b
+	_glow_light.light_color = c
+	_glow_light.light_energy = 1.1 * b * (0.6 + 0.4 * spd_k)
+	_mote_mat.albedo_color = c
 	for m in _glow_mats:
 		for g in _glow_mats[m]:
-			(g as StandardMaterial3D).emission_energy_multiplier = 1.6 * pulse
+			(g as StandardMaterial3D).emission = c
+			(g as StandardMaterial3D).emission_energy_multiplier = 1.4 * b
+	# the lens flare: faint while cruising, full during the boost
+	_flare.source = sword.global_transform * Vector3(0, 0.75, 0)
+	_flare.temperature = blade_temp
+	_flare.brightness = clampf(smoothstep(6.0, 20.0, speed) * 0.22 + (b - 1.0) * 0.32, 0.0, 1.2)
 
 
 func _set_surfing(on: bool) -> void:

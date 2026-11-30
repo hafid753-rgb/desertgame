@@ -1,11 +1,26 @@
 # Jinn overhaul: research and plan
 
-Status: plan for review (owner). Phase 1 started with the suggested first
-three: the Zawba'a body is built from its vortex (`ZawbaaBody`, Rankine
-field in `Rankine.gd` + `zawbaa_sand.gdshader`, unit tests in
-`tests/rankine_test.gd`); Nasnas and Ghul are greyboxes; silhouette test in
-`tools/jinn_silhouettes.tscn` (lit + pure black). Not wired into the game. Combat target:
-Dark Souls, not Shadow of the Colossus (no climbing the jinn for now).
+Status: owner decisions in (see the end). The Zawba'a is dropped. The jinn
+now **emulate the boy**: they are built on his skeleton, mesh and toon art
+(`KinModel`, `KinBones`) and play the same souls-like clips. Review scene:
+`tools/kin_review.tscn`. Tone: melancholy. Fireballs kept and rebuilt as
+smokeless fire (`Fireball`, `FireBurst`, `fire_ball.gdshader`). Not wired
+into the night fights yet. Combat target: Dark Souls, not Shadow of the
+Colossus (no climbing the jinn for now).
+
+## The kin: jinn in the boy's shape
+
+Jinn take borrowed shapes (the ghul is literally "the shape-changer"); these
+have borrowed the boy's, and each copy is wrong in one way. That is where
+the melancholy comes from: the desert does not have monsters; it has
+imperfect copies of a child who passed through it. (In the tradition every
+person has a *qarin*, a jinn double; the 'Ifrit below is close to that idea.)
+
+| Jinn | Built from the boy | What is wrong with the copy |
+| --- | --- | --- |
+| Nasnas | his body, daraa faded by sun, his takouba gone dull | only half: left arm, leg and eye collapse into the body (bone scale), the empty sleeve folds away; it hops |
+| Ghul | his body grown to a man (1.75 m), indigo robe, the hawli slit empty | it stretches to 2.8 m, too tall and too thin (vertical scale), forearms lengthening |
+| 'Ifrit | his exact shape | made of smokeless fire: heat shimmer, flame edge at a blackbody temperature, 1.3x |
 
 ## Why the current jinn read as "AI generated"
 
@@ -63,30 +78,15 @@ Dark Souls, not Shadow of the Colossus (no climbing the jinn for now).
 Frame data is in seconds at 30 fps logic (DS3 convention). Anticipation
 covers the readable telegraph; recovery is the punish window.
 
-### 1. Zawba'a: the whirlwind (replaces the shade)
+### (Dropped) Zawba'a: the whirlwind
 
-- **Silhouette:** a tall, narrow funnel of sand, wider at the top, a few
-  tatters of cloth and dry thorn caught in it. No face, no limbs; it leans
-  into its path.
-- **Physics:** a Rankine vortex. Tangential speed v = Gamma r / (2 pi R^2)
-  inside the core radius R, Gamma / (2 pi r) outside; an updraft lifts
-  grains, which fall out ballistically at the rim. Its lean follows its
-  velocity (pressure gradient). Sand and debris particles use exactly this
-  field; the boy's daraa and scarf feel it.
-- **Contradiction:** it is the most common sight in the desert and harmless
-  most of the time; only some of them are jinn.
-- **Moves:** *pull* (anticipation 0.8 s, the funnel widens; active 1.2 s,
-  inward radial velocity drags the boy; counter: roll out tangentially),
-  *lash* (0.5 s, a tatter whips; 0.15 s active; 0.6 s recovery), *burst*
-  (1.0 s, it tightens and brightens; 0.2 s ring of sand; 0.9 s recovery,
-  the collapsed funnel is exposed).
-- **Weakness:** at the end of a burst the core is visible: strike it.
+Removed by the owner. The Rankine field stays as a tested utility for
+ambient dust devils.
 
 ### 2. Nasnas: the half-man (replaces the walker)
 
-- **Silhouette:** half a body split vertically: one long leg, one arm that
-  drags a stone or bone club, half a head with one eye, the open side
-  wrapped in rags. Immediately readable and unlike anything else.
+- **Silhouette:** the boy, halved: one leg, one arm dragging his dulled
+  takouba, one eye in the hawli slit, the empty side's sleeve folded away.
 - **Physics:** moves only by hopping. Each hop is projectile motion computed
   to land at a chosen point: v0 from range and launch angle,
   t = 2 v0 sin(theta) / g. The landing point is known at takeoff, so the
@@ -102,12 +102,10 @@ covers the readable telegraph; recovery is the punish window.
 
 ### 3. Ghul: the shape-changer (new, dusk and night)
 
-- **Silhouette at range:** a lone traveller with a camel on a far crest, the
-  current omen. **Up close:** it unfolds into something too tall and too
-  thin, hyena-like hindquarters, long forearms, its traveller's robe now a
-  hide.
-- **Physics/animation:** the unfolding is a rig transition (bones lengthen
-  over 1.2 s); limbs placed by IK on the sand, so it climbs dunes properly.
+- **Silhouette at range:** a lone traveller in indigo on a far crest, the
+  boy grown up, eyes gone from the slit. **Up close:** it stretches to 2.8 m
+  over 1.2 s (smoothstep, no snap), too tall and too thin, forearms
+  lengthening toward the sand.
 - **Contradiction:** it asks for water in a human voice before it changes.
 - **Moves:** *feint* (starts a swipe, stops; the real swipe follows with a
   second cue), *lunge* (0.9 s anticipation, low and long), *grab* (unblock-
@@ -116,14 +114,18 @@ covers the readable telegraph; recovery is the punish window.
 
 ### 4. 'Ifrit: smokeless fire (the fireball thrower, rare)
 
-- **Silhouette:** a figure only visible as heat shimmer, edged with a thin
-  flame line, no smoke at all. Taller than a man, horns of shimmer.
+- **Silhouette:** the boy's own shape, only visible as heat shimmer edged with
+  a flame line whose colour is a blackbody temperature, no smoke at all;
+  1.3x his size.
 - **Physics/rendering:** a screen-space refraction offset from a noise
   field drifting upward at buoyant speed; flames are an emission edge where
   the shimmer meets the air. The sand under it scorches to glass.
 - **Contradiction:** it is courteous; it offers a bargain (a pact like the
   Kel Essuf mediums keep) before it fights.
-- **Moves:** *fireball* (current, kept: 0.85 s throw, homing 1.6 rad/s),
+- **Moves:** *fireball* (kept, rebuilt: 0.85 s throw, homing 1.6 rad/s;
+  smokeless fire, colour from temperature, flame streaming along the
+  relative wind bent up by buoyancy, embers cooling by Newton's law until
+  the Draper point, burst growing as a Sedov-Taylor blast R ~ t^(2/5)),
   *flame line* along the sand (0.9 s, the sand glows first along the path),
   *heat burst* (1.2 s, the shimmer intensifies; 0.2 s; 1.0 s recovery).
 - **Weakness:** water from a well (an elemental enchantment).
@@ -154,8 +156,7 @@ covers the readable telegraph; recovery is the punish window.
 - **Active windows 0.1-0.2 s**, recovery 0.5-1.0 s; the bigger the attack,
   the longer the punish window.
 - **Ripostes, backstabs, counter hits (+30%), posture** (built) apply to
-  every humanoid type; the Zawba'a has no back and cannot be parried
-  (it has a core instead).
+  every type (all are humanoid now: they are built on the boy).
 - **One attacker at a time** (token system, built), the night paced by the
   director (built).
 - **Telegraph layers:** silhouette change + sound + light on the sand. No
@@ -165,8 +166,8 @@ covers the readable telegraph; recovery is the punish window.
 
 | Need | Approach |
 | --- | --- |
-| Vortex body (Zawba'a) | GPU particles advected by an analytic Rankine field + a swept cloth/sand shell mesh |
-| Half body (Nasnas) | Blender: split the humanoid rig, rebuild the open side as rags; ballistic hop solver |
+| Kin bodies | The boy's rig and mesh (`KinModel`), per-bone scale on top of the clips (`KinBones`), palette tints |
+| Half body (Nasnas) | Bone scale ~0 on one arm, leg and eye; ballistic hop solver (`NasnasProto`) |
 | Unfolding body (Ghul) | Two rigs or bone-length animation; IK legs on terrain |
 | Heat shimmer ('Ifrit) | Screen refraction shader (back buffer read, drawn after opaque), emission edge |
 | Peripheral-only (Kel Essuf) | Visibility from camera angle: fade when inside the central 30 deg cone |
@@ -182,16 +183,21 @@ covers the readable telegraph; recovery is the punish window.
    (like the existing telegraph tests), the ballistic hop and vortex pull
    verified numerically.
 4. **Behaviour and pacing:** director roster per night phase (dusk omen =
-   ghul at range; Zawba'a in wind; Nasnas in troughs; 'Ifrit rare).
+   ghul at range; Nasnas in troughs; 'Ifrit rare).
 5. **Audio and polish; video.**
 
-## Decisions for the owner
+## Decisions (owner, answered)
 
-1. Which three first? Suggestion: Zawba'a, Nasnas, Ghul (they replace the
-   current shade/walker/omen with the most distinct silhouettes).
-2. Tone: mythic and melancholy (contradictions above), or closer to horror?
-3. Keep the 'Ifrit's fireballs as the ranged threat?
-4. Should the Kel Essuf use the boy's amulet as a mechanic?
+1. Which first? Owner unsure; chosen: **Nasnas, Ghul, 'Ifrit** (the Zawba'a
+   is dropped).
+2. Tone: **melancholy**.
+3. Fireballs: **keep, make them look better** (done, see the 'Ifrit).
+4. The amulet: the owner asked what it is. The boy wears a leather amulet
+   with a silver plate (Tuareg amulets, like the Cross of Agadez, are worn
+   against the Kel Essuf, the spirits of solitude). Proposal: the Kel Essuf
+   never attack; near them stamina regenerates slower and the wind goes
+   quiet; holding Act raises the amulet, the silver catches the light and
+   they withdraw. Waiting for a yes/no.
 
 ## Sources
 

@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dmxpyq3kwchu2"
+path="res://.godot/imported/speed_blur.glsl-74f1539ae0a67f937da409261a8b9bd8.res"
+
+[deps]
+
+source_file="res://game/shaders/speed_blur.glsl"
+dest_files=["res://.godot/imported/speed_blur.glsl-74f1539ae0a67f937da409261a8b9bd8.res"]
+
+[params]
+
