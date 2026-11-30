@@ -69,6 +69,7 @@ var has_board := false
 
 var _sword_back: BoneAttachment3D
 var blade: BladeTracker
+var swing: SwingWeight
 var _sword_hand: BoneAttachment3D
 var _anim_state := ""
 var _hit_flip := false
@@ -173,6 +174,11 @@ func build(_data: Dictionary = {}) -> void:
 	blade = BladeTracker.new()
 	skel.add_child(blade)
 	blade.calibrate(sword)
+	# the blade's weight on the body (before the leg IK and the tracker)
+	swing = SwingWeight.new()
+	swing.tracker = blade
+	skel.add_child(swing)
+	skel.move_child(swing, 0)
 	_play("LightIdle", 0.0)
 
 
@@ -548,6 +554,8 @@ func animate(delta: float, info: Dictionary) -> void:
 					_footsteps(false)
 	if not state in ["ATTACK", "HEAVY"]:
 		attack_trail(false)
+	if swing:
+		swing.strength = lerpf(swing.strength, 1.0 if state in ["ATTACK", "HEAVY"] else 0.0, 1.0 - exp(-8.0 * delta))
 	# grounded: plant the feet on the sand (slopes, dune crests); the same
 	# two-bone IK carries the feet on the board while surfing
 	var grounded := foot_plant and not surfing and state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"]

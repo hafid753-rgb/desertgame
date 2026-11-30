@@ -133,11 +133,22 @@ func _ready() -> void:
 	_check("and never one behind him", back == 0, "%d contacts" % back)
 	_math_tests()
 	await _flinch_test()
+	_weight_tests()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
 
 
 var swing_speeds: Array[float] = []
+
+
+func _weight_tests() -> void:
+	_check("blade inertia I = m L^2 / 3", is_equal_approx(SwingWeight.INERTIA, 1.6 * 1.1 * 1.1 / 3.0), "%.3f kg m^2" % SwingWeight.INERTIA)
+	_check("the pelvis counter-rotates against the blade's acceleration", SwingWeight.pelvis_target(150.0) < 0.0 and SwingWeight.pelvis_target(-150.0) > 0.0, "%.3f rad" % SwingWeight.pelvis_target(150.0))
+	_check("and the reaction is bounded", absf(SwingWeight.pelvis_target(1e6)) <= SwingWeight.MAX_ANGLE, "")
+	var st := Vector2(0.15, 0.0)
+	for i in 40:
+		st = SwingWeight.spring(st, 0.0, 1.0 / 60.0)
+	_check("the weight settles back (damped) within 0.7 s", absf(st.x) < 0.01, "%.4f rad" % st.x)
 
 
 func _math_tests() -> void:
