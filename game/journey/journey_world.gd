@@ -313,13 +313,13 @@ func _ksar_from(k: Dictionary) -> void:
 	_well(c, String(k["well"]))
 
 
-func _house(p: Vector3, size: Vector3, yaw: float, sink: float, gz: float, gx: float, ground: float, fallen: bool = false) -> void:
+func _house(p: Vector3, size: Vector3, yaw: float, sink: float, gz: float, gx: float, ground: float, fallen: bool = false, foundation: float = 0.5) -> void:
 	var b := Basis(Vector3.UP, yaw)
 	var tint := Color(1, 1, 1).lerp(Color(1.04, 0.97, 0.9), _rng.randf())
 	var floor_y := p.y - sink
 	var h := size.y if not fallen else size.y * _rng.randf_range(0.55, 0.8)
 	var top := _mud_block(Vector3(p.x, floor_y, p.z), Vector3(size.x, h, size.z), yaw, ground, tint,
-		_rng.randf_range(0.25, 0.6))
+		_rng.randf_range(0.25, 0.6), "rock", foundation)
 	var center := Vector3(p.x, floor_y + h * 0.5, p.z)
 	if fallen:
 		for k in 4:
@@ -429,6 +429,7 @@ func _citadel(c: Vector3) -> void:
 	_mud_block(gate, Vector3(5.0, 6.0, 3.0), 0.0, top, tint, 0.3)
 	_arch("wood", gate + Vector3(0, 0, -1.48), Vector3(0, 0, -1), 2.4, 3.4, Color(0.1, 0.07, 0.05))
 	_arch("wood", gate + Vector3(0, 0, -1.52), Vector3(0, 0, -1), 2.0, 3.1, WOOD_DARK)
+	_hill_town(mh)
 
 
 
@@ -442,6 +443,35 @@ func _citadel(c: Vector3) -> void:
 ##   * TALUS: an apron of fallen rock at the foot, sloping at the angle of
 ##     repose of loose debris (~34 deg): r grows by (h_t - y) / tan(34 deg);
 ##   * the rim rolls over into the flat top the fortress stands on.
+var _mesa_p := {}
+
+
+## Horizontal radius of the hill surface at angle a and height y (the same
+## profile _mesa_organic builds: lobes, gullies, ledges, concave flanks).
+func _mesa_radius(a: float, y: float) -> float:
+	var rx: float = _mesa_p["rx"]
+	var rz: float = _mesa_p["rz"]
+	var h: float = _mesa_p["h"]
+	var ph: Array = _mesa_p["ph"]
+	var lobes := 1.0 + 0.13 * sin(3.0 * a + ph[0]) + 0.07 * sin(5.0 * a + ph[1]) + 0.03 * sin(8.0 * a + ph[2])
+	var gully := -0.055 * pow(absf(sin(11.0 * a + ph[3])), 6.0) - 0.025 * pow(absf(sin(23.0 * a + ph[1])), 8.0)
+	var yy := maxf(y, 0.0)
+	var ledge := 0.035 * smoothstep(0.75, 0.95, fposmod(yy, 2.6) / 2.6)
+	var scale := lobes + gully + ledge - 0.012 * yy - 0.06 * pow(clampf((yy - (h - 1.2)) / 1.2, 0.0, 1.0), 2.0)
+	var w := pow(clampf(1.0 - clampf(y / h, 0.0, 1.0) / 0.82, 0.0, 1.0), 1.9)
+	var px := cos(a) * rx * (scale + 1.5 * w)
+	var pz := sin(a) * rz * (scale + 0.8 * w)
+	return Vector2(px, pz).length()
+
+
+## The hill's surface point at angle a and height y.
+func _mesa_point(a: float, y: float) -> Vector3:
+	var c: Vector3 = _mesa_p["c"]
+	var r := _mesa_radius(a, y)
+	var d := Vector2(cos(a) * float(_mesa_p["rx"]), sin(a) * float(_mesa_p["rz"])).normalized()
+	return Vector3(c.x + d.x * r, c.y + y, c.z + d.y * r)
+
+
 func _mesa_organic(c: Vector3, rx: float, rz: float, h: float) -> Dictionary:
 	var st := _st("rock_warm")
 	var na := 72
@@ -449,6 +479,7 @@ func _mesa_organic(c: Vector3, rx: float, rz: float, h: float) -> Dictionary:
 	for k in 40:
 		ys.append(lerpf(-2.0, h, float(k) / 39.0))
 	var ph := [_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU]
+	_mesa_p = {"c": c, "rx": rx, "rz": rz, "h": h, "ph": ph}
 	var band := 2.6
 	# owner's markup: the fortress crowns a HILL. A short cliff band under the
 	# walls, then long concave flanks spreading to the desert floor (the
@@ -568,6 +599,34 @@ func _rampart(ring: Array, c: Vector3, y: float, inset: float, wall_h: float, th
 					var o := Basis(Vector3.UP, yaw) * Vector3(cx * 1.05, 0, cz * 1.05)
 					_mud_block(Vector3(cur.x + o.x, tt, cur.z + o.z), Vector3(0.6, 0.75, 0.6), yaw, y, tint, 0.15, "", 0.05)
 			_arch("wood", Vector3(cur.x, y + th * 0.62, cur.z) + outward * (1.6 - BATTER * th * 0.62 + 0.03), outward, 0.32, 0.8, Color(0.08, 0.05, 0.04))
+
+
+## The town climbing the hill to the fortress (owner's drawing): terraces of
+## mud houses on the town-facing flank, each standing at the hill's surface
+## height at its spot (solved from the same profile), backs dug into the
+## slope (deep foundations hidden in the rock), doors facing downhill;
+## every few houses a gap leaves a lane up toward the gate.
+func _hill_town(h: float) -> void:
+	var rows := [1.2, 2.9, 4.6, 6.3]
+	for ri in rows.size():
+		var y: float = rows[ri]
+		# the arc facing the ksar (south, -z): angles around -90 deg
+		var a := deg_to_rad(-140.0 + ri * 6.0)
+		var a_end := deg_to_rad(-40.0 - ri * 6.0)
+		var k := 0
+		while a < a_end:
+			var p := _mesa_point(a, y)
+			var out := Vector3(cos(a) * float(_mesa_p["rx"]), 0, sin(a) * float(_mesa_p["rz"])).normalized()
+			k += 1
+			var w := _rng.randf_range(3.6, 5.0)
+			var r := _mesa_radius(a, y)
+			if k % 4 != 0:       # every fourth spot: a lane
+				var size := Vector3(w, _rng.randf_range(3.0, 4.2), _rng.randf_range(3.4, 4.4))
+				var yaw := atan2(-out.x, -out.z)
+				var at := p + out * (size.z * 0.5 + 0.2)
+				var ground := terrain.height(at.x, at.z)
+				_house(Vector3(at.x, at.y, at.z), size, yaw, 0.0, 1.0, 0.0, ground, false, 3.5)
+			a += (w + _rng.randf_range(0.6, 1.4)) / maxf(r, 1.0)
 
 
 func _dome(base: Vector3, r: float, mat: Material) -> void:
