@@ -37,7 +37,7 @@ const RECOVER_T := 0.9
 const LEAP_ANGLE := deg_to_rad(34.0)
 const SENSE := 13.0
 const LEAP_RANGE := 5.5
-const HP := 30.0
+const HP := 16.0               # two clean cuts of the takouba (CombatMath: ~6-9 each)
 const SLEEP_D := 40.0           # m: beyond this an idle crawler sleeps
 
 var radius := 0.5

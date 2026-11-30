@@ -479,7 +479,8 @@ func _fight(foes: Array, seconds: float, heavy_opener: bool = false) -> void:
 			if foes.size() == 1:
 				rig.lock_target = foe
 			var dist := Combat.flat(foe.global_position - p.global_position).length()
-			var reach := 1.6 + foe.radius
+			# the takouba really reaches ~1.3 m (swept blade): close in first
+			var reach := 0.65 + foe.radius
 			swing_cd -= get_physics_process_delta_time()
 			var safe := rem > 0.75 or _bot_counter > 0 or foe.state == Jinn.S.STAGGER
 			if dist > reach and safe:
