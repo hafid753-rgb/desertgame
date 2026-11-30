@@ -42,6 +42,7 @@ func _ready() -> void:
 	add_child(z)
 	_nasnas(Vector3(0, 0, 0))
 	_ghul(Vector3(6, 0, 0))
+	_ifrit(Vector3(2.9, 0, -3.5))
 	var boy := BoyModel.new()
 	add_child(boy)
 	boy.build()
@@ -142,6 +143,36 @@ func _ghul(o: Vector3) -> void:
 	_blob(o + Vector3(0, 2.95, -1.35), Vector3(0.3, 0.32, 0.5))                      # small head, low
 	for k in 5:
 		_rag(o + Vector3(-0.4 + k * 0.2, 2.6, 0.2), 0.25, 1.4 + 0.2 * (k % 2), 0.1 * (k - 2))
+
+
+## 'Ifrit: a tall figure of heat shimmer with a flame edge (capsule body,
+## horns of shimmer) - the shimmer shader prototype.
+func _ifrit(o: Vector3) -> void:
+	# a striped backdrop behind it: refraction only shows against detail
+	var wall := MeshInstance3D.new()
+	var wq := QuadMesh.new()
+	wq.size = Vector2(5, 5)
+	wall.mesh = wq
+	var wmat := ShaderMaterial.new()
+	var wsh := Shader.new()
+	wsh.code = "shader_type spatial; render_mode unshaded; void fragment(){ float s = step(0.5, fract(UV.x * 12.0)); ALBEDO = mix(vec3(0.85,0.55,0.38), vec3(0.95,0.8,0.6), s); }"
+	wmat.shader = wsh
+	wall.material_override = wmat
+	wall.position = o + Vector3(0, 2.5, -1.2)
+	add_child(wall)
+	var sm := ShaderMaterial.new()
+	sm.shader = load("res://game/shaders/ifrit_shimmer.gdshader")
+	var parts := [[o + Vector3(0, 1.6, 0), Vector2(0.45, 2.6)], [o + Vector3(0, 3.2, 0), Vector2(0.3, 0.7)],
+		[o + Vector3(0.22, 3.6, 0), Vector2(0.07, 0.6)], [o + Vector3(-0.22, 3.6, 0), Vector2(0.07, 0.6)]]
+	for pr in parts:
+		var m := MeshInstance3D.new()
+		var c := CapsuleMesh.new()
+		c.radius = (pr[1] as Vector2).x
+		c.height = (pr[1] as Vector2).y
+		m.mesh = c
+		m.material_override = sm
+		m.position = pr[0]
+		add_child(m)
 
 
 func _shot(name: String) -> void:
