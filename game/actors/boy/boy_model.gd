@@ -29,8 +29,14 @@ const CHARGE_CLIP := "HeavyCharge"
 const BACK_ANGLE := 0.72
 const BACK_GRIP := Vector3(0.16, 1.27, 0.15)
 var BACK_SWORD := Transform3D.IDENTITY
-## In the right hand: blade out of the thumb side of the fist.
-var HAND_SWORD := Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, 0.08, 0.02))
+## In the right hand: blade out of the little-finger side of the fist, as
+## in the clips' own template (Cat's Souls-like Template, player_charbody3d
+## .tscn, RightHand/HandPivot: weapon +Y -> hand -Z, edge across hand X,
+## grip at (0, 0.085, 0.025)). The thumb-side grip used before pointed the
+## idle blade level at the enemy like a rifle and led every windup tip-first;
+## a sphere search over 2000 blade directions scored it 5.0 against 11.9 for
+## this grip (forward reach at the hit frames, clear of the torso at rest).
+var HAND_SWORD := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, 0.085, 0.025))
 const STANCE := 0.24
 ## Grip position when the takouba is the board: the blade (guard 0.3 m,
 ## tip 1.3 m from the grip) is centred under the rider.
@@ -429,35 +435,68 @@ func attack_trail(on: bool) -> void:
 	_trail_on = on
 
 
-## Fraction of a clip where the right hand moves fastest (the hit frame),
-## measured once per clip by sampling the retargeted skeleton.
+## Hit frame of a clip: where the blade (its point at 70 % of the length)
+## moves fastest while it is in front of the body, argmax over the clip of
+##   |v_blade| * max(0, cos(bearing))
+## sampled at 48 frames on the retargeted skeleton (the fastest-hand frame
+## used before could fall on a follow-through behind the shoulder).
+## Cached with the cut's bearing off the facing (rad, + = right; the model
+## faces -Z): a right-handed diagonal chop lands ~45 deg front-right, so the
+## attack faces left of the target by that much and the cut line crosses it
+## (player._tick_attack), as a swordsman aims the cut, not the nose.
 func impact_of(clip: String) -> float:
-	if _impact_cache.has(clip):
-		return _impact_cache[clip]
-	var a := anim.get_animation(clip)
-	if a == null:
-		return 0.45
+	if not _impact_cache.has(clip):
+		_measure_cut(clip)
+	return _impact_cache.get(clip, 0.45)
+
+
+func impact_bearing(clip: String) -> float:
+	if not _bearing_cache.has(clip):
+		_measure_cut(clip)
+	return _bearing_cache.get(clip, 0.0)
+
+
+static var _bearing_cache := {}
+
+
+func _measure_cut(clip: String) -> void:
+	var a := anim.get_animation(clip) if anim else null
+	if a == null or blade == null:
+		return
 	var prev_clip := anim.current_animation
-	var hand := skel.find_bone("RightHand")
-	var best := 0.45
-	var best_v := -1.0
+	var prev_t := anim.current_animation_position
+	var mx := _model_xform(skel)
+	var hb := skel.find_bone("RightHand")
+	var point := blade.base_local.lerp(blade.tip_local, 0.7)
+	var n := 48
+	var best := -1.0
+	var best_f := 0.45
+	var best_b := 0.0
 	var last := Vector3.ZERO
-	var n := 24
 	anim.play(clip, 0.0)
 	for i in n + 1:
-		var t := a.length * float(i) / n
-		anim.seek(t, true)
-		var p := skel.get_bone_global_pose(hand).origin
+		anim.seek(a.length * float(i) / n, true)
+		var p := mx * skel.get_bone_global_pose(hb) * HAND_SWORD * point
 		if i > 0:
-			var v := p.distance_to(last)
-			if v > best_v and float(i) / n > 0.15 and float(i) / n < 0.85:
-				best_v = v
-				best = (float(i) - 0.5) / n
+			var f := (float(i) - 0.5) / n
+			var mid := (p + last) * 0.5
+			var ang := atan2(mid.x, -mid.z)
+			var sc := p.distance_to(last) * maxf(0.0, cos(ang))
+			if f > 0.12 and f < 0.88 and sc > best:
+				best = sc
+				best_f = f
+				best_b = ang
 		last = p
-	_impact_cache[clip] = best
+	_impact_cache[clip] = best_f
+	_bearing_cache[clip] = best_b
 	if prev_clip != "":
 		anim.play(prev_clip, 0.0)
-	return best
+		anim.seek(prev_t, true)
+
+
+## The clip a light combo step or the heavy plays (for impact_bearing).
+func attack_clip(heavy: bool, combo: int) -> String:
+	return HEAVY_CLIP if heavy else ATTACK_CLIPS[posmod(combo, ATTACK_CLIPS.size())]
 
 
 # --- Animation --------------------------------------------------------------------

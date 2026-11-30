@@ -1022,7 +1022,9 @@ func _tick_attack(delta: float) -> Vector3:
 	var w: float = turn[0] if state_time < windup * 0.3 else (turn[1] if state_time < windup else (turn[2] if state_time < strike else turn[3]))
 	var want := Vector3.ZERO
 	if _aim_node and is_instance_valid(_aim_node) and not (_aim_node.has_method("is_dead") and _aim_node.is_dead()):
-		want = Combat.flat(_aim_node.global_position - global_position)
+		# aim the cut, not the nose: a diagonal chop lands ~55 deg front-right
+		# (BoyModel.impact_bearing), so face left of the target by that much
+		want = Combat.flat(_aim_node.global_position - global_position).rotated(Vector3.UP, cut_bearing())
 	elif _move_vector().length() > 0.3:
 		want = _move_vector()
 	if want.length() > 0.05:
@@ -1067,6 +1069,13 @@ func _tick_attack(delta: float) -> Vector3:
 		queued_attack = false
 		_enter(State.MOVE)
 	return h
+
+
+## Bearing of the current swing's cut off the facing (rad, + = right).
+func cut_bearing() -> float:
+	if model and model.has_method("impact_bearing"):
+		return model.impact_bearing(model.attack_clip(is_heavy, combo_step))
+	return 0.0
 
 
 ## Signed angle from `fwd` to `to` about +Y (both flat, unit):

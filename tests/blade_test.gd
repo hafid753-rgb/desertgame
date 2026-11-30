@@ -131,6 +131,7 @@ func _ready() -> void:
 	_check("the boy's real swing hits a jinn in front of him", front > 0, "%d contacts" % front)
 	var back := await _swing_at(Vector3(0, 0, 2.0))
 	_check("and never one behind him", back == 0, "%d contacts" % back)
+	await _grip_tests()
 	_math_tests()
 	await _flinch_test()
 	_weight_tests()
@@ -200,6 +201,10 @@ func _swing_at(jinn_at: Vector3) -> int:
 	add_child(boy)
 	boy.build()
 	boy.set_armed(true, true)
+	# he swings at -Z, faced as the player does (player._tick_attack): left
+	# of the aim by the clip's cut bearing, so the cut line crosses it
+	var to := Vector3(0, 0, -1)
+	boy.rotation.y = Combat.yaw_for(to.rotated(Vector3.UP, boy.impact_bearing(boy.attack_clip(false, 0))))
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var contacts := 0
@@ -221,3 +226,30 @@ func _swing_at(jinn_at: Vector3) -> int:
 	j.queue_free()
 	await get_tree().physics_frame
 	return contacts
+
+
+## The two-handed grip and the cut bearings (BoyModel.HAND_SWORD,
+## impact_bearing): at rest the blade lies back over the shoulder, never level
+## at the enemy like a rifle; the diagonal chops land front-right.
+func _grip_tests() -> void:
+	var boy := BoyModel.new()
+	add_child(boy)
+	boy.build()
+	boy.set_armed(true, true)
+	var mx := boy._model_xform(boy.skel)
+	var hb := boy.skel.find_bone("RightHand")
+	var worst := -1.0
+	for f in [0.0, 0.25, 0.5, 0.75]:
+		boy.anim.play("HeavyIdle", 0.0)
+		boy.anim.seek(f * boy.anim.get_animation("HeavyIdle").length, true)
+		var hx := mx * boy.skel.get_bone_global_pose(hb) * boy.HAND_SWORD
+		var d := (hx * boy.blade.tip_local - hx * boy.blade.base_local).normalized()
+		worst = maxf(worst, -d.z)     # model faces -Z: forward component
+	_check("armed idle: the blade does not point at the enemy (forward < 0.3)", worst < 0.3, "forward %.2f" % worst)
+	var b1 := rad_to_deg(boy.impact_bearing("Heavy1"))
+	var br := rad_to_deg(boy.impact_bearing("HeavyRelease"))
+	_check("the diagonal chops land front-right (30..75 deg)", b1 > 30.0 and b1 < 75.0 and br > 30.0 and br < 75.0, "%.0f / %.0f deg" % [b1, br])
+	var imp := boy.impact_of("Heavy2")
+	_check("hit frames fall inside the clip's body (0.12..0.88)", imp > 0.12 and imp < 0.88, "%.2f" % imp)
+	boy.queue_free()
+	await get_tree().physics_frame
