@@ -4,7 +4,7 @@ extends Node
 ## player consumes once per physics tick, so a touch tap shorter than one frame
 ## is never lost and input latency can be measured from the event time.
 
-const BUTTONS: Array[String] = ["attack", "dodge", "special", "jump", "lock", "cycle_target", "element", "species", "pause", "act"]
+const BUTTONS: Array[String] = ["attack", "dodge", "special", "jump", "lock", "cycle_target", "element", "species", "pause", "act", "sign"]
 
 var held: Dictionary = {}
 var touch_move: Vector2 = Vector2.ZERO
@@ -95,6 +95,7 @@ func _setup_input_map() -> void:
 	_add("lock", [_key(KEY_TAB), _mouse(MOUSE_BUTTON_MIDDLE), _joy(JOY_BUTTON_LEFT_SHOULDER)])
 	_add("cycle_target", [_key(KEY_Q), _joy(JOY_BUTTON_RIGHT_STICK)])
 	_add("element", [_key(KEY_E), _joy(JOY_BUTTON_Y)])
+	_add("sign", [_key(KEY_R), _axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)])
 	_add("species", [_key(KEY_1), _joy(JOY_BUTTON_BACK)])
 
 

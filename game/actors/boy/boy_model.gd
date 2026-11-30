@@ -507,6 +507,10 @@ func animate(delta: float, info: Dictionary) -> void:
 					_hit_flip = not _hit_flip
 					anim_name = ""
 				_play("Hurt1" if _hit_flip else "Hurt2", 0.04, 1.3)
+			"SIGN":
+				# the off hand comes up and throws the sign forward
+				var sl := anim.get_animation("ThrowL").length
+				_scrub("ThrowL", clampf(t, 0.0, 1.0) * sl * 0.9)
 			"DEAD":
 				_play("Die1", 0.1)
 			"REST":

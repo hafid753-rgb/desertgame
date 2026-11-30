@@ -17,7 +17,7 @@ signal died
 ## Journey: "act" with nothing to interact with = stop and read the sky.
 signal read_sky
 
-enum State { MOVE, ATTACK, HEAVY_CHARGE, GUARD, DODGE, CAST, MOBILITY, DEFENSE, HITSTUN, DEAD, AIR, CLIMB, MANTLE, GLIDE, SURF }
+enum State { MOVE, ATTACK, HEAVY_CHARGE, GUARD, DODGE, CAST, MOBILITY, DEFENSE, HITSTUN, DEAD, AIR, CLIMB, MANTLE, GLIDE, SURF, SIGN }
 
 const GRAVITY := 24.0
 const BASE_SPEED := 4.6
@@ -489,6 +489,7 @@ func _physics_process(delta: float) -> void:
 	now += delta
 	state_time += delta
 	counter_window = maxf(0.0, counter_window - delta)
+	sign_cd = maxf(0.0, sign_cd - delta)
 	element_cooldown = maxf(0.0, element_cooldown - delta)
 	if lock_target and (not is_instance_valid(lock_target) or lock_target.is_dead()):
 		_set_lock(null)
@@ -524,6 +525,8 @@ func _physics_process(delta: float) -> void:
 			horizontal = _tick_dodge()
 		State.CAST:
 			horizontal = _tick_cast(delta)
+		State.SIGN:
+			horizontal = _tick_sign(delta)
 		State.MOBILITY:
 			horizontal = _tick_mobility()
 		State.DEFENSE:
@@ -661,6 +664,10 @@ func _handle_input(e: Dictionary) -> void:
 		"species":
 			if pressed and state == State.MOVE:
 				next_species()
+		"sign":
+			if pressed:
+				last_input_usec = t_usec
+				_start_sign()
 
 
 ## DS3 critical attacks: a riposte on a parried jinn in front of you, or a
@@ -876,6 +883,85 @@ func _tick_move(delta: float) -> Vector3:
 	else:
 		wall_push_time = 0.0
 	return h
+
+
+# --- The Fire sign (like the Witcher's Igni; its own button) ------------------
+# Jinn are smokeless fire: by the existing rules fire passes through them
+# (no damage, no burn). The sign is therefore a SPACE-MAKER: the blast throws
+# them back, hurts their posture and interrupts a wind-up; it ignites props.
+const SIGN := {"windup": 0.35, "active": 0.3, "recovery": 0.5, "cost": 35.0, "range": 4.2, "half_angle": 25.0,
+	"turn": [540.0, 240.0, 30.0, 120.0], "knockback": 5.5, "posture": 14.0}
+const SIGN_COOLDOWN := 1.2
+var sign_cd := 0.0
+var _sign_hit := {}
+
+
+func _start_sign() -> void:
+	if state != State.MOVE or sign_cd > 0.0:
+		return
+	if stamina < 1.0:
+		announced.emit("Out of stamina", Color(1, 0.6, 0.5))
+		return
+	_spend(float(SIGN["cost"]))
+	sign_cd = SIGN_COOLDOWN
+	_sign_hit.clear()
+	_aim_node = _aim_candidate()
+	current_attack = SIGN
+	_enter(State.SIGN)
+	Juice.play("fire", global_position)
+
+
+func _tick_sign(delta: float) -> Vector3:
+	var w0: float = SIGN["windup"]
+	var act: float = SIGN["active"]
+	var turn: Array = SIGN["turn"]
+	var w: float = turn[0] if state_time < w0 * 0.3 else (turn[1] if state_time < w0 else (turn[2] if state_time < w0 + act else turn[3]))
+	if _aim_node and is_instance_valid(_aim_node):
+		var want := Combat.flat(_aim_node.global_position - global_position)
+		if want.length() > 0.05:
+			rotation.y += clampf(attack_turn_angle(_forward(), want.normalized()), -deg_to_rad(w) * delta, deg_to_rad(w) * delta)
+	var hand := global_position + Vector3.UP * 1.25 + _forward() * 0.45
+	if state_time >= w0 and state_time - delta < w0:
+		FireSignFx.spawn(fx_parent, hand, _forward())
+	if state_time >= w0 and state_time <= w0 + act:
+		for t in sign_targets(hand, _forward()):
+			if _sign_hit.has(t):
+				continue
+			_sign_hit[t] = true
+			var d: float = Combat.flat(t.global_position - global_position).length()
+			var f := 1.0 - 0.5 * clampf(d / float(SIGN["range"]), 0.0, 1.0)
+			if t.has_method("take_damage"):
+				t.take_damage({"amount": 0.0, "element": Combat.Element.FIRE, "from": global_position, "sign": true,
+					"knockback": float(SIGN["knockback"]) * f, "posture_dmg": float(SIGN["posture"]) * f, "stagger": 2})
+			elif t.has_method("receive_element"):
+				t.receive_element(Combat.Element.FIRE, _forward(), 10.0 * f)
+	if state_time >= w0 + act + float(SIGN["recovery"]):
+		_enter(State.MOVE)
+	return Vector3.ZERO
+
+
+## Everything inside the sign's cone that the hand can see: jinn and
+## elemental props within range and half-angle, line of sight to the hand.
+func sign_targets(hand: Vector3, fwd: Vector3) -> Array:
+	var out: Array = []
+	var space := get_world_3d().direct_space_state
+	var cands: Array = get_tree().get_nodes_in_group("jinn") + get_tree().get_nodes_in_group("elemental_props")
+	for t in cands:
+		if t.has_method("is_dead") and t.is_dead():
+			continue
+		var c: Vector3 = (t as Node3D).global_position + Vector3.UP * 0.8
+		var to := c - hand
+		if to.length() > float(SIGN["range"]) + 0.5:
+			continue
+		if rad_to_deg(Combat.flat(to).angle_to(Combat.flat(fwd))) > float(SIGN["half_angle"]):
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(hand, c, Combat.LAYER_WORLD)
+		ray.exclude = [get_rid()]
+		var hit := space.intersect_ray(ray)
+		if not hit.is_empty() and hit["collider"] != t:
+			continue
+		out.append(t)
+	return out
 
 
 ## The heavy released after holding `held` seconds: a full charge swaps the
@@ -1874,6 +1960,8 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		t = clampf(state_time / total, 0.0, 1.0)
 		if is_heavy:
 			anim_state = "HEAVY"
+	elif state == State.SIGN:
+		t = clampf(state_time / (float(SIGN["windup"]) + float(SIGN["active"]) + float(SIGN["recovery"])), 0.0, 1.0)
 	elif state == State.CLIMB:
 		t = climb_velocity.y
 	if journey_mode and model is BoyModel:

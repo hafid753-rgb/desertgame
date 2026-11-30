@@ -16,6 +16,7 @@ const BUTTONS := {
 	"lock": {"label": "LOCK", "offset": Vector2(-185, 150), "r": 38.0, "color": Color(1, 1, 1), "top": true},
 	"element": {"label": "ELM", "offset": Vector2(-75, 150), "r": 38.0, "color": Color(1, 1, 1), "top": true},
 	"act": {"label": "ACT", "offset": Vector2(-455, -165), "r": 48.0, "color": Color(1.0, 0.85, 0.45)},
+	"sign": {"label": "FIRE", "offset": Vector2(-415, -330), "r": 46.0, "color": Color(1.0, 0.6, 0.35)},
 }
 const JOY_RADIUS := 90.0
 const TAP_MOVE := 14.0

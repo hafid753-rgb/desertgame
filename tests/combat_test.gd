@@ -31,6 +31,7 @@ func _run_all() -> void:
 	await _test_elemental_props()
 	await _test_light_combo()
 	await _test_attack_timeline()
+	await _test_fire_sign()
 	await _test_jump_buffer()
 	await _test_posture()
 	await _test_apex_hang()
@@ -687,6 +688,34 @@ func _test_attack_timeline() -> void:
 	var r := player.receive_attack({"damage": 5.0}, jinn)
 	_check("heavy hyperarmour absorbs the interruption", r == "hyperarmour" and player.state == Player.State.ATTACK, r)
 	await _frames(90)
+
+
+## The Fire sign (own button): a space-maker. Fire passes through jinn smoke
+## (existing rule) so no HP damage; the blast throws them back and strains
+## their posture; a jinn behind the boy is not touched.
+func _test_fire_sign() -> void:
+	await _reset(Vector3(0, 0, -1.9))
+	jinn.max_posture = 60.0          # posture is per-kind; on for this test
+	player.stamina = 100.0
+	var hp0 := jinn.hp
+	var d0 := Combat.flat(jinn.global_position - player.global_position).length()
+	var post0 := jinn.posture
+	await _tap("sign", 2)
+	_check("the Fire sign costs 35 stamina", absf(player.stamina - 65.0) < 3.0, "%.1f" % player.stamina)
+	_check("the sign has its own state", player.state == Player.State.SIGN, player.state_name())
+	await _frames(50)
+	var d1 := Combat.flat(jinn.global_position - player.global_position).length()
+	_check("fire does not harm the jinn (smokeless fire rule kept)", is_equal_approx(jinn.hp, hp0), "%.1f -> %.1f" % [hp0, jinn.hp])
+	_check("the blast throws the jinn back (makes space)", d1 > d0 + 0.3, "%.2f -> %.2f m" % [d0, d1])
+	_check("and strains its posture", jinn.posture > post0, "%.1f -> %.1f" % [post0, jinn.posture])
+	await _frames(40)
+	await _reset(Vector3(0, 0, 1.9))
+	player.stamina = 100.0
+	var behind0 := jinn.global_position
+	await _tap("sign", 2)
+	await _frames(50)
+	_check("a jinn behind the boy is untouched", jinn.global_position.distance_to(behind0) < 0.05 and jinn.posture == 0.0, "")
+	await _frames(40)
 
 
 func _reset(jinn_offset: Vector3) -> void:

@@ -340,6 +340,15 @@ func take_damage(info: Dictionary) -> void:
 ## Wind still pushes the jinn back (crowd control, not harm).
 func _pass_through(info: Dictionary, element: int) -> void:
 	immune_hits += 1
+	if info.get("sign", false):
+		# the Fire sign: no harm (smokeless fire), but the blast throws the
+		# jinn back, strains its posture and breaks a wind-up
+		var src: Vector3 = info.get("from", global_position)
+		knock_velocity = Combat.flat(global_position - src).normalized() * float(info.get("knockback", 4.0)) * clampf(pow(60.0 / mass, 1.0 / 3.0), 0.3, 1.5)
+		add_posture(float(info.get("posture_dmg", 10.0)))
+		if state == S.TELEGRAPH and not broken:
+			_stagger(0.5)
+		return
 	if element == Combat.Element.WIND:
 		var from: Vector3 = info.get("from", global_position)
 		knock_velocity = Combat.flat(global_position - from).normalized() * float(info.get("knockback", 1.5))

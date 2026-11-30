@@ -159,6 +159,15 @@ func is_dead() -> bool:
 func take_damage(info: Dictionary) -> void:
 	if mode == C.DEAD:
 		return
+	if info.get("sign", false):
+		# the Fire sign throws the crawler (smokeless fire does not burn it)
+		var src: Vector3 = info.get("from", global_position)
+		global_position += Combat.flat(global_position - src).normalized() * float(info.get("knockback", 4.0)) * 0.15
+		if mode == C.CROUCH:
+			mode = C.RECOVER
+			_t = 0.0
+			state = -1
+		return
 	hp -= float(info.get("amount", 0.0))
 	var from: Vector3 = info.get("from", global_position)
 	var push := Combat.flat(global_position - from).normalized() * float(info.get("knockback", 1.0)) * 0.25
