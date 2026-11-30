@@ -162,6 +162,8 @@ var climb_velocity: Vector3 = Vector3.ZERO
 var climb_carrier: Node3D = null
 var _carrier_xf := Transform3D.IDENTITY
 var _stab_cd := 0.0
+var _carrier_vel := Vector3.ZERO
+const WALL_KICK_REACH := 0.95
 const STAB_COST := 9.0
 const STAB_DAMAGE := 26.0
 const STAB_POSTURE := 22.0
@@ -683,7 +685,9 @@ func _on_jump_pressed() -> void:
 			if now - last_floor_time <= COYOTE_TIME:
 				_jump()
 		State.AIR:
-			buffered_jump_t = now
+			# Celeste: a wall within reach (not touching) still gives a kick
+			if not _wall_kick():
+				buffered_jump_t = now
 		State.CLIMB:
 			_let_go(true)
 		State.GLIDE:
@@ -1295,6 +1299,7 @@ func _start_climb(normal: Vector3) -> void:
 	if stamina < 1.0:
 		return
 	climb_carrier = null
+	_carrier_vel = Vector3.ZERO
 	climb_normal = Combat.flat(normal).normalized()
 	wall_push_time = 0.0
 	velocity = Vector3.ZERO
@@ -1313,7 +1318,11 @@ func _carry_climb() -> void:
 		return
 	var nx := climb_carrier.global_transform
 	var d := nx * _carrier_xf.affine_inverse()
+	var before := global_position
 	global_position = d * global_position
+	var dt := get_physics_process_delta_time()
+	if dt > 0.0:
+		_carrier_vel = _carrier_vel.lerp((global_position - before) / dt, 0.5).limit_length(12.0)
 	climb_normal = Combat.flat(d.basis * climb_normal).normalized()
 	_carrier_xf = nx
 	# a shaking creature costs grip
@@ -1403,16 +1412,44 @@ func _tick_mantle() -> void:
 		_enter(State.MOVE)
 
 
+## Kick off a wall within WALL_KICK_REACH while airborne (no grab needed).
+func _wall_kick() -> bool:
+	if stamina < WALL_JUMP_COST * 0.5 or now < regrab_at:
+		return false
+	var dirs := [_forward(), -_forward(), _forward().cross(Vector3.UP), -_forward().cross(Vector3.UP)]
+	var space := get_world_3d().direct_space_state
+	for d in dirs:
+		var from := global_position + Vector3.UP * 0.9
+		var q := PhysicsRayQueryParameters3D.create(from, from + (d as Vector3) * WALL_KICK_REACH, Combat.LAYER_WORLD)
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or absf((hit["normal"] as Vector3).y) > 0.3:
+			continue
+		var n := Combat.flat(hit["normal"]).normalized()
+		_spend(WALL_JUMP_COST)
+		air_horizontal = n * 4.0 + Combat.flat(air_horizontal) * 0.3
+		velocity.y = 5.5
+		regrab_at = now + REGRAB_DELAY
+		stats["wall_kicks"] = int(stats.get("wall_kicks", 0)) + 1
+		Juice.play("jump", global_position)
+		return true
+	return false
+
+
 func _let_go(jump_off: bool) -> void:
 	regrab_at = now + REGRAB_DELAY
+	# momentum storage (Celeste): leaving a moving body keeps its velocity
+	var carried := Combat.flat(_carrier_vel) if climb_carrier != null else Vector3.ZERO
+	var carried_y := _carrier_vel.y if climb_carrier != null else 0.0
+	climb_carrier = null
+	_carrier_vel = Vector3.ZERO
 	if jump_off and stamina >= WALL_JUMP_COST * 0.5:
 		_spend(WALL_JUMP_COST)
-		air_horizontal = climb_normal * 4.0
-		velocity.y = 5.0
+		air_horizontal = climb_normal * 4.0 + carried
+		velocity.y = 5.0 + maxf(carried_y, 0.0)
 		Juice.play("jump", global_position)
 	else:
-		air_horizontal = climb_normal * 1.2
-		velocity.y = 0.0
+		air_horizontal = climb_normal * 1.2 + carried
+		velocity.y = maxf(carried_y, 0.0)
 	_enter(State.AIR)
 
 

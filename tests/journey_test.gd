@@ -377,4 +377,23 @@ func _climb_walker() -> void:
 	await _frames(2)
 	_check("stabbing while clinging hurts it and builds posture", w.hp < hp0 and w.posture > post0,
 		"hp %.0f->%.0f posture %.0f->%.0f" % [hp0, w.hp, post0, w.posture])
+	# momentum storage: let go while it strides; the boy keeps its speed
+	await _frames(45)
+	Engine.time_scale = 1.0          # the stab's hitstop
+	for f in 6:
+		w.global_position += Vector3(0.15, 0, 0)
+		await _frames(1)
+	p._let_go(false)
+	_check("letting go of a moving walker keeps its momentum", p.air_horizontal.x > 4.0 and p.air_horizontal.x < 12.5, "air vx %.2f" % p.air_horizontal.x)
+	# wall kick grace: airborne, 0.8 m from the walker's side, jump kicks off
+	await _frames(40)
+	p.global_position = w.global_position + Vector3(0, 1.2, 1.35)
+	p.reset_motion()
+	p.rotation.y = 0.0
+	p.stamina = p.max_stamina
+	p.regrab_at = 0.0
+	p._enter(Player.State.AIR)
+	var kicked: bool = p._wall_kick()
+	_check("a wall within reach gives an air kick (no grab needed)", kicked and p.velocity.y > 4.0 and p.air_horizontal.z > 3.0,
+		"kicked %s vy %.1f az %.1f" % [kicked, p.velocity.y, p.air_horizontal.z])
 	w.queue_free()

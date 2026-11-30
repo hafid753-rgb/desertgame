@@ -83,7 +83,10 @@ in this pass) or **[next]** (recommended).
     wall-jump that converts after the fact. Measured elsewhere: coyote ~6
     frames, buffer ~4 (secondary, inconsistent). **[done now]** the apex
     hang: holding jump halves gravity while |vy| < 2.2 m/s (test: 34 vs 46
-    frames of airtime).
+    frames of airtime). **[done now]** the 3D versions of the other two:
+    an air kick off any wall within 0.95 m without grabbing it (the "2 px"
+    wall jump), and momentum storage: letting go of a moving creature keeps
+    its velocity (clamped 12 m/s). Tests in `journey_test.gd`.
 12. **Surfing exists because walking alone wasn't fun.** Journey added
     sand surfing as a flowing alternative to walking (a jump button made
     players hop) and added surf zones after playtests to restore
