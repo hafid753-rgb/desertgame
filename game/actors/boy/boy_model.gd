@@ -885,8 +885,10 @@ func _tick_glow(delta: float, speed: float) -> void:
 			(g as StandardMaterial3D).emission_energy_multiplier = 1.4 * b
 	# the lens flare: faint while cruising, full during the boost
 	_flare.source = sword.global_transform * Vector3(0, 0.75, 0)
+	_flare.blade_axis = sword.global_basis.y
+	_flare.blade_normal = sword.global_basis.z
 	_flare.temperature = blade_temp
-	_flare.brightness = clampf(smoothstep(6.0, 20.0, speed) * 0.22 + (b - 1.0) * 0.32, 0.0, 1.2)
+	_flare.brightness = clampf(smoothstep(6.0, 20.0, speed) * 0.15 + (b - 1.0) * 0.25, 0.0, 0.9)
 
 
 func _set_surfing(on: bool) -> void:

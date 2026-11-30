@@ -9,6 +9,12 @@ extends CanvasLayer
 var source := Vector3.ZERO
 var brightness := 0.0
 var temperature := 9000.0
+## blade frame (world): long axis and the flat face's normal. The flare turns
+## with the blade's direction on screen, and fades as the flat face turns
+## edge-on to the lens: the glowing face's projected area ~ |cos(angle)|,
+## raised to a power because a flare needs the bright face itself.
+var blade_axis := Vector3.FORWARD
+var blade_normal := Vector3.UP
 var _rect := ColorRect.new()
 var _mat := ShaderMaterial.new()
 var _vis := 0.0
@@ -30,8 +36,14 @@ func _process(delta: float) -> void:
 	if cam and brightness > 0.001 and not cam.is_position_behind(source):
 		var q := PhysicsRayQueryParameters3D.create(cam.global_position, source, Combat.LAYER_WORLD)
 		if cam.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
-			want = 1.0
-		_mat.set_shader_parameter("src_uv", cam.unproject_position(source) / size)
+			var to_cam := (cam.global_position - source).normalized()
+			var facing := absf(blade_normal.normalized().dot(to_cam))
+			want = pow(smoothstep(0.02, 0.45, facing), 1.5)
+		var p0 := cam.unproject_position(source)
+		var p1 := cam.unproject_position(source + blade_axis.normalized() * 0.6)
+		_mat.set_shader_parameter("src_uv", p0 / size)
+		if p1.distance_to(p0) > 1.0:
+			_mat.set_shader_parameter("grating_rot", (p1 - p0).angle())
 	_vis = lerpf(_vis, want, 1.0 - exp(-10.0 * delta))
 	var k := brightness * _vis
 	_rect.visible = k > 0.002

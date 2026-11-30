@@ -21,9 +21,9 @@ uniform float aspect = 1.777;
 uniform float intensity = 0.0;
 uniform float temp = 9000.0;
 uniform vec3 tint = vec3(1.0);        // linear blackbody colour of the source
-uniform float k_order = 0.13;        // first order at 550 nm, in screen heights
-uniform float core_size = 0.012;
-uniform float dash_w = 0.0042;
+uniform float k_order = 0.065;        // first order at 550 nm, in screen heights
+uniform float core_size = 0.007;
+uniform float dash_w = 0.0026;
 uniform float grating_rot = 0.38;
 uniform float glare = 0.5;
 
