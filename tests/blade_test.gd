@@ -131,8 +131,53 @@ func _ready() -> void:
 	_check("the boy's real swing hits a jinn in front of him", front > 0, "%d contacts" % front)
 	var back := await _swing_at(Vector3(0, 0, 2.0))
 	_check("and never one behind him", back == 0, "%d contacts" % back)
+	_math_tests()
+	await _flinch_test()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
+
+
+var swing_speeds: Array[float] = []
+
+
+func _math_tests() -> void:
+	_check("K = 1 at the reference cut speed", is_equal_approx(CombatMath.impact_strength(CombatMath.V_REF), 1.0), "")
+	_check("K is bounded (no absurd damage from freak velocities)", CombatMath.impact_strength(500.0) == CombatMath.K_MAX and CombatMath.impact_strength(0.0) == CombatMath.K_MIN, "")
+	var d := Vector3.RIGHT
+	_check("slash: only the velocity across the blade cuts", is_equal_approx(CombatMath.cut_speed(Vector3(3, 0, 4), d, false), 4.0), "")
+	_check("thrust: the velocity along the blade", is_equal_approx(CombatMath.cut_speed(Vector3(3, 0, 4), d, true), 3.0), "")
+	_check("a clean cut has full edge alignment", is_equal_approx(CombatMath.alignment(Vector3(0, 0, 5), 5.0), 1.0), "")
+	_check("a dragging contact is half as effective", is_equal_approx(CombatMath.alignment(Vector3(5, 0, 0), 0.0), 0.5), "")
+	_check("resistance is bounded: D^2/(D+R) < D, never negative", CombatMath.resisted(20.0, 10.0) < 20.0 and CombatMath.resisted(20.0, 10.0) > 0.0 and is_equal_approx(CombatMath.resisted(20.0, 0.0), 20.0), "")
+	var shade := CombatMath.mass_for_scale(1.0)
+	var big := CombatMath.mass_for_scale(2.0)
+	_check("mass grows with size^3 (twice the size, 8x the mass)", is_equal_approx(big / shade, 8.0), "")
+	_check("a heavy jinn barely moves under the same blow", CombatMath.knockback(8.0, false, big) < CombatMath.knockback(8.0, false, shade) * 0.2, "")
+	if not swing_speeds.is_empty():
+		var mx := 0.0
+		for v in swing_speeds:
+			mx = maxf(mx, v)
+		_check("the real light cut's contact speed is near V_REF (K ~ 1)", mx > CombatMath.V_REF * 0.5 and mx < CombatMath.V_REF * 3.0, "max %.1f m/s at contact" % mx)
+
+
+func _flinch_test() -> void:
+	var f := Flinch.new()
+	f.hit(Vector3(0, 0, -1), 1.0)
+	var peak := 0.0
+	var t := 0.0
+	var dt := 1.0 / 60.0
+	var at_half := 0.0
+	while t < 0.6:
+		var acc := -2.0 * Flinch.ZETA * Flinch.W0 * f.v - Flinch.W0 * Flinch.W0 * f.x
+		f.v += acc * dt
+		f.x += f.v * dt
+		peak = maxf(peak, f.x.length())
+		t += dt
+		if absf(t - 0.5) < dt * 0.5:
+			at_half = f.x.length()
+	_check("a flinch kicks the torso back from the blow", peak > 0.1, "peak %.2f rad" % peak)
+	_check("and settles (damped spring) within half a second", at_half < peak * 0.1, "%.3f rad left" % at_half)
+	f.free()
 
 
 func _swing_at(jinn_at: Vector3) -> int:
@@ -159,6 +204,7 @@ func _swing_at(jinn_at: Vector3) -> int:
 		for hit in boy.blade.take_hits():
 			if (hit["hurtbox"] as Hurtbox).target == j:
 				contacts += 1
+				swing_speeds.append(CombatMath.cut_speed(hit["v"], (boy.blade.t1 - boy.blade.b1).normalized(), false))
 		await get_tree().physics_frame
 	boy.queue_free()
 	j.queue_free()

@@ -68,6 +68,11 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var sk := get_skeleton()
 	if sk == null or sword == null or not sword.is_inside_tree():
 		return
+	# the skeleton can re-run its modifiers with no time elapsed (a forced
+	# update): those are not new samples, and dividing by ~0 would invent
+	# enormous blade speeds
+	if _delta <= 1e-5:
+		return
 	var parent := sword.get_parent() as BoneAttachment3D
 	var xf: Transform3D
 	if parent:
@@ -85,7 +90,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	if history.size() > 12:
 		history.pop_front()
 	if armed and valid >= 2:
-		_hits.append_array(BladeSweep.sweep(sk.get_world_3d().direct_space_state, b0, t0, b1, t1, maxf(_delta, 1e-4), exclude, Combat.LAYER_WORLD))
+		_hits.append_array(BladeSweep.sweep(sk.get_world_3d().direct_space_state, b0, t0, b1, t1, _delta, exclude, Combat.LAYER_WORLD))
 
 
 func ready_to_sweep() -> bool:

@@ -98,7 +98,7 @@ const COMBO: Array[Dictionary] = [
 		"root": 0.45, "combo_open": 0.45, "cancel_open": 0.5, "turn": [540.0, 240.0, 45.0, 120.0],
 		"mv": 1.0, "posture": 1.0, "hyper": [], "lunge": 0.0, "stagger": 0},
 	# thrust: narrow, long reach
-	{"windup": 0.30, "active": 0.10, "recovery": 0.45, "damage": 11.0, "range": 3.2, "arc": 50.0, "cost": 18.0,
+	{"windup": 0.30, "active": 0.10, "recovery": 0.45, "damage": 11.0, "range": 3.2, "arc": 50.0, "cost": 18.0, "thrust": true,
 		"root": 0.7, "combo_open": 0.45, "cancel_open": 0.5, "turn": [540.0, 200.0, 30.0, 120.0],
 		"mv": 1.15, "posture": 1.2, "hyper": [], "lunge": 0.0, "stagger": 0},
 	# spinning cut
@@ -1029,16 +1029,31 @@ func _blade_hit(hit: Dictionary, atk: Dictionary) -> void:
 		return
 	_blade_hit_set[j] = true
 	var s: float = hit["s"]
-	var mult := 1.5 if counter_window > 0.0 and critical_target == null else 1.0
-	var where := hb.mult * (0.3 if s < 0.12 else 1.0)
-	var hit_dmg: float = float(atk["damage"]) * mult * where
+	# physically informed damage (CombatMath): how fast and how squarely the
+	# blade met the target, where on the body, and the counter state
+	var tracker: BladeTracker = model.get("blade")
+	var bdir := (tracker.t1 - tracker.b1).normalized() if tracker else _forward()
+	var v_target: Vector3 = j.get("velocity") if j.get("velocity") is Vector3 else Vector3.ZERO
+	var v_rel: Vector3 = (hit["v"] as Vector3) - v_target
+	var thrust: bool = atk.get("thrust", false)
+	var v_cut := CombatMath.cut_speed(v_rel, bdir, thrust)
+	var k := CombatMath.impact_strength(v_cut)
+	var a := CombatMath.alignment(v_rel, v_cut)
+	if thrust and s > 0.85:
+		a *= 1.1
+	var counter := 1.5 if counter_window > 0.0 and critical_target == null else 1.0
 	if critical_target == null and j.state == Jinn.S.ATTACK:
-		hit_dmg *= COUNTER_HIT
+		counter *= COUNTER_HIT
+	var where := hb.mult * (0.3 if s < 0.12 else 1.0)
+	var d_raw: float = float(atk["damage"]) * k * a * where * counter
+	var hit_dmg := CombatMath.resisted(d_raw, float(j.get("resistance") if j.get("resistance") != null else 0.0))
+	var mass: float = float(j.get("mass")) if j.get("mass") != null else 60.0
 	var blade := sword_element()
 	j.take_damage({
 		"amount": hit_dmg, "element": blade, "from": global_position,
-		"knockback": 5.0 if is_heavy else 1.5, "stagger": int(atk["stagger"]), "counter": counter_window > 0.0, "melee": true,
-		"chill_seconds": 0.0 if journey_mode else 2.0, "point": hit["point"], "velocity": hit["v"], "region": hb.region,
+		"knockback": CombatMath.knockback(v_cut, is_heavy, mass), "stagger": int(atk["stagger"]), "counter": counter_window > 0.0, "melee": true,
+		"chill_seconds": 0.0 if journey_mode else 2.0, "point": hit["point"], "velocity": v_rel, "region": hb.region,
+		"posture_dmg": float(atk.get("posture", 1.0)) * k * a * 4.0, "impact": k,
 	})
 	stats["blade_hits"] = int(stats.get("blade_hits", 0)) + 1
 	if Combat.harms_jinn(blade):

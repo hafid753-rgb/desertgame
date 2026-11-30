@@ -295,6 +295,9 @@ func take_damage(info: Dictionary) -> void:
 		Fx.ring(fx_parent, global_position, Color(1.0, 0.9, 0.55, 0.9), 3.2, 0.35)
 		Juice.hitstop(0.16)
 		Juice.shake(0.55)
+	elif info.has("posture_dmg"):
+		# the blade's own posture damage (CombatMath: MV_posture x K x A)
+		add_posture(float(info["posture_dmg"]))
 	elif info.get("melee", false):
 		add_posture(POSTURE_HEAVY if stagger >= 2 else POSTURE_LIGHT)
 	hp = maxf(0.0, hp - amount)
@@ -305,6 +308,12 @@ func take_damage(info: Dictionary) -> void:
 	var push := Combat.flat(global_position - from).normalized()
 	var knock: float = info.get("knockback", 1.5)
 	knock_velocity = push * knock
+	# a directional flinch from where the blade came from (additive spring)
+	if _flinch and info.has("velocity"):
+		var hv: Vector3 = info["velocity"]
+		if hv.length() > 0.01:
+			var h_local := global_basis.inverse() * hv.normalized()
+			_flinch.hit(h_local, float(info.get("impact", 1.0)) * clampf(pow(60.0 / mass, 1.0 / 3.0), 0.3, 1.5))
 	var col := Color(1, 1, 1)
 	if element == Combat.Element.FIRE:
 		col = Color(1, 0.55, 0.2)
@@ -862,6 +871,11 @@ func _drive_anim(delta: float) -> void:
 		_exag.amount = lerpf(_exag.amount, ex, 1.0 - exp(-12.0 * delta))
 
 
+var mass := 60.0
+var resistance := 0.0
+var _flinch: Flinch
+
+
 ## [bone, child bone, radius (m, in the model's scale), region, damage x]
 const HURTBOXES := [
 	["head", "", 0.22, "head", 1.2], ["chest", "head", 0.26, "torso", 1.0], ["hips", "chest", 0.24, "torso", 1.0],
@@ -890,6 +904,10 @@ func _build_visual() -> void:
 	_skel = look["skel"]
 	# where the blade can land (Hurtbox, bone-attached; movement collider apart)
 	Hurtbox.add_to_skeleton(self, _skel, HURTBOXES, 1.0)
+	# mass grows with the cube of size: a walker or the King barely moves
+	mass = CombatMath.mass_for_scale(visual_scale / DEFAULT_VISUAL_SCALE)
+	_flinch = Flinch.new()
+	_skel.add_child(_flinch)
 	head_anchor = BoneAttachment3D.new()
 	(head_anchor as BoneAttachment3D).bone_name = "head"
 	_skel.add_child(head_anchor)
