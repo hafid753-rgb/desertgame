@@ -30,6 +30,7 @@ func _run_all() -> void:
 	await _test_shadow_attacks()
 	await _test_elemental_props()
 	await _test_light_combo()
+	await _test_attack_timeline()
 	await _test_jump_buffer()
 	await _test_posture()
 	await _test_apex_hang()
@@ -92,10 +93,12 @@ func _test_elemental_props() -> void:
 
 func _test_light_combo() -> void:
 	await _reset(Vector3(0, 0, -1.6))
+	# one press per swing, at the new cadence: each attack chains only from
+	# its combo window (~0.6 s in), as in Dark Souls
 	for i in 3:
 		await _tap("attack", 3)
-		await _frames(9)
-	await _frames(40)
+		await _frames(33)
+	await _frames(60)
 	_check("light combo 10+11+18 = 39 damage", is_equal_approx(jinn.damage_taken_total, 39.0), "got %.1f" % jinn.damage_taken_total)
 
 
@@ -642,6 +645,49 @@ func _test_jinn_enchantment_rule() -> void:
 
 
 # --- Helpers ----------------------------------------------------------------
+
+## Attack timeline (docs/COMBAT_PLAN.md step 1): commitment and weight.
+func _test_attack_timeline() -> void:
+	# data: every attack carries the full timeline; light cycles sit between a
+	# DS3 straight sword (0.633 s) and a greatsword (1.02 s); heavy costs more
+	var ok := true
+	for a in Player.COMBO + [Player.HEAVY_ATTACK]:
+		for k in ["windup", "active", "recovery", "cost", "root", "combo_open", "cancel_open", "turn", "mv", "posture", "hyper"]:
+			if not a.has(k):
+				ok = false
+	_check("every attack has the full timeline", ok, "")
+	var c0: Dictionary = Player.COMBO[0]
+	var cyc := float(c0["windup"]) + float(c0["active"]) + float(c0["recovery"])
+	_check("light cycle between DS3 straight sword and greatsword", cyc > 0.633 and cyc < 1.02, "%.2f s" % cyc)
+	_check("heavy needs much more stamina than light", float(Player.HEAVY_ATTACK["cost"]) >= 1.8 * float(c0["cost"]), "")
+	_check("turn angle maths: 90 deg left", absf(Player.attack_turn_angle(Vector3.FORWARD, Vector3.LEFT) - PI * 0.5) < 1e-4, "")
+	# no instant 180: a target straight behind is turned toward gradually
+	await _reset(Vector3(0, 0, 1.8))
+	player.lock_target = jinn
+	var y0 := player.rotation.y
+	await _tap("attack", 2)
+	await _frames(3)
+	var turned := absf(angle_difference(y0, player.rotation.y))
+	_check("an attack cannot snap 180 deg to its target", turned < deg_to_rad(60.0), "%.0f deg in 5 frames" % rad_to_deg(turned))
+	await _frames(70)
+	# commitment: a roll pressed in the active frames does not cancel them
+	await _reset(Vector3(0, 0, -1.6))
+	await _tap("attack", 2)
+	while player.state == Player.State.ATTACK and player.state_time < float(player.current_attack["windup"]) + 0.03:
+		await _frames(1)
+	await _tap("dodge", 2)
+	_check("no roll during the active frames", player.state == Player.State.ATTACK, player.state_name())
+	await _frames(70)
+	# hyperarmour: the heavy swing is not interrupted by a hit in its window
+	await _reset(Vector3(0, 0, -1.6))
+	player.stamina = 100.0
+	player.current_attack = Player.HEAVY_ATTACK
+	player._enter(Player.State.ATTACK)
+	player.state_time = 0.3
+	var r := player.receive_attack({"damage": 5.0}, jinn)
+	_check("heavy hyperarmour absorbs the interruption", r == "hyperarmour" and player.state == Player.State.ATTACK, r)
+	await _frames(90)
+
 
 func _reset(jinn_offset: Vector3) -> void:
 	for j in get_tree().get_nodes_in_group("jinn"):

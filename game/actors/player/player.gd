@@ -36,7 +36,7 @@ const PERFECT_DODGE_WINDOW := 0.22
 const COUNTER_TIME := 1.0
 const DODGE_TIME := 0.42
 const DODGE_SPEED := 9.0
-const DODGE_COST := 20.0
+const DODGE_COST := 18.0
 const IFRAME_START := 0.03
 const IFRAME_END := 0.43            # DS3: a roll grants 12 i-frames = 0.4 s
 ## DS3 stamina: 1 point is enough to act; an action may drive it to -60, and
@@ -82,14 +82,38 @@ const SURF_MAX := 21.0
 const SURF_FRICTION := 0.22
 const SURF_STEER := 2.2
 
+## Attack timeline (docs/COMBAT_PLAN.md). Every attack is one record and the
+## single source of truth: phases in seconds (windup -> active -> recovery),
+## when the combo may continue (combo_open, fraction of recovery), when a roll
+## may cancel it (cancel_open), how fast he may still turn in each phase
+## (turn: deg/s for [anticipation, windup, active, recovery]), the stamina, the
+## motion value (mv), posture damage, root motion (metres travelled through
+## windup + active) and the hyperarmour window (seconds into the attack).
+## Timing anchor: Dark Souls III's own animation data (heyobi/ds3-frame-dps):
+## a chained straight-sword R1 cycles in 0.633 s, a greatsword's in ~1.02 s;
+## the oversized takouba sits between them (~0.8 s per light attack).
 const COMBO: Array[Dictionary] = [
-	{"windup": 0.10, "active": 0.10, "recovery": 0.26, "damage": 10.0, "range": 2.3, "arc": 110.0, "cost": 7.0, "lunge": 2.5, "stagger": 0},
-	# stab: narrow, long reach, deep lunge
-	{"windup": 0.10, "active": 0.10, "recovery": 0.28, "damage": 11.0, "range": 3.2, "arc": 50.0, "cost": 7.0, "lunge": 4.5, "stagger": 0},
-	# spinning sweep finisher: hits all around
-	{"windup": 0.16, "active": 0.14, "recovery": 0.42, "damage": 18.0, "range": 2.7, "arc": 360.0, "cost": 10.0, "lunge": 2.5, "stagger": 1},
+	# horizontal sweep
+	{"windup": 0.28, "active": 0.14, "recovery": 0.36, "damage": 10.0, "range": 2.3, "arc": 110.0, "cost": 16.0,
+		"root": 0.45, "combo_open": 0.45, "cancel_open": 0.5, "turn": [540.0, 240.0, 45.0, 120.0],
+		"mv": 1.0, "posture": 1.0, "hyper": [], "lunge": 0.0, "stagger": 0},
+	# thrust: narrow, long reach
+	{"windup": 0.30, "active": 0.10, "recovery": 0.45, "damage": 11.0, "range": 3.2, "arc": 50.0, "cost": 18.0,
+		"root": 0.7, "combo_open": 0.45, "cancel_open": 0.5, "turn": [540.0, 200.0, 30.0, 120.0],
+		"mv": 1.15, "posture": 1.2, "hyper": [], "lunge": 0.0, "stagger": 0},
+	# spinning cut
+	{"windup": 0.32, "active": 0.16, "recovery": 0.50, "damage": 18.0, "range": 2.7, "arc": 360.0, "cost": 20.0,
+		"root": 0.4, "combo_open": 0.5, "cancel_open": 0.55, "turn": [480.0, 180.0, 60.0, 100.0],
+		"mv": 1.2, "posture": 1.5, "hyper": [], "lunge": 0.0, "stagger": 1},
 ]
-const HEAVY_ATTACK: Dictionary = {"windup": 0.22, "active": 0.14, "recovery": 0.5, "damage": 32.0, "range": 2.8, "arc": 160.0, "cost": 18.0, "lunge": 5.0, "stagger": 2}
+# overhead heavy: long readable windup, hyperarmour through the swing
+const HEAVY_ATTACK: Dictionary = {"windup": 0.55, "active": 0.18, "recovery": 0.62, "damage": 32.0, "range": 2.8, "arc": 160.0,
+	"cost": 30.0, "root": 0.8, "combo_open": 1.0, "cancel_open": 0.6, "turn": [360.0, 150.0, 20.0, 90.0],
+	"mv": 1.7, "posture": 2.5, "hyper": [0.15, 0.75], "lunge": 0.0, "stagger": 2}
+# a fully charged heavy: the charge was the anticipation, so a short windup
+const CHARGED_HEAVY_T := 0.6
+const CHARGED_EXTRA_COST := 10.0
+const CHARGED_MV := 2.6
 
 @export var species_id: String = "cat"
 ## Journey mode (the Mauritanian Sahara single-player demo): the boy model,
@@ -388,6 +412,10 @@ func receive_attack(atk: Dictionary, attacker: Node3D) -> String:
 		announced.emit("GUARD BROKEN", Color(1, 0.5, 0.4))
 		return "guard_break"
 
+	if in_hyperarmour():
+		# hyperarmour: the blow lands but does not interrupt the swing
+		_take_damage(dmg, -to_attacker * 0.3, 0.0)
+		return "hyperarmour"
 	_take_damage(dmg, -to_attacker * float(atk.get("knockback", 3.0)), float(atk.get("stun", 0.4)))
 	return "hit"
 
@@ -398,6 +426,26 @@ func toggle_lock() -> void:
 		return
 	var cands := _lock_candidates()
 	_set_lock(cands[0] if not cands.is_empty() else null)
+
+
+## Lock onto the nearest other candidate on one side of the screen
+## (side = -1 left, +1 right), from a stick flick or a swipe.
+func switch_target(side: float) -> void:
+	if camera_rig == null or lock_target == null:
+		return
+	var cam := camera_rig.camera
+	var cur_x := cam.unproject_position(lock_target.global_position).x
+	var best: Node3D = null
+	var best_dx := 1e9
+	for c in _lock_candidates():
+		if c == lock_target or cam.is_position_behind(c.global_position):
+			continue
+		var dx: float = (cam.unproject_position(c.global_position).x - cur_x) * side
+		if dx > 4.0 and dx < best_dx:
+			best_dx = dx
+			best = c
+	if best:
+		_set_lock(best)
 
 
 func cycle_target() -> void:
@@ -561,7 +609,7 @@ func _handle_input(e: Dictionary) -> void:
 				attack_press_time = now
 				_on_attack_pressed()
 			elif state == State.HEAVY_CHARGE:
-				_start_attack(HEAVY_ATTACK, true)
+				_start_attack(_heavy_release(state_time), true)
 		"dodge":
 			dodge_held = pressed
 			if pressed:
@@ -675,7 +723,9 @@ func _on_dodge_pressed() -> void:
 		State.MOVE, State.HEAVY_CHARGE:
 			_start_guard()
 		State.ATTACK:
-			if state_time >= float(current_attack["windup"]) + float(current_attack["active"]):
+			var strike := float(current_attack["windup"]) + float(current_attack["active"])
+			var rec_u := (state_time - strike) / maxf(float(current_attack["recovery"]), 0.001)
+			if state_time >= strike and rec_u >= float(current_attack.get("cancel_open", 0.5)):
 				_start_guard()
 			else:
 				buffered_dodge_t = now
@@ -828,6 +878,23 @@ func _tick_move(delta: float) -> Vector3:
 	return h
 
 
+## The heavy released after holding `held` seconds: a full charge swaps the
+## windup for the charge itself and hits harder (and costs more).
+func _heavy_release(held: float) -> Dictionary:
+	var a := HEAVY_ATTACK.duplicate()
+	if held >= CHARGED_HEAVY_T:
+		a["windup"] = 0.3
+		a["mv"] = CHARGED_MV
+		a["damage"] = float(a["damage"]) * CHARGED_MV / float(HEAVY_ATTACK["mv"])
+		a["posture"] = 4.0
+		a["cost"] = float(a["cost"]) + CHARGED_EXTRA_COST
+		a["hyper"] = [0.0, 0.5]
+	return a
+
+
+var _aim_node: Node3D = null
+
+
 func _start_attack(atk: Dictionary, heavy: bool) -> void:
 	var cost: float = atk["cost"]
 	if stamina < 1.0:
@@ -842,25 +909,51 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 	is_heavy = heavy
 	attack_hit_done = false
 	queued_attack = false
-	_soft_aim()
+	# no snap: the attack turns toward its target at a bounded rate (_tick_attack)
+	_aim_node = _aim_candidate()
 	_enter(State.ATTACK)
 	Juice.play("swing", global_position, 0.8 if heavy else 1.0 + combo_step * 0.08)
 	PerfLogger.record_latency(last_input_usec)
 
 
-func _tick_attack(_delta: float) -> Vector3:
+func _tick_attack(delta: float) -> Vector3:
 	var windup: float = current_attack["windup"]
 	var active: float = current_attack["active"]
 	var recovery: float = current_attack["recovery"]
+	var strike := windup + active
+	# commitment: bounded turning, fast in the anticipation, almost none
+	# while the blade is live: dyaw = clamp(theta, -w dt, +w dt)
+	var turn: Array = current_attack.get("turn", [540.0, 240.0, 45.0, 120.0])
+	var w: float = turn[0] if state_time < windup * 0.3 else (turn[1] if state_time < windup else (turn[2] if state_time < strike else turn[3]))
+	var want := Vector3.ZERO
+	if _aim_node and is_instance_valid(_aim_node) and not (_aim_node.has_method("is_dead") and _aim_node.is_dead()):
+		want = Combat.flat(_aim_node.global_position - global_position)
+	elif _move_vector().length() > 0.3:
+		want = _move_vector()
+	if want.length() > 0.05:
+		rotation.y += clampf(attack_turn_angle(_forward(), want.normalized()), -deg_to_rad(w) * delta, deg_to_rad(w) * delta)
+	# root motion: the body travels `root` metres through windup + active on a
+	# smooth velocity profile (6u(1-u)/T), stopping short at sword reach
 	var h := Vector3.ZERO
-	if state_time < windup + active:
-		var lunge: float = current_attack["lunge"]
-		h = _forward() * lunge * (1.0 - state_time / (windup + active))
+	var root: float = current_attack.get("root", 0.0)
+	if state_time < strike and root > 0.0:
+		var u := state_time / strike
+		var spd := root * 6.0 * u * (1.0 - u) / strike
+		if _aim_node and is_instance_valid(_aim_node):
+			var gap := Combat.flat(_aim_node.global_position - global_position).length() - float(_aim_node.get("radius") if _aim_node.get("radius") != null else 0.5)
+			spd *= clampf((gap - 1.0) / 0.6, 0.0, 1.0)
+		h = _forward() * spd
 	if not attack_hit_done and state_time >= windup:
 		attack_hit_done = true
 		_melee_hit(current_attack)
-	if state_time >= windup + active:
-		if queued_attack and not is_heavy and combo_step < COMBO.size() - 1:
+	var rec_u := (state_time - strike) / maxf(recovery, 0.001)
+	if state_time >= strike:
+		# a roll pressed earlier waits for the cancel window (still buffered)
+		if rec_u >= float(current_attack.get("cancel_open", 0.5)) and now - buffered_dodge_t <= 0.35:
+			buffered_dodge_t = -10.0
+			_start_guard() if dodge_held else _start_dodge()
+			return h
+		if queued_attack and not is_heavy and combo_step < COMBO.size() - 1 and rec_u >= float(current_attack.get("combo_open", 0.45)):
 			combo_step += 1
 			queued_attack = false
 			_start_attack(COMBO[combo_step], false)
@@ -868,10 +961,39 @@ func _tick_attack(_delta: float) -> Vector3:
 		if attack_held and not is_heavy and now - attack_press_time >= HEAVY_HOLD:
 			_enter(State.HEAVY_CHARGE)
 			return h
-	if state_time >= windup + active + recovery:
+	if state_time >= strike + recovery:
 		queued_attack = false
 		_enter(State.MOVE)
 	return h
+
+
+## Signed angle from `fwd` to `to` about +Y (both flat, unit):
+## theta = atan2((fwd x to) . up, fwd . to)
+static func attack_turn_angle(fwd: Vector3, to: Vector3) -> float:
+	return atan2(fwd.cross(to).dot(Vector3.UP), fwd.dot(to))
+
+
+## True while the current attack's hyperarmour window is open.
+func in_hyperarmour() -> bool:
+	if state != State.ATTACK:
+		return false
+	var hy: Array = current_attack.get("hyper", [])
+	return hy.size() == 2 and state_time >= float(hy[0]) and state_time <= float(hy[1])
+
+
+## Who an attack would turn toward: the lock target, else the nearest jinn
+## within 3.5 m in a 150 deg cone ahead.
+func _aim_candidate() -> Node3D:
+	if lock_target and is_instance_valid(lock_target):
+		return lock_target
+	var best: Node3D = null
+	var best_d := 3.5
+	for j in _jinn_in_reach():
+		var to := Combat.flat(j.global_position - global_position)
+		if to.length() < best_d and _forward().angle_to(to.normalized()) < deg_to_rad(75.0):
+			best_d = to.length()
+			best = j
+	return best
 
 
 ## The blade carries the chosen element only for Water and Earth; those are
@@ -1546,6 +1668,8 @@ func _take_damage(amount: float, knock: Vector3, stun: float) -> void:
 		died.emit()
 		announced.emit("Defeated", Color(1, 0.4, 0.4))
 		return
+	if stun <= 0.0 and state == State.ATTACK:
+		return          # hyperarmour: the swing carries on
 	hitstun_time = stun
 	charge_cancelled = true
 	_enter(State.HITSTUN)
@@ -1947,12 +2071,11 @@ func _surface_type() -> String:
 
 ## The oversized takouba: slower wind-up and recovery, more reach and damage.
 func _heavy_sword(atk: Dictionary) -> Dictionary:
+	# the table's timings and costs are already the takouba's (COMBO doc);
+	# only its reach and bite are larger than the village sword's
 	var a := atk.duplicate()
-	a["windup"] = float(atk["windup"]) * 1.35
-	a["recovery"] = float(atk["recovery"]) * 1.25
 	a["damage"] = float(atk["damage"]) * 1.4
 	a["range"] = float(atk["range"]) * 1.2
-	a["cost"] = float(atk["cost"]) * 1.15
 	return a
 
 

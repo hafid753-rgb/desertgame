@@ -47,6 +47,8 @@ const SHAKE_MAX_OFFSET := 0.18  # m at full trauma
 ## sound instead. The trauma model stays in place behind this switch.
 var shake_enabled := false
 var speed_blur: SpeedBlur
+var _flick_armed := true
+var _swipe_acc := 0.0
 ## blur ramps in between these speeds (m/s): a run (~6) stays sharp, the
 ## surf at 30 km/h starts streaking, 120 km/h is the full shutter
 const BLUR_FROM := 8.0
@@ -92,6 +94,21 @@ func _process(delta: float) -> void:
 			yaw = lerp_angle(yaw, Combat.yaw_for(to), 1.0 - exp(-7.0 * delta))
 		pitch = lerpf(pitch, -0.32, 1.0 - exp(-4.0 * delta))
 		pitch -= look.y * TOUCH_SENS * 0.3
+		# switch target: a flick of the camera stick or a sideways swipe
+		# picks the next enemy on that side of the screen
+		var flick := 0.0
+		if absf(stick.x) > 0.8 and _flick_armed:
+			flick = signf(stick.x)
+			_flick_armed = false
+		elif absf(stick.x) < 0.3:
+			_flick_armed = true
+		_swipe_acc += look.x
+		if absf(_swipe_acc) > 70.0:
+			flick = signf(_swipe_acc)
+			_swipe_acc = 0.0
+		_swipe_acc = move_toward(_swipe_acc, 0.0, 120.0 * delta)
+		if flick != 0.0 and follow.has_method("switch_target"):
+			follow.switch_target(flick)
 	else:
 		yaw -= look.x * TOUCH_SENS + stick.x * STICK_RATE * delta
 		pitch -= look.y * TOUCH_SENS + stick.y * STICK_RATE * 0.6 * delta
