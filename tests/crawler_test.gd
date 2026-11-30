@@ -88,6 +88,18 @@ func _ready() -> void:
 	_check("its legs step (procedural gait)", stepped > 5, "%d step-frames" % stepped)
 	_check("alternating gait: the two leg sets never lift together", not both, "")
 	_check("planted feet stand on the ground", max_planted_y < 0.08, "max |y| %.3f" % max_planted_y)
+	# spider knees arch ABOVE the line from hip to ankle (not under the body)
+	var bx: Transform3D = cr._body.global_transform
+	var hip: Vector3 = bx * cr._hips[0]
+	var foot: Vector3 = cr._feet[0]
+	var mid_y := (hip.y + foot.y) * 0.5
+	var to := foot - hip
+	var dist := clampf(to.length(), 0.05, InkCrawler.THIGH + InkCrawler.SHIN - 0.01)
+	var ca := clampf((InkCrawler.THIGH * InkCrawler.THIGH + dist * dist - InkCrawler.SHIN * InkCrawler.SHIN) / (2.0 * InkCrawler.THIGH * dist), -1.0, 1.0)
+	var out := Vector3(foot.x - cr.global_position.x, 0, foot.z - cr.global_position.z).normalized()
+	var axis := to.normalized().cross((cr._up + out * 0.25).normalized()).normalized()
+	var knee := hip + to.normalized().rotated(axis, acos(ca)) * InkCrawler.THIGH
+	_check("spider knees arch above the hip-foot line", knee.y > mid_y, "knee y %.2f vs mid %.2f" % [knee.y, mid_y])
 	_check("it crouches first (readable anticipation)", saw_crouch, "")
 	_check("then throws itself at the boy", saw_leap, "")
 	_check("the leap hits a boy who stays put", hits >= 1, "%d hits" % hits)

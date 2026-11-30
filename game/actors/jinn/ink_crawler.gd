@@ -378,7 +378,9 @@ func _draw_legs() -> void:
 		var axis := dir.cross(pole).normalized()
 		if axis.length() < 0.1:
 			axis = global_basis.x
-		var knee := hip + dir.rotated(axis, -a) * THIGH
+		# rotating dir about (dir x pole) by +a turns it TOWARD the pole
+		# (right-hand rule): the knee rises above the hip-ankle line
+		var knee := hip + dir.rotated(axis, a) * THIGH
 		_stroke(cam, hip, knee, 0.05, 0.034, _up * 0.03)
 		_stroke(cam, knee, ankle, 0.032, 0.018, out * 0.025)
 		_stroke(cam, ankle, foot, 0.018, 0.003, Vector3.ZERO)
