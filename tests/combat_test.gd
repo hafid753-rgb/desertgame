@@ -129,7 +129,17 @@ func _test_posture() -> void:
 	var hp0: float = jinn.hp
 	jinn.take_damage({"amount": 10.0, "element": Combat.Element.WATER, "melee": true, "from": player.global_position})
 	_check("deathblow on a broken jinn takes >= 35% max hp", hp0 - jinn.hp >= jinn.max_hp * 0.35 - 0.01 and not jinn.broken, "dealt %.1f" % (hp0 - jinn.hp))
+	await _frames(170)     # let the broken stagger end
+	jinn.max_posture = 100.0
+	jinn.posture = 0.0
+	await _frames(3)
+	var cold: Color = jinn._eye_mat.albedo_color
+	jinn.posture = 90.0
+	await _frames(3)
+	var hot: Color = jinn._eye_mat.albedo_color
+	_check("rings heat toward white-hot as posture fills", hot.b > cold.b + 0.3 and hot.r >= cold.r, "%s -> %s" % [cold, hot])
 	jinn.max_posture = 0.0
+	jinn.posture = 0.0
 
 
 func _test_delayed_strike() -> void:

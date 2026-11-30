@@ -38,7 +38,8 @@ in this pass) or **[next]** (recommended).
    (100) and the Jinn King (160): a parry adds 34, a heavy blow 18, a
    light hit 4; it drains after 2.5 s without hits. Full = "BROKEN", a
    2.6 s stagger, and the next blade hit is a deathblow (×3, at least 35%
-   of max HP). Shades stay HP-only.
+   of max HP). Shades stay HP-only. **[done now]** posture is readable:
+   the golden rings heat toward white-hot and spin faster as it fills.
 6. **Hitstop holds both bodies on the hit pose.** God of War holds Kratos
    and the target on the first frame of the hit pose. Fighting games made
    hitstop universal. Suggested length: 40–60 ms, or 1–3 frames on big

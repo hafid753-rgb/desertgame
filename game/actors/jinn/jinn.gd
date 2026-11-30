@@ -108,6 +108,7 @@ var _rng := RandomNumberGenerator.new()
 var _arm_r: Node3D
 var _arm_l: Node3D
 var _gold_rings: Array[Node3D] = []
+var _ring_gold := Color(1.0, 0.8, 0.3)
 var _wisps: CPUParticles3D
 ## Golden rings orbiting the smoke (the King has more).
 var ring_count: int = 3
@@ -726,7 +727,13 @@ func _animate(delta: float) -> void:
 		eye_col = Color(1, 1, 1).lerp(attacks[current]["color"], tel_p)
 	for e in _eyes:
 		((e as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = eye_col
-	JinnLook.spin(_gold_rings, delta, tel_p if state == S.TELEGRAPH else (0.6 if state == S.ATTACK else 0.0))
+	# posture you can read: the golden rings heat toward white-hot and spin
+	# faster as posture fills (big jinn only); broken = they gutter dark
+	var pf := posture / max_posture if max_posture > 0.0 else 0.0
+	if max_posture > 0.0 and (state == S.IDLE or state == S.CHASE or state == S.CIRCLE or state == S.RECOVER):
+		_eye_mat.albedo_color = _ring_gold.lerp(Color(1.7, 1.5, 1.15), pf * pf)
+	var excite := tel_p if state == S.TELEGRAPH else (0.6 if state == S.ATTACK else 0.0)
+	JinnLook.spin(_gold_rings, delta, maxf(excite, pf * 0.45))
 
 
 func _jplay(clip: String, blend: float = 0.2, speed: float = 1.0) -> void:
@@ -800,6 +807,7 @@ func _build_visual() -> void:
 	_smoke_mat = look["smoke_mat"]
 	# _eye_mat drives the golden rings: they carry the attack colours.
 	_eye_mat = look["ring_mat"]
+	_ring_gold = _eye_mat.albedo_color
 	_gold_rings = look["rings"]
 	_wisps = look["wisps"]
 	_emitters = look["emitters"]
