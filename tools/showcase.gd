@@ -29,12 +29,23 @@ func _ready() -> void:
 	fade.color = Color(0, 0, 0, 1)
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fl.add_child(fade)
-	await _kasbah()
-	await _surf()
-	print("SHOW after surf deaths=%d" % int(p.stats.get("deaths", 0)))
-	await _crawlers()
-	await _duel()
-	await _ending()
+	# `-- only=crawlers,duel` renders chosen sections (previews)
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("only="):
+			only = a.substr(5)
+	var on := func(n: String) -> bool: return only == "" or n in only.split(",")
+	if on.call("kasbah"):
+		await _kasbah()
+	if on.call("surf"):
+		await _surf()
+		print("SHOW after surf deaths=%d" % int(p.stats.get("deaths", 0)))
+	if on.call("crawlers"):
+		await _crawlers()
+	if on.call("duel"):
+		await _duel()
+	if on.call("ending"):
+		await _ending()
 	get_tree().quit()
 
 
@@ -49,9 +60,11 @@ func _kasbah() -> void:
 	j.day_night.skip_to(0.66)
 	var cc: Vector3 = j.world.citadel_center()
 	_place(cc.x + 40, cc.z - 60, 0.0)
+	_orbit(cc + Vector3(0, 9, 0), 52.0, 14.0, -2.2, -1.2, 8.4)
+	await _wait(0.4)                # the orbit camera owns the frame first
 	_fade(0.0, 1.0)
 	_caption("The kasbah", "a town climbing its hill, mud brick on eroded sandstone")
-	await _orbit(cc + Vector3(0, 9, 0), 52.0, 14.0, -2.2, -1.2, 8.0)
+	await _wait(8.0)
 	await _fade(1.0, 0.5)
 
 
@@ -96,12 +109,15 @@ func _crawlers() -> void:
 			# the others wait far off (they sleep beyond 40 m)
 			(c as Node3D).global_position = _ground(kc.x + 200.0, kc.z, 0.4)
 			(c as InkCrawler).home = (c as Node3D).global_position
-	_chase(0.3, -0.32, 6.2)
+	# side-on and high: the leaps cross the frame, never the lens
+	_chase(PI * 0.5, -0.42, 8.0)
 	_fade(0.0, 0.5)
 	_caption("Ink crawlers", "procedural legs; they throw themselves at you")
 	for i in mini(2, cr.size()):
 		var c: InkCrawler = cr[i]
-		var at := spot + Vector3(-3.0 + 6.0 * i, 0, -7.0)
+		if i > 0:
+			await _wait(0.8)
+		var at := p.global_position + Vector3(0.0, 0, -7.0)
 		c.global_position = _ground(at.x, at.z, 0.4)
 		c.home = c.global_position
 		await _one_crawler(c, i == 1)
@@ -110,34 +126,36 @@ func _crawlers() -> void:
 
 
 func _one_crawler(c: InkCrawler, use_sign: bool) -> void:
+	# a reactive bot on the real controls: answer every crouch (roll out of
+	# the leap's line, or the Fire sign), punish only while it lies open,
+	# otherwise keep a leap's length away
 	var tt := 0.0
-	var answered := false
-	while tt < 12.0 and is_instance_valid(c) and not c.is_dead():
+	var signed := false
+	while tt < 16.0 and is_instance_valid(c) and not c.is_dead():
 		var bd: float = Combat.flat(c.global_position - p.global_position).length()
 		_face(c.global_position)
-		if c.mode == InkCrawler.C.CROUCH and not answered:
-			answered = true
-			if use_sign and bd < 4.5:
+		if c.mode == InkCrawler.C.CROUCH and p.state == Player.State.MOVE:
+			if use_sign and not signed and bd < 5.0:
+				signed = true
 				await _press("sign")            # breaks the crouch
-				await _wait(1.0)
+				await _wait(0.9)
 			else:
-				await _wait(0.3)
-				GameInput.touch_move = Vector2(1, 0)
-				await _press("dodge")           # out of the leap's line
-				await _wait(0.55)
+				await _wait(0.2)
+				GameInput.touch_move = Vector2(0, -1)   # across the leap, away from the lens
+				await _press("dodge")
+				await _wait(0.5)
 				GameInput.touch_move = Vector2.ZERO
-		elif c.mode == InkCrawler.C.RECOVER or (answered and bd < 2.5):
-			# it lies open: close in and bring the overhead heavy down on it
-			if bd > 1.1:
+		elif c.mode == InkCrawler.C.RECOVER or (c.mode == InkCrawler.C.STALK and c._cool > 0.6 and bd < 3.0):
+			# it lies open: close in and cut
+			if bd > 1.2:
 				_steer(c.global_position - p.global_position)
 			else:
 				GameInput.touch_move = Vector2.ZERO
 				if p.state == Player.State.MOVE:
-					GameInput.press("attack")
-					await _wait(0.95)
-					GameInput.release("attack")
-					await _wait(1.0)
-		elif bd > 4.0 and not answered:
+					await _press("attack")
+		elif bd < 3.2 and c.mode == InkCrawler.C.STALK:
+			_steer(p.global_position - c.global_position)   # give it room
+		elif bd > 6.0:
 			_steer(c.global_position - p.global_position)
 		else:
 			GameInput.touch_move = Vector2.ZERO

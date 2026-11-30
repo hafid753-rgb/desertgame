@@ -38,6 +38,8 @@ const LEAP_ANGLE := deg_to_rad(34.0)
 const SENSE := 13.0
 const LEAP_RANGE := 5.5
 const HP := 16.0               # two clean cuts of the takouba (CombatMath: ~6-9 each)
+const CONTACT_D := 0.75         # m: its body radius + the boy's
+const STANDOFF := 1.6           # m: inside this it backs off to leap again
 const SLEEP_D := 40.0           # m: beyond this an idle crawler sleeps
 
 var radius := 0.5
@@ -248,6 +250,10 @@ func _physics_process(delta: float) -> void:
 				mode = C.CROUCH
 				_t = 0.0
 				state = Jinn.S.TELEGRAPH
+			elif d < STANDOFF:
+				# too close to spring: give ground, sidling (it needs the run-up)
+				var side := to_p.normalized().cross(Vector3.UP) * 0.7
+				want = (-to_p.normalized() + side).normalized() * SPEED * 0.5
 			else:
 				# close in, circling a little (never straight like a machine)
 				var side := to_p.normalized().cross(Vector3.UP) * sin(_t * 1.3) * 0.6
@@ -257,7 +263,10 @@ func _physics_process(delta: float) -> void:
 			if d < 1e8:
 				rotation.y = lerp_angle(rotation.y, Combat.yaw_for(to_p), 1.0 - exp(-10.0 * delta))
 			if _t >= CROUCH_T:
+				# aim at contact, not at his centre: bodies meet at CONTACT_D
 				var target := _player.global_position
+				if d > CONTACT_D:
+					target -= to_p / d * CONTACT_D
 				_leap_from = global_position
 				_leap_v = leap_velocity(_leap_from, target)
 				_leap_T = Ballistic.flight_time(_leap_from, target, LEAP_ANGLE)
@@ -284,6 +293,9 @@ func _physics_process(delta: float) -> void:
 	elif mode != C.LEAP:
 		_vel = Vector3.ZERO
 	if mode != C.LEAP:
+		# two bodies never share space: push out to the contact distance
+		if d < CONTACT_D and d > 1e-4:
+			global_position -= to_p / d * (CONTACT_D - d)
 		_settle_body(delta)
 	_legs(delta)
 
