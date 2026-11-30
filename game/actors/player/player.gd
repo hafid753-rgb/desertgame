@@ -25,7 +25,7 @@ const SPRINT_MULT := 1.55
 const SPRINT_DELAY := 0.5
 const SPRINT_COST := 14.0
 const BASE_STAMINA := 100.0
-const STAMINA_REGEN := 34.0
+const STAMINA_REGEN := 45.0        # DS3: 45 per second
 const STAMINA_DELAY := 0.7
 const INPUT_BUFFER := 0.10
 const TAP_MAX := 0.18
@@ -38,7 +38,19 @@ const DODGE_TIME := 0.42
 const DODGE_SPEED := 9.0
 const DODGE_COST := 20.0
 const IFRAME_START := 0.03
-const IFRAME_END := 0.32
+const IFRAME_END := 0.43            # DS3: a roll grants 12 i-frames = 0.4 s
+## DS3 stamina: 1 point is enough to act; an action may drive it to -60, and
+## you cannot act again until it is back above 0 (same regen rate).
+const STAMINA_FLOOR := -60.0
+## DS3: hits landed during the enemy's active frames do +30%.
+const COUNTER_HIT := 1.3
+## Critical attacks (DS3 ripostes / backstabs). The sheet gives the mechanism
+## (a weapon-specific critical multiplier), not one number: ~3x the heavy
+## blow for a riposte and ~2.5x for a backstab (straight-sword class).
+const RIPOSTE: Dictionary = {"windup": 0.28, "active": 0.14, "recovery": 0.62, "damage": 96.0, "range": 2.8, "arc": 360.0, "cost": 0.0, "lunge": 2.0, "stagger": 2}
+const BACKSTAB: Dictionary = {"windup": 0.24, "active": 0.14, "recovery": 0.55, "damage": 80.0, "range": 2.0, "arc": 360.0, "cost": 0.0, "lunge": 1.5, "stagger": 2}
+const RIPOSTE_RANGE := 2.6
+const BACKSTAB_RANGE := 1.7
 const LOCK_RANGE := 18.0
 const VERTICAL_REACH := 1.8
 
@@ -160,6 +172,8 @@ var climb_velocity: Vector3 = Vector3.ZERO
 ## Climbing on something that moves (Shadow of the Colossus: the walker jinn
 ## is a level): the boy is carried by the body's motion each frame.
 var climb_carrier: Node3D = null
+## The jinn a riposte / backstab is aimed at (only it takes the critical).
+var critical_target: Node3D = null
 var _carrier_xf := Transform3D.IDENTITY
 var _stab_cd := 0.0
 var _carrier_vel := Vector3.ZERO
@@ -274,6 +288,8 @@ func is_charging() -> bool:
 
 
 func is_invulnerable() -> bool:
+	if state == State.ATTACK and critical_target != null:
+		return true             # DS: ripostes and backstabs cannot be interrupted
 	if state == State.DODGE:
 		return state_time >= IFRAME_START and state_time <= IFRAME_END
 	if state == State.MOBILITY:
@@ -599,7 +615,40 @@ func _handle_input(e: Dictionary) -> void:
 				next_species()
 
 
+## DS3 critical attacks: a riposte on a parried jinn in front of you, or a
+## backstab on one that is not attacking with its back to you.
+func _try_critical() -> bool:
+	if stamina <= 0.0:
+		return false
+	for j in _jinn_in_reach():
+		var to: Vector3 = Combat.flat(j.global_position - global_position)
+		var d := to.length()
+		var jf: Vector3 = Combat.flat(-(j as Node3D).global_basis.z).normalized()
+		var kind := ""
+		if j.riposte_open and d < RIPOSTE_RANGE + j.radius:
+			kind = "riposte"
+		elif d < BACKSTAB_RANGE + j.radius and jf.dot(-to.normalized()) < -0.7 \
+				and j.state != Jinn.S.ATTACK and j.state != Jinn.S.TELEGRAPH and not j.is_dead():
+			kind = "backstab"
+		if kind == "":
+			continue
+		critical_target = j
+		rotation.y = Combat.yaw_for(to)
+		current_attack = RIPOSTE if kind == "riposte" else BACKSTAB
+		is_heavy = true
+		attack_hit_done = false
+		queued_attack = false
+		_enter(State.ATTACK)
+		stats[kind + "s"] = int(stats.get(kind + "s", 0)) + 1
+		announced.emit("RIPOSTE" if kind == "riposte" else "BACKSTAB", Color(1.0, 0.85, 0.4))
+		Juice.play("swing", global_position, 0.7)
+		return true
+	return false
+
+
 func _on_attack_pressed() -> void:
+	if state in [State.MOVE, State.GUARD] and _try_critical():
+		return
 	if is_charging():
 		var tier := charge_tier()
 		if tier >= 1:
@@ -714,6 +763,8 @@ func _toggle_element() -> void:
 func _enter(s: int) -> void:
 	state = s
 	state_time = 0.0
+	if s != State.ATTACK:
+		critical_target = null
 	if s == State.MOVE:
 		ground_vel = Combat.flat(velocity)
 		combo_step = 0 if not queued_attack else combo_step
@@ -785,6 +836,7 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 		return
 	if journey_mode:
 		atk = _heavy_sword(atk)
+	critical_target = null
 	_spend(cost)
 	current_attack = atk
 	is_heavy = heavy
@@ -829,14 +881,19 @@ func sword_element() -> int:
 
 
 func _melee_hit(atk: Dictionary) -> void:
-	var mult := 1.5 if counter_window > 0.0 else 1.0
+	var mult := 1.5 if counter_window > 0.0 and critical_target == null else 1.0
 	var dmg: float = float(atk["damage"]) * mult
 	var hit_any := false
 	var blade := sword_element()
 	for j in _jinn_in_reach():
+		if critical_target != null and j != critical_target:
+			continue
 		if Combat.in_arc(global_position, _forward(), j.global_position, float(atk["range"]) + j.radius, float(atk["arc"])):
+			var hit_dmg := dmg
+			if critical_target == null and j.state == Jinn.S.ATTACK:
+				hit_dmg *= COUNTER_HIT
 			j.take_damage({
-				"amount": dmg, "element": blade, "from": global_position,
+				"amount": hit_dmg, "element": blade, "from": global_position,
 				"knockback": 5.0 if is_heavy else 1.5, "stagger": int(atk["stagger"]), "counter": counter_window > 0.0, "melee": true,
 				# journey: the old takouba itself cuts smoke (no element, no chill)
 				"chill_seconds": 0.0 if journey_mode else 2.0,
@@ -865,7 +922,7 @@ func _start_guard() -> void:
 
 
 func _start_dodge() -> void:
-	if stamina < 5.0:
+	if stamina <= 0.0:
 		announced.emit("Out of stamina", Color(1, 0.6, 0.5))
 		_enter(State.MOVE)
 		return
@@ -1495,7 +1552,7 @@ func _take_damage(amount: float, knock: Vector3, stun: float) -> void:
 
 
 func _spend(amount: float) -> void:
-	stamina = maxf(0.0, stamina - amount)
+	stamina = maxf(STAMINA_FLOOR, stamina - amount)
 	stamina_delay = STAMINA_DELAY
 	stamina_changed.emit(stamina, max_stamina)
 

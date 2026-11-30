@@ -33,6 +33,7 @@ func _run_all() -> void:
 	await _test_jump_buffer()
 	await _test_posture()
 	await _test_apex_hang()
+	await _test_criticals()
 	await _test_delayed_strike()
 	await _test_heavy_attack()
 	await _test_taking_hit()
@@ -166,6 +167,39 @@ func _test_apex_hang() -> void:
 	_check("holding jump hangs longer at the apex (half gravity)", times[1] > times[0], "tap %d vs hold %d frames" % times)
 
 
+func _test_criticals() -> void:
+	# DS3 riposte: parry, then attack the staggered jinn from the front
+	await _reset(Vector3(0, 0, -1.8))
+	jinn.force_attack("swipe")
+	await _frames(int(jinn.telegraph_time("swipe") * 60.0) - 5)
+	GameInput.press("dodge")
+	await _frames(12)
+	GameInput.release("dodge")
+	_check("a parried jinn is open to a riposte", jinn.riposte_open, jinn.state_name())
+	var hp0: float = jinn.hp
+	await _tap("attack", 2)
+	_check("the riposte is an invincible critical", player.critical_target != null and player.is_invulnerable(), player.state_name())
+	await _frames(60)
+	_check("the riposte deals critical damage (~3x a heavy blow)", hp0 - jinn.hp >= 90.0, "dealt %.0f" % (hp0 - jinn.hp))
+	# DS3 backstab: behind a jinn that is not attacking
+	await _reset(Vector3(0, 0, -1.4))
+	jinn.global_rotation.y = 0.0        # facing away from the player (forward -Z)
+	jinn.ai_enabled = false
+	await _frames(3)
+	var hp1: float = jinn.hp
+	await _tap("attack", 2)
+	await _frames(60)
+	_check("a backstab is a critical (~2.5x)", hp1 - jinn.hp >= 75.0, "dealt %.0f" % (hp1 - jinn.hp))
+	jinn.ai_enabled = true
+	# DS3 stamina: one point is enough, and an action may go below zero
+	await _reset(Vector3(0, 0, -6.0))
+	player.stamina = 3.0
+	await _tap("dodge", 3)
+	await _frames(2)
+	_check("one point of stamina is enough to roll (stamina goes negative)", player.stamina < 0.0, "%.1f" % player.stamina)
+	await _frames(40)
+
+
 func _test_delayed_strike() -> void:
 	await _reset(Vector3(0, 0, -1.6))
 	jinn.delay_chance = 1.0
@@ -246,8 +280,8 @@ func _test_parry() -> void:
 	var before := jinn.damage_taken_total
 	await _tap("attack", 3)
 	await _frames(20)
-	# 10 x1.5 counter x1.25 stagger = 18.75
-	_check("counter attack on staggered jinn deals 18.75", is_equal_approx(jinn.damage_taken_total - before, 18.75), "got %.2f" % (jinn.damage_taken_total - before))
+	# DS3: attacking the parried jinn is a riposte: 96 critical x1.25 stagger
+	_check("attack after a parry is a riposte (96 x1.25 stagger = 120)", is_equal_approx(jinn.damage_taken_total - before, 120.0), "got %.2f" % (jinn.damage_taken_total - before))
 
 
 func _test_dodge_iframes() -> void:
@@ -629,6 +663,10 @@ func _reset(jinn_offset: Vector3) -> void:
 	jinn = Jinn.new()
 	jinn.ai_enabled = false
 	jinn.position = jinn_offset
+	# face the player (DS3 backstabs need its back turned)
+	var to_p := Vector3(-jinn_offset.x, 0, -jinn_offset.z)
+	if to_p.length() > 0.01:
+		jinn.rotation.y = atan2(-to_p.x, -to_p.z)
 	main.add_child(jinn)
 	await _frames(3)
 

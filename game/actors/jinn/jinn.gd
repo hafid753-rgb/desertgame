@@ -139,6 +139,8 @@ var _climb_body: AnimatableBody3D
 var _shake_t := 0.0
 const SHAKE_EVERY := 3.2
 const SHAKE_FOR := 0.9
+## DS3: a parried attacker is open to a riposte for its parry stagger.
+var riposte_open := false
 var max_posture: float = 0.0
 var posture: float = 0.0
 var broken := false
@@ -443,6 +445,8 @@ func _exit_tree() -> void:
 
 
 func _enter(s: int) -> void:
+	if s != S.STAGGER:
+		riposte_open = false
 	state = s
 	state_time = 0.0
 	if s != S.TELEGRAPH and s != S.ATTACK and s != S.RECOVER and s != S.STAGGER:
@@ -676,6 +680,7 @@ func _try_hit(atk: Dictionary) -> void:
 	match last_result:
 		"parried":
 			_stagger(STAGGER_PARRIED)
+			riposte_open = true
 			add_posture(POSTURE_PARRY)
 			knock_velocity = -_forward() * 4.0
 		"deflected":

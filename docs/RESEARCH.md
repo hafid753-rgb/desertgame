@@ -69,6 +69,19 @@ in this pass) or **[next]** (recommended).
    hiding. **[done now]** a posture deathblow restores 18 HP and 35
    stamina, so breaking a big jinn is also how you recover.
 
+9c. **Dark Souls 3's numbers (community mechanics sheet, gastevens).**
+   Stamina regenerates 45/s; 1 point is enough to act and an action may
+   drive it to -60 (no action until it is positive again); a roll grants
+   12 i-frames = 0.4 s; hits during the enemy's active frames do +30%
+   (counter attack); a parried enemy is open to a riposte, a turned back to
+   a backstab (critical attacks: a weapon-specific multiplier); a hidden
+   100-point poise bar resets after 30 s out of combat. **[done now]**
+   STAMINA_REGEN 45, STAMINA_FLOOR -60 (1 point to act), IFRAME window
+   0.40 s, COUNTER_HIT x1.3 on jinn in their active frames, ripostes on
+   parried jinn and backstabs on turned backs (invincible criticals, ~3x
+   / ~2.5x heavy - approximate, the sheet gives no universal multiplier).
+   The Shadow of the Colossus climb is off (owner: Dark Souls, not SotC).
+
 ## Traversal
 
 9. **Stamina is the brake, not walls.** Breath of the Wild lets you climb
@@ -194,6 +207,8 @@ in this pass) or **[next]** (recommended).
   the same skill a player uses.
 
 ## Sources
+
+- [DS3 mechanics cheat sheet (raw)](https://raw.githubusercontent.com/gastevens/dark-souls-3-mechanics-cheat-sheet/master/ds3mechanicscheatsheet.md)
 
 - [The AI Systems of Left 4 Dead (Booth, Valve)](https://cdn.fastly.steamstatic.com/apps/valve/2009/ai_systems_of_l4d_mike_booth.pdf) · [Replayable cooperative game design (GDC 2009)](https://cdn.fastly.steamstatic.com/apps/valve/2009/GDC2009_ReplayableCooperativeGameDesign_Left4Dead.pdf) · [The aggressive resource management of Doom Eternal](https://www.gamedeveloper.com/design/the-aggressive-resource-management-of-i-doom-eternal-i-) · [Doom's push-forward design](https://www.gamedeveloper.com/design/how-doom-s-push-forward-design-cured-my-hoarder-syndrome)
 
