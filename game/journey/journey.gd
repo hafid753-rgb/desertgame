@@ -54,10 +54,9 @@ func _ready() -> void:
 	var o := Oasis.new()
 	o.name = "Oasis"
 	o.reflections = false          # SSR mirrors the water instead
-	o.procedural_palms = false     # CC0 palm meshes with the same wind instead
+	o.procedural_palms = true      # owner: the original palms, swaying in the wind
 	o.position = world.oasis_center
 	add_child(o)
-	world.oasis_palms(o)
 	oasis = o
 	_painterly_oasis(o)
 	var flare := LensFlare.new()
@@ -128,16 +127,13 @@ func _ready() -> void:
 ## Swap the oasis's pixel-art surfaces for the journey look: turquoise water
 ## (water_smooth) and painted, smooth-filtered triplanar ground and rocks.
 func _painterly_oasis(o: Node) -> void:
-	var water := ShaderMaterial.new()
-	water.shader = load("res://game/shaders/water_smooth.gdshader")
 	for mi in o.find_children("*", "MeshInstance3D", true, false):
 		var m = (mi as MeshInstance3D).material_override
 		if not (m is ShaderMaterial) or (m as ShaderMaterial).shader == null:
 			continue
 		var path := (m as ShaderMaterial).shader.resource_path
 		if path.ends_with("pixel_water.gdshader"):
-			(mi as MeshInstance3D).material_override = water
-			o.water_mat = water
+			continue    # owner: keep the original water (ripples where things move in it)
 		elif path.ends_with("pixel_world.gdshader"):
 			var tex: Texture2D = (m as ShaderMaterial).get_shader_parameter("tex")
 			var tint: Color = (m as ShaderMaterial).get_shader_parameter("tint")

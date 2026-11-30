@@ -28,6 +28,17 @@ var _mesh := ImmediateMesh.new()
 var _mi := MeshInstance3D.new()
 var _acc := 0.0
 var _t := 0.0
+## Air drag on the cloth (owner: the hawli must stream with the same wind as
+## the vegetation and flop behind him when he accelerates). Each node feels
+## a = C |u| u with u = v_air - v_cloth: still air -> it trails behind his
+## motion; standing still -> it streams down the wind exactly as the plants
+## bend (same Wind field). Flutter is a flag's: frequency f = St U / w with
+## Strouhal number St ~ 0.2 and w the ribbon width, amplitude growing with
+## the relative air speed U.
+const DRAG := 0.06              # 1/m (cloth area / mass)
+const WIND_MS := 6.0            # Wind's bend units -> m/s
+const STROUHAL := 0.2
+var _flut := 0.0
 
 
 var trim := Color(1.0, 0.82, 0.36)
@@ -85,17 +96,22 @@ func _step(h: float, root: Vector3, back: Vector3) -> void:
 	var ground := (body_root.global_position.y if body_root else root.y - 1.1) + 0.04
 	var axis := body_root.global_position if body_root else root - Vector3(0, 1.0, 0)
 	var side := anchor.global_transform.basis.x.normalized()
+	var vt := (_p[segments] - _o[segments]) / h
+	var u_tail := (Wind.wind_at(_p[segments]) * WIND_MS - vt).length()
+	_flut += TAU * minf(STROUHAL * u_tail / width, 11.0) * h
 	for i in range(1, segments + 1):
 		var p := _p[i]
-		var vel := (p - _o[i]) * 0.985
+		var vel := (p - _o[i]) * 0.995
 		_o[i] = p
 		var k := float(i) / segments
-		# light cloth: weak gravity, buoyant in the wind, flutters at the tail
-		var f := Vector3(0, -1.5, 0)
-		var w: Vector3 = Wind.wind_at(p)
-		f += w * (3.0 + 3.5 * k) + Vector3(0, 1.1 * k, 0)
-		f += side * sin(_t * 7.0 - float(i) * 0.65) * 1.6 * k
-		f += Vector3(0, cos(_t * 5.3 - float(i) * 0.5), 0) * 0.9 * k
+		var f := Vector3(0, -2.5, 0)
+		var u: Vector3 = Wind.wind_at(p) * WIND_MS - vel / h
+		var us := u.length()
+		f += u * us * DRAG * (0.6 + 0.8 * k)
+		# flag flutter, travelling down the ribbon
+		var amp := clampf(us * 0.35, 0.3, 9.0) * k
+		f += side * sin(_flut - float(i) * 0.7) * amp
+		f += Vector3(0, cos(_flut * 0.8 - float(i) * 0.55), 0) * amp * 0.5
 		_p[i] = p + vel + f * h * h
 	_p[0] = root
 	for it in 4:
