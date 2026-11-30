@@ -64,5 +64,29 @@ func _nasnas_flow() -> void:
 	_check("the Nasnas crouches (anticipation) before it hops", crouch_seen, "")
 	_check("it slams exactly where its shadow was", landed[0] != Vector3.INF and (landed[0] as Vector3).distance_to(goal) < 0.02, str(landed[0]))
 	_check("it is open to punishment while it rebalances", recover_seen, "")
+	await _ghul_flow()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
+
+
+func _ghul_flow() -> void:
+	var g := GhulProto.new()
+	root.add_child(g)
+	await process_frame
+	var h0 := g.height()
+	g.unfold()
+	var max_step := 0.0
+	var prev := h0
+	var knee_ok := true
+	for i in 90:
+		await physics_frame
+		var h := g.height()
+		max_step = maxf(max_step, absf(h - prev))
+		prev = h
+		# the legs reach exactly from pelvis to the ground (feet planted)
+		var b := lerpf(GhulProto.KNEE_BEND[0], GhulProto.KNEE_BEND[1], g.u)
+		var reach := lerpf(GhulProto.THIGH[0], GhulProto.THIGH[1], g.u) * cos(b) + lerpf(GhulProto.SHIN[0], GhulProto.SHIN[1], g.u) * cos(b)
+		knee_ok = knee_ok and absf(reach - g.pelvis_height()) < 1e-4
+	_check("the Ghul unfolds from traveller (~1.8 m) to something too tall (~3 m)", h0 < 2.0 and prev > 2.6, "%.2f -> %.2f m" % [h0, prev])
+	_check("the unfold eases in and out (no snap: smoothstep)", max_step < 0.05, "max %.3f m per frame" % max_step)
+	_check("its feet stay on the sand through the unfold", knee_ok, "")
