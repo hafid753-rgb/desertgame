@@ -383,15 +383,7 @@ func _citadel(c: Vector3) -> void:
 	var mw := 30.0
 	var md := 22.0
 	var mh := 13.0
-	var layers := 5
-	for k in layers:
-		var t := float(k) / layers
-		var shrink := lerpf(1.14, 0.93, t)
-		var lh := mh / layers
-		var y0 := g + lh * k
-		_mud_block(Vector3(c.x + _rng.randf_range(-0.6, 0.6), y0, c.z + _rng.randf_range(-0.4, 0.4)),
-			Vector3(mw * shrink, lh + 0.15, md * shrink), _rng.randf_range(-0.05, 0.05), g, Color.WHITE,
-			minf(mw, md) * shrink * 0.3, "rock", 2.0 if k == 0 else 0.3, "rock_warm", 0.9)
+	_mesa_organic(c, 17.5, 13.0, mh)
 	# fallen blocks at the foot (talus)
 	for k in 10:
 		var a := _rng.randf() * TAU
@@ -444,6 +436,91 @@ func _citadel(c: Vector3) -> void:
 		var at := Vector3(gate.x - 6.0 + t * 6.0, 0, c.z - md * 0.6 - 4.0 + t * 3.4)
 		var gy := lerpf(terrain.height(at.x, at.z), top, t)
 		_mud_block(Vector3(at.x, gy - 0.6, at.z), Vector3(3.0, 0.6, 2.4), 0.0, terrain.height(at.x, at.z), Color(0.95, 0.9, 0.86), 0.25, "rock", gy - terrain.height(at.x, at.z) + 0.2)
+
+
+## An organic mesa, one continuous rock surface (owner: "make it look
+## organic"). Its shape follows how a caprock mesa erodes:
+##   * plan: an irregular, lobed outline (low harmonics of the angle);
+##   * GULLIES: narrow vertical grooves cut down the faces by runoff, the same
+##     at every height (the streaks of the reference painting);
+##   * cliff: steep, leaning back a little, broken into LEDGES where harder
+##     strata stand out (radius steps every few metres);
+##   * TALUS: an apron of fallen rock at the foot, sloping at the angle of
+##     repose of loose debris (~34 deg): r grows by (h_t - y) / tan(34 deg);
+##   * the rim rolls over into the flat top the fortress stands on.
+func _mesa_organic(c: Vector3, rx: float, rz: float, h: float) -> void:
+	var st := _st("rock_warm")
+	var na := 72
+	var ys: Array[float] = []
+	for k in 30:
+		ys.append(lerpf(-2.0, h, float(k) / 29.0))
+	var ph := [_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU]
+	var talus_h := h * 0.28
+	var repose := tan(deg_to_rad(34.0))
+	var band := 2.6
+	var grid: Array = []
+	for y in ys:
+		var row: Array[Vector3] = []
+		for i in na:
+			var a := TAU * float(i) / na
+			var lobes := 1.0 + 0.13 * sin(3.0 * a + ph[0]) + 0.07 * sin(5.0 * a + ph[1]) + 0.03 * sin(8.0 * a + ph[2])
+			var gully := -0.055 * pow(absf(sin(11.0 * a + ph[3])), 6.0) - 0.025 * pow(absf(sin(23.0 * a + ph[1])), 8.0)
+			var r := lobes + gully
+			var yy := maxf(y, 0.0)
+			# cliff lean, strata ledges, the rolled rim
+			var ledge := 0.035 * smoothstep(0.75, 0.95, fposmod(yy, band) / band)
+			var lean := -0.012 * yy
+			var rim := -0.06 * pow(clampf((yy - (h - 1.2)) / 1.2, 0.0, 1.0), 2.0)
+			var scale := r + ledge + lean + rim
+			var px := cos(a) * rx * scale
+			var pz := sin(a) * rz * scale
+			# talus apron: the angle of repose of the debris at the foot
+			var flare := maxf(talus_h - y, 0.0) / repose
+			var dir := Vector2(px, pz).normalized()
+			px += dir.x * flare
+			pz += dir.y * flare
+			row.append(Vector3(c.x + px, 0.0, c.z + pz))
+		grid.append(row)
+	# heights: follow the terrain at the foot, then the cliff
+	for k in ys.size():
+		for i in na:
+			var v: Vector3 = grid[k][i]
+			var gy := terrain.height(v.x, v.z)
+			v.y = (gy - 2.0) if k == 0 else maxf(c.y + ys[k], gy - 0.3) if ys[k] < talus_h else c.y + ys[k]
+			grid[k][i] = v
+	var faces := PackedVector3Array()
+	var emit := func(v: Vector3, n: Vector3) -> void:
+		st.set_normal(n)
+		st.set_color(Color.WHITE)
+		st.set_uv(Vector2(v.x, v.z))
+		st.set_uv2(Vector2(0.0, v.y - c.y))
+		st.add_vertex(v)
+		faces.append(v)
+	var nrm := func(k: int, i: int) -> Vector3:
+		var k0 := maxi(k - 1, 0)
+		var k1 := mini(k + 1, ys.size() - 1)
+		var up: Vector3 = grid[k1][i] - grid[k0][i]
+		var tg: Vector3 = grid[k][(i + 1) % na] - grid[k][(i - 1 + na) % na]
+		return tg.cross(up).normalized()
+	for k in ys.size() - 1:
+		for i in na:
+			var i2 := (i + 1) % na
+			var q := [[k, i], [k + 1, i2], [k + 1, i], [k, i], [k, i2], [k + 1, i2]]
+			for e in q:
+				emit.call(grid[e[0]][e[1]], nrm.call(e[0], e[1]))
+	# the flat top, slightly domed
+	var top: Array = grid[ys.size() - 1]
+	var apex := Vector3(c.x, c.y + h + 0.3, c.z)
+	for i in na:
+		var i2 := (i + 1) % na
+		for v in [apex, top[i2], top[i]]:
+			emit.call(v, Vector3.UP)
+	# collision: the exact rock surface
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	_body("rock").add_child(col)
 
 
 func _dome(base: Vector3, r: float, mat: Material) -> void:
