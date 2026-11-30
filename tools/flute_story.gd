@@ -352,6 +352,14 @@ func _arrive() -> void:
 		p.velocity = fwd * maxf(v0 - a * tt, 0.0)
 		await get_tree().process_frame
 	p.velocity = Vector3.ZERO
+	# the surf spray reads the (now frozen) surf state: it settles and goes
+	if j.spray:
+		var sp: Node3D = j.spray
+		var tw := create_tween()
+		tw.tween_interval(0.6)
+		tw.tween_callback(func() -> void:
+			sp.visible = false
+			sp.process_mode = Node.PROCESS_MODE_DISABLED)
 	await _wait(0.3)
 	# off the board; the takouba goes up and onto his back
 	boy_info = {"state": "MOVE", "move": 0.0}
@@ -510,18 +518,21 @@ func _jinn_throw(at: Vector3) -> void:
 	_jinn_state("MOVE")
 
 
+## Duel framing from the pond side (no palm trunks between the lens and the
+## fight): the camera swings within +-60 deg of the open water.
 func _duel_shot(dist: float, height: float, swing: float) -> void:
 	var el := [0.0]
+	var side0 := fwd.cross(Vector3.UP).normalized()
 	_shot = func() -> Array:
 		el[0] += get_process_delta_time()
 		var b := p.global_position
 		var jn := jinn.global_position
 		var mid := (b + jn) * 0.5
-		var axis := Combat.flat(jn - b).normalized()
-		var side := axis.cross(Vector3.UP).normalized()
-		var a: float = swing * el[0]
-		var off := (-axis * cos(0.6 + a) + side * sin(0.6 + a)) * dist
-		return [mid + off + Vector3.UP * height, mid + Vector3.UP * 1.1]
+		var a: float = clampf(0.9 + swing * el[0], -1.05, 1.05) if swing >= 0.0 else clampf(-0.9 + swing * el[0], -1.05, 1.05)
+		var off := (fwd * cos(a) + side0 * sin(a)) * dist
+		var at := mid + off
+		at.y = maxf(t.height(at.x, at.z), mid.y) + height
+		return [at, mid + Vector3.UP * 1.1]
 
 
 func _fight_scene() -> void:

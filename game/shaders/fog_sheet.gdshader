@@ -20,7 +20,7 @@ float vnoise(vec2 p) {
 void fragment() {
 	vec2 uv = UV * vec2(4.0, 1.5) + vec2(TIME * 0.03 + seed, -TIME * 0.015);
 	float n = vnoise(uv) * 0.55 + vnoise(uv * 2.3 + 4.0) * 0.3 + vnoise(uv * 5.1 + 9.0) * 0.15;
-	float shape = smoothstep(0.0, 0.25, UV.x) * smoothstep(1.0, 0.75, UV.x) * smoothstep(0.0, 0.65, 1.0 - UV.y) * smoothstep(0.0, 0.05, UV.y);
+	float shape = smoothstep(0.0, 0.25, UV.x) * smoothstep(1.0, 0.75, UV.x) * smoothstep(0.0, 0.7, UV.y) * smoothstep(1.0, 0.9, UV.y);
 	float d = texture(depth_tex, SCREEN_UV).r;
 	vec4 wp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
 	float scene_z = -wp.z / wp.w;
