@@ -85,6 +85,18 @@ var attack_hit_done: bool = false
 var last_result: String = ""
 var target: Player
 var circle_dir: float = 1.0
+## tactics (JinnBrain, LimboAI): current tactic, retreat timer, ring slot
+## angle, and what the jinn PERCEIVES of the boy (delayed by its reaction
+## time: it never reads inputs, it sees the past ~0.25 s)
+var tactic := "ring"
+var retreat_t := 0.0
+var ring_angle := NAN
+var reaction_delay := 0.25
+var _brain: BTPlayer
+var _brain_acc := 0.0
+var _seen: Array = []          # [time, position, state, stamina] samples
+var _rolls: Array[float] = []  # side (+1/-1) of the boy's recent rolls
+var _was_dodging := false
 var circle_time: float = 1.0
 var stagger_time: float = 0.0
 var knock_velocity: Vector3 = Vector3.ZERO
@@ -372,6 +384,15 @@ func _physics_process(delta: float) -> void:
 	_tick_burn(delta)
 	_tick_posture(delta)
 	_tick_shake(delta)
+	_perceive(delta)
+	retreat_t = maxf(0.0, retreat_t - delta)
+	if ai_enabled and state in [S.CIRCLE, S.CHASE]:
+		if _brain == null:
+			_brain = JinnBrain.build_player(self)
+		_brain_acc += delta
+		if _brain_acc >= 1.0 / JinnBrain.HZ:
+			_brain_acc = 0.0
+			_brain.update(1.0 / JinnBrain.HZ)
 	var h := Vector3.ZERO
 	match state:
 		S.IDLE:
@@ -511,11 +532,21 @@ func _tick_circle(delta: float) -> Vector3:
 		radial = 1.0
 	elif dist < near:
 		radial = -0.7
+	if tactic == "retreat" and retreat_t > 0.0:
+		radial = -1.0
+	# a ring slot: steer round the boy toward the assigned angle
+	if waiting and not is_nan(ring_angle):
+		var my_a := atan2(-to.z, -to.x)
+		var off := angle_difference(my_a, ring_angle)
+		if absf(off) > 0.2:
+			tangent = Vector3(-to.z, 0, to.x).normalized() * -signf(off)
 	var h := (tangent + to.normalized() * radial).normalized() * CIRCLE_SPEED * chill_multiplier * (0.75 if waiting else 1.0)
 	if dist > (9.0 if waiting else 6.0):
 		_enter(S.CHASE)
 	elif state_time >= circle_time and ai_enabled:
-		if _take_token():
+		if _brain != null:
+			pass       # JinnBrain decides when and what to attack
+		elif _take_token():
 			_begin_telegraph(_choose_attack(dist))
 		else:
 			# feint now and then while waiting: a step in, then back to the ring
@@ -524,6 +555,57 @@ func _tick_circle(delta: float) -> Vector3:
 				_wait_time = 0.0
 				circle_dir = -circle_dir
 	return h
+
+
+## What the jinn perceives of the boy, delayed by its reaction time.
+func _perceive(_delta: float) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	var now_t := Time.get_ticks_msec() / 1000.0 if Engine.get_physics_frames() == 0 else Engine.get_physics_frames() / float(Engine.physics_ticks_per_second)
+	_seen.append([now_t, target.global_position, target.state, target.stamina])
+	while _seen.size() > 2 and now_t - float(_seen[1][0]) > reaction_delay:
+		_seen.pop_front()
+	# the side of each new roll (relative to this jinn), to punish repetition
+	var dodging: bool = target.state == Player.State.DODGE
+	if dodging and not _was_dodging:
+		var to := Combat.flat(target.global_position - global_position)
+		_rolls.append(signf(to.cross(target.dodge_dir).y))
+		if _rolls.size() > 3:
+			_rolls.pop_front()
+	_was_dodging = dodging
+
+
+func perceived() -> Array:
+	return _seen[0] if not _seen.is_empty() else [0.0, target.global_position if target else global_position, 0, 100.0]
+
+
+## Utility choice over this jinn's attacks (JinnUtility), from what it saw.
+func utility_pick() -> String:
+	var seen := perceived()
+	var pos: Vector3 = seen[1]
+	var to := Combat.flat(pos - global_position)
+	var facing_away := 0.0
+	if target:
+		facing_away = clampf(0.5 + 0.5 * target._forward().dot(to.normalized()), 0.0, 1.0)
+	var repeat := 0.0
+	if _rolls.size() >= 3 and _rolls[0] == _rolls[1] and _rolls[1] == _rolls[2]:
+		repeat = 1.0
+	var ctx := {
+		"dist": to.length(), "facing_away": facing_away,
+		"recovering": int(seen[2]) in [Player.State.ATTACK, Player.State.HITSTUN], "stamina_low": float(seen[3]) < 15.0,
+		"roll_repeat": repeat, "cooldown": {"vanish": 1.0 if _vanish_cd > 0.0 else 0.0, "fireball": 1.0 if _range_cd > 0.0 else 0.0},
+		"recent": _recent,
+	}
+	var names: Array = []
+	for n in attacks.keys():
+		if n == "vanish" and _vanish_cd > 0.0:
+			continue
+		names.append(n)
+	var pick := JinnUtility.pick(names, ctx, _rng)
+	_recent.append(pick)
+	if _recent.size() > 3:
+		_recent.pop_front()
+	return pick
 
 
 ## Range decides the options; never the same attack three times in a row,
@@ -695,6 +777,8 @@ func _try_hit(atk: Dictionary) -> void:
 		return
 	attack_hit_done = true
 	last_result = target.receive_attack(atk, self)
+	if last_result in ["blocked", "parried", "dodged", "perfect_dodge", "deflected", "ice_block"]:
+		retreat_t = 1.1
 	match last_result:
 		"parried":
 			_stagger(STAGGER_PARRIED)

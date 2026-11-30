@@ -48,6 +48,7 @@ jobs:
           ~/godot/godot --headless --path . --fixed-fps 60 res://tests/crawler_test.tscn
           ~/godot/godot --headless --path . --fixed-fps 60 res://tests/light_test.tscn
           ~/godot/godot --headless --path . --fixed-fps 60 res://tests/blade_test.tscn
+          ~/godot/godot --headless --path . --fixed-fps 60 res://tests/jinn_ai_test.tscn
 
       - uses: actions/setup-java@v4
         with:
