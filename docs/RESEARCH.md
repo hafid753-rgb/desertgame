@@ -133,16 +133,21 @@ in this pass) or **[next]** (recommended).
     overlapping kernels, output the mean of the lowest-variance one (edge
     preserving); the directional/anisotropic variants rotate the kernel to
     the local structure tensor (Kang et al. 2009) and leave brush-like
-    marks. **[next, optional]** a light anisotropic Kuwahara pass for far
-    distances only, so near detail (the boy, effects) stays crisp.
+    marks. **[tried, dropped]** a depth-ramped anisotropic Kuwahara quad:
+    in Godot a screen-reading material renders in the transparent pass
+    from a copy taken before transparents, so it erased the clouds and
+    the sand cloud, and the gain on the already-painted far terrain was
+    small. Doing it right needs a post-transparent CompositorEffect
+    (compute); not worth it while every surface is painted in world space.
 21. **Strokes that stick to surfaces.** Meier's Disney work drives 2D
     strokes from 3D particles on the surface so strokes do not swim when
     the camera moves. **[in North]** every painterly shader here is world-
     or object-space (rock dabs, sand smears, bark plates, tuft cards,
     cloud dabs), so strokes stay put on the world.
 22. **Paint height, not just colour.** Stroke-height maps (bump from the
-    stroke layer) make paint read as paint. **[next]** feed the rock's
-    stroke layer into a tiny normal offset at each dab edge.
+    stroke layer) make paint read as paint. **[done now]** the rock's
+    coarse stroke layer is a height: its edges bend the lighting normal
+    (`paint_height`), so each knife stroke reads as a raised slab of paint.
 
 ## Built in this pass
 - `game/actors/jinn/jinn.gd`: posture, BROKEN, deathblow (tests in

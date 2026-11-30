@@ -30,6 +30,7 @@ uniform float red_amount = 0.35;      // share of red / brown dabs
 uniform float facet = 0.55;           // how much the faceted normal wins
 uniform float band_jitter = 0.45;
 uniform float sand_height = 0.0;
+uniform float paint_height = 0.35;    // stroke-edge bump strength
 uniform float shade_floor = 0.03;     // keeps a hint of light in the shadow band
 // painted shadow: the sky's ambient is damped and replaced by a deep navy /
 // purple that does not take the rock's orange (the paintings' shadows)
@@ -153,6 +154,15 @@ void fragment() {
 	vec3 ln = normalize(mix(n, fn_, facet));
 	vec3 tilt = plane_tilt(p, 3.5);
 	ln = normalize(ln + (t * tilt.x + b * tilt.y) * 0.9 * steep);
+	// paint thickness: each coarse knife stroke is a slightly raised slab of
+	// paint; its edges catch / lose the light (stroke-height bump)
+	float e = 0.06;
+	float h0 = L1.y * (0.6 + 0.4 * L1.x);
+	vec2 Lx = stroke_layer(p + vec2(e, 0.0), stroke_len * 1.3, stroke_w * 1.4, 0.35, 11.0);
+	vec2 Ly = stroke_layer(p + vec2(0.0, e), stroke_len * 1.3, stroke_w * 1.4, 0.35, 11.0);
+	float hx = Lx.y * (0.6 + 0.4 * Lx.x) - h0;
+	float hy = Ly.y * (0.6 + 0.4 * Ly.x) - h0;
+	ln = normalize(ln - (b * hx + t * hy) * paint_height);
 	NORMAL = normalize((VIEW_MATRIX * vec4(ln, 0.0)).xyz);
 	// the band jitter is per dab (small dabs win where they sit on top)
 	v_jit = (h - 0.5) * band_jitter;
