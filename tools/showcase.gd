@@ -10,6 +10,15 @@ var fade: ColorRect
 
 func _ready() -> void:
 	seed(7)          # one reproducible take
+	# black before the first frame: nothing (the HUD, the default camera) shows
+	var fl := CanvasLayer.new()
+	fl.layer = 60
+	add_child(fl)
+	fade = ColorRect.new()
+	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fade.color = Color(0, 0, 0, 1)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fl.add_child(fade)
 	j = (load("res://game/journey/journey.tscn") as PackedScene).instantiate()
 	add_child(j)
 	await _wait(0.2)
@@ -21,14 +30,6 @@ func _ready() -> void:
 	j.director.enabled = false
 	j.day_night.paused = true
 	_build_titles()
-	var fl := CanvasLayer.new()
-	fl.layer = 60
-	add_child(fl)
-	fade = ColorRect.new()
-	fade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	fade.color = Color(0, 0, 0, 1)
-	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	fl.add_child(fade)
 	# `-- only=crawlers,duel` renders chosen sections (previews)
 	var only := ""
 	for a in OS.get_cmdline_user_args():
@@ -100,15 +101,16 @@ func _crawlers() -> void:
 	j.day_night.skip_to(0.69)
 	var k0: Dictionary = t.layout["ksars"][0]
 	var kc := Vector3(float(k0["center"][0]), 0, float(k0["center"][1]))
-	var spot := kc + Vector3(0, 0, -32)      # open sand south of the walls (z 157)
+	# open sand south of the walls, with nothing standing between the side
+	# camera (+x, 8 m) and the fight
+	var spot := _clear_spot(kc + Vector3(0, 0, -32))
 	_place(spot.x, spot.z, 0.0)
 	var cr: Array = []
 	for c in j.crawlers:
 		if is_instance_valid(c):
 			cr.append(c)
 			# the others wait far off (they sleep beyond 40 m)
-			(c as Node3D).global_position = _ground(kc.x + 200.0, kc.z, 0.4)
-			(c as InkCrawler).home = (c as Node3D).global_position
+			(c as InkCrawler).place(_ground(kc.x + 200.0, kc.z, 0.4))
 	# side-on and high: the leaps cross the frame, never the lens
 	_chase(PI * 0.5, -0.42, 8.0)
 	_fade(0.0, 0.5)
@@ -118,11 +120,37 @@ func _crawlers() -> void:
 		if i > 0:
 			await _wait(0.8)
 		var at := p.global_position + Vector3(0.0, 0, -7.0)
-		c.global_position = _ground(at.x, at.z, 0.4)
-		c.home = c.global_position
+		c.place(_ground(at.x, at.z, 0.4))
 		await _one_crawler(c, i == 1)
 	await _wait(0.6)
 	await _fade(1.0, 0.5)
+
+
+## The nearest spot to `base` with no prop (tree, rock) within 7 m of the
+## fight line or of the camera's side of it.
+func _clear_spot(base: Vector3) -> Vector3:
+	var props: Array = []
+	for n in j.world.get_children():
+		if n is Node3D and not (n is MeshInstance3D and str(n.name).begins_with("Batch")) and not n is StaticBody3D and not n is MultiMeshInstance3D:
+			var q: Vector3 = (n as Node3D).global_position
+			if q.distance_to(base) < 40.0 and q.length() > 1.0:
+				props.append(q)
+	for ring in 6:
+		for k in 8:
+			var o := Vector3.ZERO if ring == 0 else Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0)) * ring * 5.0
+			var c := base + o
+			var ok := true
+			for q in props:
+				var d: Vector3 = q - c
+				# the fight runs along z (0..-8), the camera sits at +x 8 m
+				if d.x > -4.0 and d.x < 11.0 and d.z > -12.0 and d.z < 4.0:
+					ok = false
+					break
+			if ok:
+				return _ground(c.x, c.z)
+			if ring == 0:
+				break
+	return _ground(base.x, base.z)
 
 
 func _one_crawler(c: InkCrawler, use_sign: bool) -> void:
@@ -162,6 +190,7 @@ func _one_crawler(c: InkCrawler, use_sign: bool) -> void:
 		await get_tree().physics_frame
 		tt += get_physics_process_delta_time()
 	GameInput.touch_move = Vector2.ZERO
+	print("SHOW crawler fight %.1f s" % tt)
 	print("SHOW crawler dead=%s blade_hits=%d boy hp=%.0f" % [str(not is_instance_valid(c) or c.is_dead()), int(p.stats.get("blade_hits", 0)), p.hp])
 
 

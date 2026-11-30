@@ -95,6 +95,17 @@ func _ready() -> void:
 		_feet[i] = _ground(global_transform * (_rest[i] + Vector3(0, BODY_H, 0)))
 
 
+## Put it down somewhere else (spawn, a director, a film): the feet go with
+## it, planted round the body, or they would stride from where it was.
+func place(at: Vector3) -> void:
+	global_position = at
+	home = at
+	_vel = Vector3.ZERO
+	for i in LEGS:
+		_feet[i] = _ground(global_transform * (_rest[i] + Vector3(0, BODY_H, 0)))
+		_step_k[i] = -1.0
+
+
 func _build_body() -> void:
 	_ink = ShaderMaterial.new()
 	_ink.shader = preload("res://game/shaders/ink_shadow.gdshader")
