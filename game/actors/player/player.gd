@@ -48,6 +48,8 @@ const COYOTE_TIME := 0.12
 ## Jump pressed this long before touching down still jumps on the landing
 ## frame (Celeste-style jump buffer; pairs with coyote time).
 const JUMP_BUFFER := 0.13
+## Holding jump near the apex (|vy| below this) halves gravity (Celeste).
+const APEX_BAND := 2.2
 const AIR_CONTROL := 0.7
 const CLIMB_SPEED := 1.7
 const CLIMB_COST := 10.0
@@ -502,7 +504,11 @@ func _physics_process(delta: float) -> void:
 		elif is_on_floor() and velocity.y <= 0.0:
 			velocity.y = -0.5
 		else:
-			velocity.y -= (SwordSurf.AIR_G if air_on_board else GRAVITY) * delta
+			var g := SwordSurf.AIR_G if air_on_board else GRAVITY
+			# Celeste: holding jump, the top of the jump hangs at half gravity
+			if state == State.AIR and not air_on_board and absf(velocity.y) < APEX_BAND and GameInput.is_held("jump"):
+				g *= 0.5
+			velocity.y -= g * delta
 			if state == State.GLIDE:
 				velocity.y = maxf(velocity.y, -GLIDE_FALL)
 	var was_airborne := is_airborne()

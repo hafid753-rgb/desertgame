@@ -32,6 +32,7 @@ func _run_all() -> void:
 	await _test_light_combo()
 	await _test_jump_buffer()
 	await _test_posture()
+	await _test_apex_hang()
 	await _test_delayed_strike()
 	await _test_heavy_attack()
 	await _test_taking_hit()
@@ -140,6 +141,25 @@ func _test_posture() -> void:
 	_check("rings heat toward white-hot as posture fills", hot.b > cold.b + 0.3 and hot.r >= cold.r, "%s -> %s" % [cold, hot])
 	jinn.max_posture = 0.0
 	jinn.posture = 0.0
+
+
+func _test_apex_hang() -> void:
+	# airtime with jump held vs tapped: holding hangs longer at the apex
+	var times := []
+	for hold in [false, true]:
+		await _reset(Vector3(0, 0, -6.0))
+		GameInput.press("jump")
+		if not hold:
+			await _frames(2)
+			GameInput.release("jump")
+		var f := 0
+		await _frames(2)
+		while player.state == Player.State.AIR and f < 200:
+			await _frames(1)
+			f += 1
+		GameInput.release("jump")
+		times.append(f)
+	_check("holding jump hangs longer at the apex (half gravity)", times[1] > times[0], "tap %d vs hold %d frames" % times)
 
 
 func _test_delayed_strike() -> void:

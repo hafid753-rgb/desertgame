@@ -76,7 +76,14 @@ in this pass) or **[next]** (recommended).
     frames), jump buffering (jump on the landing frame if pressed
     shortly before), corner correction and a softer jump apex. **[in
     North]** 0.12 s coyote time. **[done now]** A 0.13 s jump buffer,
-    with a test.
+    with a test. From Thorson's own thread (2020, ten "game-feel"
+    items, "everything is fudged a tiny bit in the player's favor"): half
+    gravity at the jump peak while jump is held, wall jumps from 2 px away,
+    platform momentum kept for a few frames after it stops, a super
+    wall-jump that converts after the fact. Measured elsewhere: coyote ~6
+    frames, buffer ~4 (secondary, inconsistent). **[done now]** the apex
+    hang: holding jump halves gravity while |vy| < 2.2 m/s (test: 34 vs 46
+    frames of airtime).
 12. **Surfing exists because walking alone wasn't fun.** Journey added
     sand surfing as a flowing alternative to walking (a jump button made
     players hop) and added surf zones after playtests to restore
@@ -174,6 +181,7 @@ in this pass) or **[next]** (recommended).
 - [Fitting the World: A Biomechanical Approach to Foot IK (GDC 2016)](https://gdcvault.com/play/1023009/Fitting-the-World-A-Biomechanical) · [Horizon Zero Dawn traversal (Guerrilla)](https://www2.slideshare.net/guerrillagames/player-traversal-mechanics-in-the-vast-world-of-horizon-zero-dawn) · [Foot placement on uneven terrain](https://docs.vulkan.org/tutorial/latest/Advanced_glTF/Procedural_Animation_IK/04_foot_placement.html)
 - [Kang et al. 2009, image and video abstraction by anisotropic Kuwahara](https://umsl.edu/~kangh/Papers/kang_cgf09.pdf) · [On Crafting Painterly Shaders](https://blog.maximeheckel.com/posts/on-crafting-painterly-shaders) · [UE4 paint filter tutorial](https://www.kodeco.com/100-unreal-engine-4-paint-filter-tutorial?page=1) · [Meier 1996, painterly rendering for animation](https://www.cs.princeton.edu/courses/archive/fall00/cs597b/papers/meier96.pdf)
 
+- [Thorson's Celeste game-feel thread](https://threadreaderapp.com/thread/1238338574220546049.html) · [DS3 mechanics cheat sheet (startup/active/recovery, parry frames)](https://github.com/gastevens/dark-souls-3-mechanics-cheat-sheet/blob/master/ds3mechanicscheatsheet.md)
 - [Anatomy of an Enemy Attack in Dark Souls 3](https://www.gamedeveloper.com/game-platforms/anatomy-of-an-enemy-attack-in-dark-souls-3)
 - [How Naughty Dog defined melee in The Last of Us Part II](https://gamedeveloper.com/design/how-naughty-dog-defined-melee-attacks-and-behaviors-in-i-the-last-of-us-part-ii-i-)
 - [Aztez: The Amalur problem (frame data)](https://aztez.com/blog/2012/05/24/the-amalur-problem/)
