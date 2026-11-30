@@ -4,7 +4,7 @@ extends Node
 ##   godot --headless --path . res://tests/town_test.tscn
 var passed := 0
 var failed := 0
-const C := Vector2(110, 370)
+const C := Vector2(160, 370)
 
 
 func _check(label: String, ok: bool, detail: String = "") -> void:

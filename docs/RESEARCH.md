@@ -319,7 +319,7 @@ then paints its own footprint. Ported to GDScript in `game/journey/town_planner.
 
 Not ported: OpenCastle's terrain edits (ditch, levelled court; our dunes are a bake), its kits/genomes/MAP-Elites
 (the look is ours), the town wall, churches' yards, burgage back-buildings.
-Site: the flat trough at (110, 370), 90th-percentile slope 1.9° over 160 m, ~100 m off the route, 140 m from the start.
+Site: the flat trough at (160, 370), 90th-percentile slope 3.6° over the town's footprint, 158 m off the route; the town grows toward the route but stops ~45 m short of it (the route and its dunes stay open to ride).
 `tests/town_test.gd` (14 checks): determinism, gate toward the route, curtains end in towers, no shared ground,
 no house in a street, every door on a street, qibla east, agadir at the far side, nothing on > 2.45 m fall.
 

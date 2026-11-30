@@ -37,7 +37,7 @@ var _rng := RandomNumberGenerator.new()
 
 var oasis_center := Vector3.ZERO
 ## The lowland ksar and its town (TownPlanner, OpenCastle's planner).
-const TOWN_C := Vector2(110, 370)
+const TOWN_C := Vector2(160, 370)
 const TOWN_R := 95.0
 var town: TownPlanner
 
@@ -1159,7 +1159,9 @@ func _planned_town() -> void:
 		if q.distance_to(TOWN_C) < near.distance_to(TOWN_C):
 			near = q
 	town.lay_ksar(TOWN_C, (near - TOWN_C).normalized(), 56.0, "quad", 17.0, 2.2, 1.2, 6.0)
-	town.lay_town(minf(TOWN_R * 0.7, TOWN_C.distance_to(near) * 0.62))
+	# (it grows toward the route but stops ~45 m short of it: the caravan
+	# route and the dunes either side of it stay open sand to ride)
+	town.lay_town(minf(TOWN_R * 0.7, TOWN_C.distance_to(near) * 0.45))
 	town.lay_market_stalls()
 	_rng.seed = 4242
 	var tint := Color(1.0, 0.93, 0.86)
