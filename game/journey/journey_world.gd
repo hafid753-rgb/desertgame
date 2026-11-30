@@ -383,7 +383,7 @@ func _citadel(c: Vector3) -> void:
 	var mw := 30.0
 	var md := 22.0
 	var mh := 13.0
-	_mesa_organic(c, 17.5, 13.0, mh)
+	var rings := _mesa_organic(c, 17.5, 13.0, mh)
 	# fallen blocks at the foot (talus)
 	for k in 10:
 		var a := _rng.randf() * TAU
@@ -392,47 +392,43 @@ func _citadel(c: Vector3) -> void:
 		_mud_block(_ground(at) - Vector3(0, 0.3, 0), Vector3(bs, bs * 0.7, bs * 0.85), _rng.randf() * PI, terrain.height(at.x, at.z),
 			Color.WHITE, bs * 0.4, "rock", 0.3, "rock_warm", 0.25)
 	var top := g + mh
-	var tw := mw * 0.92 * 0.5 - 1.6
-	var td := md * 0.92 * 0.5 - 1.6
-	var wall_h := 4.2
+	# the ramparts follow the rock's own rim (owner's drawing: walls on the
+	# cliff edge), with square battered bastions on its outward bends
+	_rampart(rings["top"], c, top, 1.6, 4.2, 1.3, true)
+	# a lower wall partway down the slope ties the fortress into the hill
+	# (only on the town side, as in the drawing: not a ring round the hill)
+	_rampart(rings["mid"], c, float(rings["mid_y"]), -0.6, 2.4, 1.0, false, Vector3(0, 0, -1), 0.45)
+	# inside: a crowd of buildings at different heights, tallest at the back
 	var tint := Color(1.0, 0.93, 0.86)
-	# ramparts
-	for sd in [-1.0, 1.0]:
-		_mud_block(Vector3(c.x, top, c.z + sd * td), Vector3(tw * 2.0, wall_h, 1.2), 0.0, top, tint, 0.2)
-		_mud_block(Vector3(c.x + sd * tw, top, c.z), Vector3(1.2, wall_h, td * 2.0), 0.0, top, tint, 0.2)
-	# rounded merlons along the wall tops
-	var wt := top + wall_h
-	for k in int(tw * 2.0 / 1.3):
-		var x := -tw + (k + 0.5) * 1.3
-		for sd in [-1.0, 1.0]:
-			_mud_block(Vector3(c.x + x, wt + 0.05, c.z + sd * td), Vector3(0.7, 0.6, 1.0), 0.0, top, tint, 0.18, "", 0.05)
-	for k in int(td * 2.0 / 1.3):
-		var z := -td + (k + 0.5) * 1.3
-		for sd in [-1.0, 1.0]:
-			_mud_block(Vector3(c.x + sd * tw, wt + 0.05, c.z + z), Vector3(1.0, 0.6, 0.7), 0.0, top, tint, 0.18, "", 0.05)
-	# round towers at the corners, each with a dome
-	var dome_mat: Material = _mats["mud"]
-	for cx in [-1.0, 1.0]:
-		for cz in [-1.0, 1.0]:
-			var at := Vector3(c.x + cx * tw, top, c.z + cz * td)
-			var th := wall_h + 2.6
-			var t_top := _mud_block(at, Vector3(3.0, th, 3.0), 0.0, top, tint, 1.45)
-			_dome(Vector3(at.x, t_top + 0.05, at.z), 1.15, dome_mat)
-	# the keep, off-centre, with arched windows and its own domes
-	var kp := Vector3(c.x + tw * 0.25, top, c.z - td * 0.15)
-	var kh := 8.0
-	var k_top := _mud_block(kp, Vector3(9.0, kh, 7.0), 0.0, top, tint, 0.4)
-	for k in 3:
-		_dome(Vector3(kp.x - 2.6 + k * 2.6, k_top + 0.05, kp.z), 0.85, dome_mat)
-	for row in 2:
-		for k in 4:
-			var wy := top + 2.8 + row * 2.7
-			_arch("wood", Vector3(kp.x - 3.0 + k * 2.0, wy, kp.z + 3.5 - BATTER * (wy - top) + 0.03), Vector3(0, 0, 1), 0.6, 1.0, Color(0.08, 0.05, 0.04))
-	# the gate on the town side, and the ramp up the flank
-	var gate := Vector3(c.x - tw * 0.4, top, c.z - td - 0.62)
-	_arch("wood", gate + Vector3(0, 0.0, -0.05), Vector3(0, 0, -1), 2.4, 3.3, Color(0.1, 0.07, 0.05))
-	_arch("wood", gate + Vector3(0, 0.0, -0.08), Vector3(0, 0, -1), 2.0, 3.0, WOOD_DARK)
-	# the way up is the hill's own flank (owner's markup: no stairs)
+	var blocks := [[Vector3(4.0, 0, -1.5), Vector3(9.0, 8.5, 7.0)], [Vector3(-5.5, 0, 1.0), Vector3(6.0, 5.5, 5.0)],
+		[Vector3(-1.0, 0, 3.8), Vector3(5.0, 4.2, 4.0)], [Vector3(-7.0, 0, -3.0), Vector3(4.5, 6.5, 4.5)],
+		[Vector3(8.5, 0, 3.0), Vector3(4.0, 5.0, 4.0)]]
+	for bl in blocks:
+		var o: Vector3 = bl[0]
+		var sz: Vector3 = bl[1]
+		var at := Vector3(c.x + o.x, top, c.z + o.z)
+		var bt := _mud_block(at, sz, _rng.randf_range(-0.06, 0.06), top, tint.lerp(Color(1.05, 0.97, 0.9), _rng.randf()), 0.35)
+		# stepped merlons along the roof edge
+		for k in int(sz.x / 1.2):
+			var x := -sz.x * 0.5 + 0.6 + k * 1.2 + BATTER * sz.y
+			_mud_block(Vector3(at.x + x - BATTER * sz.y, bt, at.z + sz.z * 0.5 - BATTER * sz.y - 0.3), Vector3(0.55, 0.55, 0.5), 0.0, top, tint, 0.12, "", 0.05)
+		for row in int(sz.y / 2.8):
+			for k in int(sz.x / 2.0):
+				var wy := top + 1.8 + row * 2.6
+				var wx := -sz.x * 0.5 + 1.0 + k * 2.0
+				_arch("wood", Vector3(at.x + wx, wy, at.z + sz.z * 0.5 - BATTER * (wy - top) + 0.03), Vector3(0, 0, 1), 0.5, 0.9, Color(0.08, 0.05, 0.04))
+		if _rng.randf() < 0.5:
+			var ph := 1.1
+			for cx in [-1.0, 1.0]:
+				_box("wood", Vector3(at.x + cx * (sz.x * 0.5 - 1.0), bt + ph * 0.5, at.z), Vector3(0.08, ph, 0.08), 0.0, WOOD_DARK)
+			_box("wood", Vector3(at.x, bt + ph, at.z), Vector3(sz.x - 1.6, 0.07, 0.07), 0.0, WOOD_DARK)
+	# a slender square tower (Chinguetti style) above the roofs
+	_minaret(Vector3(c.x + 1.5, top, c.z - 4.5), 9.0)
+	# the gate on the town side
+	var gate := Vector3(c.x - 5.0, top, c.z - 9.5)
+	_mud_block(gate, Vector3(5.0, 6.0, 3.0), 0.0, top, tint, 0.3)
+	_arch("wood", gate + Vector3(0, 0, -1.48), Vector3(0, 0, -1), 2.4, 3.4, Color(0.1, 0.07, 0.05))
+	_arch("wood", gate + Vector3(0, 0, -1.52), Vector3(0, 0, -1), 2.0, 3.1, WOOD_DARK)
 
 
 
@@ -446,7 +442,7 @@ func _citadel(c: Vector3) -> void:
 ##   * TALUS: an apron of fallen rock at the foot, sloping at the angle of
 ##     repose of loose debris (~34 deg): r grows by (h_t - y) / tan(34 deg);
 ##   * the rim rolls over into the flat top the fortress stands on.
-func _mesa_organic(c: Vector3, rx: float, rz: float, h: float) -> void:
+func _mesa_organic(c: Vector3, rx: float, rz: float, h: float) -> Dictionary:
 	var st := _st("rock_warm")
 	var na := 72
 	var ys: Array[float] = []
@@ -523,6 +519,55 @@ func _mesa_organic(c: Vector3, rx: float, rz: float, h: float) -> void:
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	_body("rock").add_child(col)
+	var mid_k := int(ys.size() * 0.72)
+	return {"top": grid[ys.size() - 1], "mid": grid[mid_k], "mid_y": c.y + ys[mid_k]}
+
+
+## A rampart along a ring of rim points (inset toward `c` by `inset`):
+## battered wall segments joined end to end, merlons on top, and square
+## battered bastions (stepped merlon crowns) where the rim bends outward.
+func _rampart(ring: Array, c: Vector3, y: float, inset: float, wall_h: float, thick: float, bastions: bool, arc_dir: Vector3 = Vector3.ZERO, arc_cos: float = -2.0) -> void:
+	var tint := Color(1.0, 0.93, 0.86)
+	var pts: Array[Vector3] = []
+	var step := 3
+	for i in range(0, ring.size(), step):
+		var v: Vector3 = ring[i]
+		var d := Vector3(v.x - c.x, 0, v.z - c.z)
+		var p := c + d.normalized() * (d.length() - inset)
+		p.y = y
+		pts.append(p)
+	var n := pts.size()
+	for i in n:
+		var a := pts[i]
+		var b := pts[(i + 1) % n]
+		var mid := (a + b) * 0.5
+		if arc_dir != Vector3.ZERO and Vector3(mid.x - c.x, 0, mid.z - c.z).normalized().dot(arc_dir) < arc_cos:
+			continue
+		var seg := Vector3(b.x - a.x, 0, b.z - a.z)
+		var yaw := atan2(seg.x, seg.z) + PI * 0.5
+		var gy := minf(terrain.height(mid.x, mid.z), y)
+		_mud_block(Vector3(mid.x, y, mid.z), Vector3(seg.length() + thick * 0.8, wall_h, thick), yaw, gy, tint.lerp(Color(1.04, 0.96, 0.9), _rng.randf()), 0.2, "rock", y - gy + 1.0)
+		for k in int(seg.length() / 1.3):
+			var t := (k + 0.5) / int(seg.length() / 1.3)
+			var mp := a.lerp(b, t)
+			_mud_block(Vector3(mp.x, y + wall_h - BATTER * wall_h, mp.z), Vector3(0.6, 0.55, thick * 0.7), yaw, y, tint, 0.12, "", 0.05)
+	if not bastions:
+		return
+	for i in n:
+		var prev := pts[(i - 1 + n) % n]
+		var cur := pts[i]
+		var nxt := pts[(i + 1) % n]
+		var outward := (Vector3(cur.x - c.x, 0, cur.z - c.z)).normalized()
+		var bend := ((prev + nxt) * 0.5 - cur).dot(outward)
+		if bend < -0.15 or i % 4 == 0:
+			var th := wall_h + 2.4
+			var yaw := atan2(outward.x, outward.z)
+			var tt := _mud_block(Vector3(cur.x, y, cur.z), Vector3(3.2, th, 3.2), yaw, y, tint, 0.3, "rock", 1.5)
+			for cx in [-1.0, 1.0]:
+				for cz in [-1.0, 1.0]:
+					var o := Basis(Vector3.UP, yaw) * Vector3(cx * 1.05, 0, cz * 1.05)
+					_mud_block(Vector3(cur.x + o.x, tt, cur.z + o.z), Vector3(0.6, 0.75, 0.6), yaw, y, tint, 0.15, "", 0.05)
+			_arch("wood", Vector3(cur.x, y + th * 0.62, cur.z) + outward * (1.6 - BATTER * th * 0.62 + 0.03), outward, 0.32, 0.8, Color(0.08, 0.05, 0.04))
 
 
 func _dome(base: Vector3, r: float, mat: Material) -> void:
