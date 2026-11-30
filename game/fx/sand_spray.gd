@@ -268,6 +268,17 @@ func _process(delta: float) -> void:
 	billow.emitting = surfing and sp > 0.2
 	billow.amount_ratio = clampf(sp * 1.1, 0.0, 1.0)
 	(billow.process_material as ParticleProcessMaterial).direction = (back + Vector3(0, 0.5, 0)).normalized()
+	var off := OS.get_environment("SPRAY_OFF")
+	if off != "":
+		for nm in off.split(","):
+			var n: Node = get(nm) if nm in ["streaks", "grains", "dust", "billow"] else null
+			if n:
+				(n as GPUParticles3D).emitting = false
+				(n as GPUParticles3D).visible = false
+		if "sweep" in off:
+			_sweep.visible = false
+		if "wake" in off:
+			_wake.visible = false
 	_update_wake(surfing, v, s)
 	_update_sweep(surfing, v, s, r, carve, outward)
 
@@ -317,15 +328,18 @@ func _strip(side_sign: float, scale: float) -> void:
 		var a := (1.0 - age) * head * clampf(0.45 + str_ * 1.6, 0.0, 1.0) * float(str_ > 0.0)
 		var o: Vector3 = (p[1] as Vector3) * side_sign
 		var hd: Vector3 = p[2]
-		var reach := (0.25 + 1.5 * carve + 0.6 * str_) * scale * (1.0 + age * 1.3)
-		var lift := (0.2 + 0.9 * carve + 0.55 * str_) * scale * (1.0 + age * 0.9)
+		# capped at sizes the cushion can actually throw sand to: unbounded,
+		# at boost speed the sheet ballooned to ~10 m and its edges swept
+		# past the chase camera as bright beams
+		var reach := minf((0.25 + 1.5 * carve + 0.6 * str_) * scale * (1.0 + age * 1.3), 2.2 * scale)
+		var lift := minf((0.2 + 0.9 * carve + 0.55 * str_) * scale * (1.0 + age * 0.9), 1.4 * scale)
 		var row: Array = []
 		for k in PROFILE:
 			var u := float(k) / float(PROFILE - 1)
 			var pos: Vector3 = p[0]
 			pos += o * (0.08 + u * reach)
 			pos += Vector3.UP * (lift * sin(u * PI * 0.62) - 4.9 * age * age * u * 0.6)
-			pos -= hd * age * spd * 0.12 * u
+			pos -= hd * minf(age * spd * 0.12, 1.5) * u
 			row.append([pos, u])
 		rows.append([row, dist, a, 1.0 - age])
 	var any := false

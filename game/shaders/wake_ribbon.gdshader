@@ -21,6 +21,10 @@ void fragment() {
 	vec3 col = mix(sheet.rgb, core.rgb, c);
 	ALBEDO = col;
 	EMISSION = col * 0.25 * c;
-	ALPHA = clamp((band * 0.55 + c * 0.9) * COLOR.a, 0.0, 1.0);
+	// the wake runs back up the slip face past the chase camera: fade it near
+	// the lens, or that stretch becomes a screen-wide beam in perspective
+	float near = smoothstep(2.5, 8.0, -VERTEX.z);
+	EMISSION *= near;
+	ALPHA = clamp((band * 0.55 + c * 0.9) * COLOR.a * near, 0.0, 1.0);
 	ROUGHNESS = 1.0;
 }
