@@ -1,6 +1,10 @@
 # Jinn overhaul: research and plan
 
-Status: plan for review (owner). Nothing here is built yet. Combat target:
+Status: plan for review (owner). Phase 1 started with the suggested first
+three: the Zawba'a body is built from its vortex (`ZawbaaBody`, Rankine
+field in `Rankine.gd` + `zawbaa_sand.gdshader`, unit tests in
+`tests/rankine_test.gd`); Nasnas and Ghul are greyboxes; silhouette test in
+`tools/jinn_silhouettes.tscn` (lit + pure black). Not wired into the game. Combat target:
 Dark Souls, not Shadow of the Colossus (no climbing the jinn for now).
 
 ## Why the current jinn read as "AI generated"
