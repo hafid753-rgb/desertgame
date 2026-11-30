@@ -170,7 +170,7 @@ Perception has a 0.2-0.35 s reaction delay (no input reading). Ring positions
 for the pack: p_i = p_player + r (cos theta_i, 0, sin theta_i). Jinn limbs
 use the same swept-hit and timeline code as the boy.
 
-**LimboAI:** skipped (owner's decision); not needed. Our state machine is small and tested; LimboAI
+**LimboAI:** not needed. Our state machine is small and tested; LimboAI
 would add a native binary per platform (iOS and Android builds included) for
 behaviour we can express in ~150 lines of utility scoring.
 
@@ -211,4 +211,4 @@ and 120 rendered fps (the sim is fixed 60 Hz). Existing 219 tests stay green.
    its own button?
 3. Lock-on target switching on mobile: flick the camera stick, or tap the
    enemy?
-4. LimboAI: skipped (owner's decision). The jinn keep their own state machine.
+4. OK to skip LimboAI?
