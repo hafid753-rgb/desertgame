@@ -8,7 +8,7 @@ extends MeshInstance3D
 ## buoyant lift, so ribbons sweep in arcs around the body as in the
 ## reference. Drawn as camera-facing strips (ink_ribbon.gdshader).
 
-const LIFE := 1.1
+const LIFE := 0.6
 const STEP := 0.05
 var anchors: Array[Node3D] = []
 var widths: Array[float] = []

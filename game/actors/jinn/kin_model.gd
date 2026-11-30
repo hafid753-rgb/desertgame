@@ -60,6 +60,7 @@ func build(data: Dictionary = {}) -> void:
 var ribbons: InkRibbons
 var mask: MeshInstance3D
 var ink_mat: ShaderMaterial
+var wrap: InkWrap
 var eyes: Array[MeshInstance3D] = []
 var eye_glow := 1.0
 
@@ -67,6 +68,8 @@ var eye_glow := 1.0
 ## 0 = not formed (only the eyes), 1 = whole. Ink gathers out of the air.
 func set_form(f: float) -> void:
 	ink_mat.set_shader_parameter("form", f)
+	if wrap:
+		wrap.mat.set_shader_parameter("form", clampf(f * 1.2, 0.0, 1.0))
 	(ribbons.material_override as ShaderMaterial).set_shader_parameter("form", clampf(f * 1.4, 0.0, 1.0))
 	(mask.material_override as ShaderMaterial).set_shader_parameter("form", clampf((f - 0.35) / 0.5, 0.0, 1.0))
 	if sword.visible:
@@ -125,6 +128,13 @@ func _ink_body() -> void:
 		for gi in scarf.find_children("*", "GeometryInstance3D", true, false):
 			(gi as GeometryInstance3D).material_override = ink
 	_build_mask()
+	# the body's shape is its brush strokes, wrapped round the bones
+	wrap = InkWrap.new()
+	var skip: Array = []
+	if kind == Kind.NASNAS:
+		skip = ["LeftUpperArm", "LeftLowerArm", "LeftUpperLeg", "LeftLowerLeg"]
+	add_child(wrap)
+	wrap.setup(skel, 1.0, skip)
 	ribbons = InkRibbons.new()
 	ribbons.centre = self
 	var spots := [["Head", Vector3(0, 0.12, -0.08), 0.1], ["UpperChest", Vector3(0.14, 0.1, -0.1), 0.16],
@@ -137,7 +147,7 @@ func _ink_body() -> void:
 		var n := Node3D.new()
 		n.position = sp[1]
 		att.add_child(n)
-		ribbons.add_anchor(n, float(sp[2]) * (1.4 if kind == Kind.IFRIT else 1.0))
+		ribbons.add_anchor(n, float(sp[2]) * 0.6 * (1.3 if kind == Kind.IFRIT else 1.0))
 	if kind == Kind.IFRIT:
 		ribbons.gamma = 11.0
 	ribbons.gamma *= 1.3
