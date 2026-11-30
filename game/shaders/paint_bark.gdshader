@@ -11,11 +11,13 @@ uniform vec4 plate_a : source_color = vec4(0.36, 0.31, 0.31, 1.0);   // grey-bro
 uniform vec4 plate_b : source_color = vec4(0.50, 0.41, 0.36, 1.0);   // weathered brown
 uniform vec4 plate_c : source_color = vec4(0.66, 0.57, 0.49, 1.0);   // sun-bleached
 uniform vec4 crack_col : source_color = vec4(0.15, 0.13, 0.13, 1.0);
-uniform vec4 shadow_col : source_color = vec4(0.17, 0.13, 0.24, 1.0);
+uniform vec4 shadow_col : source_color = vec4(0.15, 0.14, 0.16, 1.0);   // desaturated (owner)
 uniform vec2 plate_size = vec2(0.13, 0.38);
 uniform float sway = 0.3;
 uniform float sway_height = 4.0;
 uniform float ambient_keep = 0.35;
+instance uniform float crown_r = 2.0;       // limb reach (m), set per tree
+instance uniform float branch_amount = 1.0;
 
 varying float v_jit;
 
@@ -25,6 +27,8 @@ void vertex() {
 	vec3 root = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float rel = clamp(VERTEX.y / max(sway_height, 0.01), 0.0, 1.5);
 	vec3 w = wind_at(root, root.x * 0.37, 0.4) * sway * rel * rel;
+	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	w += branch_sway(wp, NODE_POSITION_WORLD, crown_r, branch_amount);
 	VERTEX += (inverse(MODEL_MATRIX) * vec4(w, 0.0)).xyz;
 }
 

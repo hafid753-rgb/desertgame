@@ -130,6 +130,13 @@ static func _foliage(root: Node3D, items: Array) -> void:
 	root.set_meta("tuft_count", items.size())
 
 
+## Limb reach for the branch sway (cantilever length) on every part of a tree.
+static func _set_crown(root: Node3D, reach: float) -> void:
+	for c in root.get_children():
+		if c is GeometryInstance3D:
+			(c as GeometryInstance3D).set_instance_shader_parameter("crown_r", reach)
+
+
 static func _collider(root: Node3D, r: float, h: float) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = Combat.LAYER_WORLD
@@ -171,6 +178,7 @@ static func acacia(parent: Node3D, base: Vector3, scale: float, rng: RandomNumbe
 			_pad(items, stip + Vector3(0, 0.05, 0), rng.randf_range(0.6, 0.9) * scale, 0.55 * scale, rng, 0.0, crown_c, rng.randi_range(14, 20))
 		_pad(items, tip + Vector3(0, 0.08, 0), rng.randf_range(0.8, 1.2) * scale, 0.65 * scale, rng, 0.0, crown_c, rng.randi_range(20, 28))
 	_foliage(root, items)
+	_set_crown(root, 2.6 * scale)
 	_collider(root, 0.24 * scale, h)
 	return root
 
@@ -195,6 +203,7 @@ static func dead(parent: Node3D, base: Vector3, scale: float, rng: RandomNumberG
 			_pad(items, tip, 0.3 * scale, 0.45 * scale, rng, 1.0, crown_c, rng.randi_range(3, 6))
 	if not items.is_empty():
 		_foliage(root, items)
+	_set_crown(root, 1.5 * scale)
 	_collider(root, 0.18 * scale, h)
 	return root
 
@@ -226,4 +235,5 @@ static func foliage_multimesh(items: Array) -> MultiMeshInstance3D:
 	var mmi := holder.get_child(0) as MultiMeshInstance3D
 	holder.remove_child(mmi)
 	holder.free()
+	mmi.set_instance_shader_parameter("branch_amount", 0.0)     # scrub: no limbs
 	return mmi

@@ -41,3 +41,24 @@ vec3 plant_sway(vec3 p, vec3 root, float height, float amount) {
 	float rel = clamp((p.y - root.y) / max(height, 0.01), 0.0, 1.5);
 	return wind_at(root, root.x * 0.37, 0.4) * amount * rel * rel;
 }
+
+// Branch sway (cantilever beam, first mode). A point at horizontal distance r
+// from the trunk axis lies at s = r / R along its limb; the deflection shape
+// is the static cantilever curve 1.5 s^2 - 0.5 s^3. Loads:
+//   drag    along the wind, ~ |w| w (aerodynamic drag goes with v^2)
+//   bob     vertical oscillation at the limb's natural frequency
+//           f = f0 * (2 / R)^2  (Euler-Bernoulli: f ~ 1/L^2), driven by gusts,
+//           phase from the limb's azimuth (each branch moves on its own).
+vec3 branch_sway(vec3 p, vec3 base, float crown_r, float amount) {
+	vec2 d = p.xz - base.xz;
+	float r = length(d);
+	float s = clamp(r / max(crown_r, 0.3), 0.0, 1.2);
+	float shape = 1.5 * s * s - 0.5 * s * s * s;
+	vec3 w = wind_at(base, base.x * 0.37, 0.4);
+	float wm = length(w);
+	float az = atan(d.y, d.x);
+	float f = 0.9 * pow(2.0 / max(crown_r, 0.5), 2.0);
+	float gust = wind_strength + wind_gust * wind_gust_at(base);
+	float bob = sin(wind_time * 6.2831853 * f + az * 2.0 + base.z * 0.7) * gust;
+	return (w * wm * 0.45 + vec3(0.0, 1.0, 0.0) * bob * 0.12) * shape * amount;
+}
