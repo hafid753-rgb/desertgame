@@ -387,8 +387,10 @@ func _citadel(c: Vector3) -> void:
 	# fallen blocks at the foot (talus)
 	for k in 10:
 		var a := _rng.randf() * TAU
-		var at := c + Vector3(cos(a) * mw * 0.6, 0, sin(a) * md * 0.62)
-		_box("rock", _ground(at) + Vector3(0, 0.6, 0), Vector3.ONE * _rng.randf_range(1.2, 2.6), _rng.randf() * PI, Color.WHITE, "rock", terrain.height(at.x, at.z))
+		var at := c + Vector3(cos(a) * 17.5 * 2.45, 0, sin(a) * 13.0 * 1.8)
+		var bs := _rng.randf_range(1.2, 2.6)
+		_mud_block(_ground(at) - Vector3(0, 0.3, 0), Vector3(bs, bs * 0.7, bs * 0.85), _rng.randf() * PI, terrain.height(at.x, at.z),
+			Color.WHITE, bs * 0.4, "rock", 0.3, "rock_warm", 0.25)
 	var top := g + mh
 	var tw := mw * 0.92 * 0.5 - 1.6
 	var td := md * 0.92 * 0.5 - 1.6
@@ -430,12 +432,8 @@ func _citadel(c: Vector3) -> void:
 	var gate := Vector3(c.x - tw * 0.4, top, c.z - td - 0.62)
 	_arch("wood", gate + Vector3(0, 0.0, -0.05), Vector3(0, 0, -1), 2.4, 3.3, Color(0.1, 0.07, 0.05))
 	_arch("wood", gate + Vector3(0, 0.0, -0.08), Vector3(0, 0, -1), 2.0, 3.0, WOOD_DARK)
-	var steps := 14
-	for k in steps:
-		var t := float(k) / (steps - 1)
-		var at := Vector3(gate.x - 6.0 + t * 6.0, 0, c.z - md * 0.6 - 4.0 + t * 3.4)
-		var gy := lerpf(terrain.height(at.x, at.z), top, t)
-		_mud_block(Vector3(at.x, gy - 0.6, at.z), Vector3(3.0, 0.6, 2.4), 0.0, terrain.height(at.x, at.z), Color(0.95, 0.9, 0.86), 0.25, "rock", gy - terrain.height(at.x, at.z) + 0.2)
+	# the way up is the hill's own flank (owner's markup: no stairs)
+
 
 
 ## An organic mesa, one continuous rock surface (owner: "make it look
@@ -452,12 +450,18 @@ func _mesa_organic(c: Vector3, rx: float, rz: float, h: float) -> void:
 	var st := _st("rock_warm")
 	var na := 72
 	var ys: Array[float] = []
-	for k in 30:
-		ys.append(lerpf(-2.0, h, float(k) / 29.0))
+	for k in 40:
+		ys.append(lerpf(-2.0, h, float(k) / 39.0))
 	var ph := [_rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU, _rng.randf() * TAU]
-	var talus_h := h * 0.28
-	var repose := tan(deg_to_rad(34.0))
 	var band := 2.6
+	# owner's markup: the fortress crowns a HILL. A short cliff band under the
+	# walls, then long concave flanks spreading to the desert floor (the
+	# profile of a hill whose slopes are graded by runoff: steep at the top,
+	# easing out toward the foot): r(u) = r_top + (r_base - r_top) (1 - u)^p
+	var spread_x := 2.5
+	var spread_z := 1.8
+	var cliff_u := 0.82
+	var p_conc := 1.9
 	var grid: Array = []
 	for y in ys:
 		var row: Array[Vector3] = []
@@ -472,13 +476,11 @@ func _mesa_organic(c: Vector3, rx: float, rz: float, h: float) -> void:
 			var lean := -0.012 * yy
 			var rim := -0.06 * pow(clampf((yy - (h - 1.2)) / 1.2, 0.0, 1.0), 2.0)
 			var scale := r + ledge + lean + rim
-			var px := cos(a) * rx * scale
-			var pz := sin(a) * rz * scale
-			# talus apron: the angle of repose of the debris at the foot
-			var flare := maxf(talus_h - y, 0.0) / repose
-			var dir := Vector2(px, pz).normalized()
-			px += dir.x * flare
-			pz += dir.y * flare
+			var u := clampf(y / h, 0.0, 1.0)
+			# below the cliff band the flank widens (concave, out to the foot)
+			var w := pow(clampf(1.0 - u / cliff_u, 0.0, 1.0), p_conc)
+			var px := cos(a) * rx * (scale + (spread_x - 1.0) * w)
+			var pz := sin(a) * rz * (scale + (spread_z - 1.0) * w)
 			row.append(Vector3(c.x + px, 0.0, c.z + pz))
 		grid.append(row)
 	# heights: follow the terrain at the foot, then the cliff
@@ -486,7 +488,7 @@ func _mesa_organic(c: Vector3, rx: float, rz: float, h: float) -> void:
 		for i in na:
 			var v: Vector3 = grid[k][i]
 			var gy := terrain.height(v.x, v.z)
-			v.y = (gy - 2.0) if k == 0 else maxf(c.y + ys[k], gy - 0.3) if ys[k] < talus_h else c.y + ys[k]
+			v.y = (gy - 2.0) if k == 0 else maxf(c.y + ys[k], gy - 0.3) if ys[k] < h * 0.3 else c.y + ys[k]
 			grid[k][i] = v
 	var faces := PackedVector3Array()
 	var emit := func(v: Vector3, n: Vector3) -> void:
