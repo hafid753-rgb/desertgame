@@ -65,9 +65,13 @@ in this pass) or **[next]** (recommended).
    outcrops (flat 30 cm lips) placed deliberately on tall faces.
 10. **Climbing on moving things.** Shadow of the Colossus made the boss
     the level: a grip meter that drains while hanging. Ueda notes that
-    simpler grip points cause fewer problems but cost scale. **[next]**
-    The walker jinn as a climbable boss, using the existing climb state
-    and stamina as the grip meter.
+    simpler grip points cause fewer problems but cost scale. **[done now]**
+    The walker and the Jinn King carry a climbable body on the world layer
+    that moves with them; the boy's climb rides its motion and turning each
+    frame (stamina is the grip meter), Attack while clinging drives the
+    takouba in (26 damage + posture, costs stamina), and the creature
+    shakes every few seconds, which drains grip twice as fast. Tests in
+    `journey_test.gd`.
 11. **Forgiveness is invisible.** Celeste uses coyote time (about 5
     frames), jump buffering (jump on the landing frame if pressed
     shortly before), corner correction and a softer jump apex. **[in

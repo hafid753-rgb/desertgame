@@ -34,6 +34,7 @@ func _ready() -> void:
 	_astronomy()
 	await _jinn()
 	await _guiding_wind()
+	await _climb_walker()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
 
@@ -337,3 +338,43 @@ func _guiding_wind() -> void:
 	Wind.guide_time = 0.0
 	await _frames(300)
 	_check("wind eases back home after the guide lapses", not Wind.guiding() and Wind.direction.is_equal_approx(home), str(Wind.direction))
+
+
+## Shadow of the Colossus: climb the walker, ride it as it moves, stab it.
+func _climb_walker() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var dir: JinnDirector = j.director
+	dir.enabled = false
+	for jj in dir._active:
+		if is_instance_valid(jj):
+			jj.queue_free()
+	await _frames(3)
+	var base := Vector3(60, 0, 120)
+	base.y = t.height(base.x, base.z)
+	var w: Jinn = dir._spawn("walker")
+	w.ai_enabled = false
+	w.global_position = base
+	p.global_position = base + Vector3(0, 0.3, 1.25)
+	p.reset_motion()
+	await _frames(4)
+	p._start_climb(Vector3(0, 0, 1))
+	await _frames(6)
+	_check("the boy can climb the walker (it carries him)", p.state == Player.State.CLIMB and p.climb_carrier != null,
+		"%s carrier %s" % [p.state_name(), p.climb_carrier])
+	var x0 := p.global_position.x
+	for f in 30:
+		w.global_position += Vector3(0.1, 0, 0)
+		await _frames(1)
+	_check("climbing rides the walker as it moves", p.state == Player.State.CLIMB and absf(p.global_position.x - x0 - 3.0) < 0.6,
+		"moved %.2f state %s" % [p.global_position.x - x0, p.state_name()])
+	var hp0 := w.hp
+	var post0 := w.posture
+	p.stamina = p.max_stamina
+	GameInput.press("attack")
+	await _frames(2)
+	GameInput.release("attack")
+	await _frames(2)
+	_check("stabbing while clinging hurts it and builds posture", w.hp < hp0 and w.posture > post0,
+		"hp %.0f->%.0f posture %.0f->%.0f" % [hp0, w.hp, post0, w.posture])
+	w.queue_free()

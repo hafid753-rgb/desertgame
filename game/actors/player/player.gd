@@ -155,6 +155,14 @@ var wall_push_time: float = 0.0
 var regrab_at: float = 0.0
 var climb_normal: Vector3 = Vector3.BACK
 var climb_velocity: Vector3 = Vector3.ZERO
+## Climbing on something that moves (Shadow of the Colossus: the walker jinn
+## is a level): the boy is carried by the body's motion each frame.
+var climb_carrier: Node3D = null
+var _carrier_xf := Transform3D.IDENTITY
+var _stab_cd := 0.0
+const STAB_COST := 9.0
+const STAB_DAMAGE := 26.0
+const STAB_POSTURE := 22.0
 var mantle_from: Vector3 = Vector3.ZERO
 var mantle_to: Vector3 = Vector3.ZERO
 var air_horizontal: Vector3 = Vector3.ZERO
@@ -465,6 +473,7 @@ func _physics_process(delta: float) -> void:
 		State.SURF:
 			horizontal = _tick_sword_surf(delta) if journey_mode else _tick_surf(delta)
 		State.CLIMB:
+			_carry_climb()
 			_tick_climb(delta)
 		State.MANTLE:
 			_tick_mantle()
@@ -586,6 +595,8 @@ func _on_attack_pressed() -> void:
 	match state:
 		State.MOVE:
 			_start_attack(COMBO[0], false)
+		State.CLIMB:
+			_climb_stab()
 		State.ATTACK:
 			if not is_heavy and state_time >= float(current_attack["windup"]) - INPUT_BUFFER:
 				queued_attack = true
@@ -1264,9 +1275,20 @@ func _tick_glide(delta: float) -> Vector3:
 	return air_horizontal
 
 
+func _hold(col: Object) -> void:
+	var c := col as Node3D
+	if c != null and c.has_meta("climb_carrier"):
+		if c != climb_carrier:
+			climb_carrier = c
+			_carrier_xf = c.global_transform
+	else:
+		climb_carrier = null
+
+
 func _start_climb(normal: Vector3) -> void:
 	if stamina < 1.0:
 		return
+	climb_carrier = null
 	climb_normal = Combat.flat(normal).normalized()
 	wall_push_time = 0.0
 	velocity = Vector3.ZERO
@@ -1274,6 +1296,44 @@ func _start_climb(normal: Vector3) -> void:
 	_set_lock(null)
 	_enter(State.CLIMB)
 	Juice.play("grab", global_position)
+
+
+## Ride the climbed body: apply its motion since last frame to the boy and
+## to the wall normal (it walks, turns and shakes under him).
+func _carry_climb() -> void:
+	_stab_cd = maxf(0.0, _stab_cd - get_physics_process_delta_time())
+	if climb_carrier == null or not is_instance_valid(climb_carrier):
+		climb_carrier = null
+		return
+	var nx := climb_carrier.global_transform
+	var d := nx * _carrier_xf.affine_inverse()
+	global_position = d * global_position
+	climb_normal = Combat.flat(d.basis * climb_normal).normalized()
+	_carrier_xf = nx
+	# a shaking creature costs grip
+	if climb_carrier.has_meta("jinn"):
+		var jn: Jinn = climb_carrier.get_meta("jinn")
+		if is_instance_valid(jn) and jn.shaking:
+			_spend(CLIMB_COST * 1.2 * get_physics_process_delta_time())
+
+
+## Drive the takouba into the creature you are clinging to.
+func _climb_stab() -> void:
+	if _stab_cd > 0.0 or stamina < STAB_COST or climb_carrier == null or not climb_carrier.has_meta("jinn"):
+		return
+	var jn: Jinn = climb_carrier.get_meta("jinn")
+	if not is_instance_valid(jn) or jn.is_dead():
+		return
+	_stab_cd = 0.7
+	_spend(STAB_COST)
+	jn.take_damage({"amount": STAB_DAMAGE, "element": sword_element(), "from": global_position, "knockback": 0.0,
+		"stagger": 0, "melee": true, "chill_seconds": 0.0})
+	jn.add_posture(STAB_POSTURE)
+	if journey_mode:
+		SlashFx.spawn(fx_parent, global_position + Vector3(0, 1.1, 0) - climb_normal * 0.4, -climb_normal, true)
+	Juice.play("hit", global_position, 0.8)
+	Juice.hitstop(0.08)
+	stats["stabs"] = int(stats.get("stabs", 0)) + 1
 
 
 func _tick_climb(delta: float) -> void:
@@ -1299,6 +1359,7 @@ func _tick_climb(delta: float) -> void:
 			_let_go(false)
 		return
 	climb_normal = Combat.flat(chest["normal"]).normalized()
+	_hold(chest.get("collider"))
 	# Reached the top: the head ray finds no wall but the chest ray does.
 	if up_in > 0.1 and _wall_ray(-climb_normal, 1.55).is_empty():
 		_try_mantle()

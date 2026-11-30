@@ -131,6 +131,14 @@ var _range_cd := 0.0
 ## Posture (Sekiro-style, big jinn only; 0 = off): parries and heavy blows
 ## fill it, it drains when the jinn is left alone. Full = the smoke buckles
 ## (long stagger) and the next blade hit is a deathblow.
+## Climbable (Shadow of the Colossus): a solid body on the world layer that
+## moves with the jinn, so the boy can climb it and stab; it shakes him.
+var climbable := false
+var shaking := false
+var _climb_body: AnimatableBody3D
+var _shake_t := 0.0
+const SHAKE_EVERY := 3.2
+const SHAKE_FOR := 0.9
 var max_posture: float = 0.0
 var posture: float = 0.0
 var broken := false
@@ -156,10 +164,49 @@ func _ready() -> void:
 	shape.position = Vector3(0, cap.height * 0.5, 0)
 	add_child(shape)
 	home = global_position if is_inside_tree() else position
+	if climbable:
+		_build_climb_body(cap)
 	_build_visual()
 	if fx_parent == null:
 		fx_parent = get_parent()
 	_rng.seed = hash(get_instance_id())
+
+
+func _build_climb_body(cap: CapsuleShape3D) -> void:
+	_climb_body = AnimatableBody3D.new()
+	_climb_body.sync_to_physics = false
+	_climb_body.collision_layer = Combat.LAYER_WORLD
+	_climb_body.collision_mask = 0
+	_climb_body.set_meta("climb_carrier", true)
+	_climb_body.set_meta("jinn", self)
+	var cs := CollisionShape3D.new()
+	var c2 := CapsuleShape3D.new()
+	c2.radius = cap.radius + 0.12
+	c2.height = cap.height + 0.2
+	cs.shape = c2
+	cs.position = Vector3(0, c2.height * 0.5, 0)
+	_climb_body.add_child(cs)
+	add_child(_climb_body)
+	add_collision_exception_with(_climb_body)
+
+
+## Someone is clinging to this jinn's body.
+func carrying_player() -> bool:
+	return target != null and target.climb_carrier == _climb_body and target.state == Player.State.CLIMB
+
+
+func _tick_shake(delta: float) -> void:
+	if _climb_body == null:
+		return
+	if carrying_player() and state != S.DEAD and state != S.STAGGER:
+		_shake_t += delta
+		shaking = fmod(_shake_t, SHAKE_EVERY) > SHAKE_EVERY - SHAKE_FOR
+		if shaking:
+			# a violent twist and lurch: the carried boy swings with it
+			rotate_y(sin(_shake_t * 22.0) * 2.2 * delta)
+	else:
+		_shake_t = 0.0
+		shaking = false
 
 
 func is_dead() -> bool:
@@ -298,6 +345,7 @@ func _physics_process(delta: float) -> void:
 		target = get_tree().get_first_node_in_group("player") as Player
 	_tick_burn(delta)
 	_tick_posture(delta)
+	_tick_shake(delta)
 	var h := Vector3.ZERO
 	match state:
 		S.IDLE:
@@ -663,6 +711,8 @@ func _stagger(duration: float) -> void:
 
 func _die() -> void:
 	_enter(S.DEAD)
+	if _climb_body:
+		_climb_body.collision_layer = 0
 	Juice.play("banish", global_position)
 	Juice.shake(0.3)
 	collision_layer = 0
