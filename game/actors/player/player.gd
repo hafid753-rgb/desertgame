@@ -872,7 +872,8 @@ func _tick_move(delta: float) -> Vector3:
 		_skid_puffed = false
 	ground_vel = ground_vel.move_toward(want, rate * delta)
 	var h := ground_vel
-	_face_target_or(want if want.length() > 0.1 else h, delta, 12.0)
+	# steered: face the way he goes; standing: face the threat (if any)
+	_face_target_or(want, delta, 12.0)
 	_play_charge_ticks()
 	# Push into a wall for a moment to start climbing.
 	if dir.length() > 0.5 and not is_charging() and now >= regrab_at:
@@ -1082,18 +1083,26 @@ func in_hyperarmour() -> bool:
 	return hy.size() == 2 and state_time >= float(hy[0]) and state_time <= float(hy[1])
 
 
-## Who an attack would turn toward: the lock target, else the nearest jinn
-## within 3.5 m in a 150 deg cone ahead.
+## Who an attack would turn toward: the lock target; else the nearest jinn
+## within 3.5 m in a 150 deg cone about the stick (or about his facing);
+## with the stick at rest, the threat at hand in any direction (a jinn at
+## his side or back is not swung past).
 func _aim_candidate() -> Node3D:
 	if lock_target and is_instance_valid(lock_target):
 		return lock_target
+	var mv := _move_vector()
+	var ref := mv.normalized() if mv.length() > 0.3 else _forward()
 	var best: Node3D = null
 	var best_d := 3.5
 	for j in _jinn_in_reach():
 		var to := Combat.flat(j.global_position - global_position)
-		if to.length() < best_d and _forward().angle_to(to.normalized()) < deg_to_rad(75.0):
+		if to.length() < best_d and ref.angle_to(to.normalized()) < deg_to_rad(75.0):
 			best_d = to.length()
 			best = j
+	if best == null and mv.length() <= 0.3:
+		var th := _threat()
+		if th and Combat.flat(th.global_position - global_position).length() < 3.5 + float(th.get("radius") if th.get("radius") != null else 0.5):
+			best = th
 	return best
 
 
@@ -1919,14 +1928,44 @@ func _jinn_in_reach() -> Array:
 	return out
 
 
+## Face the lock target; else the way he is steered; else, with nothing to
+## steer by (standing, guarding, casting, after a roll), the threat at hand:
+## a fighter keeps his eyes on the jinn closing on him.
 func _face_target_or(dir: Vector3, delta: float, rate: float) -> void:
 	var look := Vector3.ZERO
 	if lock_target and is_instance_valid(lock_target):
 		look = Combat.flat(lock_target.global_position - global_position)
 	elif dir.length() > 0.1:
 		look = dir
+	else:
+		var th := _threat()
+		if th:
+			look = Combat.flat(th.global_position - global_position)
 	if look.length() > 0.05:
 		rotation.y = lerp_angle(rotation.y, Combat.yaw_for(look), 1.0 - exp(-rate * delta))
+
+
+const FOCUS_RANGE := 6.0
+
+
+## Whom he watches without a lock: the lock target, else the jinn within
+## FOCUS_RANGE, nearest first, one winding up or striking counted 3 m nearer
+## (the blow coming is the one to face).
+func _threat() -> Node3D:
+	if lock_target and is_instance_valid(lock_target) and not lock_target.is_dead():
+		return lock_target
+	var best: Node3D = null
+	var best_s := INF
+	for j in _jinn_in_reach():
+		var d := Combat.flat(j.global_position - global_position).length()
+		if d > FOCUS_RANGE or j.get("hidden") == true:
+			continue     # (a vanished jinn is not seen)
+		var st = j.get("state")
+		var sc := d - (3.0 if st == Jinn.S.TELEGRAPH or st == Jinn.S.ATTACK else 0.0)
+		if sc < best_s:
+			best_s = sc
+			best = j
+	return best
 
 
 ## Snap toward the lock target, or the nearest jinn in front within 3.5 m.

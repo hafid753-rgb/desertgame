@@ -32,6 +32,7 @@ func _run_all() -> void:
 	await _test_light_combo()
 	await _test_attack_timeline()
 	await _test_fire_sign()
+	await _test_faces_threat()
 	await _test_jump_buffer()
 	await _test_posture()
 	await _test_apex_hang()
@@ -242,9 +243,11 @@ func _test_shadow_attacks() -> void:
 	var hp0 := jinn.hp
 	jinn.take_damage({"amount": 20.0, "element": Combat.Element.WATER})
 	_check("vanished jinn cannot be hit", jinn.hp == hp0, "")
+	# (his heading while it is unseen: once it is back he turns to face it)
+	var fwd0: Vector3 = player._forward()
 	await _frames(110)
 	_check("returns after ~2 s", not jinn.hidden, jinn.state_name())
-	var behind := player.global_transform.basis.z.dot(Combat.flat(jinn.global_position - player.global_position).normalized())
+	var behind := (-fwd0).dot(Combat.flat(jinn.global_position - player.global_position).normalized())
 	_check("reappears behind the player", behind > 0.5, "%.2f" % behind)
 	_check("follows up with the ambush kick", jinn.current == "ambush", jinn.current)
 	# ICO-style body: skeletal, black silhouette shader.
@@ -711,11 +714,49 @@ func _test_fire_sign() -> void:
 	await _frames(40)
 	await _reset(Vector3(0, 0, 1.9))
 	player.stamina = 100.0
+	player.rotation.y = 0.0
 	var behind0 := jinn.global_position
+	# (steered ahead he faces ahead: the cone is about the stick, the jinn behind)
+	GameInput.touch_move = Vector2(0, -1)
+	await _frames(1)
 	await _tap("sign", 2)
+	GameInput.touch_move = Vector2.ZERO
 	await _frames(50)
 	_check("a jinn behind the boy is untouched", jinn.global_position.distance_to(behind0) < 0.05 and jinn.posture == 0.0, "")
 	await _frames(40)
+
+
+## Without a lock the boy keeps his eyes on the threat at hand: standing,
+## he turns to the jinn at his side; steered, he faces where he goes; an
+## attack with the stick at rest turns to a jinn beside him, not past it.
+func _test_faces_threat() -> void:
+	await _reset(Vector3(2.5, 0, 0))
+	player.rotation.y = 0.0
+	await _frames(30)
+	var to := Combat.flat(jinn.global_position - player.global_position).normalized()
+	_check("standing, he turns to face the jinn at his side", player._forward().dot(to) > 0.97, "dot %.2f" % player._forward().dot(to))
+	GameInput.touch_move = Vector2(-1, 0)
+	await _frames(30)
+	GameInput.touch_move = Vector2.ZERO
+	_check("steered away, he faces the way he goes", player._forward().dot(Vector3(-1, 0, 0)) > 0.9, "dot %.2f" % player._forward().dot(Vector3(-1, 0, 0)))
+	await _frames(40)
+	to = Combat.flat(jinn.global_position - player.global_position).normalized()
+	_check("stopped, he turns back to it", player._forward().dot(to) > 0.95, "dot %.2f" % player._forward().dot(to))
+	# beyond the focus range he is left alone (no jinn to watch)
+	await _reset(Vector3(9.0, 0, 0))
+	player.rotation.y = 0.0
+	await _frames(30)
+	_check("a jinn beyond 6 m does not turn him", player._forward().dot(Vector3(0, 0, -1)) > 0.99, "dot %.2f" % player._forward().dot(Vector3(0, 0, -1)))
+	# an attack at a jinn beside him, stick at rest
+	await _reset(Vector3(-1.5, 0, 0))
+	player.stamina = 100.0
+	player.rotation.y = 0.0
+	await _tap("attack", 2)
+	var wind: float = Player.COMBO[0]["windup"]
+	await _frames(int(wind * 60.0))
+	to = Combat.flat(jinn.global_position - player.global_position).normalized()
+	_check("an attack turns to the jinn beside him by the strike", player._forward().dot(to) > 0.9, "dot %.2f" % player._forward().dot(to))
+	await _frames(60)
 
 
 func _reset(jinn_offset: Vector3) -> void:
