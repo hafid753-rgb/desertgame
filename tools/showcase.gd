@@ -42,6 +42,8 @@ func _ready() -> void:
 		await _surf()
 	if on.call("town"):
 		await _town()
+	if on.call("gait"):
+		await _gait()
 	if on.call("crawlers"):
 		await _crawlers()
 	if on.call("duel"):
@@ -127,6 +129,59 @@ func _town() -> void:
 		tt += get_physics_process_delta_time()
 	GameInput.touch_move = Vector2.ZERO
 	await _wait(0.8)
+	await _fade(1.0, 0.5)
+
+
+## Stick at a fraction of full deflection toward a world direction.
+func _steer_k(dir: Vector3, k: float) -> void:
+	_steer(dir)
+	GameInput.touch_move *= k
+
+
+func _drive(dir: Vector3, k: float, seconds: float) -> void:
+	var tt := 0.0
+	while tt < seconds:
+		_steer_k(dir, k)
+		await get_tree().physics_frame
+		tt += get_physics_process_delta_time()
+
+
+# 2b. weight: a walk, a run, a hard turn, a stop, a glance and a cut (side
+# tracking shot so the lean, the planted feet and the prints read)
+func _gait() -> void:
+	j.day_night.skip_to(0.7)
+	var base := _clear_spot(Vector3(40, 0, -110))
+	_place(base.x, base.z, 0.0)
+	p.stamina = p.max_stamina
+	# side-on from +x, low, so the feet and the lean read; the rig's own
+	# camera, so the stick and the view agree
+	_chase(PI * 0.5, -0.1, 5.0)
+	await _wait(0.3)
+	_fade(0.0, 0.5)
+	_caption("Weight", "inertialized clips, feet pinned where they land, a body that leans into its speed")
+	await _wait(1.6)
+	var fwd := Vector3(0, 0, -1)
+	await _drive(fwd, 0.28, 2.6)                       # walk
+	await _drive(fwd, 1.0, 2.2)                        # run
+	await _drive(Vector3(-1, 0, -0.35), 1.0, 1.1)      # hard turn
+	await _drive(Vector3(-0.2, 0, -1), 1.0, 0.9)
+	GameInput.touch_move = Vector2.ZERO                # brake
+	await _wait(1.4)
+	# a shade off to his left: he glances, draws and cuts
+	var w: Jinn = j.director._spawn("shade")
+	w.ai_enabled = false
+	var at := p.global_position + Combat.flat(-p.global_basis.z).normalized().rotated(Vector3.UP, 1.0) * 3.4
+	w.global_position = _ground(at.x, at.z)
+	w.target = p
+	await _wait(1.6)
+	await _close_to(w, 1.5)
+	await _wait(0.3)
+	await _press("attack")
+	await _wait(1.0)
+	await _press("attack")
+	await _wait(1.6)
+	w._die()
+	await _wait(1.0)
 	await _fade(1.0, 0.5)
 
 

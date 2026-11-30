@@ -153,6 +153,14 @@ func _weight_tests() -> void:
 
 
 func _math_tests() -> void:
+	# hitstop grows with the hit (Melee hitlag floor(d/3 + 3) frames)
+	_check("hitstop: a light cut (10) freezes 6 frames, a heavy (32) 13", CombatMath.hitstop_frames(10.0) == 6 and CombatMath.hitstop_frames(32.0) == 13, "%d / %d" % [CombatMath.hitstop_frames(10.0), CombatMath.hitstop_frames(32.0)])
+	_check("hitstop: criticals hold longer, clamped at 16 frames", CombatMath.hitstop_frames(32.0, true) == 16 and CombatMath.hitstop_frames(5.0, true) > CombatMath.hitstop_frames(5.0), "%d" % CombatMath.hitstop_frames(32.0, true))
+	# cut resistance: heavier bodies hold the blade longer; full speed after
+	var lost_light := CombatMath.bite_depth(20.0) * CombatMath.BITE_TAU
+	var lost_heavy := CombatMath.bite_depth(200.0) * CombatMath.BITE_TAU
+	_check("the blade bites deeper into heavier bodies (5-35 ms lost)", lost_heavy > lost_light and lost_light > 0.005 and lost_heavy < 0.035, "%.0f / %.0f ms" % [lost_light * 1000.0, lost_heavy * 1000.0])
+	_check("the swing recovers its speed after the cut", CombatMath.bite_rate(0.35, 0.45) > 0.99 and CombatMath.bite_rate(0.0, 0.45) < 0.6, "")
 	_check("K = 1 at the reference cut speed", is_equal_approx(CombatMath.impact_strength(CombatMath.V_REF), 1.0), "")
 	_check("K is bounded (no absurd damage from freak velocities)", CombatMath.impact_strength(500.0) == CombatMath.K_MAX and CombatMath.impact_strength(0.0) == CombatMath.K_MIN, "")
 	var d := Vector3.RIGHT

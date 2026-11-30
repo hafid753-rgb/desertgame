@@ -77,6 +77,9 @@ var _sword_back: BoneAttachment3D
 var blade: BladeTracker
 var swing: SwingWeight
 var inertia: BoyInertia
+var weight: BoyWeight
+## Where he looks (the threat, something worth a glance); INF = ahead.
+var look_target := Vector3.INF
 ## Inertialized clip changes (BoyInertia); off = the AnimationPlayer's crossfade.
 var use_inertia := true
 var _sword_hand: BoneAttachment3D
@@ -377,6 +380,10 @@ func _build_surf_ik() -> void:
 	_plant.stepped.connect(_on_step)
 	skel.add_child(_plant)
 	_plant.active = false
+	# the body's weight on foot: lean, heel-strike compression, gaze, breath
+	weight = BoyWeight.new()
+	weight.model = self
+	skel.add_child(weight)
 	_ik = TwoBoneIK3D.new()
 	skel.add_child(_ik)
 	_ik.set_setting_count(2)
@@ -527,7 +534,7 @@ func animate(delta: float, info: Dictionary) -> void:
 	if surfing:
 		# a crouched stance: the soft-landing pose held at its deepest point
 		_scrub("LandSoft", 0.3 * anim.get_animation("LandSoft").length)
-	elif _react_t > 0.0 and state in ["GUARD", "MOVE"]:
+	elif _react_t > 0.0 and (state in ["GUARD", "MOVE"] or (state == "HITSTUN" and _react_clip == "GuardBlocked")):
 		_play(_react_clip, 0.06, 1.25)
 	else:
 		match state:
@@ -602,6 +609,11 @@ func animate(delta: float, info: Dictionary) -> void:
 	# grounded: plant the feet on the sand (slopes, dune crests); the same
 	# two-bone IK carries the feet on the board while surfing
 	var grounded := foot_plant and not surfing and state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"]
+	if weight:
+		weight.active = not surfing
+		var ws: float = WEIGHT_BY_STATE.get(state, 0.0)
+		weight.strength = lerpf(weight.strength, ws, 1.0 - exp(-6.0 * delta))
+		weight.look_target = info.get("look_at", look_target)
 	if _plant:
 		_plant.active = grounded
 		_plant.lock_feet = state in LOCK_STATES
@@ -632,7 +644,7 @@ func _watch_reactions() -> void:
 	if body == null or not ("stats" in body):
 		return
 	var st: Dictionary = body.stats
-	for key in ["parries", "blocks"]:
+	for key in ["parries", "blocks", "wall_bounces"]:
 		var v := int(st.get(key, 0))
 		if _last_stats.has(key) and v > int(_last_stats[key]):
 			_react_clip = "GuardParry" if key == "parries" else "GuardBlocked"
@@ -1138,6 +1150,9 @@ func _set_stride(r: float, vel: Vector3) -> void:
 		_plant.stride_dir = flat.normalized() if flat.length() > 0.05 else Vector3.ZERO
 
 
+## How much of BoyWeight each state takes (lean/compression/gaze/breath).
+const WEIGHT_BY_STATE := {"MOVE": 1.0, "GUARD": 0.7, "DEFENSE": 0.7, "HEAVY_CHARGE": 0.6, "ATTACK": 0.35,
+	"HEAVY": 0.35, "CAST": 0.5, "SIGN": 0.5, "HITSTUN": 0.5, "DODGE": 0.15, "REST": 0.8, "DRINK": 0.8}
 ## States in which planted feet are pinned (BoyFootPlant foot locking).
 const LOCK_STATES: Array[String] = ["MOVE", "ATTACK", "HEAVY", "GUARD", "HEAVY_CHARGE", "CAST", "DEFENSE"]
 var steps := 0
@@ -1150,6 +1165,8 @@ func _real_steps() -> bool:
 ## A heel strike from BoyFootPlant: the print goes where the foot actually
 ## landed, the dust and the thump scale with the speed he arrived at.
 func _on_step(_side: int, at: Vector3, heading: Vector3, speed: float) -> void:
+	if weight:
+		weight.step(speed)
 	var body := get_parent() as Node3D
 	if body == null or not body.is_in_group("player") or surfing:
 		return

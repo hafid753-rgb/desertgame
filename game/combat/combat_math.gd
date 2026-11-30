@@ -52,3 +52,30 @@ static func mass_for_scale(scale_ratio: float, base_mass: float = 60.0) -> float
 static func knockback(v_cut: float, heavy: bool, mass: float) -> float:
 	var m_eff := M_EFF_HEAVY if heavy else M_EFF_LIGHT
 	return clampf(m_eff * v_cut / maxf(mass, 1.0), 0.0, KNOCK_MAX)
+
+
+## Hitstop (docs/COMBAT_STUDY.md): the freeze a hit earns grows with the hit.
+## Super Smash Bros. Melee's hitlag, floor(d / 3 + 3) frames at 60 Hz
+## (SmashWiki "Hitlag"), with Hafid's damage read as Smash percent: a light
+## cut (~10) freezes 6 frames, a heavy (~32) 13. Criticals (ripostes,
+## backstabs) hold 1.5x, as FromSoft lingers on them. Clamped to 3..16
+## frames so neither a scratch nor a crit stalls the fight.
+static func hitstop_frames(damage: float, critical: bool = false) -> int:
+	var f := floori(maxf(damage, 0.0) / 3.0 + 3.0)
+	if critical:
+		f = floori(f * 1.5)
+	return clampi(f, 3, 16)
+
+
+## Cut resistance after the freeze: the swing slows while the blade passes
+## through the body, then recovers, r(t) = 1 - c e^{-t / tau}, with the bite
+## c growing with the target's mass (a shade barely holds it, a walker
+## does): c = clamp(m / 300, 0.12, 0.45), tau = 0.07 s. The time lost over
+## the cut is c tau (5-30 ms), enough to feel without breaking the timeline.
+const BITE_TAU := 0.07
+static func bite_depth(mass: float) -> float:
+	return clampf(mass / 300.0, 0.12, 0.45)
+
+
+static func bite_rate(t: float, c: float) -> float:
+	return 1.0 - c * exp(-maxf(t, 0.0) / BITE_TAU)

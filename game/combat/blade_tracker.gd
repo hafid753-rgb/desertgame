@@ -19,6 +19,9 @@ var history: Array = []     # [[B, T], ...] newest last
 var armed := false          # sweeping only while the attack is live
 var exclude: Array = []
 var _hits: Array = []
+## First contact of the live blade with the world this swing (cleared when
+## disarmed); "fresh" until the player has reacted to it.
+var world_hit := {}
 var _hand := -1
 
 
@@ -90,7 +93,37 @@ func _process_modification_with_delta(_delta: float) -> void:
 	if history.size() > 12:
 		history.pop_front()
 	if armed and valid >= 2:
-		_hits.append_array(BladeSweep.sweep(sk.get_world_3d().direct_space_state, b0, t0, b1, t1, _delta, exclude, Combat.LAYER_WORLD))
+		var space := sk.get_world_3d().direct_space_state
+		_hits.append_array(BladeSweep.sweep(space, b0, t0, b1, t1, _delta, exclude, Combat.LAYER_WORLD))
+		# the blade meeting the world (sand under a chop, a wall in the way):
+		# the first contact of each live window, grip -> tip
+		if world_hit.is_empty():
+			world_hit = _world_contact(space, _delta)
+	elif not armed:
+		world_hit = {}
+
+
+## First world contact of the blade this tick: along the blade itself (a
+## wall it is driven into) and along the tick's path of three points on it
+## (s = 0.5, 0.75, 1: a chop coming down flat crosses the sand between two
+## ticks without the blade's own line ever touching the surface).
+func _world_contact(space: PhysicsDirectSpaceState3D, dt: float) -> Dictionary:
+	var segs := [[b1, t1, -1.0]]
+	for sp in [1.0, 0.75, 0.5]:
+		segs.append([b0.lerp(t0, sp), b1.lerp(t1, sp), sp])
+	for seg in segs:
+		var q := PhysicsRayQueryParameters3D.create(seg[0], seg[1], Combat.LAYER_WORLD)
+		q.exclude = exclude
+		var r := space.intersect_ray(q)
+		if r.is_empty():
+			continue
+		var p: Vector3 = r["position"]
+		var sv: float = seg[2]
+		if sv < 0.0:
+			sv = b1.distance_to(p) / maxf(b1.distance_to(t1), 1e-3)
+		var v := (b1.lerp(t1, sv) - b0.lerp(t0, sv)) / maxf(dt, 1e-4)
+		return {"point": p, "normal": r["normal"], "s": sv, "v": v, "dir": (t1 - b1).normalized(), "fresh": true}
+	return {}
 
 
 func ready_to_sweep() -> bool:

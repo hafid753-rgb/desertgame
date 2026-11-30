@@ -1,0 +1,189 @@
+class_name BoyWeight
+extends SkeletonModifier3D
+## The body's weight on top of the clips, on foot (the sword-board has
+## BoyBalance). The Team Ico games built their characters' presence from
+## procedural layers over keyframes (Masanobu Tanaka, CEDEC 2017: ICO's feet
+## matched to step heights; Wander and Agro leaning into motion); this is
+## that idea in four damped springs, each x'' + 2 zeta w0 x' + w0^2 (x - x*) = 0
+## (semi-implicit Euler, substepped):
+##
+##  * lean: an inverted pendulum stays over its feet only if it tilts by
+##      theta* = atan(a / g)
+##    into the acceleration; a_fwd from speeding up / braking, a_lat = v w
+##    from turning (centripetal). The spine and chest carry it; the feet are
+##    pinned by BoyFootPlant, so the body visibly pivots over them.
+##  * heel strike: each landing (BoyFootPlant.stepped) gives the pelvis a
+##    downward kick dv = -k v, the legs (IK) fold to absorb it and it rebounds:
+##    the 2-4 cm compression that sells mass at a run.
+##  * head: the gaze is held level against the stride's bob and roll (the
+##    vestibulo-ocular reflex: heads stabilise while bodies bounce), and the
+##    head turns toward what matters (look_target: the threat, an
+##    interactable), clamped to a neck's range, lagging like a glance.
+##  * breath: the chest rises and falls; exertion (time spent fast) raises
+##    the rate and depth, then he slowly gets his breath back.
+##
+## Runs after BoyFootPlant (it has set the foot targets) and before the leg
+## IK, which then bends the knees under the lowered pelvis.
+
+const G := 9.8
+const LEAN_W := 7.0
+const LEAN_Z := 0.75
+const LEAN_MAX := Vector2(0.22, 0.18)    # pitch, roll (rad)
+const BOB_W := 15.0
+const BOB_Z := 0.45
+const BOB_K := 0.012                     # pelvis kick per m/s of speed (m/s)
+const BOB_MAX := 0.06
+const LOOK_W := 6.0
+const LOOK_Z := 0.9
+const LOOK_YAW := 1.2                    # neck + head range (rad)
+const LOOK_PITCH := 0.45
+
+var model: Node3D
+## 0 = off .. 1 = full; the model eases it by state (lower in attacks, 0 in the air)
+var strength := 1.0
+var look_target := Vector3.INF
+var exertion := 0.0
+var debug := {}
+
+var _ids := {}
+var _prev_pos := Vector3.INF
+var _vel := Vector3.ZERO
+var _prev_yaw := 0.0
+var _lean := Vector2.ZERO          # pitch, roll
+var _lean_v := Vector2.ZERO
+var _bob := 0.0
+var _bob_v := 0.0
+var _look := Vector2.ZERO          # yaw, pitch
+var _look_v := Vector2.ZERO
+var _breath_ph := 0.0
+var _head_avg := Vector2.ZERO
+
+
+func _ready() -> void:
+	var sk := get_skeleton()
+	if sk == null:
+		return
+	for n in ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head"]:
+		_ids[n] = sk.find_bone(n)
+
+
+## A heel strike: the pelvis takes the body's weight (dv = -k v).
+func step(speed: float) -> void:
+	_bob_v -= BOB_K * clampf(speed, 0.0, 8.0) * 12.0
+
+
+static func spring(x: float, v: float, target: float, w: float, z: float, h: float) -> Vector2:
+	v += (-2.0 * z * w * v - w * w * (x - target)) * h
+	x += v * h
+	return Vector2(x, v)
+
+
+## Rotate `bone` about an axis given in skeleton space (pre-multiplied in
+## the bone's parent frame), keeping its pose.
+func _rot(sk: Skeleton3D, bone: int, axis_sk: Vector3, angle: float) -> void:
+	if bone < 0 or absf(angle) < 1e-5:
+		return
+	var parent := sk.get_bone_parent(bone)
+	var pg := Quaternion.IDENTITY
+	if parent >= 0:
+		pg = sk.get_bone_global_pose(parent).basis.get_rotation_quaternion()
+	var r := pg.inverse() * Quaternion(axis_sk.normalized(), angle) * pg
+	sk.set_bone_pose_rotation(bone, r * sk.get_bone_pose_rotation(bone))
+
+
+func _process_modification_with_delta(dt: float) -> void:
+	var sk := get_skeleton()
+	if sk == null or model == null or dt <= 1e-5 or _ids.is_empty():
+		return
+	# --- measured motion of the body (world) -----------------------------
+	var pos := model.global_position
+	var yaw := model.global_rotation.y
+	var acc := Vector3.ZERO
+	var yaw_rate := 0.0
+	if _prev_pos != Vector3.INF and pos.distance_to(_prev_pos) < 2.0:
+		var v := (pos - _prev_pos) / dt
+		v.y = 0.0
+		# light low-pass: positions arrive at physics rate, frames may not
+		var nv := _vel.lerp(v, 1.0 - exp(-dt / 0.05))
+		acc = (nv - _vel) / dt
+		_vel = nv
+		yaw_rate = wrapf(yaw - _prev_yaw, -PI, PI) / dt
+	_prev_pos = pos
+	_prev_yaw = yaw
+	var basis := model.global_basis
+	var fwd := -basis.z
+	var right := basis.x
+	var speed := _vel.length()
+	var a_fwd := acc.dot(fwd)
+	# lateral: dv/dt already holds the turn's centripetal part (v w): the
+	# velocity vector rotating toward the inside of the turn
+	var a_lat := acc.dot(right)
+	var want := Vector2(
+		clampf(atan(a_fwd / G), -LEAN_MAX.x, LEAN_MAX.x),
+		clampf(atan(a_lat / G), -LEAN_MAX.y, LEAN_MAX.y)) * strength
+	# --- springs (substepped) ---------------------------------------------
+	var n := clampi(ceili(dt * 240.0), 1, 16)
+	var h := minf(dt, 0.1) / float(n)
+	for i in n:
+		var p := spring(_lean.x, _lean_v.x, want.x, LEAN_W, LEAN_Z, h)
+		var r := spring(_lean.y, _lean_v.y, want.y, LEAN_W, LEAN_Z, h)
+		_lean = Vector2(p.x, r.x)
+		_lean_v = Vector2(p.y, r.y)
+		var b := spring(_bob, _bob_v, 0.0, BOB_W, BOB_Z, h)
+		_bob = clampf(b.x, -BOB_MAX, BOB_MAX * 0.5)
+		_bob_v = b.y
+	# exertion: builds while running fast, recovers slowly
+	exertion = clampf(exertion + dt * (0.12 if speed > 3.5 else -0.05), 0.0, 1.0)
+	_breath_ph += dt * TAU * lerpf(0.28, 0.75, exertion)
+	# --- apply (skeleton space; the rig faces +Z inside the model) --------
+	var inv := sk.global_basis.inverse()
+	var right_sk := (inv * right).normalized()
+	var fwd_sk := (inv * fwd).normalized()
+	var up_sk := (inv * Vector3.UP).normalized()
+	# pitch forward = rotate about the right axis so the chest moves forward
+	var pitch_axis := right_sk
+	var roll_axis := fwd_sk
+	var hips: int = _ids["Hips"]
+	_rot(sk, hips, pitch_axis, -_lean.x * 0.3)
+	_rot(sk, _ids["Spine"], pitch_axis, -_lean.x * 0.4)
+	_rot(sk, _ids["Chest"], pitch_axis, -_lean.x * 0.3)
+	_rot(sk, hips, roll_axis, _lean.y * 0.5)
+	_rot(sk, _ids["Spine"], roll_axis, _lean.y * 0.5)
+	# heel-strike compression + breath (chest lifts on the in-breath)
+	if hips >= 0:
+		sk.set_bone_pose_position(hips, sk.get_bone_pose_position(hips) + inv * Vector3(0, _bob * strength, 0))
+	var breath := sin(_breath_ph) * lerpf(0.012, 0.04, exertion)
+	_rot(sk, _ids["UpperChest"], pitch_axis, breath)
+	# --- head: level the gaze, then look ----------------------------------
+	var head: int = _ids["Head"]
+	if head >= 0:
+		var hq := (sk.global_basis * sk.get_bone_global_pose(head).basis).get_rotation_quaternion()
+		var head_fwd := (hq * Vector3(0, 0, 1)).normalized()     # rig faces +Z
+		# stabilise: undo most of the stride's head pitch and roll
+		var lv := Vector2(0, 0)
+		if look_target != Vector3.INF:
+			var to := look_target - (sk.global_transform * sk.get_bone_global_pose(head).origin)
+			var flat := Vector3(to.x, 0, to.z)
+			if flat.length() > 0.2:
+				var ang := atan2(fwd.cross(flat.normalized()).y, fwd.dot(flat.normalized()))
+				lv = Vector2(clampf(ang, -LOOK_YAW, LOOK_YAW), clampf(atan2(to.y, flat.length()), -LOOK_PITCH, LOOK_PITCH))
+		for i in n:
+			var ly := spring(_look.x, _look_v.x, lv.x * strength, LOOK_W, LOOK_Z, h)
+			var lp := spring(_look.y, _look_v.y, lv.y * strength, LOOK_W, LOOK_Z, h)
+			_look = Vector2(ly.x, lp.x)
+			_look_v = Vector2(ly.y, lp.y)
+		# VOR: cancel the FAST part of the head's pitch and roll (the stride's
+		# bob), not the clip's held pose: a high-pass against a 0.6 s average
+		var pitch_now := asin(clampf(head_fwd.y, -1.0, 1.0))
+		var roll_now := asin(clampf((hq * Vector3(1, 0, 0)).y, -1.0, 1.0))
+		var k_avg := 1.0 - exp(-dt / 0.6)
+		_head_avg += (Vector2(pitch_now, roll_now) - _head_avg) * k_avg
+		var fast := Vector2(pitch_now, roll_now) - _head_avg
+		# about the right axis, -angle raises the gaze (see _rot sign notes)
+		_rot(sk, head, pitch_axis, -fast.x * 0.7 * strength)
+		_rot(sk, head, (inv * head_fwd).normalized(), fast.y * 0.7 * strength)
+		# the glance: neck takes 40 %, head 60 %
+		_rot(sk, _ids["Neck"], up_sk, _look.x * 0.4)
+		_rot(sk, head, up_sk, _look.x * 0.6)
+		_rot(sk, head, pitch_axis, _look.y)
+	debug = {"lean": _lean, "bob": _bob, "look": _look, "a_fwd": a_fwd, "a_lat": a_lat, "exertion": exertion}

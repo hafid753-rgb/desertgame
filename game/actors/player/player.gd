@@ -985,7 +985,49 @@ func _heavy_release(held: float) -> Dictionary:
 var _aim_node: Node3D = null
 
 
+var _bite_c := 0.0
+var _bite_t := 0.0
+
+
+## The live blade met the world. Sand under a chop: it bites in, throws a
+## spray and leaves a gash. A wall (a steep face) struck with the outer blade
+## before the swing is through: the blade rebounds (Dark Souls' wall
+## bounce): sparks, a ring, a short recoil, and the swing is lost. Returns
+## true if the attack ended.
+func _blade_meets_world(h: Dictionary, swinging: bool) -> bool:
+	var at: Vector3 = h["point"]
+	var n: Vector3 = h["normal"]
+	var dir: Vector3 = h["dir"]
+	if n.y > 0.55:
+		var speed := (h["v"] as Vector3).length()
+		if speed < 2.0:
+			return false
+		if model and model.has_method("puff"):
+			model.puff(at, clampi(int(speed * 1.4), 6, 20))
+		var sfx := get_tree().get_first_node_in_group("sand_fx")
+		if sfx:
+			sfx.footprint(at, Combat.flat(dir).normalized(), 1.8)
+		Juice.play("land", at, 0.75)
+		Juice.hitstop(2.0 / 60.0)
+		stats["sand_strikes"] = int(stats.get("sand_strikes", 0)) + 1
+		return false
+	if not swinging or float(h["s"]) < 0.25 or absf(n.y) > 0.5:
+		return false
+	SlashFx.parry(fx_parent, at, n)
+	Juice.play("block", at, 0.9)
+	Juice.hitstop(4.0 / 60.0)
+	stats["wall_bounces"] = int(stats.get("wall_bounces", 0)) + 1
+	var tracker: BladeTracker = model.get("blade") if model else null
+	if tracker:
+		tracker.armed = false
+	knock_velocity = Combat.flat(n) * 1.2
+	hitstun_time = 0.42
+	_enter(State.HITSTUN)
+	return true
+
+
 func _start_attack(atk: Dictionary, heavy: bool) -> void:
+	_bite_c = 0.0
 	var cost: float = atk["cost"]
 	if stamina < 1.0:
 		announced.emit("Out of stamina", Color(1, 0.6, 0.5))
@@ -1012,6 +1054,12 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 
 
 func _tick_attack(delta: float) -> Vector3:
+	# cut resistance: give back part of this frame while the blade is in a body
+	if _bite_c > 0.0:
+		state_time -= delta * (1.0 - CombatMath.bite_rate(_bite_t, _bite_c))
+		_bite_t += delta
+		if _bite_t > CombatMath.BITE_TAU * 5.0:
+			_bite_c = 0.0
 	var windup: float = current_attack["windup"]
 	var active: float = current_attack["active"]
 	var recovery: float = current_attack["recovery"]
@@ -1047,6 +1095,10 @@ func _tick_attack(delta: float) -> Vector3:
 		tracker.armed = state_time >= windup - 0.02 and state_time <= strike + 0.02
 		for hit in tracker.take_hits():
 			_blade_hit(hit, current_attack)
+		if tracker.world_hit.get("fresh", false):
+			tracker.world_hit["fresh"] = false
+			if _blade_meets_world(tracker.world_hit, state_time < strike):
+				return Vector3.ZERO
 	elif not attack_hit_done and state_time >= windup:
 		attack_hit_done = true
 		_melee_hit(current_attack)
@@ -1177,8 +1229,12 @@ func _blade_hit(hit: Dictionary, atk: Dictionary) -> void:
 		var at: Vector3 = hit["point"]
 		if journey_mode:
 			SlashFx.spawn(fx_parent, at, _forward(), is_heavy, 1.0 if combo_step % 2 == 0 else -1.0)
-		Juice.play("hit", at, 0.85 if is_heavy else 1.0)
-		Juice.hitstop(0.09 if is_heavy else 0.045)
+		# heavier blows ring lower; the freeze grows with the damage dealt
+		Juice.play("hit", at, lerpf(1.08, 0.78, clampf(hit_dmg / 40.0, 0.0, 1.0)))
+		Juice.hitstop(CombatMath.hitstop_frames(hit_dmg, critical_target != null) / 60.0)
+		# then the blade bites: the swing slows through the body (_tick_attack)
+		_bite_c = CombatMath.bite_depth(mass)
+		_bite_t = 0.0
 	elif now - _hint_at > 6.0:
 		_hint_at = now
 		announced.emit("Steel passes through smoke: enchant with Water or Earth (ELM)", Color(0.8, 0.9, 1.0))
@@ -2045,7 +2101,20 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		"windup_frac": _phase_frac(0) if state == State.ATTACK else 0.25,
 		"active_frac": _phase_frac(1) if state == State.ATTACK else 0.45,
 		"on_board": air_on_board and state == State.AIR,
+		"look_at": _look_point(),
 	})
+
+
+## Where his head turns (BoyWeight): the lock target or the threat at hand,
+## else the thing he could interact with; INF = straight ahead.
+func _look_point() -> Vector3:
+	var t: Node3D = lock_target if lock_target and is_instance_valid(lock_target) else _threat()
+	if t:
+		return t.global_position + Vector3(0, 1.2, 0)
+	var it := _find_interactable()
+	if it:
+		return it.global_position + Vector3(0, 0.8, 0)
+	return Vector3.INF
 
 
 ## End of the wind-up (0) or the active window (1) as a fraction of the

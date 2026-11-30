@@ -43,6 +43,7 @@ func _ready() -> void:
 	await _walk_test(4.2, 0.9, "run")
 	await _transition_test()
 	await _teleport_test()
+	await _weight_test()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
 
@@ -149,3 +150,57 @@ func _teleport_test() -> void:
 		await get_tree().physics_frame
 	var far := maxf(_foot(0).distance_to(body.global_position), _foot(1).distance_to(body.global_position))
 	_check("a teleport drops the foot locks (feet stay under him)", far < 1.2, "%.2f m" % far)
+
+
+## BoyWeight: leans into acceleration and turns, compresses on heel strikes,
+## glances at a target, gets out of breath.
+func _weight_test() -> void:
+	var w := boy.weight
+	var dt := 1.0 / 60.0
+	body.rotation.y = 0.0
+	for i in 60:
+		boy.animate(dt, {"state": "MOVE", "move": 0.0, "vel": Vector3.ZERO})
+		await get_tree().physics_frame
+	# accelerate 0 -> 4.2 m/s over 0.5 s (a = 8.4 m/s^2): lean forward
+	var peak := 0.0
+	var spd := 0.0
+	for i in 40:
+		spd = minf(4.2, spd + 8.4 * dt)
+		_step(dt, spd, clampf(spd / 7.1, 0.0, 1.0))
+		await get_tree().physics_frame
+		peak = maxf(peak, w.debug["lean"].x)
+	_check("leans into acceleration (atan(a/g) ~ 0.2 rad)", peak > 0.08, "%.2f rad" % peak)
+	# heel strikes at a run push the pelvis down
+	var low := 0.0
+	for i in 90:
+		_step(dt, 4.2, 0.6)
+		await get_tree().physics_frame
+		low = minf(low, w.debug["bob"])
+	_check("heel strikes compress the pelvis at a run (1-6 cm)", low < -0.01 and low > -0.061, "%.3f m" % low)
+	# brake hard: lean back
+	var back := 0.0
+	for i in 30:
+		spd = maxf(0.0, spd - 10.0 * dt)
+		_step(dt, spd, clampf(spd / 7.1, 0.0, 1.0))
+		await get_tree().physics_frame
+		back = minf(back, w.debug["lean"].x)
+	_check("leans back when braking", back < -0.06, "%.2f rad" % back)
+	# a left turn at 4 m/s, 1.5 rad/s: a_lat = v w = 6 m/s^2 to the left
+	var roll := 0.0
+	var yaw := 0.0
+	for i in 90:
+		yaw += 1.5 * dt
+		body.rotation.y = yaw
+		var fwd := -body.global_basis.z
+		body.global_position += fwd * 4.0 * dt
+		boy.animate(dt, {"state": "MOVE", "move": 0.56, "vel": fwd * 4.0})
+		await get_tree().physics_frame
+		roll = minf(roll, w.debug["lean"].y)
+	_check("leans into a turn (left turn: roll to the left)", roll < -0.08, "%.2f rad" % roll)
+	# the glance: a target off to his left
+	body.rotation.y = 0.0
+	for i in 60:
+		boy.animate(dt, {"state": "MOVE", "move": 0.0, "vel": Vector3.ZERO, "look_at": body.global_position + Vector3(-3, 1.2, -1)})
+		await get_tree().physics_frame
+	_check("turns his head toward what he looks at (left = +yaw)", w.debug["look"].x > 0.6, "%.2f rad" % w.debug["look"].x)
+	_check("he is out of breath after the run", w.exertion > 0.1, "%.2f" % w.exertion)

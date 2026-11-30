@@ -30,6 +30,7 @@ func _ready() -> void:
 	j.day_night.paused = true
 	await _terrain()
 	await _player_and_sand()
+	await _blade_and_world()
 	await _wells()
 	_astronomy()
 	await _jinn()
@@ -279,6 +280,76 @@ func _player_and_sand() -> void:
 	await _frames(2)
 	GameInput.release("special")
 	await _frames(30)
+
+
+## The live blade and the world: a chop bites into the sand (a spray and a
+## gash), a swing into a wall rebounds (sparks, recoil, the swing lost).
+func _blade_and_world() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var home := p.global_position
+	var home_yaw := p.rotation.y
+	var at := Vector3(10, t.height(10, 470) + 0.3, 470)
+	p.global_position = at
+	p.rotation.y = 0.0
+	p.reset_motion()
+	p.stamina = p.max_stamina
+	p.combo_step = 0
+	await _frames(20)
+	# on flat reg the chop's tip passes ~10 cm over the sand; on a rise it
+	# bites: a low mound (12 cm proud) where the cut comes down, front-right
+	var mound := StaticBody3D.new()
+	mound.collision_layer = Combat.LAYER_WORLD
+	var ms := CollisionShape3D.new()
+	var mb := BoxShape3D.new()
+	mb.size = Vector3(1.6, 0.24, 1.6)
+	ms.shape = mb
+	mound.add_child(ms)
+	j.add_child(mound)
+	var g := p.global_position
+	mound.global_position = Vector3(g.x + 1.3, t.height(g.x + 1.3, g.z - 1.3) + 0.0, g.z - 1.3)
+	await _frames(2)
+	var s0 := int(p.stats.get("sand_strikes", 0))
+	GameInput.press("attack")
+	await _frames(2)
+	GameInput.release("attack")
+	await _frames(70)
+	_check("a chop bites into the sand (spray + gash)", int(p.stats.get("sand_strikes", 0)) > s0, "%d" % (int(p.stats.get("sand_strikes", 0)) - s0))
+	mound.queue_free()
+	# a wall 0.9 m ahead
+	var wall := StaticBody3D.new()
+	wall.collision_layer = Combat.LAYER_WORLD
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(4, 4, 0.4)
+	cs.shape = bx
+	wall.add_child(cs)
+	j.add_child(wall)
+	p.global_position = at
+	p.rotation.y = 0.0
+	p.reset_motion()
+	await _frames(30)
+	wall.global_position = p.global_position + Vector3(0, 1.5, -1.1)
+	p.stamina = p.max_stamina
+	p.combo_step = 0
+	await _frames(4)
+	var w0 := int(p.stats.get("wall_bounces", 0))
+	GameInput.press("attack")
+	await _frames(2)
+	GameInput.release("attack")
+	var recoiled := false
+	for i in 70:
+		await _frames(1)
+		if int(p.stats.get("wall_bounces", 0)) > w0:
+			recoiled = p.state == Player.State.HITSTUN
+			break
+	_check("a swing into a wall rebounds (Dark Souls wall bounce)", recoiled, "%d bounces, %s" % [int(p.stats.get("wall_bounces", 0)) - w0, p.state_name()])
+	wall.queue_free()
+	await _frames(40)
+	p.global_position = home
+	p.rotation.y = home_yaw
+	p.reset_motion()
+	await _frames(10)
 
 
 func _find_face(t: JourneyTerrain, c: Vector2, r: float) -> Vector3:
