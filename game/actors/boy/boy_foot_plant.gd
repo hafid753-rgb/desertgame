@@ -7,18 +7,52 @@ extends SkeletonModifier3D
 ## target moves up or down to it, and the pelvis drops by the deeper of the
 ## two so the downhill leg can reach. Runs after the clip and before the
 ## TwoBoneIK3D that solves the legs to these targets.
+##
+## Foot locking (Daniel Holden, orangeduck/Motion-Matching controller.cpp
+## contact_update, MIT, (c) 2021 Daniel Holden; ported): when a foot comes
+## down it is pinned where it landed, so it cannot slide while the body moves
+## over it or turns on it. It lets go when the clip lifts it or when the clip
+## has carried it more than UNLOCK_RADIUS away; both changes are
+## inertialized (BoyInertia.decay) so the foot never pops. A landing reports
+## a heel strike (`stepped`): prints, dust and sound come from the real foot.
+
+signal stepped(side: int, at: Vector3, heading: Vector3, speed: float)
 
 const ANKLE_H := 0.087          # ankle above the sole in the bind pose (m)
 const MAX_ADJUST := 0.4
 const SMOOTH := 14.0
+## Holden's defaults: ik_unlock_radius 0.2, ik_blending_halflife 0.1.
+const UNLOCK_RADIUS := 0.2
+const LOCK_HALFLIFE := 0.1
+## Contact from the clip's ankle height with hysteresis (m above standing).
+const CONTACT_ON := 0.035
+const CONTACT_OFF := 0.075
 
 var model: Node3D
 var targets: Array[Node3D] = []     # [left foot, right foot] IK targets
 var poles: Array[Node3D] = []       # [left knee, right knee] IK poles
+## Pin feet while they are planted (off in rolls, jumps and surfing).
+var lock_feet := true
+## Stride warping (BoyModel._gait): feet spread along stride_dir about the
+## hips by this factor before they are pinned; 1 = the clip's own stride.
+var stride := 1.0
+var stride_dir := Vector3.ZERO
 var _bones := {}
 var _off := [0.0, 0.0]
 var _pelvis := 0.0
 var debug := {}
+# contact_update state per foot
+var _c_state := [false, false]
+var _c_lock := [false, false]
+var _c_pos: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _c_vel: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _c_point: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _c_target: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _c_off_p: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _c_off_v: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _c_init := false
+var _prev_root := Vector3.INF
+var locks := 0                      # heel strikes so far (tests)
 
 
 func _ready() -> void:
@@ -27,6 +61,13 @@ func _ready() -> void:
 		return
 	for k in ["LeftFoot", "RightFoot", "LeftLowerLeg", "RightLowerLeg", "Hips"]:
 		_bones[k] = sk.find_bone(k)
+
+
+## Forget the locks (teleports, respawns, leaving the ground).
+func reset_contacts() -> void:
+	_c_init = false
+	_c_lock = [false, false]
+	_c_state = [false, false]
 
 
 func _process_modification_with_delta(delta: float) -> void:
@@ -41,12 +82,14 @@ func _process_modification_with_delta(delta: float) -> void:
 	var want := [0.0, 0.0]
 	var world_feet: Array[Vector3] = []
 	var plant_w := [0.0, 0.0]
+	var heights := [0.0, 0.0]
 	for i in 2:
 		var fb: int = _bones[feet[i]]
 		var foot := sk.global_transform * sk.get_bone_global_pose(fb).origin
 		world_feet.append(foot)
 		# planted in the clip: the ankle is near its standing height
 		var h := foot.y - root_y - ANKLE_H
+		heights[i] = h
 		plant_w[i] = 1.0 - smoothstep(0.03, 0.16, h)
 		var q := PhysicsRayQueryParameters3D.create(foot + up * 0.55, foot - up * 0.7, Combat.LAYER_WORLD)
 		var hit := space.intersect_ray(q)
@@ -60,10 +103,70 @@ func _process_modification_with_delta(delta: float) -> void:
 	var hb: int = _bones["Hips"]
 	var down_local := sk.global_basis.inverse() * Vector3(0, _pelvis, 0)
 	sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + down_local)
+	# a teleport (respawn, cutscene) drops the locks
+	var root := model.global_position
+	if _prev_root != Vector3.INF and root.distance_to(_prev_root) > 2.0:
+		reset_contacts()
+	var speed := 0.0 if _prev_root == Vector3.INF else Vector2(root.x - _prev_root.x, root.z - _prev_root.z).length() / maxf(delta, 1e-4)
+	_prev_root = root
+	var hips_w := sk.global_transform * sk.get_bone_global_pose(hb).origin
 	for i in 2:
-		targets[i].global_position = world_feet[i] + up * (_off[i] + _pelvis * (1.0 - plant_w[i]))
+		var p := world_feet[i]
+		if stride_dir != Vector3.ZERO and absf(stride - 1.0) > 0.01:
+			var along := (p - hips_w).dot(stride_dir)
+			p += stride_dir * along * (stride - 1.0)
+		if lock_feet:
+			var in_contact: bool = heights[i] < (CONTACT_OFF if _c_state[i] else CONTACT_ON)
+			p = _contact_update(i, p, in_contact, delta, speed)
+		elif _c_init:
+			reset_contacts()
+		targets[i].global_position = Vector3(p.x, world_feet[i].y, p.z) + up * (_off[i] + _pelvis * (1.0 - plant_w[i]))
 		var kb: int = _bones[knees[i]]
 		if kb >= 0 and poles.size() == 2:
 			var knee := sk.global_transform * sk.get_bone_global_pose(kb).origin
 			poles[i].global_position = knee + model.global_basis * Vector3(0, 0, -0.6) + up * _pelvis
-	debug = {"off_l": _off[0], "off_r": _off[1], "pelvis": _pelvis}
+	debug = {"off_l": _off[0], "off_r": _off[1], "pelvis": _pelvis, "lock_l": _c_lock[0], "lock_r": _c_lock[1],
+		"h_l": heights[0], "h_r": heights[1]}
+
+
+## Holden's contact_update for foot i (world space): returns the foot
+## position to solve to.
+func _contact_update(i: int, input: Vector3, input_state: bool, dt: float, speed: float) -> Vector3:
+	if not _c_init:
+		for j in 2:
+			_c_pos[j] = input
+			_c_point[j] = input
+			_c_target[j] = input
+			_c_off_p[j] = Vector3.ZERO
+			_c_off_v[j] = Vector3.ZERO
+			_c_vel[j] = Vector3.ZERO
+		_c_init = true
+	var input_vel := (input - _c_target[i]) / (dt + 1e-8)
+	_c_target[i] = input
+	# inertialize_update toward the lock point (or the clip's foot)
+	var r := BoyInertia.decay(_c_off_p[i], _c_off_v[i], LOCK_HALFLIFE, dt)
+	_c_off_p[i] = r[0]
+	_c_off_v[i] = r[1]
+	var goal := _c_point[i] if _c_lock[i] else input
+	_c_pos[i] = goal + _c_off_p[i]
+	_c_vel[i] = (Vector3.ZERO if _c_lock[i] else input_vel) + _c_off_v[i]
+	var unlock: bool = _c_lock[i] and (_c_point[i] - input).length() > UNLOCK_RADIUS
+	if not _c_state[i] and input_state:
+		_c_lock[i] = true
+		_c_point[i] = _c_pos[i]
+		# inertialize_transition(src = input, dst = lock point at rest), with
+		# one change: the ground stops the heel (an impulse), so the landing
+		# velocity is not carried into the spring (Holden carries it, which
+		# lets the planted foot glide ~v0 / (e y) ~ 5 cm and come back)
+		_c_off_p[i] = (input + _c_off_p[i]) - _c_point[i]
+		_c_off_v[i] = Vector3.ZERO
+		locks += 1
+		var heading := Combat.flat(-model.global_basis.z).normalized()
+		stepped.emit(i, Vector3(_c_point[i].x, model.global_position.y, _c_point[i].z), heading, speed)
+	elif (_c_lock[i] and _c_state[i] and not input_state) or unlock:
+		_c_lock[i] = false
+		# inertialize_transition(src = lock point at rest, dst = input)
+		_c_off_p[i] = (_c_point[i] + _c_off_p[i]) - input
+		_c_off_v[i] = _c_off_v[i] - input_vel
+	_c_state[i] = input_state
+	return _c_pos[i]

@@ -76,6 +76,9 @@ var has_board := false
 var _sword_back: BoneAttachment3D
 var blade: BladeTracker
 var swing: SwingWeight
+var inertia: BoyInertia
+## Inertialized clip changes (BoyInertia); off = the AnimationPlayer's crossfade.
+var use_inertia := true
 var _sword_hand: BoneAttachment3D
 var _anim_state := ""
 var _hit_flip := false
@@ -185,6 +188,10 @@ func build(_data: Dictionary = {}) -> void:
 	swing.tracker = blade
 	skel.add_child(swing)
 	skel.move_child(swing, 0)
+	# clip changes carry their momentum (inertialization, first modifier)
+	inertia = BoyInertia.new()
+	skel.add_child(inertia)
+	skel.move_child(inertia, 0)
 	_play("LightIdle", 0.0)
 
 
@@ -367,6 +374,7 @@ func _build_surf_ik() -> void:
 	_plant.model = self
 	_plant.targets = [_foot_l, _foot_r]
 	_plant.poles = [_knee_l, _knee_r]
+	_plant.stepped.connect(_on_step)
 	skel.add_child(_plant)
 	_plant.active = false
 	_ik = TwoBoneIK3D.new()
@@ -584,13 +592,9 @@ func animate(delta: float, info: Dictionary) -> void:
 					_play(_land_clip, 0.04, 1.4)
 				elif move < 0.06:
 					_play("HeavyIdle" if armed else "LightIdle", 0.25)
-				elif sprinting or move > 0.75:
-					_play("Sprint" if sprinting else ("HeavyRunning" if armed else "LightRunning"), 0.15, lerpf(0.95, 1.15, move))
-					_footsteps(true)
+					_set_stride(1.0, vel)
 				else:
-					_play(("HeavyWalking" if armed else "LightWalking") if move < 0.4 else ("HeavyRunning" if armed else "LightRunning"),
-						0.18, lerpf(0.8, 1.1, move / 0.75))
-					_footsteps(false)
+					_gait(Vector2(vel.x, vel.z).length(), sprinting, vel)
 	if not state in ["ATTACK", "HEAVY"]:
 		attack_trail(false)
 	if swing:
@@ -600,6 +604,7 @@ func animate(delta: float, info: Dictionary) -> void:
 	var grounded := foot_plant and not surfing and state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"]
 	if _plant:
 		_plant.active = grounded
+		_plant.lock_feet = state in LOCK_STATES
 		_ik.active = surfing or grounded
 	if surfing:
 		_surf_pose(delta, info)
@@ -1056,6 +1061,110 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 	_tick_streak(delta, Vector3(v.x, 0, v.z).length())
 
 
+# --- Gait: speed matching + stride warping ----------------------------------
+# The feet only stay put if the clip's own ground speed matches the body's.
+# Each gait clip's natural speed is measured from its planted foot (median
+# backward speed of a foot on the ground in model space). The play rate takes
+# up the difference within limits that still read naturally; the rest is
+# stride warping (UE5 Animation Warping): the feet are spread along the
+# velocity about the hips by r = v / (v_clip * rate), and BoyFootPlant pins
+# them where they land.
+## [clip family, play-rate min, max]; walk -> run switch, sprint by input.
+const WALK_MAX := 1.45
+const RATE_WALK := Vector2(0.75, 1.8)
+const RATE_RUN := Vector2(0.62, 1.3)
+const STRIDE_RANGE := Vector2(0.55, 1.4)
+static var _speed_cache := {}
+var gait_rate := 1.0
+var gait_stride := 1.0
+
+
+## Natural ground speed of a looping gait clip (m/s at play rate 1).
+func clip_speed(clip: String) -> float:
+	if _speed_cache.has(clip):
+		return _speed_cache[clip]
+	var a := anim.get_animation(clip) if anim else null
+	if a == null:
+		return 1.0
+	var prev_clip := anim.current_animation
+	var prev_t := anim.current_animation_position
+	var mx := _model_xform(skel)
+	var ids := [skel.find_bone("LeftFoot"), skel.find_bone("RightFoot")]
+	var n := 96
+	var vs: Array[float] = []
+	var last := [Vector3.ZERO, Vector3.ZERO]
+	anim.play(clip, 0.0)
+	for i in n + 1:
+		anim.seek(a.length * float(i) / n, true)
+		for f in 2:
+			var p := mx * skel.get_bone_global_pose(ids[f]).origin
+			if i > 0 and p.y - BoyFootPlant.ANKLE_H < 0.02 and last[f].y - BoyFootPlant.ANKLE_H < 0.02:
+				vs.append(Vector2(p.x - last[f].x, p.z - last[f].z).length() * n / a.length)
+			last[f] = p
+	vs.sort()
+	var v := vs[vs.size() / 2] if vs.size() > 4 else 1.0
+	_speed_cache[clip] = v
+	if prev_clip != "":
+		anim.play(prev_clip, 0.0)
+		anim.seek(prev_t, true)
+	return v
+
+
+func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
+	var clip: String
+	var lim: Vector2
+	if sprinting:
+		clip = "Sprint"
+		lim = RATE_RUN
+	elif speed < WALK_MAX:
+		clip = "HeavyWalking" if armed else "LightWalking"
+		lim = RATE_WALK
+	else:
+		clip = "HeavyRunning" if armed else "LightRunning"
+		lim = RATE_RUN
+	var nat := clip_speed(clip)
+	gait_rate = clampf(speed / maxf(nat, 0.05), lim.x, lim.y)
+	_play(clip, 0.15 if speed >= WALK_MAX else 0.18, gait_rate)
+	_set_stride(speed / maxf(nat * gait_rate, 0.05), vel)
+	if not _real_steps():
+		_footsteps(speed >= WALK_MAX)
+
+
+func _set_stride(r: float, vel: Vector3) -> void:
+	gait_stride = clampf(r, STRIDE_RANGE.x, STRIDE_RANGE.y)
+	if _plant:
+		_plant.stride = gait_stride
+		var flat := Vector3(vel.x, 0, vel.z)
+		_plant.stride_dir = flat.normalized() if flat.length() > 0.05 else Vector3.ZERO
+
+
+## States in which planted feet are pinned (BoyFootPlant foot locking).
+const LOCK_STATES: Array[String] = ["MOVE", "ATTACK", "HEAVY", "GUARD", "HEAVY_CHARGE", "CAST", "DEFENSE"]
+var steps := 0
+
+
+func _real_steps() -> bool:
+	return foot_plant and _plant != null and _plant.active and _plant.lock_feet
+
+
+## A heel strike from BoyFootPlant: the print goes where the foot actually
+## landed, the dust and the thump scale with the speed he arrived at.
+func _on_step(_side: int, at: Vector3, heading: Vector3, speed: float) -> void:
+	var body := get_parent() as Node3D
+	if body == null or not body.is_in_group("player") or surfing:
+		return
+	steps += 1
+	var running := speed > 3.2
+	if speed > 0.4:
+		var sfx := get_tree().get_first_node_in_group("sand_fx")
+		if sfx:
+			sfx.footprint(at, heading, clampf(0.7 + speed * 0.12, 0.7, 1.35))
+	if running:
+		puff(at, 2)
+	# a sand step: soft thump + crunch, louder and lower the harder he lands
+	Juice.play("step%d" % (1 + steps % 3), at, lerpf(1.08, 0.9, clampf(speed / 6.0, 0.0, 1.0)), lerpf(-20.0, -9.0, clampf(speed / 6.0, 0.0, 1.0)))
+
+
 func _footsteps(running: bool) -> void:
 	var body := get_parent() as Node3D
 	if body == null or not body.is_in_group("player"):
@@ -1080,6 +1189,9 @@ func _footsteps(running: bool) -> void:
 		puff(at, 1)
 
 
+## A clip change cuts straight to the new clip and BoyInertia carries the
+## old pose's offset and velocity into it (halflife ~ 0.6 x the crossfade
+## time it replaces): no floaty average of two clips.
 func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 	if anim == null or not anim.has_animation(clip):
 		return
@@ -1087,7 +1199,11 @@ func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 		anim.speed_scale = speed
 		return
 	anim_name = clip
-	anim.play(clip, blend)
+	if inertia and use_inertia:
+		anim.play(clip, 0.0)
+		inertia.transition(blend * 0.6)
+	else:
+		anim.play(clip, blend)
 	anim.speed_scale = speed
 
 
@@ -1097,5 +1213,7 @@ func _scrub(clip: String, time: float) -> void:
 	if clip != anim_name:
 		anim_name = clip
 		anim.play(clip, 0.0)
+		if inertia and use_inertia:
+			inertia.transition(0.07)
 	anim.speed_scale = 0.0
 	anim.seek(clampf(time, 0.0, anim.get_animation(clip).length - 0.01), true)
