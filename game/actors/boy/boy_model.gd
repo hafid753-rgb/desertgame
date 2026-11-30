@@ -85,6 +85,9 @@ var _foot_r: Node3D
 var _knee_l: Node3D
 var _knee_r: Node3D
 var _balance: BoyBalance
+var _plant: BoyFootPlant
+## Foot planting on uneven ground (BoyFootPlant); off = the clip as authored.
+var foot_plant := true
 var _last_yaw := 0.0
 var _turn := 0.0
 # --- rider dynamics (sword surf) ---------------------------------------------
@@ -338,6 +341,13 @@ func _build_surf_ik() -> void:
 		add_child(n)
 	_balance = BoyBalance.new()
 	skel.add_child(_balance)
+	# foot planting on slopes runs before the leg IK (it sets the targets)
+	_plant = BoyFootPlant.new()
+	_plant.model = self
+	_plant.targets = [_foot_l, _foot_r]
+	_plant.poles = [_knee_l, _knee_r]
+	skel.add_child(_plant)
+	_plant.active = false
 	_ik = TwoBoneIK3D.new()
 	skel.add_child(_ik)
 	_ik.set_setting_count(2)
@@ -525,6 +535,12 @@ func animate(delta: float, info: Dictionary) -> void:
 					_footsteps(false)
 	if not state in ["ATTACK", "HEAVY"]:
 		attack_trail(false)
+	# grounded: plant the feet on the sand (slopes, dune crests); the same
+	# two-bone IK carries the feet on the board while surfing
+	var grounded := foot_plant and not surfing and state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"]
+	if _plant:
+		_plant.active = grounded
+		_ik.active = surfing or grounded
 	if surfing:
 		_surf_pose(delta, info)
 	elif not _streak_pts.is_empty():

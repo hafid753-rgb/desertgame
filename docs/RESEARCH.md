@@ -87,9 +87,14 @@ in this pass) or **[next]** (recommended).
     way; then it eases back to the prevailing wind. Tests in
     `journey_test.gd`.
 14. **Procedural foot placement sells uneven ground.** AC3 predicted
-    where Connor's feet would land and adapted the legs. **[next]** Two-bone
-    IK foot planting on dune slopes for the boy (SkeletonIK3D or a
-    custom solver on the KayKit rig).
+    where Connor's feet would land and adapted the legs. Guerrilla
+    (Horizon Zero Dawn traversal): the animation decides WHEN a foot is
+    planted, code decides WHERE; ray from knee height, two-bone IK, and
+    lower the pelvis. Ubisoft's GDC 2016 "Fitting the World" keeps more of
+    the clip with a biomechanical solve. **[done now]** `BoyFootPlant`:
+    a skeleton modifier before the TwoBoneIK3D casts a ray under each foot,
+    moves planted feet (by their clip height) to the sand and drops the
+    pelvis by the deeper foot; grounded states only (`tools/probe_slope`).
 
 ## Effects
 
@@ -122,6 +127,23 @@ in this pass) or **[next]** (recommended).
     (glitter, ocean sheen, detail normals). **[in North]** Glitter,
     ocean-specular sheen, deformation, geosweep plumes, lingering dust.
 
+## Painterly rendering (owner's art direction)
+
+20. **Kuwahara-family filters** give a painted post-process: several
+    overlapping kernels, output the mean of the lowest-variance one (edge
+    preserving); the directional/anisotropic variants rotate the kernel to
+    the local structure tensor (Kang et al. 2009) and leave brush-like
+    marks. **[next, optional]** a light anisotropic Kuwahara pass for far
+    distances only, so near detail (the boy, effects) stays crisp.
+21. **Strokes that stick to surfaces.** Meier's Disney work drives 2D
+    strokes from 3D particles on the surface so strokes do not swim when
+    the camera moves. **[in North]** every painterly shader here is world-
+    or object-space (rock dabs, sand smears, bark plates, tuft cards,
+    cloud dabs), so strokes stay put on the world.
+22. **Paint height, not just colour.** Stroke-height maps (bump from the
+    stroke layer) make paint read as paint. **[next]** feed the rock's
+    stroke layer into a tiny normal offset at each dab edge.
+
 ## Built in this pass
 - `game/actors/jinn/jinn.gd`: posture, BROKEN, deathblow (tests in
   `combat_test.gd`).
@@ -138,6 +160,9 @@ in this pass) or **[next]** (recommended).
   the same skill a player uses.
 
 ## Sources
+
+- [Fitting the World: A Biomechanical Approach to Foot IK (GDC 2016)](https://gdcvault.com/play/1023009/Fitting-the-World-A-Biomechanical) · [Horizon Zero Dawn traversal (Guerrilla)](https://www2.slideshare.net/guerrillagames/player-traversal-mechanics-in-the-vast-world-of-horizon-zero-dawn) · [Foot placement on uneven terrain](https://docs.vulkan.org/tutorial/latest/Advanced_glTF/Procedural_Animation_IK/04_foot_placement.html)
+- [Kang et al. 2009, image and video abstraction by anisotropic Kuwahara](https://umsl.edu/~kangh/Papers/kang_cgf09.pdf) · [On Crafting Painterly Shaders](https://blog.maximeheckel.com/posts/on-crafting-painterly-shaders) · [UE4 paint filter tutorial](https://www.kodeco.com/100-unreal-engine-4-paint-filter-tutorial?page=1) · [Meier 1996, painterly rendering for animation](https://www.cs.princeton.edu/courses/archive/fall00/cs597b/papers/meier96.pdf)
 
 - [Anatomy of an Enemy Attack in Dark Souls 3](https://www.gamedeveloper.com/game-platforms/anatomy-of-an-enemy-attack-in-dark-souls-3)
 - [How Naughty Dog defined melee in The Last of Us Part II](https://gamedeveloper.com/design/how-naughty-dog-defined-melee-attacks-and-behaviors-in-i-the-last-of-us-part-ii-i-)
