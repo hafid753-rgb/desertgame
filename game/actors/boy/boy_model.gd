@@ -534,8 +534,8 @@ func animate(delta: float, info: Dictionary) -> void:
 	if surfing:
 		# a crouched stance: the soft-landing pose held at its deepest point
 		_scrub("LandSoft", 0.3 * anim.get_animation("LandSoft").length)
-	elif _react_t > 0.0 and (state in ["GUARD", "MOVE"] or (state == "HITSTUN" and _react_clip == "GuardBlocked")):
-		_play(_react_clip, 0.06, 1.25)
+	elif _react_t > 0.0 and (state in ["GUARD", "MOVE"] or (state == "HITSTUN" and _react_clip == "Parried")):
+		_play(_react_clip, 0.06, 2.4 if _react_clip == "Parried" else 1.25)
 	else:
 		match state:
 			"ATTACK", "HEAVY":
@@ -614,6 +614,8 @@ func animate(delta: float, info: Dictionary) -> void:
 		var ws: float = WEIGHT_BY_STATE.get(state, 0.0)
 		weight.strength = lerpf(weight.strength, ws, 1.0 - exp(-6.0 * delta))
 		weight.look_target = info.get("look_at", look_target)
+		weight.idle = state == "MOVE" and move < 0.06 and _land_t <= 0.0
+		weight.alert = armed
 	if _plant:
 		_plant.active = grounded
 		_plant.lock_feet = state in LOCK_STATES
@@ -647,7 +649,8 @@ func _watch_reactions() -> void:
 	for key in ["parries", "blocks", "wall_bounces"]:
 		var v := int(st.get(key, 0))
 		if _last_stats.has(key) and v > int(_last_stats[key]):
-			_react_clip = "GuardParry" if key == "parries" else "GuardBlocked"
+			# a blade rebounding off a wall plays the being-deflected recoil
+			_react_clip = {"parries": "GuardParry", "blocks": "GuardBlocked", "wall_bounces": "Parried"}[key]
 			_react_t = 0.45
 			anim_name = ""
 		_last_stats[key] = v

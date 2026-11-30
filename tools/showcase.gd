@@ -316,7 +316,17 @@ func _duel() -> void:
 	_face(w.global_position)
 	await _press("sign")
 	await _wait(1.4)
-	# 4. another swipe parried, and a charged heavy to finish
+	# 4. a swipe blocked (guard held early) and answered with a guard counter
+	_caption("Guard counter", "block, then strike from the guard: a fast heavy that breaks a stance", 2.6)
+	await _close_to(w, 1.6)
+	GameInput.press("dodge")
+	await _wait(0.35)
+	w.force_attack("swipe")
+	await _wait(w.telegraph_time("swipe") + 0.12)
+	GameInput.release("dodge")
+	await _press("attack")
+	await _wait(1.3)
+	# 5. another swipe parried, and a charged heavy to finish
 	await _parry_then_cut(w, "swipe")
 	await _close_to(w, 1.4)
 	GameInput.press("attack")

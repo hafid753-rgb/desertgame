@@ -204,3 +204,17 @@ func _weight_test() -> void:
 		await get_tree().physics_frame
 	_check("turns his head toward what he looks at (left = +yaw)", w.debug["look"].x > 0.6, "%.2f rad" % w.debug["look"].x)
 	_check("he is out of breath after the run", w.exertion > 0.1, "%.2f" % w.exertion)
+	# at rest: the carriage settles (shoulders round, head bows) and, with
+	# nothing to look at, he glances around; moving lifts him at once
+	var glanced := 0.0
+	for i in 420:
+		boy.animate(dt, {"state": "MOVE", "move": 0.0, "vel": Vector3.ZERO})
+		await get_tree().physics_frame
+		if i > 150:     # after the previous test's look has died away
+			glanced = maxf(glanced, absf(w.debug["look"].x))
+	_check("standing still, his carriage settles", w.settle > 0.7, "%.2f" % w.settle)
+	_check("with nothing to look at, he glances around (Ico)", glanced > 0.15, "%.2f rad" % glanced)
+	for i in 30:
+		_step(dt, 1.6, 0.3)
+		await get_tree().physics_frame
+	_check("moving lifts him out of it", w.settle < 0.25, "%.2f" % w.settle)

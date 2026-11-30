@@ -39,6 +39,11 @@ const LOOK_YAW := 1.2                    # neck + head range (rad)
 const LOOK_PITCH := 0.45
 
 var model: Node3D
+## Standing still (set by the model each frame): the carriage settles and,
+## with nothing to look at, he glances around.
+var idle := false
+## Sword drawn: the settle is held back (alert).
+var alert := false
 ## 0 = off .. 1 = full; the model eases it by state (lower in attacks, 0 in the air)
 var strength := 1.0
 var look_target := Vector3.INF
@@ -57,13 +62,19 @@ var _look := Vector2.ZERO          # yaw, pitch
 var _look_v := Vector2.ZERO
 var _breath_ph := 0.0
 var _head_avg := Vector2.ZERO
+var idle_t := 0.0
+var settle := 0.0
+var _glance := Vector2.ZERO
+var _glance_t := 0.0
+var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	_rng.seed = 1187
 	var sk := get_skeleton()
 	if sk == null:
 		return
-	for n in ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head"]:
+	for n in ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder", "RightShoulder"]:
 		_ids[n] = sk.find_bone(n)
 
 
@@ -154,13 +165,38 @@ func _process_modification_with_delta(dt: float) -> void:
 		sk.set_bone_pose_position(hips, sk.get_bone_pose_position(hips) + inv * Vector3(0, _bob * strength, 0))
 	var breath := sin(_breath_ph) * lerpf(0.012, 0.04, exertion)
 	_rot(sk, _ids["UpperChest"], pitch_axis, breath)
+	# --- carriage at rest: a child's, and a melancholy one ------------------
+	# after ~2 s still, the shoulders round and drop and the head bows a
+	# little (half that with the sword drawn); it lifts as soon as he moves
+	idle_t = idle_t + dt if idle else 0.0
+	var want_settle := smoothstep(1.0, 3.5, idle_t) * (0.45 if alert else 1.0)
+	settle += (want_settle - settle) * (1.0 - exp(-dt * (1.2 if want_settle > settle else 6.0)))
+	var st := settle * strength
+	_rot(sk, _ids["UpperChest"], pitch_axis, -0.07 * st)
+	_rot(sk, _ids["Neck"], pitch_axis, -0.12 * st)
+	_rot(sk, _ids["LeftShoulder"], fwd_sk, 0.07 * st)
+	_rot(sk, _ids["RightShoulder"], fwd_sk, -0.07 * st)
+	# Ico's glances: with nothing claiming his attention, every few seconds
+	# he looks off somewhere (the horizon, the sand by his feet), then back
+	if idle and idle_t > 3.0 and look_target == Vector3.INF:
+		_glance_t -= dt
+		if _glance_t <= 0.0:
+			if _glance == Vector2.ZERO:
+				_glance = Vector2(_rng.randf_range(-0.9, 0.9), _rng.randf_range(-0.3, 0.08))
+				_glance_t = _rng.randf_range(1.2, 2.4)
+			else:
+				_glance = Vector2.ZERO
+				_glance_t = _rng.randf_range(2.5, 5.0)
+	else:
+		_glance = Vector2.ZERO
+		_glance_t = 1.0
 	# --- head: level the gaze, then look ----------------------------------
 	var head: int = _ids["Head"]
 	if head >= 0:
 		var hq := (sk.global_basis * sk.get_bone_global_pose(head).basis).get_rotation_quaternion()
 		var head_fwd := (hq * Vector3(0, 0, 1)).normalized()     # rig faces +Z
 		# stabilise: undo most of the stride's head pitch and roll
-		var lv := Vector2(0, 0)
+		var lv := _glance
 		if look_target != Vector3.INF:
 			var to := look_target - (sk.global_transform * sk.get_bone_global_pose(head).origin)
 			var flat := Vector3(to.x, 0, to.z)
@@ -186,4 +222,4 @@ func _process_modification_with_delta(dt: float) -> void:
 		_rot(sk, _ids["Neck"], up_sk, _look.x * 0.4)
 		_rot(sk, head, up_sk, _look.x * 0.6)
 		_rot(sk, head, pitch_axis, _look.y)
-	debug = {"lean": _lean, "bob": _bob, "look": _look, "a_fwd": a_fwd, "a_lat": a_lat, "exertion": exertion}
+	debug = {"lean": _lean, "bob": _bob, "look": _look, "a_fwd": a_fwd, "a_lat": a_lat, "exertion": exertion, "settle": settle}
