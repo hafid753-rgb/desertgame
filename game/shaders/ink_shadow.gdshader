@@ -10,6 +10,7 @@ uniform vec4 ink : source_color = vec4(0.045, 0.043, 0.05, 1.0);
 uniform vec4 wash : source_color = vec4(0.2, 0.2, 0.22, 1.0);
 uniform float stroke_scale = 7.0;
 uniform float crawl = 0.12;        // ink creeps downward (m/s)
+uniform float form = 1.0;          // 0 = not yet formed / dissolved, 1 = whole
 
 varying vec3 v_w;
 
@@ -35,6 +36,9 @@ void fragment() {
 	float facing = abs(dot(normalize(NORMAL), normalize(VIEW)));
 	float strand = fbm(v_w * vec3(26.0, 2.5, 26.0) + vec3(0.0, TIME * crawl * 3.0, 0.0));
 	ALPHA = 1.0 - smoothstep(0.62, 0.92, (1.0 - facing) + (strand - 0.5) * 0.55);
+	// forming / dissolving: ink gathers from the top-down noise field
+	float gather = fbm(v_w * 2.3 + vec3(0.0, -TIME * 0.6, 0.0));
+	ALPHA *= step(gather, form * 1.25 - 0.1);
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ALBEDO = col;
 }

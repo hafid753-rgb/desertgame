@@ -59,11 +59,59 @@ func build(data: Dictionary = {}) -> void:
 
 var ribbons: InkRibbons
 var mask: MeshInstance3D
+var ink_mat: ShaderMaterial
+var eyes: Array[MeshInstance3D] = []
+var eye_glow := 1.0
+
+
+## 0 = not formed (only the eyes), 1 = whole. Ink gathers out of the air.
+func set_form(f: float) -> void:
+	ink_mat.set_shader_parameter("form", f)
+	(ribbons.material_override as ShaderMaterial).set_shader_parameter("form", clampf(f * 1.4, 0.0, 1.0))
+	(mask.material_override as ShaderMaterial).set_shader_parameter("form", clampf((f - 0.35) / 0.5, 0.0, 1.0))
+	if sword.visible:
+		sword.visible = f > 0.8
+
+
+func set_eye_glow(g: float) -> void:
+	eye_glow = g
+	for e in eyes:
+		var m := e.material_override as StandardMaterial3D
+		m.emission_energy_multiplier = 6.0 * g
+		e.visible = g > 0.01
+
+
+## Two ember eyes in the mask's hole (1700 K: the smokeless fire inside).
+func add_eyes() -> void:
+	(mask.material_override as ShaderMaterial).set_shader_parameter("hole_w", 0.3)
+	var hb := skel.find_bone("Head")
+	var att := _attach("Head")
+	var c := Blackbody.color(1700.0)
+	for sx in [-1.0, 1.0]:
+		var e := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.014
+		sm.height = 0.028
+		sm.radial_segments = 8
+		sm.rings = 4
+		e.mesh = sm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(c.r, c.g, c.b).lerp(Color.WHITE, 0.3)
+		m.emission_enabled = true
+		m.emission = Color(c.r, c.g, c.b)
+		m.emission_energy_multiplier = 6.0
+		e.material_override = m
+		e.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		att.add_child(e)
+		e.transform = skel.get_bone_global_rest(hb).affine_inverse() * Transform3D(Basis(), Vector3(0.024 * sx, 1.405, 0.175))
+		eyes.append(e)
 
 
 func _ink_body() -> void:
 	var ink := ShaderMaterial.new()
 	ink.shader = preload("res://game/shaders/ink_shadow.gdshader")
+	ink_mat = ink
 	for gi in find_children("*", "MeshInstance3D", true, false):
 		var m := gi as MeshInstance3D
 		if m == _streak or m == _trail or m.mesh == null:

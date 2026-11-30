@@ -8,6 +8,8 @@ uniform vec4 paint : source_color = vec4(0.87, 0.87, 0.85, 1.0);
 uniform vec4 shade : source_color = vec4(0.55, 0.55, 0.56, 1.0);
 uniform vec4 hole : source_color = vec4(0.03, 0.03, 0.035, 1.0);
 uniform float bulge = 0.04;
+uniform float hole_w = 0.16;
+uniform float form = 1.0;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -29,10 +31,10 @@ void fragment() {
 	float m = vnoise(UV * 6.0) * 0.6 + vnoise(UV * 17.0) * 0.4;
 	vec3 col = mix(paint.rgb, shade.rgb, smoothstep(0.55, 1.0, r) * 0.7 + (m - 0.5) * 0.25);
 	// one hole, a tall oval a little above centre, with a soft inked rim
-	vec2 h = vec2(q.x / 0.16, (q.y + 0.05) / 0.36);
+	vec2 h = vec2(q.x / hole_w, (q.y + 0.05) / 0.36);
 	float hd = length(h) + (vnoise(UV * 14.0) - 0.5) * 0.18;
 	col = mix(col, hole.rgb, smoothstep(1.05, 0.85, hd));
 	ALBEDO = col;
-	ALPHA = step(r, 0.98);
+	ALPHA = step(r, 0.98) * step(vnoise(UV * 5.0) * 0.8 + 0.1, form);
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 }

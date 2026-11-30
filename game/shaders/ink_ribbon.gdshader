@@ -6,6 +6,7 @@ render_mode unshaded, cull_disabled, depth_draw_opaque, shadows_disabled;
 
 uniform vec4 ink : source_color = vec4(0.045, 0.043, 0.05, 1.0);
 uniform vec4 wash : source_color = vec4(0.24, 0.24, 0.26, 1.0);
+uniform float form = 1.0;
 
 float hash(float x) { return fract(sin(x * 91.7) * 43758.5453); }
 float vn(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(i), hash(i + 1.0), f); }
@@ -20,5 +21,6 @@ void fragment() {
 	vec3 col = mix(ink.rgb, wash.rgb, (1.0 - bristle) * 0.6 + vn(UV.y * 30.0 + fib * 3.0) * 0.15);
 	ALBEDO = col;
 	ALPHA = edge * max(bristle, 0.35 * (1.0 - UV.y));
+	ALPHA *= step(1.0 - form, hash(fib + 3.3) * 0.9 + 0.05);
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
 }
