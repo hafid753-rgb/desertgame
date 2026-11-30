@@ -48,11 +48,77 @@ func build(data: Dictionary = {}) -> void:
 			sword.visible = false
 			_apply_unfold(0.0)
 		Kind.IFRIT:
-			_fire_body()
 			sword.visible = false
 			scale = Vector3.ONE * 1.3
+	_ink_body()
+
+
+# --- Shadow figures (owner reference: an ink-brush shadow with a pale,
+# one-holed mask and long ink ribbons sweeping around it). Every jinn is
+# drawn this way on top of its borrowed shape.
+
+var ribbons: InkRibbons
+var mask: MeshInstance3D
+
+
+func _ink_body() -> void:
+	var ink := ShaderMaterial.new()
+	ink.shader = preload("res://game/shaders/ink_shadow.gdshader")
+	for gi in find_children("*", "MeshInstance3D", true, false):
+		var m := gi as MeshInstance3D
+		if m == _streak or m == _trail or m.mesh == null:
+			continue
+		if m.name in ["Eyes", "Lashes"]:
+			m.visible = false
+			continue
+		for si in m.mesh.get_surface_count():
+			m.set_surface_override_material(si, ink)
 	if scarf:
-		scarf.visible = kind != Kind.IFRIT
+		for gi in scarf.find_children("*", "GeometryInstance3D", true, false):
+			(gi as GeometryInstance3D).material_override = ink
+	_build_mask()
+	ribbons = InkRibbons.new()
+	ribbons.centre = self
+	var spots := [["Head", Vector3(0, 0.12, -0.08), 0.1], ["UpperChest", Vector3(0.14, 0.1, -0.1), 0.16],
+		["UpperChest", Vector3(-0.14, 0.1, -0.1), 0.16], ["Hips", Vector3(0, -0.1, -0.12), 0.2],
+		["RightHand", Vector3.ZERO, 0.06], ["LeftHand", Vector3.ZERO, 0.06]]
+	if kind == Kind.NASNAS:
+		spots.remove_at(5)            # its left arm is gone
+	for sp in spots:
+		var att := _attach(sp[0])
+		var n := Node3D.new()
+		n.position = sp[1]
+		att.add_child(n)
+		ribbons.add_anchor(n, float(sp[2]) * (1.4 if kind == Kind.IFRIT else 1.0))
+	if kind == Kind.IFRIT:
+		ribbons.gamma = 11.0
+	ribbons.gamma *= 1.3
+	add_child(ribbons)
+
+
+func _build_mask() -> void:
+	var hb := skel.find_bone("Head")
+	if hb < 0:
+		return
+	var att := _attach("Head")
+	mask = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(0.27, 0.36) * (1.15 if kind == Kind.GHUL else 1.0)
+	q.subdivide_width = 6
+	q.subdivide_depth = 6
+	mask.mesh = q
+	var mm := ShaderMaterial.new()
+	mm.shader = preload("res://game/shaders/ink_mask.gdshader")
+	if kind == Kind.IFRIT:
+		# smokeless fire behind the mask: the hole glows at 1500 K
+		var c := Blackbody.color(1500.0)
+		mm.set_shader_parameter("hole", Color(c.r, c.g, c.b) * 1.6)
+	mask.material_override = mm
+	mask.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	att.add_child(mask)
+	# in front of the face (the eyes sit at ~1.42 m, z 0.06 in skeleton space)
+	var face := Transform3D(Basis(), Vector3(0, 1.39, 0.15))
+	mask.transform = skel.get_bone_global_rest(hb).affine_inverse() * face
 
 
 func _tint(cloth: Color, skin: Color) -> void:

@@ -10,6 +10,15 @@ Colossus (no climbing the jinn for now).
 
 ## The kin: jinn in the boy's shape
 
+**Look (owner reference, latest):** every enemy is a **shadow figure**: the
+borrowed shape drawn in black ink with long brush strokes and a dry-brush
+edge (`ink_shadow.gdshader`), a pale chalky mask with one dark vertical
+hole (`ink_mask.gdshader`; the 'Ifrit's hole glows at 1500 K), and ink
+ribbons streaming off head, shoulders, hips and hands (`InkRibbons`):
+each ribbon is the path of ink shed from a bone and carried by the air, a
+free vortex around the figure (v = Gamma / 2 pi r) plus wind and lift, so
+the ribbons sweep in arcs around the body like the reference.
+
 Jinn take borrowed shapes (the ghul is literally "the shape-changer"); these
 have borrowed the boy's, and each copy is wrong in one way. That is where
 the melancholy comes from: the desert does not have monsters; it has
