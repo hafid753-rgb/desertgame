@@ -295,3 +295,32 @@ in this pass) or **[next]** (recommended).
 - **Blasts grow as R ~ t^(2/5)** (Sedov-Taylor, R = xi (E t^2 / rho)^(1/5)):
   fast at first, then slowing; a ground burst is a hemisphere.
 - Sources: [Godot forward_clustered shader (motion vectors)](https://github.com/godotengine/godot/blob/4.4-stable/servers/rendering/renderer_rd/shaders/forward_clustered/scene_forward_clustered.glsl) · [Godot CompositorEffect docs](https://docs.godotengine.org/en/stable/classes/class_compositoreffect.html) · [McGuire et al. 2012, plausible motion blur](https://casual-effects.com/research/McGuire2012Blur/index.html) · [Wyman, Sloan, Shirley 2013, analytic CIE fits](https://jcgt.org/published/0002/02/01/) · [Diffraction grating (HyperPhysics)](http://hyperphysics.phy-astr.gsu.edu/hbase/phyopt/grating.html) · [Draper point](https://en.wikipedia.org/wiki/Draper_point) · [Taylor-von Neumann-Sedov blast wave](https://en.wikipedia.org/wiki/Taylor%E2%80%93von_Neumann%E2%80%93Sedov_blast_wave)
+
+## The lowland ksar and its town (owner: "create another village ... using OpenCastle")
+
+Source: [OpenCastle](https://github.com/wrong-nebula/opencastle) castle-forge (MIT). Its planner is a rule-based
+**land raster** planner (not WFC, not a shape grammar): every placement asks a 1 m grid what each cell already is,
+then paints its own footprint. Ported to GDScript in `game/journey/town_planner.gd` (the plan is data; the build is
+`journey_world.gd` in the game's own mud architecture: `_mud_block`, `_arch`, `_house`, `_minaret`, date palms).
+
+| OpenCastle (file: function) | Kept as | Re-dressed for the Sahara |
+| --- | --- | --- |
+| geom.js `Raster` fill/free/stroke | identical (1 m cells, cell-centre test) | + an exact polygon test for sub-metre slivers the raster misses (caught by `town_test`) |
+| castle.js `enclosure` (quad/polygon) | identical, corners off by up to 1 m | the ksar's rectangle |
+| castle.js gate side: max `outward(i)·u`, sides < 18 m penalised | identical | `u` = toward the nearest point of the caravan route |
+| castle.js towers at corners + every `towerEvery`; curtains end `r·0.55` inside towers; `foot` to the lowest ground outside | identical | square battered mud towers, stepped merlons |
+| castle.js `placeKeep`: farthest corner from the gate, slid toward the centre until clear, shrunk ×0.85 | identical | the **agadir** (fortified granary) |
+| castle.js `placeBailey`: backs against the curtains, longest first, gate side last | houses wall to wall all round the inside, a passage every 4th | the ksar's own houses |
+| castle.js `chapel`: turned east, spiral search | identical yaws (−π/2 ± 0.35, 0.75) | the **mosque**, qibla wall east, minaret at the far corner |
+| town.js `walk`: bend, turn along slopes > 1:10, turn from anything built, stop at a street | identical | — |
+| town.js main street → market → roads → lanes | identical order | stalls with cloth awnings in the square |
+| town.js `plotsAlong`: convex quads square to the front, sides within 0.35 of square, shared sides round bends | identical | plots 11–17 m deep (not a 28–58 m burgage) |
+| town.js `building` + `site.base` | house at the street front, foundation to the lowest ground, none on > 2.45 m fall | a **courtyard house**: block 55–75 % of the plot, walled court behind, a date palm in some |
+
+Not ported: OpenCastle's terrain edits (ditch, levelled court; our dunes are a bake), its kits/genomes/MAP-Elites
+(the look is ours), the town wall, churches' yards, burgage back-buildings.
+Site: the flat trough at (110, 370), 90th-percentile slope 1.9° over 160 m, ~100 m off the route, 140 m from the start.
+`tests/town_test.gd` (14 checks): determinism, gate toward the route, curtains end in towers, no shared ground,
+no house in a street, every door on a street, qibla east, agadir at the far side, nothing on > 2.45 m fall.
+
+![overview](images/town_overview.png) ![street](images/town_street.png) ![plan](images/town_plan.png)

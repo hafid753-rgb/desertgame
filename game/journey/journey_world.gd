@@ -36,6 +36,10 @@ var _rng := RandomNumberGenerator.new()
 
 
 var oasis_center := Vector3.ZERO
+## The lowland ksar and its town (TownPlanner, OpenCastle's planner).
+const TOWN_C := Vector2(110, 370)
+const TOWN_R := 95.0
+var town: TownPlanner
 
 
 ## The ksour, the oasis and the spawn come from the offline bake
@@ -62,6 +66,7 @@ func build(t: JourneyTerrain) -> void:
 	# owner's drawing: the fortress on its mesa above the northern ksar
 	var k0: Dictionary = terrain.layout["ksars"][0]
 	_citadel(Vector3(float(k0["center"][0]), 0.0, float(k0["center"][1]) + 44.0))
+	_planned_town()
 	_escarpment()
 	_buttes()
 	_cairns()
@@ -786,6 +791,8 @@ func _acacias() -> void:
 		var z := _rng.randf_range(-480, 480)
 		if z < 0.0 and z > -120.0:
 			continue
+		if in_town(x, z):
+			continue
 		var n := terrain.normal_at(x, z)
 		if n.y < 0.97:
 			continue   # acacias stand in the flat troughs (interdune corridors)
@@ -885,6 +892,8 @@ func _props() -> void:
 			continue
 		if Vector2(x - empty_ksar_center.x, z - empty_ksar_center.z).length() < 45.0 or Vector2(x - oasis_ksar_center.x, z - oasis_ksar_center.z).length() < 45.0:
 			continue
+		if in_town(x, z):
+			continue
 		var path: String = rocks[_rng.randi() % rocks.size()]
 		var sc := _rng.randf_range(1.6, 3.4) if not path.ends_with("05.glb") else _rng.randf_range(0.9, 1.6)
 		_prop(path, _ground(Vector3(x, 0, z)), sc, _rng.randf() * TAU, true, 0.25)
@@ -896,7 +905,7 @@ func _props() -> void:
 	for k in 90:
 		var x := _rng.randf_range(-480, 480)
 		var z := _rng.randf_range(-480, 480)
-		if absf(z + 65.0) < 50.0:
+		if absf(z + 65.0) < 50.0 or in_town(x, z):
 			continue
 		var n := terrain.normal_at(x, z)
 		if n.y < 0.96:
@@ -994,6 +1003,8 @@ func _steppe() -> void:
 		if z < 2.0 and z > -115.0:
 			continue    # escarpment
 		if Vector2(x - oasis_center.x, z - oasis_center.z).length() < 16.0:
+			continue
+		if in_town(x, z):
 			continue
 		var n := terrain.normal_at(x, z)
 		var flat := smoothstep(0.86, 0.985, n.y)
@@ -1119,3 +1130,225 @@ func _home_village() -> void:
 		var s := Vector3(_rng.randf_range(5, 9), _rng.randf_range(4, 7), _rng.randf_range(5, 9))
 		_box("masonry", p + Vector3(0, s.y * 0.5, 0), s, 0.0, Color.WHITE, "", p.y)
 	landmark.position = Vector3.ZERO
+
+
+# --- the lowland ksar and its town (TownPlanner: OpenCastle's planner) -------------
+
+## Is (x, z) taken by the planned town (anything but open sand)? The scatters
+## (rocks, shrubs, acacias) keep off its streets, courts and buildings.
+func in_town(x: float, z: float) -> bool:
+	if town == null or Vector2(x, z).distance_to(TOWN_C) > TOWN_R + 70.0:
+		return false
+	var k := town.land(Vector2(x, z))
+	return k != TownPlanner.L.FREE and k != 255
+
+
+func town_center() -> Vector3:
+	return _ground(Vector3(TOWN_C.x, 0, TOWN_C.y))
+
+
+## Plan (TownPlanner) and build the lowland ksar: the gate toward the caravan
+## route, the town outside it; everything in the same mud as the other ksour.
+func _planned_town() -> void:
+	town = TownPlanner.new(terrain, TOWN_C, 4242, 300.0)
+	# the gate looks toward the nearest point of the caravan route
+	var route: Array = terrain.layout["route"]
+	var near := Vector2(route[0][0], route[0][1])
+	for i in range(route.size() - 1):
+		var q := Geometry2D.get_closest_point_to_segment(TOWN_C, Vector2(route[i][0], route[i][1]), Vector2(route[i + 1][0], route[i + 1][1]))
+		if q.distance_to(TOWN_C) < near.distance_to(TOWN_C):
+			near = q
+	town.lay_ksar(TOWN_C, (near - TOWN_C).normalized(), 56.0, "quad", 17.0, 2.2, 1.2, 6.0)
+	town.lay_town(minf(TOWN_R * 0.7, TOWN_C.distance_to(near) * 0.62))
+	town.lay_market_stalls()
+	_rng.seed = 4242
+	var tint := Color(1.0, 0.93, 0.86)
+	for it in town.items:
+		var at: Vector2 = it["at"] if it.has("at") else Vector2.ZERO
+		match it["kind"]:
+			"tower":
+				_town_tower(it, tint)
+			"curtain":
+				_town_curtain(it, tint)
+			"gate":
+				_town_gate(it, tint)
+			"agadir":
+				_town_agadir(it, tint)
+			"mosque":
+				_town_mosque(it, tint)
+			"house":
+				var y: float = it["y"]
+				_rng.seed = int(at.x * 131.0 + at.y * 71.0)
+				# the door on the front (+Z: gz < 0 picks the +Z face in _house)
+				_house(Vector3(at.x, y, at.y), Vector3(it["w"], it["h"], it["d"]), it["yaw"], 0.0, -1.0, 0.0,
+					y - float(it["base"]), false, float(it["base"]) + 0.5)
+			"court":
+				_town_court(it, tint)
+			"well":
+				_well(Vector3(at.x, 0, at.y), "working")
+			"stall":
+				_town_stall(it)
+			"palm":
+				var lean := Vector3(_rng.randf_range(-0.6, 0.6), 0, _rng.randf_range(-0.6, 0.6))
+				Vegetation.date_palm(self, Vector3(at.x, float(it["y"]) - 0.05, at.y), float(it["h"]), lean, _rng, false)
+
+
+func _town_tower(it: Dictionary, tint: Color) -> void:
+	var at: Vector2 = it["at"]
+	var s: float = float(it["r"]) * 2.0
+	var y: float = it["y"]
+	var h: float = it["h"]
+	var yaw: float = it["yaw"]
+	var top := _mud_block(Vector3(at.x, y, at.y), Vector3(s, h, s), yaw, y - float(it["foot"]),
+		tint.lerp(Color(1.04, 0.96, 0.9), _rng.randf()), 0.3, "rock", float(it["foot"]) + 0.5)
+	# stepped merlons at the corners and a slit window looking out
+	var b := Basis(Vector3.UP, yaw)
+	var e := s * 0.5 - BATTER * h - 0.3
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			var o := b * Vector3(cx * e, 0, cz * e)
+			_mud_block(Vector3(at.x + o.x, top - 0.05, at.y + o.z), Vector3(0.6, 0.8, 0.6), yaw, y, tint, 0.15, "", 0.05)
+	var out := b * Vector3(0, 0, 1)
+	_arch("wood", Vector3(at.x, y + h * 0.66, at.y) + out * (s * 0.5 - BATTER * h * 0.66 + 0.03), out, 0.3, 0.8, Color(0.08, 0.05, 0.04))
+
+
+func _town_curtain(it: Dictionary, tint: Color) -> void:
+	var at: Vector2 = it["at"]
+	var y: float = it["y"]
+	var h: float = it["h"]
+	var len: float = it["len"]
+	var yaw: float = it["yaw"]
+	var th: float = it["thick"]
+	_mud_block(Vector3(at.x, y, at.y), Vector3(len + th * 0.8, h, th), yaw, y - float(it["foot"]),
+		tint.lerp(Color(1.04, 0.96, 0.9), _rng.randf()), 0.2, "rock", float(it["foot"]) + 0.5)
+	var a: Vector2 = it["a"]
+	var b: Vector2 = it["b"]
+	var n := int(len / 1.3)
+	for k in n:
+		var mp := a.lerp(b, (k + 0.5) / n)
+		_mud_block(Vector3(mp.x, y + h - BATTER * h, mp.y), Vector3(0.6, 0.55, th * 0.7), yaw, y, tint, 0.12, "", 0.05)
+
+
+func _town_gate(it: Dictionary, tint: Color) -> void:
+	var at: Vector2 = it["at"]
+	var y: float = it["y"]
+	var h: float = it["h"]
+	var yaw: float = it["yaw"]
+	var half: float = it["half"]
+	var b := Basis(Vector3.UP, yaw)
+	var out := b * Vector3(0, 0, 1)
+	var right := b * Vector3(1, 0, 0)
+	var d: float = float(it["thick"]) + 2.4
+	# two towers either side of the passage, a lintel block over it
+	for sd in [-1.0, 1.0]:
+		var c: Vector3 = Vector3(at.x, y, at.y) + right * (float(sd) * (half - 1.25))
+		var tt := _mud_block(c, Vector3(2.5, h + 1.2, d), yaw, y - float(it["foot"]), tint, 0.3, "rock", float(it["foot"]) + 0.5)
+		for k in 2:
+			_mud_block(c + right * (0.6 * (k * 2 - 1)) + Vector3(0, tt - y - 0.05, 0), Vector3(0.6, 0.8, 0.6), yaw, y, tint, 0.15, "", 0.05)
+	var lintel_y := y + 4.2
+	_mud_block(Vector3(at.x, lintel_y, at.y), Vector3(half * 2.0 - 4.6, h - 4.2, d), yaw, lintel_y, tint, 0.2, "rock", 0.05)
+	# the arch: dark opening, then the doors, on both faces
+	for sd in [1.0, -1.0]:
+		var face: Vector3 = out * float(sd)
+		_arch("wood", Vector3(at.x, y, at.y) + face * (d * 0.5 + 0.02), face, 2.5, 4.3, Color(0.1, 0.07, 0.05))
+	_arch("wood", Vector3(at.x, y, at.y) + out * (d * 0.5 + 0.05), out, 2.1, 3.9, WOOD_DARK)
+
+
+## The agadir: the ksar's fortified granary, a tall battered tower-house,
+## rows of small store windows, palm-beam ends, a stepped crown.
+func _town_agadir(it: Dictionary, tint: Color) -> void:
+	var at: Vector2 = it["at"]
+	var y: float = it["y"]
+	var h: float = it["h"]
+	var s: float = it["side"]
+	var yaw: float = it["yaw"]
+	var b := Basis(Vector3.UP, yaw)
+	var top := _mud_block(Vector3(at.x, y, at.y), Vector3(s, h, s), yaw, y - float(it["base"]), tint, 0.35, "rock", float(it["base"]) + 0.5)
+	var e := s * 0.5 - BATTER * h - 0.3
+	for k in int(s / 1.2):
+		var t := -e + (k + 0.5) * (2.0 * e) / int(s / 1.2)
+		for f in 4:
+			var fb := Basis(Vector3.UP, yaw + f * PI * 0.5)
+			var o := fb * Vector3(t, 0, e)
+			_mud_block(Vector3(at.x + o.x, top - 0.05, at.y + o.z), Vector3(0.5, 0.6, 0.5), yaw, y, tint, 0.12, "", 0.05)
+	for f in 4:
+		var fb := Basis(Vector3.UP, yaw + f * PI * 0.5)
+		var n := fb * Vector3(0, 0, 1)
+		var right := fb * Vector3(1, 0, 0)
+		for row in int((h - 3.0) / 2.4):
+			var wy := 2.6 + row * 2.4
+			for k in 3:
+				var x := (k - 1) * s * 0.28
+				_arch("wood", Vector3(at.x, y + wy, at.y) + right * x + n * (s * 0.5 - BATTER * wy + 0.03), n, 0.32, 0.5, Color(0.07, 0.05, 0.04))
+		for k in 4:
+			var x := (k - 1.5) * s * 0.22
+			_box("wood", Vector3(at.x, top - 0.6, at.y) + right * x + n * (s * 0.5 - BATTER * (h - 0.6) + 0.12), Vector3(0.11, 0.11, 0.34), yaw + f * PI * 0.5, WOOD)
+	var front := b * Vector3(0, 0, 1)
+	_arch("wood", Vector3(at.x, y, at.y) + front * (s * 0.5 + 0.03), front, 1.2, 2.0, WOOD_DARK)
+
+
+## The mosque: a low prayer hall, its qibla wall to the east, the minaret at
+## the corner opposite the mihrab (as the Saharan mosques stand), the door
+## facing the court.
+func _town_mosque(it: Dictionary, tint: Color) -> void:
+	var at: Vector2 = it["at"]
+	var y: float = it["y"]
+	var yaw: float = it["yaw"]
+	var wc: float = it["w"]
+	var lc: float = it["l"]
+	var b := Basis(Vector3.UP, yaw)
+	var hall := _mud_block(Vector3(at.x, y, at.y), Vector3(wc, 4.4, lc), yaw, y - float(it["base"]), tint.lerp(Color(1.05, 1.0, 0.95), 0.4), 0.35, "rock", float(it["base"]) + 0.5)
+	# the mihrab: a half-round bay on the qibla wall
+	var back := b * Vector3(0, 0, -1)
+	_mud_block(Vector3(at.x, y, at.y) + back * (lc * 0.5 + 0.6), Vector3(2.0, 3.6, 1.6), yaw, y, tint, 0.75, "rock", float(it["base"]) + 0.5)
+	# rounded merlons along the roof edge
+	var e := wc * 0.5 - BATTER * 4.4 - 0.25
+	for k in int(lc / 1.5):
+		var t := -lc * 0.5 + 0.75 + k * 1.5
+		for sd in [-1.0, 1.0]:
+			var o := b * Vector3(sd * e, 0, t)
+			_mud_block(Vector3(at.x + o.x, hall - 0.05, at.y + o.z), Vector3(0.45, 0.6, 0.45), yaw, y, tint, 0.2, "", 0.05)
+	var front := b * Vector3(0, 0, 1)
+	var right := b * Vector3(1, 0, 0)
+	var corner := Vector3(at.x, y, at.y) + front * (lc * 0.5 - 1.6) + right * (wc * 0.5 - 1.6)
+	_minaret(corner, 11.0)
+	_arch("wood", Vector3(at.x, y, at.y) + front * (lc * 0.5 + 0.03), front, 1.5, 2.6, Color(0.1, 0.07, 0.05))
+	_arch("wood", Vector3(at.x, y, at.y) + front * (lc * 0.5 + 0.06), front, 1.2, 2.4, WOOD)
+	for sd in [-1.0, 1.0]:
+		_arch("wood", Vector3(at.x, y + 2.2, at.y) + front * (lc * 0.5 - BATTER * 2.2 + 0.03) + right * (sd * wc * 0.28), front, 0.5, 0.8, Color(0.07, 0.05, 0.04))
+
+
+## A house's court: its walls round the back of the plot (behind the house).
+func _town_court(it: Dictionary, tint: Color) -> void:
+	var pts: Array = [it["a"], it["d"], it["c"], it["b"]]
+	var h: float = it["h"]
+	for i in 3:
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var len := a.distance_to(b)
+		if len < 0.8:
+			continue
+		var mid := a.lerp(b, 0.5)
+		var gy := minf(terrain.height(a.x, a.y), terrain.height(b.x, b.y))
+		var top := maxf(terrain.height(a.x, a.y), terrain.height(b.x, b.y))
+		var yaw := atan2(b.x - a.x, b.y - a.y) + PI * 0.5
+		_mud_block(Vector3(mid.x, top, mid.y), Vector3(len + 0.3, h, 0.45), yaw, gy, tint.lerp(Color(1.03, 0.95, 0.88), _rng.randf()),
+			0.12, "rock", top - gy + 0.4)
+
+
+## A market stall: four poles and a cloth awning, a low bench of goods.
+func _town_stall(it: Dictionary) -> void:
+	var at: Vector2 = it["at"]
+	var y: float = it["y"]
+	var yaw: float = it["yaw"]
+	var b := Basis(Vector3.UP, yaw)
+	var sw: float = it["w"]
+	var sd: float = it["d"]
+	for cx in [-1.0, 1.0]:
+		for cz in [-1.0, 1.0]:
+			var ph := 2.2 if cz > 0.0 else 1.9
+			var o := b * Vector3(cx * sw * 0.5, 0, cz * sd * 0.5)
+			_box("wood", Vector3(at.x + o.x, y + ph * 0.5, at.y + o.z), Vector3(0.07, ph, 0.07), yaw, WOOD_DARK)
+	var cloth: Color = [Color(0.62, 0.22, 0.14), Color(0.86, 0.74, 0.52), Color(0.2, 0.3, 0.42)][_rng.randi() % 3]
+	_box("wood", Vector3(at.x, y + 2.08, at.y), Vector3(sw + 0.3, 0.04, sd + 0.3), yaw, cloth, "", y, Vector3(-0.14, 0, 0))
+	_box("wood", Vector3(at.x, y + 0.35, at.y), Vector3(sw * 0.8, 0.7, sd * 0.45), yaw, WOOD, "rock", y)

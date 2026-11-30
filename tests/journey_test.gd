@@ -228,7 +228,8 @@ func _terrain() -> void:
 			spheres += 1
 	_check("no sphere sand mounds: sand comes from the heightfield", spheres == 0, "%d" % spheres)
 	var k0: Dictionary = t.layout["ksars"][0]
-	_check("ksar layout from the bake", k0["houses"].size() >= 15 and j.world.wells.size() == 2, "%d houses" % k0["houses"].size())
+	# (two wells from the baked ksour, a third in the planned town's ksar)
+	_check("ksar layout from the bake", k0["houses"].size() >= 15 and j.world.wells.size() == 3, "%d houses, %d wells" % [k0["houses"].size(), j.world.wells.size()])
 	await _frames(1)
 
 
