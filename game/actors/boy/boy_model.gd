@@ -655,7 +655,6 @@ var _boost_k := 0.0
 ## The boost lights the blade: a flash, then a hot glow and a full streak.
 func boost_burst() -> void:
 	_boost_k = 1.0
-	puff(global_position + Vector3(0, 0.1, 0), 24)
 
 
 func _tick_streak(delta: float, speed: float) -> void:

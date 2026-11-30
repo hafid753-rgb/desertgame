@@ -180,8 +180,8 @@ func _make(amount: int, life: float, size: Vector2, col: Color, stretch: bool) -
 	# grains and streaks fly back toward the chase camera: fade them out near
 	# the lens or they cross the frame as long beams
 	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	m.distance_fade_min_distance = 1.2
-	m.distance_fade_max_distance = 3.5
+	m.distance_fade_min_distance = 2.5
+	m.distance_fade_max_distance = 7.0
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if stretch else BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 1))
@@ -249,8 +249,11 @@ func _process(delta: float) -> void:
 		p.amount_ratio = r
 		var pm := p.process_material as ParticleProcessMaterial
 		pm.direction = dir
-		pm.initial_velocity_min = 0.3 * v + 1.0
-		pm.initial_velocity_max = 0.55 * v + 2.0
+		# grains leave the blade at a fraction of the board speed (they are
+		# kicked by the cushion, not fired): capped so at 30 m/s they do not
+		# hurtle past the chase camera
+		pm.initial_velocity_min = minf(0.25 * v, 5.0) + 1.0
+		pm.initial_velocity_max = minf(0.4 * v, 8.0) + 2.0
 		pm.spread = lerpf(18.0, 6.0, carve)
 	# speed makes the cloud: more, bigger puffs thrown back along the path,
 	# and above ~6 m/s a big billowing layer rolls up behind
