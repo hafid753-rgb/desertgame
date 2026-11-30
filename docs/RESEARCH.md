@@ -55,6 +55,20 @@ in this pass) or **[next]** (recommended).
    within 8 m and 0.5 m for two; a one-on-one lock adds 0.6 m (was a
    flat 1 m).
 
+9a. **Pace the night like a director.** Left 4 Dead's AI Director (Booth,
+   GDC 2009) tracks player intensity and cycles Build Up, Peak and Relax,
+   and reads performance (struggling players get fewer infected and more
+   kits). **[done now]** `JinnDirector` pacing: intensity rises when the
+   boy is hurt (x2.5 the HP fraction) and while jinn are within 9 m, decays
+   only when none are; at 1.0 the night peaks (spawns stop), then a 22 s+
+   breather until it falls under 0.35; below 35% HP spawns come 1.6x
+   slower. Tests in `journey_test.gd`.
+9b. **Resources come from aggression.** Doom Eternal (Hugo Martin's
+   "aggressive resource management"): each resource is earned by a combat
+   action (glory kill = health), pushing the player forward instead of
+   hiding. **[done now]** a posture deathblow restores 18 HP and 35
+   stamina, so breaking a big jinn is also how you recover.
+
 ## Traversal
 
 9. **Stamina is the brake, not walls.** Breath of the Wild lets you climb
@@ -180,6 +194,8 @@ in this pass) or **[next]** (recommended).
   the same skill a player uses.
 
 ## Sources
+
+- [The AI Systems of Left 4 Dead (Booth, Valve)](https://cdn.fastly.steamstatic.com/apps/valve/2009/ai_systems_of_l4d_mike_booth.pdf) · [Replayable cooperative game design (GDC 2009)](https://cdn.fastly.steamstatic.com/apps/valve/2009/GDC2009_ReplayableCooperativeGameDesign_Left4Dead.pdf) · [The aggressive resource management of Doom Eternal](https://www.gamedeveloper.com/design/the-aggressive-resource-management-of-i-doom-eternal-i-) · [Doom's push-forward design](https://www.gamedeveloper.com/design/how-doom-s-push-forward-design-cured-my-hoarder-syndrome)
 
 - [Fitting the World: A Biomechanical Approach to Foot IK (GDC 2016)](https://gdcvault.com/play/1023009/Fitting-the-World-A-Biomechanical) · [Horizon Zero Dawn traversal (Guerrilla)](https://www2.slideshare.net/guerrillagames/player-traversal-mechanics-in-the-vast-world-of-horizon-zero-dawn) · [Foot placement on uneven terrain](https://docs.vulkan.org/tutorial/latest/Advanced_glTF/Procedural_Animation_IK/04_foot_placement.html)
 - [Kang et al. 2009, image and video abstraction by anisotropic Kuwahara](https://umsl.edu/~kangh/Papers/kang_cgf09.pdf) · [On Crafting Painterly Shaders](https://blog.maximeheckel.com/posts/on-crafting-painterly-shaders) · [UE4 paint filter tutorial](https://www.kodeco.com/100-unreal-engine-4-paint-filter-tutorial?page=1) · [Meier 1996, painterly rendering for animation](https://www.cs.princeton.edu/courses/archive/fall00/cs597b/papers/meier96.pdf)

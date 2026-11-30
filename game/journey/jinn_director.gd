@@ -31,6 +31,22 @@ var _rng := RandomNumberGenerator.new()
 
 const MAX_SHADES := 3
 
+# --- Pacing (Left 4 Dead's AI Director, Booth GDC 2009) ----------------------
+# Intensity is the boy's stress: it jumps when he is hurt, rises while jinn
+# are close and with each fight, and decays only when nothing is near. The
+# night cycles BUILD (jinn come) -> PEAK (intensity maxed: no more spawns) ->
+# RELAX (a breather until intensity has fallen and some time has passed).
+# Struggling (low HP) stretches the spawn interval: fewer jinn, not more.
+enum Pace { BUILD, PEAK, RELAX }
+var pace: int = Pace.BUILD
+var intensity := 0.0
+var _pace_t := 0.0
+var _last_hp := -1.0
+const PEAK_AT := 1.0
+const PEAK_HOLD := 3.0
+const RELAX_MIN := 22.0
+const RELAX_UNTIL := 0.35
+
 
 func _ready() -> void:
 	_rng.seed = 909
@@ -43,10 +59,43 @@ func in_safe_zone(p: Vector3) -> bool:
 	return false
 
 
+func update_pacing(delta: float) -> void:
+	# stress inputs
+	if _last_hp < 0.0:
+		_last_hp = player.hp
+	if player.hp < _last_hp:
+		intensity += (_last_hp - player.hp) / maxf(player.max_hp, 1.0) * 2.5
+	_last_hp = player.hp
+	var near := 0
+	for j in _active:
+		if is_instance_valid(j) and not j.is_dead() and j.get_meta("kind", "") != "watcher" \
+				and Combat.flat(j.global_position - player.global_position).length() < 9.0:
+			near += 1
+	intensity += 0.035 * near * delta
+	if near == 0:
+		intensity -= 0.08 * delta       # only decays when nothing is close
+	intensity = clampf(intensity, 0.0, 1.5)
+	_pace_t += delta
+	match pace:
+		Pace.BUILD:
+			if intensity >= PEAK_AT:
+				pace = Pace.PEAK
+				_pace_t = 0.0
+		Pace.PEAK:
+			if _pace_t >= PEAK_HOLD:
+				pace = Pace.RELAX
+				_pace_t = 0.0
+		Pace.RELAX:
+			if _pace_t >= RELAX_MIN and intensity <= RELAX_UNTIL:
+				pace = Pace.BUILD
+				_pace_t = 0.0
+
+
 func _process(delta: float) -> void:
 	if not enabled or player == null or day_night == null:
 		return
 	_prune()
+	update_pacing(delta)
 	var night := day_night.night_amount()
 	var safe := in_safe_zone(player.global_position)
 	# dusk omen
@@ -64,8 +113,10 @@ func _process(delta: float) -> void:
 	if day_night.is_night():
 		_night_t += delta
 		_spawn_cd -= delta
-		if _spawn_cd <= 0.0 and not safe:
+		if _spawn_cd <= 0.0 and not safe and pace == Pace.BUILD:
 			_spawn_cd = _rng.randf_range(9.0, 15.0)
+			if player.hp < player.max_hp * 0.35:
+				_spawn_cd *= 1.6          # struggling: give him room
 			var shades := _active.filter(func(j: Jinn) -> bool: return j.get_meta("kind", "") == "shade").size()
 			if shades < MAX_SHADES:
 				for k in mini(_rng.randi_range(1, 2), MAX_SHADES - shades):

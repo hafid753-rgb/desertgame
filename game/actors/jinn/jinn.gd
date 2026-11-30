@@ -149,6 +149,8 @@ const POSTURE_LIGHT := 4.0
 const POSTURE_DRAIN := 9.0        # per second, after POSTURE_GRACE
 const POSTURE_GRACE := 2.5
 const BROKEN_TIME := 2.6
+const DEATHBLOW_HEAL := 18.0
+const DEATHBLOW_STAMINA := 35.0
 
 
 func _ready() -> void:
@@ -284,6 +286,10 @@ func take_damage(info: Dictionary) -> void:
 		broken = false
 		posture = 0.0
 		deathblow = true
+		# Doom Eternal's aggressive resources: the finisher pays out
+		if target and is_instance_valid(target) and not target.is_dead():
+			target._heal(DEATHBLOW_HEAL)
+			target._restore_stamina(DEATHBLOW_STAMINA)
 		Fx.ring(fx_parent, global_position, Color(1.0, 0.9, 0.55, 0.9), 3.2, 0.35)
 		Juice.hitstop(0.16)
 		Juice.shake(0.55)

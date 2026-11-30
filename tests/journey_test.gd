@@ -35,6 +35,7 @@ func _ready() -> void:
 	await _jinn()
 	await _guiding_wind()
 	await _climb_walker()
+	_pacing()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
 
@@ -397,3 +398,27 @@ func _climb_walker() -> void:
 	_check("a wall within reach gives an air kick (no grab needed)", kicked and p.velocity.y > 4.0 and p.air_horizontal.z > 3.0,
 		"kicked %s vy %.1f az %.1f" % [kicked, p.velocity.y, p.air_horizontal.z])
 	w.queue_free()
+
+
+## Left 4 Dead pacing: hurt -> peak -> relax (no spawns) -> build again.
+func _pacing() -> void:
+	var dir: JinnDirector = j.director
+	var p: Player = j.player
+	for jj in dir._active:
+		if is_instance_valid(jj):
+			jj.queue_free()
+	dir._active.clear()
+	dir.pace = JinnDirector.Pace.BUILD
+	dir.intensity = 0.0
+	dir._last_hp = p.hp
+	p.hp -= p.max_hp * 0.45          # a bad exchange
+	dir.update_pacing(0.1)
+	dir.update_pacing(0.1)
+	_check("taking a beating drives the night to its peak", dir.pace == JinnDirector.Pace.PEAK, "intensity %.2f pace %d" % [dir.intensity, dir.pace])
+	for i in 40:
+		dir.update_pacing(0.1)
+	_check("after the peak comes a breather (no spawns)", dir.pace == JinnDirector.Pace.RELAX, str(dir.pace))
+	for i in 400:
+		dir.update_pacing(0.1)
+	_check("the breather ends once the stress has faded", dir.pace == JinnDirector.Pace.BUILD and dir.intensity < 0.4, "pace %d intensity %.2f" % [dir.pace, dir.intensity])
+	p.hp = p.max_hp

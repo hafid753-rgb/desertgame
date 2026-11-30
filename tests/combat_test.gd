@@ -128,7 +128,11 @@ func _test_posture() -> void:
 	jinn.add_posture(34.0)  # a parry's worth
 	_check("full posture breaks the jinn (long stagger)", jinn.broken and jinn.state == Jinn.S.STAGGER, jinn.state_name())
 	var hp0: float = jinn.hp
+	player.hp = 50.0
+	jinn.target = player
 	jinn.take_damage({"amount": 10.0, "element": Combat.Element.WATER, "melee": true, "from": player.global_position})
+	_check("a deathblow pays out health (aggressive resources)", player.hp > 50.0, "hp %.0f" % player.hp)
+	player.hp = player.max_hp
 	_check("deathblow on a broken jinn takes >= 35% max hp", hp0 - jinn.hp >= jinn.max_hp * 0.35 - 0.01 and not jinn.broken, "dealt %.1f" % (hp0 - jinn.hp))
 	await _frames(170)     # let the broken stagger end
 	jinn.max_posture = 100.0
