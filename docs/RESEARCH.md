@@ -138,6 +138,17 @@ in this pass) or **[next]** (recommended).
     moves planted feet (by their clip height) to the sand and drops the
     pelvis by the deeper foot; grounded states only (`tools/probe_slope`).
 
+14a. **Carving physics checks the surf model.** The ideal-carving
+    equation (Jentschura & Fahrbach, arXiv physics/0310086): a carved turn
+    has radius R = R_sc cos(phi) (sidecut radius, edge angle) and the rider
+    leans so gravity and centripetal force pass through the board:
+    tan(phi) = v^2 / (g R). Together: **sin(phi) = v^2 / (g R_sc)**, so a
+    pure carve is only possible below v = sqrt(g R_sc) (~8.3 m/s for a 7 m
+    sidecut); faster, the turn must skid or widen. **[in North]** the rider's
+    bank is atan(a_lat / g_eff) - the same balance - and the keel's grip
+    limit (omega = mu F / (m v), radius v^2 / (mu g)) makes fast turns widen
+    and skid instead of tightening, as the equation demands.
+
 ## Effects
 
 15. **Visual weight must match gameplay weight.** Riot's VFX guide sets
@@ -207,6 +218,8 @@ in this pass) or **[next]** (recommended).
   the same skill a player uses.
 
 ## Sources
+
+- [Physics of Skiing: the ideal-carving equation (arXiv physics/0310086)](https://arxiv.org/abs/physics/0310086) · [Physics of a snowboard carved turn](https://nicholaswmin.github.io/alpine/articles/carving-physics/article.html) · [Carved turn (Wikipedia)](https://en.wikipedia.org/wiki/Carved_turn)
 
 - [DS3 mechanics cheat sheet (raw)](https://raw.githubusercontent.com/gastevens/dark-souls-3-mechanics-cheat-sheet/master/ds3mechanicscheatsheet.md)
 
