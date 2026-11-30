@@ -269,8 +269,29 @@ func _test_block() -> void:
 	await _frames(45)
 	_check("held guard blocks swipe", jinn.last_result == "blocked" and is_equal_approx(player.hp, 100.0), jinn.last_result)
 	_check("block costs stamina", player.stamina < player.max_stamina, "%.1f" % player.stamina)
+	# Elden Ring's guard counter: attack right after the block
+	await _reset(Vector3(0, 0, -1.8))
+	GameInput.press("dodge")
+	await _frames(15)
+	jinn.force_attack("swipe")
+	var blocked := false
+	for i in 60:
+		await _frames(1)
+		if jinn.last_result == "blocked":
+			blocked = true
+			break
 	GameInput.release("dodge")
-	await _frames(5)
+	await _frames(2)
+	await _tap("attack", 2)
+	await _frames(2)
+	_check("attack right after a block is a guard counter (fast heavy)", blocked and player.state == Player.State.ATTACK and player.is_heavy and player.current_attack.get("guard_counter", false), "%s %s" % [jinn.last_result, player.state_name()])
+	var gc: Dictionary = Player.GUARD_COUNTER
+	_check("the guard counter: shorter windup than a heavy, the most posture damage", float(gc["windup"]) < float(Player.HEAVY_ATTACK["windup"]) and float(gc["posture"]) > float(Player.HEAVY_ATTACK["posture"]), "")
+	await _frames(70)
+	await _tap("attack", 2)
+	await _frames(2)
+	_check("outside the window it is an ordinary attack", not player.current_attack.get("guard_counter", false), "")
+	await _frames(70)
 
 
 func _test_parry() -> void:

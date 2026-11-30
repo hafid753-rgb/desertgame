@@ -110,6 +110,15 @@ const COMBO: Array[Dictionary] = [
 const HEAVY_ATTACK: Dictionary = {"windup": 0.55, "active": 0.18, "recovery": 0.62, "damage": 32.0, "range": 2.8, "arc": 160.0,
 	"cost": 30.0, "root": 0.8, "combo_open": 1.0, "cancel_open": 0.6, "turn": [360.0, 150.0, 20.0, 90.0],
 	"mv": 1.7, "posture": 2.5, "hyper": [0.15, 0.75], "lunge": 0.0, "stagger": 2}
+# Guard counter (Elden Ring): right after a block, the attack button answers
+# with a fast heavy from the guard. It is the block's reward: short windup
+# (the guard was the anticipation), hyperarmour through the windup, and the
+# heaviest posture damage of any normal attack, so a counter or two breaks a
+# stance and opens a riposte. Window: 0.6 s after the block.
+const GUARD_COUNTER_WINDOW := 0.6
+const GUARD_COUNTER: Dictionary = {"windup": 0.30, "active": 0.18, "recovery": 0.58, "damage": 26.0, "range": 2.8, "arc": 160.0,
+	"cost": 20.0, "root": 0.9, "combo_open": 1.0, "cancel_open": 0.6, "turn": [600.0, 300.0, 20.0, 90.0],
+	"mv": 1.5, "posture": 3.4, "hyper": [0.0, 0.9], "lunge": 0.0, "stagger": 2, "guard_counter": true}
 # a fully charged heavy: the charge was the anticipation, so a short windup
 const CHARGED_HEAVY_T := 0.6
 const CHARGED_EXTRA_COST := 10.0
@@ -405,6 +414,7 @@ func receive_attack(atk: Dictionary, attacker: Node3D) -> String:
 		if stamina >= cost:
 			_spend(cost)
 			stats["blocks"] += 1
+			guard_counter_until = now + GUARD_COUNTER_WINDOW
 			knock_velocity = -to_attacker * 2.5
 			Fx.burst(fx_parent, global_position + _forward() * 0.5 + Vector3(0, 0.8, 0), Color(1, 1, 1, 0.6), 0.6, 0.15)
 			Juice.play("block", global_position)
@@ -707,6 +717,11 @@ func _try_critical() -> bool:
 func _on_attack_pressed() -> void:
 	if state in [State.MOVE, State.GUARD] and _try_critical():
 		return
+	if state in [State.MOVE, State.GUARD] and now <= guard_counter_until:
+		guard_counter_until = -10.0
+		stats["guard_counters"] = int(stats.get("guard_counters", 0)) + 1
+		_start_attack(GUARD_COUNTER, true)
+		return
 	if is_charging():
 		var tier := charge_tier()
 		if tier >= 1:
@@ -987,6 +1002,7 @@ var _aim_node: Node3D = null
 
 var _bite_c := 0.0
 var _bite_t := 0.0
+var guard_counter_until := -10.0
 
 
 ## The live blade met the world. Sand under a chop: it bites in, throws a
