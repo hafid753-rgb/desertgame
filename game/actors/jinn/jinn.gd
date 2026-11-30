@@ -486,6 +486,9 @@ func _exit_tree() -> void:
 func _enter(s: int) -> void:
 	if s != S.STAGGER:
 		riposte_open = false
+	if _strike_exception and s != S.ATTACK and target and is_instance_valid(target):
+		remove_collision_exception_with(target)
+		_strike_exception = false
 	state = s
 	state_time = 0.0
 	if s != S.TELEGRAPH and s != S.ATTACK and s != S.RECOVER and s != S.STAGGER:
@@ -635,6 +638,7 @@ func _choose_attack(dist: float) -> String:
 
 
 func _begin_telegraph(name: String) -> void:
+	_limb_prev.clear()
 	if target:
 		_token[target.get_instance_id()] = self
 	current = name
@@ -685,7 +689,12 @@ func _tick_attack(_delta: float) -> Vector3:
 	var h := Vector3.ZERO
 	match current:
 		"swipe":
-			if not attack_hit_done:
+			if _limbs_reach_target():
+				if state_time <= delta_guard():
+					Fx.burst(fx_parent, global_position + _forward() * 1.3 + Vector3(0, 1.0, 0), Color(0.2, 0.1, 0.3, 0.7), 1.4, 0.2, Vector3(1.5, 0.4, 1))
+				h = _limb_lunge(atk, LIMBS_ARMS)
+				_sweep_limbs(atk, LIMBS_ARMS)
+			elif not attack_hit_done:
 				attack_hit_done = true
 				Fx.burst(fx_parent, global_position + _forward() * 1.3 + Vector3(0, 1.0, 0), Color(0.2, 0.1, 0.3, 0.7), 1.4, 0.2, Vector3(1.5, 0.4, 1))
 				_try_hit(atk)
@@ -711,7 +720,12 @@ func _tick_attack(_delta: float) -> Vector3:
 		"vanish":
 			return _tick_vanish()
 		"ambush":
-			if not attack_hit_done:
+			if _limbs_reach_target():
+				if state_time <= delta_guard():
+					Fx.burst(fx_parent, global_position + _forward() * 1.2 + Vector3(0, 0.8, 0), Color(0.02, 0.01, 0.04, 0.8), 1.4, 0.25)
+				h = _limb_lunge(atk, LIMBS_LEGS)
+				_sweep_limbs(atk, LIMBS_LEGS)
+			elif not attack_hit_done:
 				attack_hit_done = true
 				Fx.burst(fx_parent, global_position + _forward() * 1.2 + Vector3(0, 0.8, 0), Color(0.02, 0.01, 0.04, 0.8), 1.4, 0.25)
 				_try_hit(atk)
@@ -770,6 +784,85 @@ func _set_hidden(on: bool) -> void:
 		_smoke_mat.set_shader_parameter("dissolve", 0.0)
 
 
+# --- the jinn's limbs use the same swept collision as the boy's blade ---------
+# (plan step 6): the forearm-to-claw segments for the swipe, shin-to-foot for
+# the kick, swept between physics ticks against the boy's hurtboxes.
+## [from bone, to bone, extension past the last bone (the ink claws)]
+const LIMBS_ARMS := [["lowerarm.l", "hand.l", 2.6], ["lowerarm.r", "hand.r", 2.6]]
+const LIMBS_LEGS := [["lowerleg.l", "foot.l", 1.5], ["lowerleg.r", "foot.r", 1.5]]
+const CLAW_RADIUS := 0.14
+var _limb_prev := {}
+var _strike_exception := false
+
+
+func delta_guard() -> float:
+	return 1.0 / Engine.physics_ticks_per_second + 1e-4
+
+
+func _limbs_reach_target() -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	var hb = target.get("hurtboxes")
+	return hb is Array and not (hb as Array).is_empty()
+
+
+## World segment of a limb: from bone `a` to bone `b`, extended by `ext`
+## (claws / toes past the last bone).
+func _limb_segment(spec: Array) -> Array:
+	var ia := _skel.find_bone(String(spec[0]))
+	var ib := _skel.find_bone(String(spec[1]))
+	if ia < 0 or ib < 0:
+		return []
+	var pa := _skel.global_transform * _skel.get_bone_global_pose(ia).origin
+	var pb := _skel.global_transform * _skel.get_bone_global_pose(ib).origin
+	return [pa, pa + (pb - pa) * float(spec[2])]
+
+
+## A limb strike carries the body in: close the gap between the claws'
+## reach and the boy over the active frames (like the boy's root motion),
+## capped at 8 m/s. Returns the step velocity.
+func _limb_lunge(atk: Dictionary, limbs: Array) -> Vector3:
+	if target == null or attack_hit_done:
+		return Vector3.ZERO
+	# the claws' actual reach this tick (measured on the skeleton, not assumed)
+	var reach := 0.3
+	for spec in limbs:
+		var seg := _limb_segment(spec)
+		if not seg.is_empty():
+			reach = maxf(reach, Combat.flat((seg[1] as Vector3) - global_position).length())
+	var gap := Combat.flat(target.global_position - global_position).length() - reach - 0.1
+	if gap <= 0.0:
+		return Vector3.ZERO
+	return _forward() * minf(gap / maxf(float(atk["active"]) * 0.6, 0.05), 9.0)
+
+
+func _sweep_limbs(atk: Dictionary, limbs: Array) -> void:
+	if attack_hit_done:
+		return
+	# the strike's contact: the two movement capsules may overlap for its
+	# active frames (removed when the attack ends, _enter)
+	if target and not _strike_exception:
+		add_collision_exception_with(target)
+		_strike_exception = true
+	var space := get_world_3d().direct_space_state
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	for spec in limbs:
+		var seg := _limb_segment(spec)
+		if seg.is_empty():
+			continue
+		var key := String(spec[1])
+		var prev: Array = _limb_prev.get(key, seg)
+		_limb_prev[key] = seg
+		var chest := global_position + Vector3.UP * 0.9 * visual_scale / DEFAULT_VISUAL_SCALE
+		for hit in BladeSweep.sweep(space, prev[0], prev[1], seg[0], seg[1], dt, [], Combat.LAYER_WORLD, chest, CLAW_RADIUS):
+			if (hit["hurtbox"] as Hurtbox).target != target:
+				continue
+			attack_hit_done = true
+			last_result = target.receive_attack(atk, self)
+			_resolve_hit_result()
+			return
+
+
 func _try_hit(atk: Dictionary) -> void:
 	if target == null or target.is_dead():
 		return
@@ -777,6 +870,11 @@ func _try_hit(atk: Dictionary) -> void:
 		return
 	attack_hit_done = true
 	last_result = target.receive_attack(atk, self)
+	_resolve_hit_result()
+
+
+## How the boy met the blow decides what the jinn does next.
+func _resolve_hit_result() -> void:
 	if last_result in ["blocked", "parried", "dodged", "perfect_dodge", "deflected", "ice_block"]:
 		retreat_t = 1.1
 	match last_result:
@@ -855,6 +953,11 @@ func _separate_from_player() -> void:
 		return
 	var to := Combat.flat(global_position - target.global_position)
 	var min_d := radius + 0.45
+	# during a limb strike the bodies may close to their physical size (the
+	# claws reach ~0.5 m from the body; the normal spacing would keep them
+	# from ever touching)
+	if state == S.ATTACK and current in ["swipe", "ambush"]:
+		min_d = radius * 0.5 + 0.3
 	if to.length() < min_d and to.length() > 0.001:
 		global_position += to.normalized() * (min_d - to.length())
 

@@ -43,7 +43,7 @@ static func pose_at(b0: Vector3, t0: Vector3, b1: Vector3, t1: Vector3, k: float
 
 
 static func sweep(space: PhysicsDirectSpaceState3D, b0: Vector3, t0: Vector3, b1: Vector3, t1: Vector3,
-		dt: float, exclude: Array = [], world_mask: int = 1) -> Array:
+		dt: float, exclude: Array = [], world_mask: int = 1, wall_from: Vector3 = Vector3.INF, radius: float = RADIUS) -> Array:
 	var out: Array = []
 	var seen := {}
 	var n := subdivisions(b0, t0, b1, t1)
@@ -59,8 +59,8 @@ static func sweep(space: PhysicsDirectSpaceState3D, b0: Vector3, t0: Vector3, b1
 		var b: Vector3 = pose[0]
 		var t: Vector3 = pose[1]
 		var seg_len := b.distance_to(t) / SEGMENTS
-		_shape.radius = RADIUS
-		_shape.height = seg_len + 2.0 * RADIUS + 0.02     # overlap neighbours
+		_shape.radius = radius
+		_shape.height = seg_len + 2.0 * radius + 0.02     # overlap neighbours
 		var dir := (t - b).normalized()
 		var x := dir.cross(Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT).normalized()
 		var basis := Basis(x, dir, x.cross(dir))
@@ -79,8 +79,9 @@ static func sweep(space: PhysicsDirectSpaceState3D, b0: Vector3, t0: Vector3, b1
 				var u := clampf((hc - a0).dot(a1 - a0) / maxf((a1 - a0).length_squared(), 1e-6), 0.0, 1.0)
 				var point := a0.lerp(a1, u)
 				var s := (float(sgi) + u) / SEGMENTS
-				# no hits through walls: the grip must see the contact
-				var grip := b
+				# no hits through walls: the grip (or, for a limb, the attacker's
+				# body) must see the contact
+				var grip := b if wall_from == Vector3.INF else wall_from
 				var ray := PhysicsRayQueryParameters3D.create(grip, point, world_mask)
 				if not space.intersect_ray(ray).is_empty():
 					continue

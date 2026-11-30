@@ -33,6 +33,7 @@ func _ready() -> void:
 	await _wells()
 	_astronomy()
 	await _jinn()
+	await _jinn_limbs()
 	await _guiding_wind()
 	await _climb_walker()
 	_pacing()
@@ -370,6 +371,44 @@ func _jinn() -> void:
 	await _frames(100)
 	_check("at dawn the jinn come apart", dir.active_kinds().is_empty(), str(dir.active_kinds()))
 	dir.enabled = false
+
+
+## The jinn's limbs use the swept system: a swipe lands on the boy's
+## hurtboxes when he is within reach, never when he is out of it.
+func _jinn_limbs() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	_check("the boy has bone hurtboxes", p.hurtboxes.size() >= 8, "%d" % p.hurtboxes.size())
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var results := []
+	for behind in [false, true]:
+		var c := Vector3(60, 0, -170)
+		p.respawn()          # (respawn moves him to the well: place him after)
+		p.global_position = Vector3(c.x, t.height(c.x, c.z) + 0.05, c.z)
+		p.rotation.y = 0.0
+		var jn: Jinn = j.director._spawn("shade")
+		jn.ai_enabled = false
+		# within reach, or 4 m away (beyond what the strike's step and the
+		# claws can cover in its active frames)
+		var at := c + Vector3(0, 0, 1.25 if not behind else 4.0)
+		jn.global_position = Vector3(at.x, t.height(at.x, at.z), at.z)
+		jn.rotation.y = Combat.yaw_for(Vector3(0, 0, -1))
+		jn.target = p
+		await _frames(3)
+		var hits0: int = p.stats["hits_taken"]
+		jn.force_attack("swipe")
+		for f in int((jn.telegraph_time("swipe") + 0.4) * 60.0):
+			await _frames(1)
+		results.append(int(p.stats["hits_taken"]) - hits0)
+		jn.queue_free()
+		await _frames(2)
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+	_check("a jinn's swipe lands on the boy in front of it", results[0] >= 1, "%d hits" % results[0])
+	_check("and never on him out of its reach", results[1] == 0, "%d hits" % results[1])
 
 
 func _guiding_wind() -> void:

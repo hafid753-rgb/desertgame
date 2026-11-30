@@ -268,6 +268,9 @@ func set_species(id: String) -> void:
 	model = BoyModel.new() if journey_mode else CreatureModel.new()
 	add_child(model)
 	model.build(species)
+	if model is BoyModel:
+		# where the jinn's limbs can land (same swept system as the blade)
+		hurtboxes = Hurtbox.add_to_skeleton(self, (model as BoyModel).skel, BOY_HURTBOXES)
 	stamina_changed.emit(stamina, max_stamina)
 
 
@@ -1101,6 +1104,14 @@ func sword_element() -> int:
 
 
 var _blade_hit_set := {}
+var hurtboxes: Array = []
+const BOY_HURTBOXES := [
+	["Head", "", 0.13, "head", 1.0], ["Chest", "Neck", 0.17, "torso", 1.0], ["Hips", "Chest", 0.16, "torso", 1.0],
+	["LeftUpperArm", "LeftLowerArm", 0.06, "arm", 1.0], ["LeftLowerArm", "LeftHand", 0.05, "arm", 1.0],
+	["RightUpperArm", "RightLowerArm", 0.06, "arm", 1.0], ["RightLowerArm", "RightHand", 0.05, "arm", 1.0],
+	["LeftUpperLeg", "LeftLowerLeg", 0.08, "leg", 1.0], ["LeftLowerLeg", "LeftFoot", 0.06, "leg", 1.0],
+	["RightUpperLeg", "RightLowerLeg", 0.08, "leg", 1.0], ["RightLowerLeg", "RightFoot", 0.06, "leg", 1.0],
+]
 
 
 ## One contact of the swept blade (BladeSweep): damage with the hurtbox's
@@ -1109,6 +1120,8 @@ var _blade_hit_set := {}
 func _blade_hit(hit: Dictionary, atk: Dictionary) -> void:
 	var hb: Hurtbox = hit["hurtbox"]
 	var j = hb.target
+	if j == self:
+		return          # the boy's own hurtboxes
 	if j == null or not is_instance_valid(j) or _blade_hit_set.has(j) or j.is_dead():
 		return
 	if critical_target != null and j != critical_target:
