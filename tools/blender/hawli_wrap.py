@@ -195,7 +195,7 @@ def build_hawli(arm, body, colors, head_scale=1.14, open_face=False):
             # wider at the cheeks than at the brow and the chin (the oval of a face)
             mid_z = (slit_top + slit_bot) * 0.5
             k = 1.0 - ((cm.z - mid_z) / ((slit_top - slit_bot) * 0.5)) ** 2
-            half = math.radians(46.0 + 26.0 * max(0.0, k))
+            half = math.radians(50.0 + 34.0 * max(0.0, k))
         if slit_bot < cm.z < slit_top and abs(th) < half and rel.y < 0.0:
             kill.append(f)
     bmesh.ops.delete(bm, geom=kill, context="FACES")
@@ -213,7 +213,7 @@ def build_hawli(arm, body, colors, head_scale=1.14, open_face=False):
             # opening's half-angle at its height (a smooth oval)
             mid_z = (slit_top + slit_bot) * 0.5
             k = 1.0 - ((v.co.z - mid_z) / ((slit_top - slit_bot) * 0.5)) ** 2
-            half = math.radians(46.0 + 26.0 * max(0.0, k))
+            half = math.radians(50.0 + 34.0 * max(0.0, k))
             rel = v.co - hc
             r = math.hypot(rel.x, rel.y)
             sgn = 1.0 if rel.x >= 0.0 else -1.0

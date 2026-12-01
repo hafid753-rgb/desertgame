@@ -34,8 +34,9 @@ from mathutils.bvhtree import BVHTree
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 META_PATH = os.path.join(ROOT, "game/art/boy/face_paint.json")
-## metres on the face per texture unit (fitted: fit_scale)
+## metres on the face per texture unit (fitted: fit_scale, then YOUNG_SCALE)
 S = 0.2
+YOUNG_SCALE = 0.95
 
 
 def load_meta():
@@ -128,7 +129,11 @@ def fit_scale(meta, src):
 
 def target_landmarks(meta, src):
     global S
-    S = fit_scale(meta, src)
+    # the least-squares fit (fit_scale, ~0.185) gave an adult's face: the
+    # features filled the head. A child's face is small under a large
+    # cranium (the "baby schema", Lorenz 1943; Alley 1981 measured it in
+    # facial proportions), so the painting is laid on a little smaller
+    S = YOUNG_SCALE * fit_scale(meta, src)
     lm = meta["landmarks_uv"]
     u0 = (lm["eye_r"][0] + lm["eye_l"][0]) * 0.5
     v0 = (lm["eye_r"][1] + lm["eye_l"][1]) * 0.5
@@ -201,10 +206,121 @@ def warp_face(arm, body, eyes, meta):
             moved = max(moved, (np_ - p).length)
             v.co = mwi @ np_
         ob.data.update()
+    _child_volumes(body, src, tgt, head)
     print("FACE warp: max displacement %.1f mm" % (moved * 1000.0))
     for n in names:
         print("  %-8s src (%.4f, %.4f) -> tgt (%.4f, %.4f)" % (n, src[n][0], src[n][1], tgt[n][0], tgt[n][1]))
     return frame
+
+
+def _smooth01(a, b, x):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+## A child's lower-face profile (dz below the nose tip -> dy behind it, m):
+## subnasale, upper lip, mouth line, lower lip, labiomental fold, chin,
+## under the chin (proportions after child facial-profile norms: lips
+## slightly ahead of the subnasale-chin line, a soft chin)
+CHILD_PROFILE = [(-0.006, 0.006), (-0.008, 0.013), (-0.016, 0.012), (-0.020, 0.016), (-0.025, 0.013),
+                 (-0.037, 0.020), (-0.052, 0.017), (-0.068, 0.030)]
+
+
+def _child_profile(dz):
+    pts = CHILD_PROFILE
+    if dz >= pts[0][0]:
+        return pts[0][1]
+    for (z0, y0), (z1, y1) in zip(pts, pts[1:]):
+        if z1 <= dz <= z0:
+            t = (dz - z0) / (z1 - z0)
+            t = t * t * (3 - 2 * t)
+            return y0 + (y1 - y0) * t
+    return pts[-1][1]
+
+
+def _child_volumes(body, src, tgt, head):
+    """A child's soft volumes on the warped head (front only):
+      * profile: the warped mannequin left the mouth in a hollow between the
+        nose and the chin; a child's lower face is convex, the lips a little
+        forward. Every front vertex between the nose base and the chin is
+        brought out to at least the line from the nose base to the chin,
+        bulged by a few mm at the lips and falling off sideways (x^2)
+      * cheeks: fuller (buccal fat), pushed out ~4 mm along the face's
+        sideways-forward direction under the eyes, smooth falloff
+    """
+    mw = body.matrix_world
+    mwi = mw.inverted()
+    tree, _ = _tree(body)
+    nz = tgt["nose"][1]
+    cz = tgt["chin"][1]
+    mz = (tgt["mouth_r"][1] + tgt["mouth_l"][1]) * 0.5
+    ny = _front_y(tree, mw, 0.0, nz - 0.012) or src["_nose_y"]
+    cy = _front_y(tree, mw, 0.0, cz) or src["_chin_y"]
+    ez = src["_ez"]
+    # nose tip on the warped head: the most forward midline point near the
+    # target nose height
+    best = None
+    z = nz + 0.02
+    while z > nz - 0.02:
+        y = _front_y(tree, mw, 0.0, z)
+        if y is not None and (best is None or y < best[1]):
+            best = (z, y)
+        z -= 0.001
+    zn, yn = best
+    zchin = cz
+    kz = max(0.6, (zn - zchin) / 0.052)
+    # the midline's push at each height (target - current), on a 1 mm grid,
+    # lightly smoothed; the mouth slit's samples (rays through the gap) skip
+    grid = {}
+    z = zn - 0.004
+    while z > zchin - 0.02 * kz:
+        y = _front_y(tree, mw, 0.0, z)
+        want = yn + _child_profile((z - zn) / kz)
+        if y is not None and y < want + 0.012:
+            grid[round(z, 3)] = want - y
+        z -= 0.001
+    keys = sorted(grid)
+
+    def push_at(zq):
+        if not keys:
+            return None
+        near = [grid[k] for k in keys if abs(k - zq) <= 0.004]
+        if not near:
+            return None
+        return sum(near) / len(near)
+    moved = 0
+    for v in body.data.vertices:
+        p = mw @ v.co
+        if p.y > head.y - 0.02 or p.z > ez + 0.02 or p.z < cz - 0.03:
+            continue
+        q = p.copy()
+        # only the OUTER surface (the mouth bag and eye sockets behind it
+        # must not be pushed out through the lips)
+        fy = _front_y(tree, mw, p.x, p.z)
+        if fy is None or p.y > fy + 0.002:
+            continue
+        # profile: a child's lower face, relative to the nose tip (dz down,
+        # dy back, m), scaled to this face's nose-to-chin; it replaces the
+        # warped mannequin's flat slab. The push needed ON THE MIDLINE at
+        # each height is carried sideways with a wide smooth falloff, so the
+        # lower face moves as one surface (a per-vertex target creased the
+        # jaw where it met the untouched sides)
+        if zchin - 0.016 * kz < p.z < zn - 0.006 and abs(p.x) < 0.085:
+            d = push_at(p.z)
+            if d is not None:
+                q.y = p.y + d * _smooth01(0.085, 0.02, abs(p.x))
+        # cheeks
+        for sx in (-1.0, 1.0):
+            c = Vector((sx * 0.036, 0.0, (ez + mz) * 0.5))
+            d = ((p.x - c.x) / 0.028) ** 2 + ((p.z - c.z) / 0.03) ** 2
+            if d < 1.0:
+                push = 0.004 * (1.0 - d) ** 2
+                q += Vector((sx * 0.6, -0.8, 0.0)).normalized() * push
+        if (q - p).length > 1e-6:
+            v.co = mwi @ q
+            moved += 1
+    body.data.update()
+    print("FACE child volumes: %d vertices" % moved)
 
 
 def project(body, eyes, meta, frame, skin):
@@ -239,10 +355,21 @@ def project(body, eyes, meta, frame, skin):
         for li in poly.loop_indices:
             p = mw @ me.vertices[me.loops[li].vertex_index].co
             uvl.data[li].uv = uv_of(p)
-    # eyeballs carry the painted eyes
+    # eyeballs carry the painted eyes; beyond the painted opening they show
+    # the skin (the lids), not a white rim
     for ob in eyes:
         ob.data.materials.clear()
         ob.data.materials.append(mat)
+        me2 = ob.data
+        ca = me2.color_attributes.get("Color") or me2.color_attributes.new("Color", "FLOAT_COLOR", "CORNER")
+        lid = (skin[0] * 0.85, skin[1] * 0.85, skin[2] * 0.85, 1.0)
+        if ca.domain == "CORNER":
+            for li in range(len(me2.loops)):
+                ca.data[li].color = lid
+        else:
+            for vi in range(len(me2.vertices)):
+                ca.data[vi].color = lid
+        me2.color_attributes.active_color = ca
         uvl = ob.data.uv_layers.active or ob.data.uv_layers.new(name="UVMap")
         mw2 = ob.matrix_world
         for poly in ob.data.polygons:

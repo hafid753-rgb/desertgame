@@ -287,7 +287,7 @@ def build_extras(arm, body):
                                               "VEIL": kit.srgb("#22337A")}, HEAD_SCALE, open_face=FACE_FROM_PAINTING)
     kit.set_mat(wrap, "cloth")
     parts.append(("head", wrap))
-    if FACE_FROM_PAINTING:
+    if FACE_FROM_PAINTING and LONG_HAIR:
         # hair escaping the turban (the painting's untidy locks); the turban's
         # front edge is ez(bone) + 0.094, the eyes sit at EYE_Z
         hair = boy_hair.build_hair(arm, body, eye.z + 0.094, EYE_Z)
@@ -496,6 +496,8 @@ def calm_hem(ob, hip_z):
 ## The face is the owner's painting (boy_face): the head is reshaped to its
 ## landmarks and the painting projected onto it; the litham is lowered.
 FACE_FROM_PAINTING = True
+## owner: no long hair (boy_hair kept for reference, off)
+LONG_HAIR = False
 EYE_Z = 1.418
 
 

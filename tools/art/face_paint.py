@@ -43,6 +43,8 @@ OUT_JSON = os.path.join(ROOT, "game/art/boy/face_paint.json")
 SIZE = 1024
 SATURATION_KEEP = 0.55
 SHEAR = 0.13
+FLATTEN = 0.75
+FEATURES_ONLY = True
 
 # landmarks in the source crop (px), read off the painting
 L = {
@@ -107,6 +109,34 @@ def main():
     white &= np.hypot((xx0 - mcx) / 1.6, (yy0 - mcy) * 1.4) > 90.0 * k
     wimg = Image.fromarray((white * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(15))
     white = np.asarray(wimg) > 0
+    # owner: the forehead mark is a mistake: fill it like bare canvas
+    white |= np.hypot(xx0 - T["mark"][0], yy0 - T["mark"][1]) < 85.0 * k
+    # owner: no long hair. The thin dark strokes across the face are the
+    # sketched hair (the line through the left eye included): find dark,
+    # thin ridges (darker than their 15 px surround, gone under a 7 px
+    # closing) away from the features, and fill them too
+    lum = (a * np.array([0.299, 0.587, 0.114])).sum(axis=2)
+    limg = Image.fromarray((lum * 255).astype(np.uint8))
+    closed = np.asarray(limg.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.MinFilter(9))).astype(np.float32) / 255.0
+    ridge = (closed - lum) > 0.075
+    feat = np.zeros_like(ridge)
+    for n, rx, ry in (("eye_r", 120, 60), ("eye_l", 120, 60)):
+        # the eye and its brow above
+        feat |= (((xx0 - T[n][0]) / (rx * k)) ** 2 + ((yy0 - T[n][1] + 25 * k) / (ry * 1.9 * k)) ** 2) < 1.0
+    feat |= (((xx0 - T["nose"][0]) / (70 * k)) ** 2 + ((yy0 - T["nose"][1] + 10 * k) / (60 * k)) ** 2) < 1.0
+    feat |= (((xx0 - mcx) / (190 * k)) ** 2 + ((yy0 - mcy) / (85 * k)) ** 2) < 1.0
+    # light strokes too (the pale line from the brow down through the left
+    # eye): brighter than an opening of their surround; only the eyes' own
+    # outlines and the teeth are kept
+    opened = np.asarray(limg.filter(ImageFilter.MinFilter(9)).filter(ImageFilter.MaxFilter(9))).astype(np.float32) / 255.0
+    light = (lum - opened) > 0.06
+    keep = np.zeros_like(light)
+    for n in ("eye_r", "eye_l"):
+        keep |= (((xx0 - T[n][0]) / (100 * k)) ** 2 + ((yy0 - T[n][1]) / (34 * k)) ** 2) < 1.0
+    keep |= (((xx0 - mcx) / (150 * k)) ** 2 + ((yy0 - mcy) / (45 * k)) ** 2) < 1.0
+    strokes = (ridge & ~feat) | (light & ~keep)
+    simg = Image.fromarray((strokes * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(7))
+    white |= np.asarray(simg) > 0
     # fill from the local skin: a wide normalized blur of the non-white
     # pixels (thin dark strokes average away), plus a little of the
     # painting's grain so the patch is not flat
@@ -124,6 +154,14 @@ def main():
     # so it holds up under the game's warm desert light
     luma = (fill * np.array([0.299, 0.587, 0.114])).sum(axis=2, keepdims=True)
     fill = luma + (fill - luma) * SATURATION_KEEP
+    # the painting's own light (one cheek lit, one in shadow) fights the 3D
+    # lighting and makes a mask: divide out FLATTEN of the large-scale
+    # brightness (a 45 px blur), keeping the features (small-scale detail)
+    luma = (fill * np.array([0.299, 0.587, 0.114])).sum(axis=2)
+    low = np.asarray(Image.fromarray((np.clip(luma, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(45))).astype(np.float32) / 255.0
+    ref = float(np.median(low[int(T["eye_r"][1]):int(T["chin"][1]), int(T["cheek_r"][0]):int(T["cheek_l"][0])]))
+    gain = (ref / np.maximum(low, 0.05)) ** FLATTEN
+    fill = np.clip(fill * gain[..., None], 0.0, 1.0)
     # 4. alpha: feathered oval over the face (between the cheek edges, from
     # the forehead mark to just under the chin)
     yy, xx = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
@@ -134,6 +172,23 @@ def main():
     rr = np.sqrt(((xx - ecx) / ax) ** 2 + ((yy - ecy) / ay) ** 2)
     alpha = 1.0 - np.clip((rr - 0.84) / 0.16, 0.0, 1.0)
     alpha = alpha * alpha * (3 - 2 * alpha)
+    if FEATURES_ONLY:
+        # only the features carry the painting (eyes with their brows, nose,
+        # mouth); between them the model's own skin and cel light show, so
+        # the head models in 3D instead of wearing the painting's blotches
+        # and jaw shadow like a mask
+        def blob(cx, cy, rx, ry):
+            d = np.sqrt(((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2)
+            t = np.clip((1.0 - d) / 0.45, 0.0, 1.0)
+            return t * t * (3 - 2 * t)
+        fm = np.zeros_like(alpha)
+        for n in ("eye_r", "eye_l"):
+            fm = np.maximum(fm, blob(T[n][0], T[n][1] - 45 * k, 150 * k, 125 * k))
+        fm = np.maximum(fm, blob(T["nose"][0], T["nose"][1] - 40 * k, 95 * k, 125 * k) * 0.85)
+        mx_ = (T["mouth_r"][0] + T["mouth_l"][0]) * 0.5
+        my_ = (T["mouth_r"][1] + T["mouth_l"][1]) * 0.5
+        fm = np.maximum(fm, blob(mx_, my_, 200 * k, 95 * k))
+        alpha = alpha * fm
     out = np.dstack([np.clip(fill, 0, 1), alpha])
     Image.fromarray((out * 255).astype(np.uint8), "RGBA").save(OUT_PNG, optimize=True)
     # 5. skin colour: median of the cheeks (no white, no dark strokes)
