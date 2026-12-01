@@ -77,21 +77,46 @@ built from published developer techniques:
 | A child's carriage at rest | After ~2 s still, the shoulders round and drop and the head bows a little (half with the sword drawn); it lifts as soon as he moves. With nothing to look at he glances off and back every few seconds, like Ico's characters | | boy_weight.gd |
 | The blade's inertia | I = mL^2/3 reaction torque on the pelvis and chest | | swing_weight.gd |
 
-## 4. The grip, and aiming the cut
+## 4. The grip, two hands, and the sand
 
-The two-handed clips come from Cat's Souls-like Template, which mounts its
-weapon with a `HandPivot` that maps the weapon's +Y to the hand's -Z
-(player_charbody3d.tscn). Hafid's takouba had been mounted blade-out of the
-thumb, the opposite way. The armed idle pointed the blade level at the enemy
-like a rifle, and every windup led tip-first. A search over 2000 blade
-directions, scoring forward reach at the hit frames and clearance from the
-torso at rest, scored the old grip 5.0 and the template grip 11.9.
+**The mount is fitted to the clips' own motion.** The heavy clips came with a
+weapon mounted differently from the template's one-handed sword. With either
+the thumb-side or the little-finger mount, the arms swept sideways while the
+blade stood up like a pole and passed over the enemy's head. The mount is
+fitted over the fast frames (hand speed > 50 % of peak, 38 frames) of the four
+attack clips:
 
-A swordsman aims the cut, not his nose. Each clip's hit frame is
-argmax |v_blade| cos(bearing), the fastest moment while the blade is in front.
-Its bearing is measured too: the diagonal chops land about 55 deg
-front-right. The attack therefore faces left of its target by that much,
-and the cut line crosses the target.
+- **Direction.** The blade lies in the swing plane (spanned by shoulder→hand
+  and the hand's velocity) and near the arm's line, as a cut extends the arms.
+  Out of plane went from 74.9 to 7.5 deg; the angle to the arm line from 88.6
+  to 31.7 deg.
+- **Roll.** The edge leads along the path. This is hasuji, the test-cutter's
+  rule that the blade enters on the same angle as the swing, with no twist.
+  The edge-lead error went from 55.3 to 11.7 deg.
+
+Re-measured from the new mount, every cut lands in front of him (+4, +27,
+−6, +1 deg). The old mount threw the chops ~55 deg right, and an aiming offset
+had been compensating for it.
+
+**Two hands on the grip (BoyOffHand).** The clips swing one-handed: the left
+hand stays 0.6–1.25 m from the grip. In a two-handed grip the lead hand sits
+by the guard and the rear hand on the handle just above the pommel; the lead
+hand is the fulcrum, the rear hand the lever (Döbringer, Meyer; kenjutsu's
+left hand at the kashira end). From the right hand's final pose, the left
+wrist target sits 10 cm (a child's fist plus a gap) down the handle, and a
+two-bone IK solves the left arm. When the grip is out of reach, the chest
+turns into it, then the collarbone comes forward (each limited to 20 deg).
+The hand then turns so its fingers wrap the handle the same way as the right.
+The median gap between the hands through the swings is 0.18 m (the clips:
+0.6–1.25 m). At the widest moments the left hand still misses the grip by up
+to ~0.2 m, beyond what a child's arm can reach even with the turn.
+
+**The sand stops the blade (BoyBladeGround).** With the fitted mount, the
+chops' follow-through drives the blade toward the ground. When the tip would
+sink deeper than 3 cm, the right wrist turns the blade in its own vertical
+plane until it bites 3 cm in. The bite keeps the tip's path crossing the
+surface, so the sand strike (spray and gash) still registers. The lowest tip
+through all four attacks is −0.030 m (it was −0.56).
 
 ## 5. Sources
 
@@ -105,6 +130,8 @@ and the cut line crosses the target.
 - Daniel Holden, Motion-Matching (MIT): https://github.com/orangeduck/Motion-Matching; "Spring-It-On": https://theorangeduck.com/page/spring-roll-call
 - David Bollo, "Inertialization: High-Performance Animation Transitions in Gears of War", GDC 2018
 - Cat Prisbrey, Souls-like Template (Unlicense): https://github.com/catprisbrey/Cats-Godot4-Modular-Souls-like-Template
+- Hasuji and test-cutting alignment: https://sites.google.com/site/rakushinkan/blog/article-on-hasuji, https://kendojidai.com/2021/12/27/hasuji-and-shinogi-yagisawa-makoto/
+- Two-handed grip (longsword): https://swordfight.uk/gripping-the-sword/, https://myarmoury.com/feature_arms_gls.html
 
 ## 6. Not done yet
 

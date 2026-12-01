@@ -132,6 +132,7 @@ func _ready() -> void:
 	var back := await _swing_at(Vector3(0, 0, 2.0))
 	_check("and never one behind him", back == 0, "%d contacts" % back)
 	await _grip_tests()
+	await _two_hand_test()
 	_math_tests()
 	await _flinch_test()
 	_weight_tests()
@@ -302,3 +303,49 @@ func _swing_plane_error(boy: BoyModel) -> float:
 				total += r[1]
 				count += 1
 	return total / maxf(1.0, float(count))
+
+
+var _hands_gap: Array[float] = []
+var _th_boy: BoyModel
+
+
+var _tip_low := 9.0
+
+
+func _on_th_updated() -> void:
+	var sk := _th_boy.skel
+	var hx := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))
+	_tip_low = minf(_tip_low, ((hx * _th_boy.HAND_SWORD) * _th_boy.blade.tip_local).y)
+	var r := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand")).origin
+	var l := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftHand")).origin
+	_hands_gap.append(r.distance_to(l))
+
+
+## Both hands on the grip through the swings (BoyOffHand + the left-arm IK):
+## the clips alone keep the hands 0.6-1.25 m apart.
+func _two_hand_test() -> void:
+	_th_boy = BoyModel.new()
+	add_child(_th_boy)
+	_th_boy.build()
+	_th_boy.set_armed(true, true)
+	await get_tree().physics_frame
+	_th_boy.skel.skeleton_updated.connect(_on_th_updated)
+	var dt := 1.0 / 60.0
+	for k in 4:
+		var dur := 1.35 if k == 3 else 0.9
+		var tt := 0.0
+		while tt < dur:
+			tt += dt
+			_th_boy.animate(dt, {"state": "HEAVY" if k == 3 else "ATTACK", "t": tt / dur, "combo": k, "windup_frac": 0.26 if k == 3 else 0.36, "active_frac": 0.42 if k == 3 else 0.54})
+			await get_tree().physics_frame
+	_th_boy.skel.skeleton_updated.disconnect(_on_th_updated)
+	var g := _hands_gap.duplicate()
+	g.sort()
+	var med: float = g[g.size() / 2]
+	var p90: float = g[int(g.size() * 0.9)]
+	_check("two hands on the grip through the swings (median hand gap < 0.2 m)", med < 0.2, "median %.2f m, 90th pct %.2f m, left-hand miss %.2f m" % [med, p90, _th_boy.off_align.reach_error])
+	_check("and it never pulls apart like the one-handed clips (90th pct < 0.35 m)", p90 < 0.35, "%.2f m" % p90)
+	# the floor is at y = 0 (section 7's box): the sand stops the blade
+	_check("the ground stops the blade: the tip bites at most ~3 cm into the sand", _tip_low > -0.05, "lowest tip %.3f m" % _tip_low)
+	_th_boy.queue_free()
+	await get_tree().physics_frame

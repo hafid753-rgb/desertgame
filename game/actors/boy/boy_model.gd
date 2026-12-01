@@ -202,6 +202,9 @@ func build(_data: Dictionary = {}) -> void:
 	inertia = BoyInertia.new()
 	skel.add_child(inertia)
 	skel.move_child(inertia, 0)
+	_build_off_hand()
+	# the blade tracker samples the FINAL pose: keep it last
+	skel.move_child(blade, -1)
 	_play("LightIdle", 0.0)
 
 
@@ -222,6 +225,73 @@ static func _clean_library() -> AnimationLibrary:
 				if a.track_get_type(t) == Animation.TYPE_SCALE_3D:
 					a.remove_track(t)
 	return _lib_clean
+
+
+## Two hands on the grip (BoyOffHand): place the left wrist target on the
+## handle, solve the left arm, turn the hand to wrap the grip.
+var off_place: BoyOffHand
+var off_align: BoyOffHand
+var off_ik: TwoBoneIK3D
+var off_weight := 0.0
+var blade_ground: BoyBladeGround
+
+
+func _build_off_hand() -> void:
+	var tgt := Node3D.new()
+	var pole := Node3D.new()
+	add_child(tgt)
+	add_child(pole)
+	off_place = BoyOffHand.new()
+	off_place.phase = BoyOffHand.Phase.PLACE
+	off_ik = TwoBoneIK3D.new()
+	off_align = BoyOffHand.new()
+	off_align.phase = BoyOffHand.Phase.ALIGN
+	# the sand stops the blade (after the off hand's chest turn, before the
+	# left arm's IK follows the corrected grip)
+	blade_ground = BoyBladeGround.new()
+	blade_ground.hand_mount = HAND_SWORD
+	blade_ground.tip_local = blade.tip_local
+	blade_ground.off_hand = off_place
+	for m in [off_place, blade_ground, off_ik, off_align]:
+		skel.add_child(m)
+	for o in [off_place, off_align]:
+		o.model = self
+		o.hand_mount = HAND_SWORD
+		o.target = tgt
+		o.pole = pole
+	off_ik.set_setting_count(1)
+	off_ik.set_root_bone_name(0, "LeftUpperArm")
+	off_ik.set_middle_bone_name(0, "LeftLowerArm")
+	off_ik.set_end_bone_name(0, "LeftHand")
+	off_ik.set_target_node(0, off_ik.get_path_to(tgt))
+	off_ik.set_pole_node(0, off_ik.get_path_to(pole))
+	_set_off_hand(0.0)
+
+
+func _set_off_hand(w: float) -> void:
+	off_weight = w
+	var on := w > 0.001
+	blade_ground.active = armed and not surfing
+	off_place.weight = w
+	off_align.weight = w
+	off_place.active = on
+	off_align.active = on
+	off_ik.active = on
+	off_ik.influence = clampf(w, 0.0, 1.0)
+
+
+## How much the left hand holds the grip, by state: both hands through every
+## swing, the charge and the guard, and while standing or walking armed; it
+## lets go to run, roll, fall, take a hit, cast or surf.
+func _off_hand_want(state: String, speed: float) -> float:
+	if not armed or surfing:
+		return 0.0
+	match state:
+		"ATTACK", "HEAVY", "HEAVY_CHARGE", "GUARD":
+			return 1.0
+		"MOVE":
+			return 1.0 - smoothstep(1.6, 2.6, speed)
+	return 0.0
 
 
 func _attach(bone: String) -> BoneAttachment3D:
@@ -635,6 +705,10 @@ func animate(delta: float, info: Dictionary) -> void:
 	# grounded: plant the feet on the sand (slopes, dune crests); the same
 	# two-bone IK carries the feet on the board while surfing
 	var grounded := foot_plant and not surfing and state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"]
+	if off_ik:
+		var ow := _off_hand_want(state, Vector2(vel.x, vel.z).length())
+		# grips fast (0.08 s) and lets go a touch faster
+		_set_off_hand(lerpf(off_weight, ow, 1.0 - exp(-delta / (0.08 if ow > off_weight else 0.05))))
 	if weight:
 		weight.active = not surfing
 		var ws: float = WEIGHT_BY_STATE.get(state, 0.0)
