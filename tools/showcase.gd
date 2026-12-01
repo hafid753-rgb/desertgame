@@ -309,6 +309,10 @@ func _duel() -> void:
 	p.stamina = p.max_stamina
 	var w: Jinn = j.director._spawn("shade")
 	w.ai_enabled = false
+	# staged: enough health to last the whole choreography (the guard counter
+	# alone can fell a shade); it is dispatched at the end
+	w.max_hp = 2000.0
+	w.hp = 2000.0
 	w.global_position = _ground(nz.x + 0.3, nz.y - 3.2)
 	w.target = p
 	_chase(0.25, -0.22, 5.4)
