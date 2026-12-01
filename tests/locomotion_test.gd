@@ -43,6 +43,7 @@ func _ready() -> void:
 	await _walk_test(4.2, 0.9, "run")
 	await _transition_test()
 	await _teleport_test()
+	await _turn_test()
 	await _weight_test()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
@@ -218,3 +219,39 @@ func _weight_test() -> void:
 		_step(dt, 1.6, 0.3)
 		await get_tree().physics_frame
 	_check("moving lifts him out of it", w.settle < 0.25, "%.2f" % w.settle)
+
+
+## Turning on the spot: planted feet let go past ~35 deg and re-plant, so
+## the legs never cross (left foot stays on his left).
+func _turn_test() -> void:
+	var dt := 1.0 / 60.0
+	for i in 60:
+		boy.animate(dt, {"state": "MOVE", "move": 0.0, "vel": Vector3.ZERO})
+		await get_tree().physics_frame
+	var crossed := false
+	var twist := 0.0
+	# the idle clip's own stance is staggered: measure the twist it GAINS
+	var base_line := Combat.flat(_foot(1) - _foot(0)).normalized()
+	var twist0 := base_line.angle_to(Combat.flat(body.global_basis.x).normalized())
+	var y0 := body.rotation.y
+	for i in 90:
+		body.rotation.y = y0 + PI * 0.5 * float(i + 1) / 90.0
+		boy.animate(dt, {"state": "MOVE", "move": 0.0, "vel": Vector3.ZERO})
+		await get_tree().physics_frame
+		var right := body.global_basis.x
+		var l := (_foot(0) - body.global_position).dot(right)
+		var r := (_foot(1) - body.global_position).dot(right)
+		if l > r + 0.02:
+			crossed = true
+		# the stance line (left -> right foot) against his side axis
+		var line := Combat.flat(_foot(1) - _foot(0))
+		if line.length() > 0.05:
+			twist = maxf(twist, line.normalized().angle_to(Combat.flat(right).normalized()))
+	for i in 30:
+		boy.animate(dt, {"state": "MOVE", "move": 0.0, "vel": Vector3.ZERO})
+		await get_tree().physics_frame
+	var right2 := body.global_basis.x
+	var sep := (_foot(1) - _foot(0)).dot(right2)
+	_check("a 90 deg turn on the spot: the feet re-plant, the legs never cross", not crossed and sep > 0.05, "separation %.2f m" % sep)
+	_check("and the stance twists < 40 deg past its own before he steps round", twist - twist0 < deg_to_rad(40.0), "+%.0f deg" % rad_to_deg(twist - twist0))
+	body.rotation.y = y0

@@ -24,6 +24,12 @@ const SMOOTH := 14.0
 ## Holden's defaults: ik_unlock_radius 0.2, ik_blending_halflife 0.1.
 const UNLOCK_RADIUS := 0.2
 const LOCK_HALFLIFE := 0.1
+## Turning on the spot: a planted foot lets go once the body has turned this
+## far since it landed (people re-step after ~30-40 deg; the radius alone
+## would let the legs cross for ~110 deg), and a foot still on the ground
+## re-plants after RESTEP s: the small shuffle of turning in place.
+const TURN_UNLOCK := 0.5
+const RESTEP := 0.15
 ## Contact from the clip's ankle height with hysteresis (m above standing).
 const CONTACT_ON := 0.035
 const CONTACT_OFF := 0.075
@@ -51,6 +57,8 @@ var _c_target: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _c_off_p: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _c_off_v: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _c_init := false
+var _c_yaw := [0.0, 0.0]
+var _c_free_t := [0.0, 0.0]
 var _prev_root := Vector3.INF
 var locks := 0                      # heel strikes so far (tests)
 
@@ -150,8 +158,15 @@ func _contact_update(i: int, input: Vector3, input_state: bool, dt: float, speed
 	var goal := _c_point[i] if _c_lock[i] else input
 	_c_pos[i] = goal + _c_off_p[i]
 	_c_vel[i] = (Vector3.ZERO if _c_lock[i] else input_vel) + _c_off_v[i]
-	var unlock: bool = _c_lock[i] and (_c_point[i] - input).length() > UNLOCK_RADIUS
-	if not _c_state[i] and input_state:
+	var yaw := model.global_rotation.y
+	# a turn frees one foot at a time (the other stays planted): he steps
+	# round, he does not hop
+	var turned: bool = absf(angle_difference(_c_yaw[i], yaw)) > TURN_UNLOCK and _c_lock[1 - i]
+	var unlock: bool = _c_lock[i] and ((_c_point[i] - input).length() > UNLOCK_RADIUS or turned)
+	if not _c_lock[i]:
+		_c_free_t[i] += dt
+	var restep: bool = not _c_lock[i] and _c_state[i] and input_state and _c_free_t[i] > RESTEP and _c_off_p[i].length() < 0.02
+	if (not _c_state[i] and input_state) or restep:
 		_c_lock[i] = true
 		_c_point[i] = _c_pos[i]
 		# inertialize_transition(src = input, dst = lock point at rest), with
@@ -160,11 +175,16 @@ func _contact_update(i: int, input: Vector3, input_state: bool, dt: float, speed
 		# lets the planted foot glide ~v0 / (e y) ~ 5 cm and come back)
 		_c_off_p[i] = (input + _c_off_p[i]) - _c_point[i]
 		_c_off_v[i] = Vector3.ZERO
+		_c_yaw[i] = yaw
+		if restep:
+			_c_state[i] = input_state
+			return _c_pos[i]
 		locks += 1
 		var heading := Combat.flat(-model.global_basis.z).normalized()
 		stepped.emit(i, Vector3(_c_point[i].x, model.global_position.y, _c_point[i].z), heading, speed)
 	elif (_c_lock[i] and _c_state[i] and not input_state) or unlock:
 		_c_lock[i] = false
+		_c_free_t[i] = 0.0
 		# inertialize_transition(src = lock point at rest, dst = input)
 		_c_off_p[i] = (_c_point[i] + _c_off_p[i]) - input
 		_c_off_v[i] = _c_off_v[i] - input_vel
