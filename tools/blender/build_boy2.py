@@ -32,6 +32,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(__file__))
 import build_boy as kit  # helpers + palette  # noqa: E402
 import boy_face  # noqa: E402
+import boy_hair  # noqa: E402
 import daraa_tailor  # noqa: E402
 import hawli_wrap  # noqa: E402
 
@@ -286,6 +287,12 @@ def build_extras(arm, body):
                                               "VEIL": kit.srgb("#22337A")}, HEAD_SCALE, open_face=FACE_FROM_PAINTING)
     kit.set_mat(wrap, "cloth")
     parts.append(("head", wrap))
+    if FACE_FROM_PAINTING:
+        # hair escaping the turban (the painting's untidy locks); the turban's
+        # front edge is ez(bone) + 0.094, the eyes sit at EYE_Z
+        hair = boy_hair.build_hair(arm, body, eye.z + 0.094, EYE_Z)
+        kit.set_mat(hair, "hair")
+        parts.append(("head", hair))
     neck = bone_world(arm, "DEF-neck")
     collar = kit.lathe("HawliNeck", [(neck.z + 0.07, 0.065), (neck.z + 0.03, 0.08), (neck.z - 0.02, 0.105)],
                        seg=22, squash_y=0.85, wobble=0.05, center=Vector((0, neck.y, 0)))
@@ -489,6 +496,7 @@ def calm_hem(ob, hip_z):
 ## The face is the owner's painting (boy_face): the head is reshaped to its
 ## landmarks and the painting projected onto it; the litham is lowered.
 FACE_FROM_PAINTING = True
+EYE_Z = 1.418
 
 
 def main():
@@ -506,6 +514,8 @@ def main():
         # the body's skin matches the (graded) painting
         SKIN = kit.srgb("#%02X%02X%02X" % tuple(int(round(c * 255)) for c in meta["skin_srgb"]))
         frame = boy_face.warp_face(arm, body, eyes, meta)
+        global EYE_Z
+        EYE_Z = frame[2]
         recolor_body(body)
         boy_face.project(body, eyes, meta, frame, SKIN)
     else:
