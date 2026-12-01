@@ -69,6 +69,7 @@ func _leg_audit() -> void:
 		return
 	var sk: Skeleton3D = bm.skel
 	if not bm._plant.active:
+		_lock_at = [Vector3.INF, Vector3.INF]
 		return
 	for i in 2:
 		var side: String = ["Left", "Right"][i]
@@ -79,11 +80,22 @@ func _leg_audit() -> void:
 		_audit["ang"] = maxf(_audit["ang"], ang)
 		if ang > 55.0:
 			_audit["n"] += 1
+		# foot heading vs the hips' (planted feet)
+		if float(bm._plant.planted[i]) > 0.95:
+			var skq := sk.global_basis.get_rotation_quaternion()
+			var fq: Quaternion = skq * sk.get_bone_global_pose(sk.find_bone(side + "Foot")).basis.get_rotation_quaternion() * bm.foot_keep._bind[i]
+			var toe := fq * Vector3(0, 0, 1)
+			var hz := skq * sk.get_bone_global_pose(sk.find_bone("Hips")).basis.get_rotation_quaternion() * Vector3(0, 0, 1)
+			var yaw := rad_to_deg(absf(Vector2(toe.x, toe.z).angle_to(Vector2(hz.x, hz.z))))
+			_audit["yaw"] = maxf(_audit.get("yaw", 0.0), yaw)
+			if yaw > 25.0:
+				_audit["yaw_n"] = _audit.get("yaw_n", 0) + 1
 		var locked: bool = bm._plant._c_lock[i] if bm._plant else false
 		if locked:
 			if _lock_at[i] == Vector3.INF:
 				_lock_at[i] = ank
-			_audit["slide"] = maxf(_audit["slide"], Vector2(ank.x - _lock_at[i].x, ank.z - _lock_at[i].z).length())
+			var sl := Vector2(ank.x - _lock_at[i].x, ank.z - _lock_at[i].z).length()
+			_audit["slide"] = maxf(_audit["slide"], sl)
 		else:
 			_lock_at[i] = Vector3.INF
 
@@ -96,7 +108,7 @@ func _physics_process(delta: float) -> void:
 		if p.model and not p.model.skel.skeleton_updated.is_connected(_leg_audit):
 			p.model.skel.skeleton_updated.connect(_leg_audit)
 		if int(t * 60.0) % 120 == 0:
-			print("LEGS t %.0f state %s max leg angle %.0f deg, frames over 55: %d, planted slide %.3f m" % [t, p.state_name(), _audit["ang"], _audit["n"], _audit["slide"]])
+			print("LEGS t %.0f state %s max leg angle %.0f deg, frames over 55: %d, planted slide %.3f m, foot yaw off hips max %.0f deg, frames over 25: %d" % [t, p.state_name(), _audit["ang"], _audit["n"], _audit["slide"], _audit.get("yaw", 0.0), _audit.get("yaw_n", 0)])
 		if t > 30.0:
 			get_tree().quit()
 			return

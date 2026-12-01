@@ -52,6 +52,8 @@ const LEG_SIDE := deg_to_rad(30.0)
 const LEG_FWD := deg_to_rad(40.0)
 ## Out of a fight a running stride reaches further fore and aft.
 const LEG_FWD_FREE := deg_to_rad(55.0)
+## No foot target ever goes past this from vertical (locked or not).
+const LEG_HARD := deg_to_rad(50.0)
 const REACH := 0.996
 var _over := [false, false]
 var _raise := 0.0
@@ -171,7 +173,13 @@ func _process_modification_with_delta(delta: float) -> void:
 		var cz := clampf(rel.z, -lim_z, lim_z)
 		if absf(cx - rel.x) > 0.01 or absf(cz - rel.z) > 0.01:
 			if _c_lock[i]:
+				# a planted foot is not dragged in: it lets go (the unlock is
+				# inertialized next frame) and steps; only the hard limit
+				# holds it meanwhile
 				_over[i] = true
+				var hl := drop * tan(LEG_HARD)
+				cx = clampf(rel.x, -hl, hl)
+				cz = clampf(rel.z, -hl, hl)
 			var w := model.global_basis * Vector3(cx, 0.0, cz)
 			tgt = Vector3(hip.x + w.x, tgt.y, hip.z + w.z)
 		targets[i].global_position = tgt

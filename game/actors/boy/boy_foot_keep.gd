@@ -28,12 +28,18 @@ var model: Node3D
 ## Last frame's correction per foot (deg), for tests.
 var correction := [0.0, 0.0]
 var _feet := [-1, -1]
+var _hips := -1
+## A standing foot's natural toe-out (rad) and how firmly the planted foot
+## takes the hips' heading.
+const TOE_OUT := deg_to_rad(8.0)
+const HEADING_ALIGN := 1.0
 var _bind: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
 var _ready_binds := false
 
 
 func _find_binds(sk: Skeleton3D) -> void:
 	_feet = [sk.find_bone("LeftFoot"), sk.find_bone("RightFoot")]
+	_hips = sk.find_bone("Hips")
 	var found := 0
 	for mi in sk.find_children("*", "MeshInstance3D", true, false):
 		var skin := (mi as MeshInstance3D).skin
@@ -73,6 +79,15 @@ func _process_modification_with_delta(_dt: float) -> void:
 		if f.length() < 1e-3:
 			continue
 		f = f.normalized()
+		# a planted foot points where his hips point (the legs turn with the
+		# hips, BoyOrientWarp included), toes out a little; the clip and the
+		# lock left it up to ~45 deg off (duck feet, sideways feet)
+		var hq := skq * sk.get_bone_global_pose(_hips).basis.get_rotation_quaternion()
+		var hf := hq * Vector3(0, 0, 1)
+		hf.y = 0.0
+		if hf.length() > 1e-3:
+			var want_f := hf.normalized().rotated(Vector3.UP, TOE_OUT if i == 0 else -TOE_OUT)
+			f = f.slerp(want_f, HEADING_ALIGN).normalized()
 		var level := Basis(Vector3.UP.cross(f).normalized(), Vector3.UP, f).get_rotation_quaternion()
 		var n: Vector3 = plant.ground_n[i]
 		var tilt := Quaternion.IDENTITY
