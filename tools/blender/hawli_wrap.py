@@ -110,7 +110,29 @@ def build_hawli(arm, body, colors, head_scale=1.14, open_face=False):
             off = GAP
             col = turban
             ao = 1.0
-            if z >= z_edge:
+            if z >= z_edge and open_face:
+                # a WOUND turban (references: the Trarza emir's tagelmust,
+                # the Saharan lineup): bulk above the brim, a full crown, and
+                # wraps that CROSS over the forehead: alternate bands tilt
+                # opposite ways (each lap is wound at an angle and the next
+                # crosses it), so the band lines meet in an X at the front
+                h = z - z_edge
+                tilt = 0.022 * math.sin(th) + 0.008 * math.sin(2.0 * th + 0.7)
+                ua = (h + tilt) / BAND_W
+                ub = (h - tilt) / BAND_W
+                fa, fb = ua % 1.0, ub % 1.0
+                use_a = int(math.floor(ua)) % 2 == 0
+                f = fa if use_a else fb
+                off += 0.0085 * (1.0 - f) ** 1.6           # each band's lower edge laps outward
+                ao = 1.0 - 0.42 * _smooth(0.6, 1.0, f)     # crease under the next lip
+                if f < 0.12:
+                    col = lip_col
+                off += 0.009 * _smooth(0.03, 0.0, h) * front                # brim rolls over the brow
+                off += 0.018 * _smooth(0.005, 0.06, h)                      # bulk of the wound cloth
+                # a full, rounded crown: a dome (zero slope at the top; the
+                # (1 - phi/0.9)^2 profile used for the old cap made a cone)
+                off += 0.022 * max(0.0, 1.0 - (phi / 0.9) ** 2)
+            elif z >= z_edge:
                 u = (z - z_edge) + 0.010 * math.sin(2.0 * th + 0.7) + 0.006 * math.sin(th)
                 f = (u / BAND_W) % 1.0
                 off += 0.0075 * (1.0 - f) ** 1.6           # each band's lower edge laps outward
@@ -119,6 +141,19 @@ def build_hawli(arm, body, colors, head_scale=1.14, open_face=False):
                     col = lip_col
                 off += 0.007 * _smooth(0.03, 0.0, z - z_edge) * front     # brim rolls over the brow
                 off += 0.012 * max(0.0, 1.0 - phi / 0.95) ** 2            # a little taller crown
+            elif open_face:
+                # the lowered litham: down the cheeks it drapes in diagonal
+                # folds toward the chin; under the chin it is gathered round
+                # the neck in twisted rolls
+                col = veil
+                side = 1.0 - front
+                fold = math.cos(th * 7.0 + z * 55.0)
+                off += 0.004 + 0.0035 * fold * (0.4 + 0.6 * side)
+                ao = 1.0 - 0.28 * max(0.0, -fold)
+                if z < slit_bot + 0.03:
+                    roll = 0.5 + 0.5 * math.cos((slit_bot + 0.03 - z) / 0.017 * math.tau + th * 1.2)
+                    off += 0.006 + 0.010 * roll
+                    ao = min(ao, 0.7 + 0.3 * roll)
             else:
                 col = veil
                 below = _smooth(0.0, 0.11, z_edge - z)
@@ -139,7 +174,13 @@ def build_hawli(arm, body, colors, head_scale=1.14, open_face=False):
             bm.faces.new((a, d2, c, b))
     # close the crown with a fan
     top_r = sum(c[3] for c in grid[0]) / len(grid[0])
-    top = bm.verts.new(hc + Vector((0, 0, top_r * math.cos(grid[0][0][0]) + GAP + 0.012)))
+    if open_face:
+        # the crown closes on the average of its first ring (the ring carries
+        # the crown's bulk; a fixed height left a peak), lifted a little
+        ring = sum((v.co for v in verts[0]), Vector()) / len(verts[0])
+        top = bm.verts.new(ring + Vector((0, 0, 0.004)))
+    else:
+        top = bm.verts.new(hc + Vector((0, 0, top_r * math.cos(grid[0][0][0]) + GAP + 0.012)))
     vcols[top] = (turban[0], turban[1], turban[2], 1.0)
     for j in range(n_th):
         bm.faces.new((top, verts[0][j], verts[0][(j + 1) % n_th]))
