@@ -8,3 +8,4 @@ export_credentials.cfg
 .DS_Store
 tools/garment/*.blend1
 tools/garment/__pycache__/
+tools/__pycache__/
