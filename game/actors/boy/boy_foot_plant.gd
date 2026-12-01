@@ -50,6 +50,8 @@ const MAX_DROP := 0.06
 ## The widest a leg may swing from vertical under its hip (rad).
 const LEG_SIDE := deg_to_rad(30.0)
 const LEG_FWD := deg_to_rad(40.0)
+## Out of a fight a running stride reaches further fore and aft.
+const LEG_FWD_FREE := deg_to_rad(55.0)
 const REACH := 0.996
 var _over := [false, false]
 var _raise := 0.0
@@ -164,7 +166,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		var drop := maxf(hip.y + minf(_raise, 0.0) - 0.04 - tgt.y, 0.2)
 		var rel := model.global_basis.inverse() * Vector3(tgt.x - hip.x, 0.0, tgt.z - hip.z)
 		var lim_x := drop * tan(LEG_SIDE)
-		var lim_z := drop * tan(LEG_FWD)
+		var lim_z := drop * tan(LEG_FWD if model.get("armed") else LEG_FWD_FREE)
 		var cx := clampf(rel.x, -lim_x, lim_x)
 		var cz := clampf(rel.z, -lim_z, lim_z)
 		if absf(cx - rel.x) > 0.01 or absf(cz - rel.z) > 0.01:
