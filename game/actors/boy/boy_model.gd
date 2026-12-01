@@ -32,9 +32,11 @@ const LOOPS: Array[String] = ["LightIdle", "HeavyIdle", "LightWalking", "HeavyWa
 ## release, which follows its own charge clip.
 const ATTACK_CLIPS: Array[String] = ["ual2/Sword_Regular_A", "ual2/Sword_Regular_B", "ual2/Sword_Dash_RM"]
 const HEAVY_CLIP := "HeavyRelease"
-const GUARD_CLIP := "ual2/Sword_Block"
-## Where the block clip has the blade up (fraction of its length): held there.
-const GUARD_HOLD := 0.45
+## A blow that lands on his guard: UAL2's block meets it and turns it aside
+## (holding the guard keeps the souls-like stance, which sits close to the
+## armed run: entering the block clip from a run carried a ~107 deg offset
+## and jumped the forearm 23-26 deg a frame).
+const BLOCKED_CLIP := "ual2/Sword_Block"
 const UAL2_PATH := "res://game/art/third_party/ual2/UAL2_Standard.glb"
 const CHARGE_CLIP := "HeavyCharge"
 ## Diagonal across the back, hilt over the right shoulder (model space).
@@ -123,7 +125,6 @@ var orient: BoyOrientWarp
 ## Play this clip ("library/name") instead of the state's own (reels and
 ## cutscenes); the state still drives the body layers.
 var clip_override := ""
-var _guard_t := 0.0
 var clip_speed_scale := 1.0
 var _foot_l: Node3D
 var _foot_r: Node3D
@@ -739,12 +740,7 @@ func animate(delta: float, info: Dictionary) -> void:
 				var cl := anim.get_animation(CHARGE_CLIP).length
 				_scrub(CHARGE_CLIP, minf(cl * 0.95, (_t - _charge_start(entered)) * 1.0))
 			"GUARD", "DEFENSE":
-				# the block raises the blade, then holds it up
-				if entered:
-					_guard_t = 0.0
-				_guard_t += delta
-				var gl := anim.get_animation(GUARD_CLIP).length
-				_scrub(GUARD_CLIP, minf(_guard_t * 1.6, GUARD_HOLD * gl))
+				_play("Guarding", 0.08)
 			"DODGE", "MOBILITY":
 				if entered:
 					anim_name = ""
@@ -843,7 +839,7 @@ func _watch_reactions() -> void:
 		var v := int(st.get(key, 0))
 		if _last_stats.has(key) and v > int(_last_stats[key]):
 			# a blade rebounding off a wall plays the being-deflected recoil
-			_react_clip = {"parries": "GuardParry", "blocks": "GuardBlocked", "wall_bounces": "Parried"}[key]
+			_react_clip = {"parries": "GuardParry", "blocks": BLOCKED_CLIP, "wall_bounces": "Parried"}[key]
 			_react_t = 0.45
 			anim_name = ""
 		_last_stats[key] = v
@@ -1490,13 +1486,13 @@ func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 	anim.speed_scale = speed
 
 
-func _scrub(clip: String, time: float) -> void:
+func _scrub(clip: String, time: float, halflife: float = 0.07) -> void:
 	if anim == null or not anim.has_animation(clip):
 		return
 	if clip != anim_name:
 		anim_name = clip
 		anim.play(clip, 0.0)
 		if inertia and use_inertia:
-			inertia.transition(0.07)
+			inertia.transition(halflife)
 	anim.speed_scale = 0.0
 	anim.seek(clampf(time, 0.0, anim.get_animation(clip).length - 0.01), true)
