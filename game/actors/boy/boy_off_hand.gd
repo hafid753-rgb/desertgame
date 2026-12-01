@@ -7,7 +7,7 @@ extends SkeletonModifier3D
 ## hand is the fulcrum, the rear hand the lever (German longsword sources:
 ## Doebringer, Meyer; kenjutsu's left hand at the kashira end).
 ##
-## Two instances, around a TwoBoneIK3D on the left arm:
+## Two instances, around a BoyLimbIK on the left arm:
 ##  * PLACE (before the IK): from the right hand's FINAL pose (after the
 ##    swing-weight layer), the rear-hand point GRIP_GAP down the handle; the
 ##    left wrist target keeps the same wrist-to-fist offset as the right hand

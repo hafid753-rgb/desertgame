@@ -608,6 +608,28 @@ def build_baldric(arm, poncho):
     return parts
 
 
+def add_root(arm):
+    """The humanoid profile's Root: a bone on the ground under the hips,
+    pointing up, parent of the hips (Godot's SkeletonProfileHumanoid and the
+    usual game rig: root motion, ground-relative attachment). The souls-like
+    clips carry no Root tracks, so it stays at its rest (identity) and the
+    hips keep exactly their old skeleton-space poses."""
+    bpy.context.view_layer.objects.active = arm
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    arm.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.data.edit_bones
+    root = eb.new("root")
+    root.head = (0.0, 0.0, 0.0)
+    root.tail = (0.0, 0.0, 0.2)
+    root.roll = 0.0
+    hips = eb["DEF-hips"]
+    hips.use_connect = False
+    hips.parent = root
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
 def calm_hem(ob, hip_z):
     hips = ob.vertex_groups.get("DEF-hips") or ob.vertex_groups.new(name="DEF-hips")
     legs = [ob.vertex_groups[n] for n in ob.vertex_groups.keys() if n.startswith(("DEF-thigh", "DEF-shin"))]
@@ -715,6 +737,7 @@ def main():
     mods = [m for m in clothes.modifiers if m.type == "ARMATURE"]
     for m in mods[1:]:
         clothes.modifiers.remove(m)
+    add_root(arm)
     os.makedirs(OUT, exist_ok=True)
     for o in bpy.context.selected_objects:
         o.select_set(False)

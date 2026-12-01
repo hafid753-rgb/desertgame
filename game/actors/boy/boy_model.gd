@@ -12,7 +12,7 @@ extends Node3D
 ## Combat reads: hit frames measured from the clips (peak hand speed), a blade
 ## trail during the active frames, guard / parry / blocked reactions.
 ## Surfing pose is procedural: sideways stance, knees bent by compression,
-## body rolled into the turn, arms out, feet pinned by TwoBoneIK3D.
+## body rolled into the turn, arms out, feet pinned by BoyLimbIK.
 
 const BOY_PATH := "res://game/art/boy/boy2.glb"
 const FACE_SHADER := preload("res://game/shaders/toon_face.gdshader")
@@ -109,8 +109,13 @@ var _dust: Array[CPUParticles3D] = []
 var _dust_i := 0
 var _print_from := Vector3.INF
 var _print_right := false
-var _ik: TwoBoneIK3D
+var _ik: BoyLimbIK
 var foot_keep: BoyFootKeep
+var orient: BoyOrientWarp
+## Play this clip ("library/name") instead of the state's own (reels and
+## cutscenes); the state still drives the body layers.
+var clip_override := ""
+var clip_speed_scale := 1.0
 var _foot_l: Node3D
 var _foot_r: Node3D
 var _knee_l: Node3D
@@ -208,6 +213,12 @@ func build(_data: Dictionary = {}) -> void:
 	inertia = BoyInertia.new()
 	skel.add_child(inertia)
 	skel.move_child(inertia, 0)
+	# directional locomotion: the legs take the residual angle (before the
+	# inertialization, which then smooths the clip switches with it)
+	orient = BoyOrientWarp.new()
+	orient.model = self
+	skel.add_child(orient)
+	skel.move_child(orient, 0)
 	_build_off_hand()
 	# the blade tracker samples the FINAL pose: keep it last
 	skel.move_child(blade, -1)
@@ -237,7 +248,7 @@ static func _clean_library() -> AnimationLibrary:
 ## handle, solve the left arm, turn the hand to wrap the grip.
 var off_place: BoyOffHand
 var off_align: BoyOffHand
-var off_ik: TwoBoneIK3D
+var off_ik: BoyLimbIK
 var off_weight := 0.0
 var blade_ground: BoyBladeGround
 
@@ -249,7 +260,7 @@ func _build_off_hand() -> void:
 	add_child(pole)
 	off_place = BoyOffHand.new()
 	off_place.phase = BoyOffHand.Phase.PLACE
-	off_ik = TwoBoneIK3D.new()
+	off_ik = BoyLimbIK.new()
 	off_align = BoyOffHand.new()
 	off_align.phase = BoyOffHand.Phase.ALIGN
 	# the sand stops the blade (after the off hand's chest turn, before the
@@ -508,7 +519,7 @@ func _build_surf_ik() -> void:
 	weight = BoyWeight.new()
 	weight.model = self
 	skel.add_child(weight)
-	_ik = TwoBoneIK3D.new()
+	_ik = BoyLimbIK.new()
 	skel.add_child(_ik)
 	_ik.set_setting_count(2)
 	var sides := [["Left", _foot_l, _knee_l], ["Right", _foot_r, _knee_r]]
@@ -661,7 +672,14 @@ func animate(delta: float, info: Dictionary) -> void:
 	_anim_state = state
 	var combo: int = info.get("combo", 0)
 	_react_t = maxf(0.0, _react_t - delta)
-	if surfing:
+	# the legs face ahead unless a directional gait warps them (_gait)
+	if orient:
+		orient.delta = 0.0
+		gait_dir = 0
+	if clip_override != "":
+		# a clip played directly (reels, cutscenes): the body layers still run
+		_play(clip_override, 0.2, clip_speed_scale)
+	elif surfing:
 		# a crouched stance: the soft-landing pose held at its deepest point
 		_scrub("LandSoft", 0.3 * anim.get_animation("LandSoft").length)
 	elif _react_t > 0.0 and (state in ["GUARD", "MOVE"] or (state == "HITSTUN" and _react_clip == "Parried")):
@@ -1274,21 +1292,61 @@ func clip_speed(clip: String) -> float:
 	return v
 
 
+## Directional gaits: the travel direction relative to where he faces picks
+## the nearest clip direction (forward, side step right / left, the forward
+## walk played backward); BoyOrientWarp turns the legs by what is left.
+## Quadrants switch with HYST of hysteresis so he does not dither.
+const DIR_HYST := deg_to_rad(10.0)
+var gait_dir := 0           # 0 fwd, 1 right, -1 left, 2 back
+var gait_delta := 0.0
+
+
+func _gait_dir(theta: float) -> int:
+	var centres := {0: 0.0, 1: PI * 0.5, -1: -PI * 0.5, 2: PI}
+	var keep := absf(angle_difference(theta, centres[gait_dir])) <= PI * 0.25 + DIR_HYST
+	if keep:
+		return gait_dir
+	var best := 0
+	var bd := INF
+	for k in centres:
+		var d := absf(angle_difference(theta, centres[k]))
+		if d < bd:
+			bd = d
+			best = k
+	return best
+
+
 func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 	var clip: String
 	var lim: Vector2
-	if sprinting:
+	# travel relative to facing: 0 ahead, + to his right
+	var fwd := Combat.flat(-global_basis.z).normalized()
+	var flat := Vector3(vel.x, 0, vel.z)
+	var theta := 0.0
+	if flat.length() > 0.05:
+		theta = fwd.signed_angle_to(flat.normalized(), Vector3.DOWN)
+	gait_dir = 0 if sprinting else _gait_dir(theta)
+	var sign_ := 1.0
+	if gait_dir == 1 or gait_dir == -1:
+		clip = "HeavyStrafeR" if gait_dir == 1 else "HeavyStrafeL"
+		lim = Vector2(RATE_WALK.x, 2.2)
+	elif sprinting:
 		clip = "Sprint"
 		lim = RATE_RUN
-	elif speed < WALK_MAX:
+	elif speed < WALK_MAX or gait_dir == 2:
 		clip = "HeavyWalking" if armed else "LightWalking"
-		lim = RATE_WALK
+		lim = RATE_WALK if gait_dir == 0 else Vector2(RATE_WALK.x, 2.2)
 	else:
 		clip = "HeavyRunning" if armed else "LightRunning"
 		lim = RATE_RUN
+	if gait_dir == 2:
+		sign_ = -1.0
+	gait_delta = angle_difference({0: 0.0, 1: PI * 0.5, -1: -PI * 0.5, 2: PI}[gait_dir], theta)
+	if orient:
+		orient.delta = gait_delta
 	var nat := clip_speed(clip)
 	gait_rate = clampf(speed / maxf(nat, 0.05), lim.x, lim.y)
-	_play(clip, 0.15 if speed >= WALK_MAX else 0.18, gait_rate)
+	_play(clip, 0.15 if speed >= WALK_MAX else 0.18, gait_rate * sign_)
 	_set_stride(speed / maxf(nat * gait_rate, 0.05), vel)
 	if not _real_steps():
 		_footsteps(speed >= WALK_MAX)

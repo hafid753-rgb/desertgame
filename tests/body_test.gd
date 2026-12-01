@@ -1,0 +1,580 @@
+extends Node
+## The boy's body, five pillars, each measured on the displayed pose (after
+## every modifier, sampled on skeleton_updated):
+##  1 SKELETON   the humanoid profile's bones all present; left and right
+##               mirror each other (positions, lengths, axes); every bone's
+##               +Y points down its chain (one orientation convention); a
+##               child's proportions (heads tall, leg and arm ratios)
+##  2 LOCOMOTION walk, run, sprint, stop, turn, strafe left/right, walk back:
+##               planted feet do not slide; the swinging foot travels the
+##               way the body goes (no moonwalk); a stop settles on both feet
+##  3 UPPER BODY arms swing against the legs; the gaze turns head, neck and
+##               chest together; strafing, the chest keeps to the target
+##               while the hips follow the legs
+##  4 FEET       soles on the sand and flat, on level ground and on a slope
+##  5 WEAPON     through every state the sword is armed in: the grip stays
+##               in the right fist, the left hand on the handle when two-
+##               handed, the blade never through his own body or the ground
+## godot --path . --fixed-fps 60 res://tests/body_test.tscn  (needs a display)
+
+var passed := 0
+var failed := 0
+var body: Node3D
+var boy: BoyModel
+var _cb := Callable()
+
+
+func _check(name: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		passed += 1
+		print("PASS ", name, "  (", detail, ")")
+	else:
+		failed += 1
+		print("FAIL ", name, "  (", detail, ")")
+
+
+func _ready() -> void:
+	var floor_body := StaticBody3D.new()
+	floor_body.collision_layer = Combat.LAYER_WORLD
+	var fc := CollisionShape3D.new()
+	var fb := BoxShape3D.new()
+	fb.size = Vector3(400, 1, 400)
+	fc.shape = fb
+	fc.position = Vector3(0, -0.5, 0)
+	floor_body.add_child(fc)
+	add_child(floor_body)
+	body = Node3D.new()
+	body.add_to_group("player")
+	add_child(body)
+	boy = BoyModel.new()
+	body.add_child(boy)
+	boy.build()
+	boy.skel.skeleton_updated.connect(_on_updated)
+	await get_tree().physics_frame
+	_skeleton_test()
+	if "ONLY_SKEL" in OS.get_cmdline_user_args():
+		get_tree().quit(1)
+		return
+	await _locomotion_test()
+	if "ONLY_LOCO" in OS.get_cmdline_user_args():
+		get_tree().quit(1)
+		return
+	await _upper_body_test()
+	await _feet_test()
+	await _weapon_test()
+	print("\nRESULT: %d passed, %d failed" % [passed, failed])
+	get_tree().quit(1 if failed > 0 else 0)
+
+
+func _on_updated() -> void:
+	if _cb.is_valid():
+		_cb.call()
+
+
+# --- helpers ------------------------------------------------------------------
+
+func _bone(n: String) -> int:
+	return boy.skel.find_bone(n)
+
+
+## World position of a bone as displayed (call from the skeleton_updated hook).
+func _gp(n: String) -> Vector3:
+	var sk := boy.skel
+	return sk.global_transform * sk.get_bone_global_pose(_bone(n)).origin
+
+
+func _gx(n: String) -> Transform3D:
+	var sk := boy.skel
+	return sk.global_transform * sk.get_bone_global_pose(_bone(n))
+
+
+func _rest_g(n: String) -> Transform3D:
+	return boy.skel.get_bone_global_rest(_bone(n))
+
+
+func _settle(frames: int, info: Dictionary) -> void:
+	for i in frames:
+		boy.animate(1.0 / 60.0, info)
+		await get_tree().physics_frame
+
+
+# --- 1 skeleton ------------------------------------------------------------------
+
+func _skeleton_test() -> void:
+	var sk := boy.skel
+	var prof := SkeletonProfileHumanoid.new()
+	var missing: Array[String] = []
+	for i in prof.bone_size:
+		if sk.find_bone(prof.get_bone_name(i)) < 0:
+			missing.append(prof.get_bone_name(i))
+	_check("skeleton: every bone of the humanoid profile is there (%d)" % prof.bone_size, missing.is_empty(), "missing %s" % [missing])
+	# mirror symmetry of the rest
+	var worst_p := 0.0
+	var worst_len := 0.0
+	var worst_ax := 0.0
+	var worst_ax_n := ""
+	for i in sk.get_bone_count():
+		var n := sk.get_bone_name(i)
+		if not n.begins_with("Left"):
+			continue
+		var rn := "Right" + n.substr(4)
+		if sk.find_bone(rn) < 0:
+			continue
+		var l := _rest_g(n)
+		var r := _rest_g(rn)
+		worst_p = maxf(worst_p, Vector3(-l.origin.x, l.origin.y, l.origin.z).distance_to(r.origin))
+		var ll := sk.get_bone_rest(_bone(n)).origin.length()
+		var rl := sk.get_bone_rest(_bone(rn)).origin.length()
+		if maxf(ll, rl) > 0.01:
+			worst_len = maxf(worst_len, absf(ll - rl) / maxf(ll, rl))
+		var m := func(v: Vector3) -> Vector3: return Vector3(-v.x, v.y, v.z)
+		var a := maxf((m.call(l.basis.y) as Vector3).angle_to(r.basis.y), 0.0)
+		# the mirror of a right-handed frame: x flips sign twice (y, z mirrored)
+		a = maxf(a, (m.call(l.basis.z) as Vector3).angle_to(r.basis.z))
+		if a > worst_ax:
+			worst_ax = a
+			worst_ax_n = n
+	_check("skeleton: left and right joints mirror (< 5 mm)", worst_p < 0.005, "%.4f m" % worst_p)
+	_check("skeleton: left and right bones are the same length (< 2 %)", worst_len < 0.02, "%.2f %%" % (worst_len * 100.0))
+	_check("skeleton: left and right bone axes mirror (< 3 deg)", worst_ax < deg_to_rad(3.0), "%.1f deg at %s" % [rad_to_deg(worst_ax), worst_ax_n])
+	# One orientation convention, Godot's humanoid profile (the retarget's
+	# rest fixer): the torso and head bones are aligned with the body (+Y up,
+	# +X to his right, +Z forward); every limb bone's +Y runs down its chain
+	# to the profile's tail bone. (The hip-to-spine and neck-to-head lines
+	# lean 11-14 deg: the lumbar and cervical curves, not the bones' axes.)
+	const TORSO := ["Root", "Hips", "Spine", "Chest", "UpperChest", "Neck", "Head"]
+	var t_worst := 0.0
+	for n in TORSO:
+		if sk.find_bone(n) < 0:
+			continue
+		var g := _rest_g(n)
+		t_worst = maxf(t_worst, maxf(g.basis.y.normalized().angle_to(Vector3.UP), g.basis.x.normalized().angle_to(Vector3.RIGHT)))
+	_check("skeleton: torso and head axes square with the body (< 1 deg)", t_worst < deg_to_rad(1.0), "%.2f deg" % rad_to_deg(t_worst))
+	var worst := 0.0
+	var worst_n := ""
+	var bad := []
+	var limbs := 0
+	for i in prof.bone_size:
+		var n := prof.get_bone_name(i)
+		if n in TORSO or sk.find_bone(n) < 0:
+			continue
+		# the profile's tail rule: a named child, or the children's average
+		var g := _rest_g(n)
+		var d := Vector3.ZERO
+		match prof.get_tail_direction(i):
+			SkeletonProfile.TAIL_DIRECTION_SPECIFIC_CHILD:
+				var tail := prof.get_bone_tail(i)
+				if sk.find_bone(tail) >= 0:
+					d = _rest_g(tail).origin - g.origin
+			SkeletonProfile.TAIL_DIRECTION_AVERAGE_CHILDREN:
+				var kids := sk.get_bone_children(sk.find_bone(n))
+				for c in kids:
+					d += sk.get_bone_global_rest(c).origin - g.origin
+		if d.length() < 0.005:
+			continue
+		limbs += 1
+		var a := g.basis.y.normalized().angle_to(d.normalized())
+		if a > deg_to_rad(5.0):
+			bad.append("%s %.0f" % [n, rad_to_deg(a)])
+		if a > worst:
+			worst = a
+			worst_n = n
+	_check("skeleton: every limb bone's +Y runs down its chain (%d bones, < 5 deg; the shins carry the rest pose's slight knee flex)" % limbs, bad.is_empty(), "worst %.2f deg at %s; %s" % [rad_to_deg(worst), worst_n, ", ".join(bad.slice(0, 6))])
+	# proportions in the rest pose (feet at y = 0)
+	var mesh := _body_mesh()
+	var crown := 0.0
+	var chin := INF
+	if mesh:
+		var arr := mesh.mesh.surface_get_arrays(0)
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones = arr[Mesh.ARRAY_BONES]
+		var ws = arr[Mesh.ARRAY_WEIGHTS]
+		var per: int = bones.size() / vs.size()
+		var head_binds := []
+		for b in mesh.skin.get_bind_count():
+			var bn := mesh.skin.get_bind_name(b)
+			if bn in ["Head", "Jaw", "LeftEye", "RightEye"]:
+				head_binds.append(b)
+		var rest_xf := func(v: Vector3) -> Vector3: return mesh.transform * v
+		for vi in vs.size():
+			var p: Vector3 = rest_xf.call(vs[vi])
+			crown = maxf(crown, p.y)
+			var hw := 0.0
+			for k in per:
+				if int(bones[vi * per + k]) in head_binds:
+					hw += float(ws[vi * per + k])
+			if hw > 0.9:
+				chin = minf(chin, p.y)
+	var foot_y := minf(_rest_g("LeftFoot").origin.y, _rest_g("RightFoot").origin.y) - BoyFootPlant.ANKLE_H
+	var stature := crown - foot_y
+	var heads := stature / maxf(crown - chin, 0.01)
+	var hip := (_rest_g("LeftUpperLeg").origin.y + _rest_g("RightUpperLeg").origin.y) * 0.5 - foot_y
+	var arm := _rest_g("LeftUpperArm").origin.distance_to(_rest_g("LeftLowerArm").origin) + _rest_g("LeftLowerArm").origin.distance_to(_rest_g("LeftHand").origin)
+	var thigh := _rest_g("LeftUpperLeg").origin.distance_to(_rest_g("LeftLowerLeg").origin)
+	var shin := _rest_g("LeftLowerLeg").origin.distance_to(_rest_g("LeftFoot").origin)
+	print("PROPORTIONS stature %.3f m, head %.3f m (%.2f heads), hip height %.3f (%.2f H), arm %.3f (%.2f H), thigh/shin %.2f" % [stature, crown - chin, heads, hip, hip / stature, arm, arm / stature, thigh / shin])
+	# One age, read two ways (CDC 2000 stature-for-age, boys' 50th
+	# percentile: 11 y 1.43 m, 12 y 1.49, 13 y 1.56, 14 y 1.64; head count
+	# from art anatomy: ~6 heads at 10, ~6.5 at 12-13, 7-7.5 adult): the
+	# stature and the head must give the same age (11-14), so the head is
+	# neither a toddler's nor an adult's on that body.
+	var age_h := 11.0 + (stature - 1.43) / (1.64 - 1.43) * 3.0
+	var age_k := 10.0 + (heads - 6.0) / 0.5 * 2.5
+	print("AGE from stature %.1f y, from head count %.1f y" % [age_h, age_k])
+	_check("skeleton: a boy of 11-14 by his stature (1.43-1.64 m)", stature > 1.43 and stature < 1.64, "%.2f m, ~%.0f y" % [stature, age_h])
+	_check("skeleton: his head fits the same age (6.0-7.0 heads, within 2 y)", heads > 6.0 and heads < 7.0 and absf(age_h - age_k) < 2.0, "%.2f heads, ~%.0f y" % [heads, age_k])
+	_check("skeleton: hip height ~ half the stature (0.44-0.54)", hip / stature > 0.44 and hip / stature < 0.54, "%.2f" % (hip / stature))
+	_check("skeleton: shoulder-to-wrist 0.29-0.37 of stature", arm / stature > 0.29 and arm / stature < 0.37, "%.2f" % (arm / stature))
+	_check("skeleton: thigh and shin balanced (0.85-1.25)", thigh / shin > 0.85 and thigh / shin < 1.25, "%.2f" % (thigh / shin))
+
+
+func _body_mesh() -> MeshInstance3D:
+	for mi in boy.skel.find_children("*", "MeshInstance3D", true, false):
+		if (mi as MeshInstance3D).skin and mi.name == "MannyQuinn":
+			return mi
+	return null
+
+
+# --- 2 locomotion --------------------------------------------------------------
+
+var _lk := {}
+
+
+## Per foot: slide while locked, swing-foot direction vs the body's travel.
+func _track_feet() -> void:
+	_lk["n"] = _lk.get("n", 0) + 1
+	if _lk["n"] < 20:
+		return
+	var p := boy._plant
+	for i in 2:
+		var f := _gp(["LeftFoot", "RightFoot"][i])
+		var locked: bool = p._c_lock[i]
+		var key := "f%d" % i
+		if locked:
+			var tg: Vector3 = (boy._foot_l if i == 0 else boy._foot_r).global_position
+			_lk["reach"] = maxf(_lk.get("reach", 0.0), f.distance_to(tg))
+			if not _lk.has(key + "_at"):
+				_lk[key + "_at"] = f
+			_lk["slide"] = maxf(_lk.get("slide", 0.0), Vector2(f.x - _lk[key + "_at"].x, f.z - _lk[key + "_at"].z).length())
+		else:
+			_lk.erase(key + "_at")
+			# swing: world velocity of the foot vs the body's velocity
+			# a swinging foot overtakes the body along the way he travels (a
+			# side-stepping clip played forward swings it diagonally, a
+			# moonwalk backward); counted only in true swing (faster than him)
+			if _lk.has(key + "_prev"):
+				var bv: Vector3 = _lk.get("body_v", Vector3.ZERO)
+				var v: Vector3 = (f - _lk[key + "_prev"]) * 60.0
+				v.y = 0.0
+				if v.length() > bv.length() * 1.2 and bv.length() > 0.3:
+					_lk["sw_n"] = _lk.get("sw_n", 0) + 1
+					_lk["sw_ang"] = _lk.get("sw_ang", 0.0) + rad_to_deg(v.angle_to(bv))
+		_lk[key + "_prev"] = f
+	var hl := _gp("LeftFoot")
+	var hr := _gp("RightFoot")
+	var right := body.global_basis.x
+	_lk["cross"] = minf(_lk.get("cross", 9.0), (hl - hr).dot(-right))
+
+
+## Move at speed along `dir` (body frame: -Z forward, +X right) while facing
+## `face` (world yaw, null = face the way he moves) for `secs`.
+func _move(speed: float, dir_local: Vector3, secs: float, armed: bool, face_target := false) -> Dictionary:
+	_lk = {}
+	boy.set_armed(armed)
+	boy._plant.reset_contacts()
+	_cb = _track_feet
+	var dt := 1.0 / 60.0
+	for i in int(secs * 60.0):
+		var v: Vector3 = (body.global_basis * dir_local).normalized() * speed
+		v.y = 0.0
+		if not face_target:
+			body.rotation.y = Combat.yaw_for(v)
+		_lk["body_v"] = v
+		body.global_position += v * dt
+		boy.animate(dt, {"state": "MOVE", "move": clampf(speed / 7.1, 0.0, 1.0), "vel": v, "look_at": body.global_position + body.global_basis * Vector3(0, 1.3, -5)})
+		await get_tree().physics_frame
+	_cb = Callable()
+	var out := _lk.duplicate()
+	out["sw_mean"] = float(out.get("sw_ang", 0.0)) / maxf(float(out.get("sw_n", 0)), 1.0)
+	return out
+
+
+func _locomotion_test() -> void:
+	body.rotation.y = 0.0
+	await _settle(30, {"state": "MOVE", "move": 0.0})
+	for c in [["walk", 1.3, false], ["run", 3.8, false], ["walk, sword drawn", 1.3, true], ["run, sword drawn", 3.8, true]]:
+		var r := await _move(c[1], Vector3(0, 0, -1), 2.5, c[2])
+		_check("locomotion %s: planted feet hold (< 3 cm)" % c[0], r.get("slide", 0.0) < 0.03, "%.3f m, foot off its target %.3f m" % [r.get("slide", 0.0), r.get("reach", 0.0)])
+		_check("locomotion %s: the swinging foot goes his way (< 25 deg)" % c[0], r["sw_mean"] < 25.0, "%.0f deg over %d frames" % [r["sw_mean"], r.get("sw_n", 0)])
+	# directional: he faces ahead (the lock target) and moves left / right / back
+	for c in [["strafe left", Vector3(-1, 0, 0)], ["strafe right", Vector3(1, 0, 0)], ["walk back", Vector3(0, 0, 1)], ["diagonal fwd-left", Vector3(-1, 0, -1)], ["diagonal back-right", Vector3(1, 0, 1)]]:
+		body.rotation.y = 0.0
+		await _settle(20, {"state": "MOVE", "move": 0.0})
+		var r := await _move(1.3, c[1], 2.5, true, true)
+		_check("locomotion %s: planted feet hold (< 3 cm)" % c[0], r.get("slide", 0.0) < 0.03, "%.3f m" % r.get("slide", 0.0))
+		_check("locomotion %s: the swinging foot goes his way (< 30 deg)" % c[0], r["sw_mean"] < 30.0, "%.0f deg over %d frames" % [r["sw_mean"], r.get("sw_n", 0)])
+	# turning: a 180 while walking
+	body.rotation.y = 0.0
+	_lk = {}
+	_cb = _track_feet
+	for i in 90:
+		var yaw := PI * clampf(float(i) / 60.0, 0.0, 1.0)
+		var v := Vector3(-sin(yaw), 0, -cos(yaw)) * 1.3
+		body.rotation.y = yaw
+		_lk["body_v"] = v
+		body.global_position += v / 60.0
+		boy.animate(1.0 / 60.0, {"state": "MOVE", "move": 0.2, "vel": v})
+		await get_tree().physics_frame
+	_cb = Callable()
+	_check("locomotion turn 180 while walking: planted feet hold (< 4 cm)", _lk.get("slide", 0.0) < 0.04, "%.3f m" % _lk.get("slide", 0.0))
+	# stopping from a run
+	await _move(3.8, Vector3(0, 0, -1), 1.5, false)
+	_lk = {}
+	_cb = _track_feet
+	var sp := 3.8
+	for i in 90:
+		sp = maxf(0.0, sp - 9.0 / 60.0)
+		var v := -body.global_basis.z * sp
+		_lk["body_v"] = v
+		body.global_position += v / 60.0
+		boy.animate(1.0 / 60.0, {"state": "MOVE", "move": sp / 7.1, "vel": v})
+		await get_tree().physics_frame
+	_cb = Callable()
+	var stop_slide: float = _lk.get("slide", 0.0)
+	var st := {}
+	_cb = func() -> void:
+		st["l"] = _gp("LeftFoot")
+		st["r"] = _gp("RightFoot")
+	await _settle(30, {"state": "MOVE", "move": 0.0})
+	_cb = Callable()
+	var y0 := body.global_position.y + BoyFootPlant.ANKLE_H
+	var width := Vector2(st["l"].x - st["r"].x, st["l"].z - st["r"].z).length()
+	_check("locomotion stop from a run: planted feet hold (< 4 cm)", stop_slide < 0.04, "%.3f m" % stop_slide)
+	_check("locomotion stop: he ends on both feet (soles within 2 cm)", absf(st["l"].y - y0) < 0.02 and absf(st["r"].y - y0) < 0.02, "%.3f / %.3f m" % [st["l"].y - y0, st["r"].y - y0])
+	_check("locomotion stop: a natural stance width (0.10-0.40 m)", width > 0.1 and width < 0.4, "%.2f m" % width)
+
+
+# --- 3 upper body --------------------------------------------------------------
+
+func _upper_body_test() -> void:
+	body.rotation.y = 0.0
+	boy.set_armed(false)
+	# arm swing against the legs (walk): left hand forward when left foot back
+	var hs: Array[float] = []
+	var fs: Array[float] = []
+	_cb = func() -> void:
+		var fwd := -body.global_basis.z
+		var hips := _gp("Hips")
+		hs.append((_gp("LeftHand") - hips).dot(fwd))
+		fs.append((_gp("LeftFoot") - hips).dot(fwd))
+	for i in 150:
+		var v := -body.global_basis.z * 1.3
+		body.global_position += v / 60.0
+		boy.animate(1.0 / 60.0, {"state": "MOVE", "move": 0.18, "vel": v})
+		await get_tree().physics_frame
+	_cb = Callable()
+	var corr := _corr(hs, fs)
+	_check("upper body: the arms swing against the legs (r < -0.3)", corr < -0.3, "r = %.2f" % corr)
+	# gaze 70 deg to the left: head, neck and chest share the turn
+	await _settle(30, {"state": "MOVE", "move": 0.0})
+	var tw := {}
+	var tgt := body.global_position + Vector3(-sin(deg_to_rad(70)), 0, -cos(deg_to_rad(70))) * 4.0 + Vector3(0, 1.2, 0)
+	_cb = func() -> void:
+		var fwd := -body.global_basis.z
+		var yaw_of := func(b: String) -> float:
+			var z: Vector3 = -_gx(b).basis.z if false else _gx(b).basis.z
+			var f := Vector3(z.x, 0, z.z).normalized()
+			return f.signed_angle_to(Vector3(fwd.x, 0, fwd.z).normalized(), Vector3.UP)
+		tw["head"] = yaw_of.call("Head")
+		tw["chest"] = yaw_of.call("UpperChest")
+		tw["hips"] = yaw_of.call("Hips")
+	var base := {}
+	await _settle(10, {"state": "MOVE", "move": 0.0})
+	base = tw.duplicate()
+	await _settle(90, {"state": "MOVE", "move": 0.0, "look_at": tgt})
+	_cb = Callable()
+	var head := rad_to_deg(absf(angle_difference(tw["head"], base["head"])))
+	var chest := rad_to_deg(absf(angle_difference(tw["chest"], base["chest"])))
+	print("GAZE head %.0f deg, chest %.0f deg" % [head, chest])
+	_check("upper body: a 70 deg gaze turns the head most of the way (> 45 deg)", head > 45.0, "%.0f deg" % head)
+	_check("upper body: the chest joins a wide gaze (5-35 deg)", chest > 5.0 and chest < 35.0, "%.0f deg" % chest)
+	# strafing, sword drawn: the chest keeps to the target, the hips follow
+	body.rotation.y = 0.0
+	boy.set_armed(true)
+	await _settle(20, {"state": "MOVE", "move": 0.0})
+	var cf := {}
+	var chest_yaw := func() -> float:
+		var z: Vector3 = _gx("UpperChest").basis.z
+		return Vector2(z.x, z.z).angle()
+	_cb = func() -> void:
+		cf["now"] = chest_yaw.call()
+	await _settle(5, {"state": "MOVE", "move": 0.0, "look_at": body.global_position + Vector3(0, 1.3, -5)})
+	var c0: float = cf["now"]
+	_cb = func() -> void:
+		cf["dev"] = maxf(cf.get("dev", 0.0), rad_to_deg(absf(angle_difference(chest_yaw.call(), c0))))
+	for i in 150:
+		var v := Vector3(-1.3, 0, 0)
+		body.global_position += v / 60.0
+		boy.animate(1.0 / 60.0, {"state": "MOVE", "move": 0.18, "vel": v, "look_at": body.global_position + Vector3(0, 1.3, -5)})
+		await get_tree().physics_frame
+	_cb = Callable()
+	_check("upper body: strafing, the chest stays square to the target (< 30 deg)", cf.get("dev", 99.0) < 30.0, "%.0f deg" % cf.get("dev", 99.0))
+
+
+func _corr(a: Array[float], b: Array[float]) -> float:
+	var n := mini(a.size(), b.size())
+	if n < 3:
+		return 0.0
+	var ma := 0.0
+	var mb := 0.0
+	for i in n:
+		ma += a[i]
+		mb += b[i]
+	ma /= n
+	mb /= n
+	var sab := 0.0
+	var saa := 0.0
+	var sbb := 0.0
+	for i in n:
+		sab += (a[i] - ma) * (b[i] - mb)
+		saa += (a[i] - ma) ** 2
+		sbb += (b[i] - mb) ** 2
+	return sab / sqrt(maxf(saa * sbb, 1e-12))
+
+
+# --- 4 feet ----------------------------------------------------------------------
+
+func _sole_pitch(i: int) -> float:
+	var sk := boy.skel
+	var skq := sk.global_basis.get_rotation_quaternion()
+	var b := _bone(["LeftFoot", "RightFoot"][i])
+	var s: Quaternion = skq * sk.get_bone_global_pose(b).basis.get_rotation_quaternion() * boy.foot_keep._bind[i]
+	return rad_to_deg(asin(clampf((s * Vector3(0, 0, 1)).y, -1.0, 1.0)))
+
+
+func _feet_test() -> void:
+	boy.set_armed(false)
+	# a 12 deg ramp rising ahead (+Z of the ramp = -Z of the boy)
+	var ramp := StaticBody3D.new()
+	ramp.collision_layer = Combat.LAYER_WORLD
+	var cs := CollisionShape3D.new()
+	var bx := BoxShape3D.new()
+	bx.size = Vector3(6, 0.2, 12)
+	cs.shape = bx
+	ramp.add_child(cs)
+	add_child(ramp)
+	var slope := deg_to_rad(12.0)
+	var at := body.global_position + Vector3(30, 0, 0)
+	ramp.global_transform = Transform3D(Basis(Vector3.RIGHT, slope), at + Vector3(0, 0, 0) + Vector3(0, -0.1 / cos(slope), 0))
+	await get_tree().physics_frame
+	body.global_position = at
+	body.rotation.y = 0.0
+	boy._plant.reset_contacts()
+	var m := {}
+	_cb = func() -> void:
+		var space := boy.skel.get_world_3d().direct_space_state
+		for i in 2:
+			var f := _gp(["LeftFoot", "RightFoot"][i])
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(f + Vector3.UP, f + Vector3.DOWN, Combat.LAYER_WORLD))
+			var sy: float = (hit["position"] as Vector3).y if not hit.is_empty() else -9.0
+			# the ankle stands ANKLE_H above the sole, along the slope's normal
+			m["gap%d" % i] = f.y - BoyFootPlant.ANKLE_H / cos(slope) - sy
+			m["pitch%d" % i] = _sole_pitch(i)
+	await _settle(90, {"state": "MOVE", "move": 0.0})
+	_cb = Callable()
+	var gap := maxf(absf(m["gap0"]), absf(m["gap1"]))
+	var pitch_err := maxf(absf(m["pitch0"] - rad_to_deg(slope)), absf(m["pitch1"] - rad_to_deg(slope)))
+	_check("feet on a 12 deg slope: both soles on the sand (+-2.5 cm)", gap < 0.025, "%.3f / %.3f m" % [m["gap0"], m["gap1"]])
+	_check("feet on a 12 deg slope: the soles follow the slope (< 4 deg)", pitch_err < 4.0, "pitch %.1f / %.1f deg" % [m["pitch0"], m["pitch1"]])
+	ramp.queue_free()
+	body.global_position = Vector3(0, 0, 0)
+	boy._plant.reset_contacts()
+	await _settle(30, {"state": "MOVE", "move": 0.0})
+
+
+# --- 5 weapon --------------------------------------------------------------------
+
+## Body capsules (bone a -> bone b, radius) the blade must stay out of.
+const BODY_CAPS := [["Hips", "UpperChest", 0.11], ["Neck", "Head", 0.07], ["Head", "Head", 0.1],
+	["LeftUpperLeg", "LeftLowerLeg", 0.065], ["RightUpperLeg", "RightLowerLeg", 0.065],
+	["LeftLowerLeg", "LeftFoot", 0.05], ["RightLowerLeg", "RightFoot", 0.05],
+	["LeftUpperArm", "LeftLowerArm", 0.045]]
+
+
+func _seg_seg(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -> float:
+	var pts := Geometry3D.get_closest_points_between_segments(p1, q1, p2, q2)
+	return (pts[0] as Vector3).distance_to(pts[1])
+
+
+func _weapon_test() -> void:
+	body.rotation.y = 0.0
+	body.global_position = Vector3.ZERO
+	boy.set_armed(true)
+	var blade: Node = boy.blade
+	var w := {"grip": 0.0, "off": 0.0, "off_n": 0, "pen": 0.0, "pen_at": "", "ground": 0.0, "ground_at": ""}
+	var label := [""]
+	_cb = func() -> void:
+		var sx: Transform3D = boy.sword.global_transform
+		var want := _gx("RightHand") * boy.HAND_SWORD
+		w["grip"] = maxf(w["grip"], sx.origin.distance_to(want.origin) + rad_to_deg(sx.basis.get_rotation_quaternion().angle_to(want.basis.get_rotation_quaternion())) * 0.001)
+		var base: Vector3 = sx * blade.base_local
+		var tip: Vector3 = sx * blade.tip_local
+		# guard -> tip: the cutting length (the hilt lives in the hands)
+		var g0 := base.lerp(tip, 0.08)
+		for c in BODY_CAPS:
+			var a := _gp(c[0])
+			var b := _gp(c[1])
+			if c[0] == "Head" and c[1] == "Head":
+				b = a + Vector3(0, 0.12, 0)
+			var pen: float = c[2] - _seg_seg(g0, tip, a, b)
+			if pen > w["pen"]:
+				w["pen"] = pen
+				w["pen_at"] = "%s into %s" % [label[0], c[0]]
+		var under := body.global_position.y - tip.y
+		if under > w["ground"]:
+			w["ground"] = under
+			w["ground_at"] = label[0]
+		if boy.off_place and boy.off_place.weight > 0.9:
+			var lh := _gp("LeftHand")
+			var gp := Geometry3D.get_closest_point_to_segment(lh, sx * Vector3(0, -0.21, 0), sx * Vector3(0, 0.03, 0))
+			if lh.distance_to(gp) > w["off"]:
+				w["off"] = lh.distance_to(gp)
+				w["off_at"] = label[0]
+			w["off_n"] += 1
+	var dt := 1.0 / 60.0
+	var cases := []
+	for s in [["idle", {"state": "MOVE", "move": 0.0}], ["guard", {"state": "GUARD"}], ["roll", {"state": "DODGE"}],
+			["hurt", {"state": "HITSTUN"}], ["charge", {"state": "HEAVY_CHARGE"}], ["jump", {"state": "AIR", "rising": true}],
+			["sign", {"state": "SIGN"}], ["drink", {"state": "DRINK"}], ["rest", {"state": "REST"}]]:
+		cases.append(s)
+	for s in cases:
+		label[0] = s[0]
+		boy.animate(dt, {"state": "MOVE", "move": 0.0})
+		for i in 70:
+			var info: Dictionary = (s[1] as Dictionary).duplicate()
+			info["t"] = float(i) / 70.0
+			boy.animate(dt, info)
+			await get_tree().physics_frame
+	# gaits
+	for g in [["walk", 1.3], ["run", 3.8], ["sprint", 6.0]]:
+		label[0] = g[0]
+		for i in 90:
+			var v: Vector3 = -body.global_basis.z * float(g[1])
+			body.global_position += v * dt
+			boy.animate(dt, {"state": "MOVE", "move": g[1] / 7.1, "vel": v, "sprinting": g[0] == "sprint"})
+			await get_tree().physics_frame
+	# attacks: every combo step and the heavy, t through 0..1
+	for k in 4:
+		label[0] = "heavy" if k == 3 else "attack %d (%s)" % [k, boy.ATTACK_CLIPS[k]]
+		boy.animate(dt, {"state": "MOVE", "move": 0.0})
+		await get_tree().physics_frame
+		for i in 60:
+			boy.animate(dt, {"state": "HEAVY" if k == 3 else "ATTACK", "combo": k, "t": float(i) / 59.0, "windup_frac": 0.3, "active_frac": 0.5})
+			await get_tree().physics_frame
+	_cb = Callable()
+	print("WEAPON off hand worst at ", w.get("off_at", ""))
+	print("WEAPON grip %.4f, off hand %.3f m over %d frames, blade into body %.3f m (%s), tip under ground %.3f m (%s)" % [w["grip"], w["off"], w["off_n"], w["pen"], w["pen_at"], w["ground"], w["ground_at"]])
+	_check("weapon: the grip never leaves the right fist (< 1 mm)", w["grip"] < 0.001, "%.4f" % w["grip"])
+	_check("weapon: two-handed, the left hand stays on the handle (< 4 cm)", w["off"] < 0.04 and w["off_n"] > 30, "%.3f m over %d frames" % [w["off"], w["off_n"]])
+	_check("weapon: the blade never passes through his own body (< 1 cm)", w["pen"] < 0.01, "%.3f m, %s" % [w["pen"], w["pen_at"]])
+	_check("weapon: the tip never goes deeper than its bite in the sand (< 4 cm)", w["ground"] < 0.04, "%.3f m, %s" % [w["ground"], w["ground_at"]])

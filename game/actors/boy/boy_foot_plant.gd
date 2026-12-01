@@ -6,7 +6,7 @@ extends SkeletonModifier3D
 ## where: a ray from knee height finds the sand under each foot, the foot
 ## target moves up or down to it, and the pelvis drops by the deeper of the
 ## two so the downhill leg can reach. Runs after the clip and before the
-## TwoBoneIK3D that solves the legs to these targets.
+## BoyLimbIK that solves the legs to these targets.
 ##
 ## Foot locking (Daniel Holden, orangeduck/Motion-Matching controller.cpp
 ## contact_update, MIT, (c) 2021 Daniel Holden; ported): when a foot comes
@@ -43,6 +43,12 @@ var lock_feet := true
 ## clip's own stance (fights keep their crouch). Set per state by BoyModel.
 var upright_knee := 0.0
 const MAX_RAISE := 0.14
+## Pelvis drop allowed to keep planted feet in reach, and the fraction of the
+## leg's length a planted leg may extend to: 0.996 leaves the knee ~10 deg
+## (2 acos(REACH) for thigh ~ shin), short of locked straight.
+const MAX_DROP := 0.06
+const REACH := 0.996
+var _over := [false, false]
 var _raise := 0.0
 ## Stride warping (BoyModel._gait): feet spread along stride_dir about the
 ## hips by this factor before they are pinned; 1 = the clip's own stride.
@@ -136,6 +142,10 @@ func _process_modification_with_delta(delta: float) -> void:
 			var along := (p - hips_w).dot(stride_dir)
 			p += stride_dir * along * (stride - 1.0)
 		if lock_feet:
+			# a lock point already out of the leg's reach (even with the
+			# pelvis down by MAX_DROP) lets go now, not a frame late
+			if _c_lock[i] and not _reachable(sk, i, Vector3(_c_point[i].x, root_y + ANKLE_H + _off[i], _c_point[i].z)):
+				_over[i] = true
 			var in_contact: bool = heights[i] < (CONTACT_OFF if _c_state[i] else CONTACT_ON)
 			p = _contact_update(i, p, in_contact, delta, speed)
 		elif _c_init:
@@ -148,39 +158,69 @@ func _process_modification_with_delta(delta: float) -> void:
 		if kb >= 0 and poles.size() == 2:
 			var knee := sk.global_transform * sk.get_bone_global_pose(kb).origin
 			poles[i].global_position = knee + model.global_basis * Vector3(0, 0, -0.6) + up * _pelvis
-	# stand tall: the souls-like clips stand and move in a fighter's crouch
-	# (knees 30-40 deg at rest, 60-86 deg at a run). Out of a fight a child
-	# stands nearly straight, so the pelvis rises until the weight-bearing
-	# leg reaches the hip-to-ankle distance of the wanted knee bend phi:
-	#   d^2 = a^2 + b^2 + 2 a b cos(phi)      (law of cosines, knee angle PI - phi)
-	#   raise = sqrt(d^2 - h^2) - v           (h, v: hip-to-target offsets)
-	# taken over every planted foot (no leg is over-stretched); the leg IK
-	# then straightens the knees with the feet still on the ground.
+	# Reach: a planted foot must stay within the leg's length of the hip.
+	# Stride warping and the lock leave the trailing foot behind; past full
+	# extension the IK fell short and the foot was dragged up to 7 cm. In
+	# human gait the pelvis is lowest in double support (the compass /
+	# inverted-pendulum walk): so the pelvis may DROP too, to the height at
+	# which every planted leg reaches its foot at REACH of its length,
+	#   r_max = sqrt((REACH L)^2 - h^2) - v
+	# and a foot still out of reach after MAX_DROP lets go (heel-off).
 	var want_raise := 0.0
-	if upright_knee > 0.0:
-		var first := true
-		for i in 2:
-			if plant_w[i] < 0.5:
-				continue
-			var ul := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
-			var ll := sk.global_transform * sk.get_bone_global_pose(_bones[knees[i]]).origin
-			var ft := sk.global_transform * sk.get_bone_global_pose(_bones[feet[i]]).origin
-			var a := ul.distance_to(ll)
-			var b := ll.distance_to(ft)
+	var reach_raise := INF
+	var first := true
+	for i in 2:
+		_over[i] = false
+		if plant_w[i] < 0.5:
+			continue
+		var ul := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
+		var ll := sk.global_transform * sk.get_bone_global_pose(_bones[knees[i]]).origin
+		var ft := sk.global_transform * sk.get_bone_global_pose(_bones[feet[i]]).origin
+		var a := ul.distance_to(ll)
+		var b := ll.distance_to(ft)
+		var tgt := targets[i].global_position
+		var hz := Vector2(ul.x - tgt.x, ul.z - tgt.z).length()
+		var lmax := (a + b) * REACH
+		if hz >= lmax:
+			_over[i] = _c_lock[i]
+			continue
+		var r_max := sqrt(lmax * lmax - hz * hz) - (ul.y - tgt.y)
+		if r_max < -MAX_DROP:
+			_over[i] = _c_lock[i]
+		reach_raise = minf(reach_raise, r_max)
+		# stand tall: the souls-like clips stand and move in a fighter's
+		# crouch (knees 30-40 deg at rest, 60-86 deg at a run). Out of a
+		# fight a child stands nearly straight, so the pelvis rises until the
+		# weight-bearing leg reaches the hip-to-ankle distance of the wanted
+		# knee bend phi (law of cosines, knee angle PI - phi):
+		#   d^2 = a^2 + b^2 + 2 a b cos(phi),  raise = sqrt(d^2 - h^2) - v
+		if upright_knee > 0.0:
 			var d := sqrt(a * a + b * b + 2.0 * a * b * cos(deg_to_rad(upright_knee)))
-			var tgt := targets[i].global_position
-			var hz := Vector2(ul.x - tgt.x, ul.z - tgt.z).length()
-			if d <= hz:
-				continue
-			var dv := sqrt(d * d - hz * hz) - (ul.y - tgt.y)
-			want_raise = dv if first else minf(want_raise, dv)
-			first = false
-		want_raise = clampf(want_raise, 0.0, MAX_RAISE)
-	_raise = lerpf(_raise, want_raise, 1.0 - exp(-8.0 * delta))
-	if _raise > 1e-4:
+			if d > hz:
+				var dv := sqrt(d * d - hz * hz) - (ul.y - tgt.y)
+				want_raise = dv if first else minf(want_raise, dv)
+				first = false
+	want_raise = clampf(minf(want_raise, reach_raise), -MAX_DROP, MAX_RAISE)
+	# drop fast (the reach is a hard limit), rise gently
+	var rate := 30.0 if want_raise < _raise else 8.0
+	_raise = lerpf(_raise, want_raise, 1.0 - exp(-rate * delta))
+	if absf(_raise) > 1e-4:
 		sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + sk.global_basis.inverse() * Vector3(0, _raise, 0))
 	debug = {"off_l": _off[0], "off_r": _off[1], "pelvis": _pelvis, "lock_l": _c_lock[0], "lock_r": _c_lock[1], "raise": _raise,
 		"h_l": heights[0], "h_r": heights[1]}
+
+
+## Whether the leg i can reach an ankle position p with the pelvis lowered
+## by at most MAX_DROP (REACH of its length).
+func _reachable(sk: Skeleton3D, i: int, p: Vector3) -> bool:
+	var ul := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
+	var ll := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftLowerLeg", "RightLowerLeg"][i]]).origin
+	var ft := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftFoot", "RightFoot"][i]]).origin
+	var lmax := (ul.distance_to(ll) + ll.distance_to(ft)) * REACH
+	var hz := Vector2(ul.x - p.x, ul.z - p.z).length()
+	if hz >= lmax:
+		return false
+	return sqrt(lmax * lmax - hz * hz) - (ul.y + _raise - p.y) >= -MAX_DROP
 
 
 ## Holden's contact_update for foot i (world space): returns the foot
@@ -208,7 +248,7 @@ func _contact_update(i: int, input: Vector3, input_state: bool, dt: float, speed
 	# a turn frees one foot at a time (the other stays planted): he steps
 	# round, he does not hop
 	var turned: bool = absf(angle_difference(_c_yaw[i], yaw)) > TURN_UNLOCK and _c_lock[1 - i]
-	var unlock: bool = _c_lock[i] and ((_c_point[i] - input).length() > UNLOCK_RADIUS or turned)
+	var unlock: bool = _c_lock[i] and ((_c_point[i] - input).length() > UNLOCK_RADIUS or turned or _over[i])
 	if not _c_lock[i]:
 		_c_free_t[i] += dt
 	var restep: bool = not _c_lock[i] and _c_state[i] and input_state and _c_free_t[i] > RESTEP and _c_off_p[i].length() < 0.02

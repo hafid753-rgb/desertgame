@@ -13,7 +13,7 @@ var bm: BoyModel
 var seat_k := 0.0
 var flute_k := 0.0
 var hips: KinBones
-var arm_ik: TwoBoneIK3D
+var arm_ik: BoyLimbIK
 var hand_t: Array[Node3D] = []
 var elbow_t: Array[Node3D] = []
 var flute: Node3D
@@ -32,7 +32,7 @@ func setup(model: BoyModel) -> void:
 	hips = KinBones.new()
 	bm.skel.add_child(hips)
 	bm.skel.move_child(hips, 0)
-	arm_ik = TwoBoneIK3D.new()
+	arm_ik = BoyLimbIK.new()
 	bm.skel.add_child(arm_ik)
 	arm_ik.set_setting_count(2)
 	for i in 2:

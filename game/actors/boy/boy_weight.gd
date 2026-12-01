@@ -51,6 +51,9 @@ var exertion := 0.0
 var debug := {}
 
 var _ids := {}
+## Gaze turns wider than this (rad) bring the torso in, by this share.
+const TRUNK_FROM := deg_to_rad(25.0)
+const TRUNK_SHARE := 0.45
 var _prev_pos := Vector3.INF
 var _vel := Vector3.ZERO
 var _prev_yaw := 0.0
@@ -235,8 +238,17 @@ func _process_modification_with_delta(dt: float) -> void:
 		# about the right axis, -angle raises the gaze (see _rot sign notes)
 		_rot(sk, head, pitch_axis, -fast.x * 0.7 * strength)
 		_rot(sk, head, (inv * head_fwd).normalized(), fast.y * 0.7 * strength)
-		# the glance: neck takes 40 %, head 60 %
-		_rot(sk, _ids["Neck"], up_sk, _look.x * 0.4)
-		_rot(sk, head, up_sk, _look.x * 0.6)
+		# the turn is shared down the body (gaze-shift studies: Guitton &
+		# Volle 1987, Freedman & Sparks 1997; the head carries small shifts,
+		# the trunk joins wide ones): past TRUNK_FROM the torso takes
+		# TRUNK_SHARE of the excess (spine 30 %, chest 35 %, upper chest
+		# 35 %), the neck 40 % and the head 60 % of the rest
+		var gaze := _look.x
+		var trunk := signf(gaze) * maxf(0.0, absf(gaze) - TRUNK_FROM) * TRUNK_SHARE
+		_rot(sk, _ids["Spine"], up_sk, trunk * 0.30)
+		_rot(sk, _ids["Chest"], up_sk, trunk * 0.35)
+		_rot(sk, _ids["UpperChest"], up_sk, trunk * 0.35)
+		_rot(sk, _ids["Neck"], up_sk, (gaze - trunk) * 0.4)
+		_rot(sk, head, up_sk, (gaze - trunk) * 0.6)
 		_rot(sk, head, pitch_axis, _look.y)
 	debug = {"lean": _lean, "bob": _bob, "look": _look, "a_fwd": a_fwd, "a_lat": a_lat, "exertion": exertion, "settle": settle}
