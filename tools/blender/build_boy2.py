@@ -284,7 +284,7 @@ def build_extras(arm, body):
     r = Vector((0.098, 0.112, 0.125)) * HEAD_SCALE
     # hawli: a fitted tagelmust (wound turban + litham veil, eye opening)
     wrap = hawli_wrap.build_hawli(arm, body, {"TURBAN": kit.srgb("#263A86"), "TURBAN_LIP": kit.srgb("#3A50A6"),
-                                              "VEIL": kit.srgb("#22337A")}, HEAD_SCALE, open_face=FACE_FROM_PAINTING)
+                                              "VEIL": kit.srgb("#22337A")}, HEAD_SCALE, open_face=FACE_OPEN, wound=True, eye_z=EYE_Z)
     kit.set_mat(wrap, "cloth")
     parts.append(("head", wrap))
     if FACE_FROM_PAINTING and LONG_HAIR:
@@ -498,6 +498,9 @@ def calm_hem(ob, hip_z):
 FACE_FROM_PAINTING = True
 ## owner: no long hair (boy_hair kept for reference, off)
 LONG_HAIR = False
+## owner: "keep just the eyes for now": the litham is up (eye slit), the
+## painted eyes look out of it; the open face is kept for later
+FACE_OPEN = False
 EYE_Z = 1.418
 
 

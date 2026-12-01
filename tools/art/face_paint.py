@@ -45,6 +45,8 @@ SATURATION_KEEP = 0.55
 SHEAR = 0.13
 FLATTEN = 0.75
 FEATURES_ONLY = True
+## owner: "keep just the eyes for now" (the litham is up): eyes and brows only
+EYES_ONLY = True
 
 # landmarks in the source crop (px), read off the painting
 L = {
@@ -184,10 +186,11 @@ def main():
         fm = np.zeros_like(alpha)
         for n in ("eye_r", "eye_l"):
             fm = np.maximum(fm, blob(T[n][0], T[n][1] - 45 * k, 150 * k, 125 * k))
-        fm = np.maximum(fm, blob(T["nose"][0], T["nose"][1] - 40 * k, 95 * k, 125 * k) * 0.85)
-        mx_ = (T["mouth_r"][0] + T["mouth_l"][0]) * 0.5
-        my_ = (T["mouth_r"][1] + T["mouth_l"][1]) * 0.5
-        fm = np.maximum(fm, blob(mx_, my_, 200 * k, 95 * k))
+        if not EYES_ONLY:
+            fm = np.maximum(fm, blob(T["nose"][0], T["nose"][1] - 40 * k, 95 * k, 125 * k) * 0.85)
+            mx_ = (T["mouth_r"][0] + T["mouth_l"][0]) * 0.5
+            my_ = (T["mouth_r"][1] + T["mouth_l"][1]) * 0.5
+            fm = np.maximum(fm, blob(mx_, my_, 200 * k, 95 * k))
         alpha = alpha * fm
     out = np.dstack([np.clip(fill, 0, 1), alpha])
     Image.fromarray((out * 255).astype(np.uint8), "RGBA").save(OUT_PNG, optimize=True)

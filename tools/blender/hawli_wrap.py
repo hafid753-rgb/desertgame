@@ -36,8 +36,9 @@ def _smooth(a, b, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def build_hawli(arm, body, colors, head_scale=1.14, open_face=False):
-    """open_face: the litham is worn LOWERED (the face shows, as in the
+def build_hawli(arm, body, colors, head_scale=1.14, open_face=False, wound=None, eye_z=None):
+    """wound: the full wound turban with crossing wraps (default: as
+    open_face). open_face: the litham is worn LOWERED (the face shows, as in the
     owner's painting): the turban's front edge rises to the hairline and the
     opening runs from there to below the chin; the veil stays gathered
     around the neck like a scarf."""
@@ -86,6 +87,13 @@ def build_hawli(arm, body, colors, head_scale=1.14, open_face=False):
     vcols = {}
     slit_top = ez + 0.021
     slit_bot = ez - 0.023
+    if wound is None:
+        wound = open_face
+    if eye_z is not None and not open_face:
+        # the eye slit centred on the real eyes (the eye BONES sit ~2 cm
+        # lower, which left the eyes half under the brim)
+        slit_top = eye_z + 0.024
+        slit_bot = eye_z - 0.022
     if open_face:
         slit_top = ez + 0.094        # the hairline (the eye BONES sit ~2 cm under the eyes): the forehead and its mark show
         slit_bot = ez - 0.118        # below the chin: the veil is lowered to the neck
@@ -110,7 +118,7 @@ def build_hawli(arm, body, colors, head_scale=1.14, open_face=False):
             off = GAP
             col = turban
             ao = 1.0
-            if z >= z_edge and open_face:
+            if z >= z_edge and wound:
                 # a WOUND turban (references: the Trarza emir's tagelmust,
                 # the Saharan lineup): bulk above the brim, a full crown, and
                 # wraps that CROSS over the forehead: alternate bands tilt
@@ -174,7 +182,7 @@ def build_hawli(arm, body, colors, head_scale=1.14, open_face=False):
             bm.faces.new((a, d2, c, b))
     # close the crown with a fan
     top_r = sum(c[3] for c in grid[0]) / len(grid[0])
-    if open_face:
+    if wound:
         # the crown closes on the average of its first ring (the ring carries
         # the crown's bulk; a fixed height left a peak), lifted a little
         ring = sum((v.co for v in verts[0]), Vector()) / len(verts[0])
