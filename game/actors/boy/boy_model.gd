@@ -735,7 +735,9 @@ func animate(delta: float, info: Dictionary) -> void:
 				elif t < a:
 					at = imp + (t - w) / maxf(a - w, 0.01) * 0.08
 				else:
-					at = imp + 0.08 + (t - a) / maxf(1.0 - a, 0.01) * (0.95 - imp - 0.08)
+					# the follow-through plays out, then its last pose is held
+					var hf: float = info.get("hold_frac", 0.0)
+					at = imp + 0.08 + clampf((t - a) / maxf(1.0 - a - hf, 0.01), 0.0, 1.0) * (0.95 - imp - 0.08)
 				_scrub(clip, at * length)
 				attack_trail(t > w * 0.6 and t < a + 0.1)
 			"HEAVY_CHARGE":

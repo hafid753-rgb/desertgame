@@ -22,6 +22,7 @@ var _hits: Array = []
 ## First contact of the live blade with the world this swing (cleared when
 ## disarmed); "fresh" until the player has reacted to it.
 var world_hit := {}
+var _chest := Vector3.ZERO
 var _hand := -1
 
 
@@ -88,6 +89,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	t0 = t1
 	b1 = xf * base_local
 	t1 = xf * tip_local
+	_chest = sk.global_transform.origin + Vector3.UP * 1.1
 	valid = mini(valid + 1, 2)
 	history.append([b1, t1])
 	if history.size() > 12:
@@ -115,7 +117,9 @@ func _process_modification_with_delta(_delta: float) -> void:
 ## (s = 0.5, 0.75, 1: a chop coming down flat crosses the sand between two
 ## ticks without the blade's own line ever touching the surface).
 func _world_contact(space: PhysicsDirectSpaceState3D, dt: float) -> Dictionary:
-	var segs := [[b1, t1, -1.0]]
+	# chest -> grip first: a lunge that carries the hands into a wall puts
+	# the whole blade inside it, where no ray along the blade can see it
+	var segs := [[_chest, b1, 0.3], [b1, t1, -1.0]]
 	for sp in [1.0, 0.75, 0.5]:
 		segs.append([b0.lerp(t0, sp), b1.lerp(t1, sp), sp])
 	# every ray this tick: a face hit from behind (a ray starting inside the

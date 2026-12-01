@@ -42,6 +42,9 @@ const DODGE_COST := 18.0
 ## ~3 m (distance = v T 2/3) and lets the roll clip play at its own pace
 ## (BoyModel.ROLL_TIME).
 const JOURNEY_ROLL_TIME := 0.8
+## Journey attacks: every phase this much longer, and the final pose held.
+const ATTACK_SLOW := 1.025
+const ATTACK_HOLD := 0.3
 const JOURNEY_ROLL_SPEED := 0.62
 const IFRAME_START := 0.03
 const IFRAME_END := 0.43            # DS3: a roll grants 12 i-frames = 0.4 s
@@ -2122,6 +2125,7 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		"rising": velocity.y > 0.5,
 		"windup_frac": _phase_frac(0) if state == State.ATTACK else 0.25,
 		"active_frac": _phase_frac(1) if state == State.ATTACK else 0.45,
+		"hold_frac": _phase_frac(2) if state == State.ATTACK else 0.0,
 		"on_board": air_on_board and state == State.AIR,
 		"look_at": _look_point(),
 	})
@@ -2145,6 +2149,8 @@ func _phase_frac(which: int) -> float:
 	var w: float = current_attack["windup"]
 	var a: float = current_attack["active"]
 	var r: float = current_attack["recovery"]
+	if which == 2:
+		return float(current_attack.get("hold", 0.0)) / maxf(w + a + r, 0.001)
 	return (w if which == 0 else w + a) / maxf(w + a + r, 0.001)
 
 
@@ -2381,6 +2387,12 @@ func _heavy_sword(atk: Dictionary) -> Dictionary:
 	var a := atk.duplicate()
 	a["damage"] = float(atk["damage"]) * 1.4
 	a["range"] = float(atk["range"]) * 1.2
+	# owner: attacks 2.5 % slower, and the follow-through held 0.3 s at the
+	# end of the swing (a chained attack still cuts in before the hold)
+	for k in ["windup", "active", "recovery"]:
+		a[k] = float(atk[k]) * ATTACK_SLOW
+	a["recovery"] = float(a["recovery"]) + ATTACK_HOLD
+	a["hold"] = ATTACK_HOLD
 	return a
 
 
