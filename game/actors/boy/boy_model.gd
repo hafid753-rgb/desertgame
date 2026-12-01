@@ -168,7 +168,7 @@ func build(_data: Dictionary = {}) -> void:
 	anim = AnimationPlayer.new()
 	rig.add_child(anim)
 	anim.root_node = anim.get_path_to(rig)
-	var lib: AnimationLibrary = (load(LIB_PATH) as AnimationLibrary).duplicate(true)
+	var lib: AnimationLibrary = _clean_library()
 	anim.add_animation_library("", lib)
 	for n in LOOPS:
 		if anim.has_animation(n):
@@ -196,6 +196,25 @@ func build(_data: Dictionary = {}) -> void:
 	skel.add_child(inertia)
 	skel.move_child(inertia, 0)
 	_play("LightIdle", 0.0)
+
+
+static var _lib_clean: AnimationLibrary = null
+
+
+## The retargeted clips carry 2-3 % non-uniform scale tracks on the limbs (a
+## retargeting artifact, not acting). The leg IK solves with the bones' rest
+## lengths, so a scaled thigh made it bend the knee for the wrong lengths and
+## stop the planted foot ~2 cm short of the sand. Scale tracks are dropped
+## once (shared by every boy): bones keep their real lengths.
+static func _clean_library() -> AnimationLibrary:
+	if _lib_clean == null:
+		_lib_clean = (load(LIB_PATH) as AnimationLibrary).duplicate(true)
+		for n in _lib_clean.get_animation_list():
+			var a := _lib_clean.get_animation(n)
+			for t in range(a.get_track_count() - 1, -1, -1):
+				if a.track_get_type(t) == Animation.TYPE_SCALE_3D:
+					a.remove_track(t)
+	return _lib_clean
 
 
 func _attach(bone: String) -> BoneAttachment3D:
@@ -619,6 +638,7 @@ func animate(delta: float, info: Dictionary) -> void:
 	if _plant:
 		_plant.active = grounded
 		_plant.lock_feet = state in LOCK_STATES
+		_plant.upright_knee = _upright_knee(state, Vector2(vel.x, vel.z).length())
 		_ik.active = surfing or grounded
 	if surfing:
 		_surf_pose(delta, info)
@@ -1156,6 +1176,23 @@ func _set_stride(r: float, vel: Vector3) -> void:
 ## How much of BoyWeight each state takes (lean/compression/gaze/breath).
 const WEIGHT_BY_STATE := {"MOVE": 1.0, "GUARD": 0.7, "DEFENSE": 0.7, "HEAVY_CHARGE": 0.6, "ATTACK": 0.35,
 	"HEAVY": 0.35, "CAST": 0.5, "SIGN": 0.5, "HITSTUN": 0.5, "DODGE": 0.15, "REST": 0.8, "DRINK": 0.8}
+## Knee bend wanted on the weight-bearing leg (BoyFootPlant stand tall),
+## from normal human gait: ~5-10 deg standing, ~15-20 deg mid-stance in a
+## walk, ~35-45 deg in a run. Sword drawn: a little readier. In a fight
+## (attacks, guard, rolls...) 0: the clips' fighter crouch is right there.
+func _upright_knee(state: String, speed: float) -> float:
+	if state != "MOVE" or _land_t > 0.0:
+		return 0.0
+	var k: float
+	if speed < 1.4:
+		k = lerpf(8.0, 16.0, speed / 1.4)
+	elif speed < 4.2:
+		k = lerpf(16.0, 36.0, (speed - 1.4) / 2.8)
+	else:
+		k = lerpf(36.0, 42.0, clampf((speed - 4.2) / 2.5, 0.0, 1.0))
+	return maxf(k, 20.0) if armed else k
+
+
 ## States in which planted feet are pinned (BoyFootPlant foot locking).
 const LOCK_STATES: Array[String] = ["MOVE", "ATTACK", "HEAVY", "GUARD", "HEAVY_CHARGE", "CAST", "DEFENSE"]
 var steps := 0

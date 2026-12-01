@@ -39,6 +39,11 @@ var targets: Array[Node3D] = []     # [left foot, right foot] IK targets
 var poles: Array[Node3D] = []       # [left knee, right knee] IK poles
 ## Pin feet while they are planted (off in rolls, jumps and surfing).
 var lock_feet := true
+## Stand tall (deg): the knee bend wanted on the weight-bearing leg; 0 = the
+## clip's own stance (fights keep their crouch). Set per state by BoyModel.
+var upright_knee := 0.0
+const MAX_RAISE := 0.14
+var _raise := 0.0
 ## Stride warping (BoyModel._gait): feet spread along stride_dir about the
 ## hips by this factor before they are pinned; 1 = the clip's own stride.
 var stride := 1.0
@@ -67,7 +72,7 @@ func _ready() -> void:
 	var sk := get_skeleton()
 	if sk == null:
 		return
-	for k in ["LeftFoot", "RightFoot", "LeftLowerLeg", "RightLowerLeg", "Hips"]:
+	for k in ["LeftFoot", "RightFoot", "LeftLowerLeg", "RightLowerLeg", "LeftUpperLeg", "RightUpperLeg", "Hips"]:
 		_bones[k] = sk.find_bone(k)
 
 
@@ -128,12 +133,46 @@ func _process_modification_with_delta(delta: float) -> void:
 			p = _contact_update(i, p, in_contact, delta, speed)
 		elif _c_init:
 			reset_contacts()
-		targets[i].global_position = Vector3(p.x, world_feet[i].y, p.z) + up * (_off[i] + _pelvis * (1.0 - plant_w[i]))
+		# the sole never goes below the sand: the clip's foot height counts
+		# only upward (heel and toe lift), from the ankle's standing height
+		var base_y := root_y + ANKLE_H + maxf(heights[i], 0.0)
+		targets[i].global_position = Vector3(p.x, base_y, p.z) + up * (_off[i] + _pelvis * (1.0 - plant_w[i]))
 		var kb: int = _bones[knees[i]]
 		if kb >= 0 and poles.size() == 2:
 			var knee := sk.global_transform * sk.get_bone_global_pose(kb).origin
 			poles[i].global_position = knee + model.global_basis * Vector3(0, 0, -0.6) + up * _pelvis
-	debug = {"off_l": _off[0], "off_r": _off[1], "pelvis": _pelvis, "lock_l": _c_lock[0], "lock_r": _c_lock[1],
+	# stand tall: the souls-like clips stand and move in a fighter's crouch
+	# (knees 30-40 deg at rest, 60-86 deg at a run). Out of a fight a child
+	# stands nearly straight, so the pelvis rises until the weight-bearing
+	# leg reaches the hip-to-ankle distance of the wanted knee bend phi:
+	#   d^2 = a^2 + b^2 + 2 a b cos(phi)      (law of cosines, knee angle PI - phi)
+	#   raise = sqrt(d^2 - h^2) - v           (h, v: hip-to-target offsets)
+	# taken over every planted foot (no leg is over-stretched); the leg IK
+	# then straightens the knees with the feet still on the ground.
+	var want_raise := 0.0
+	if upright_knee > 0.0:
+		var first := true
+		for i in 2:
+			if plant_w[i] < 0.5:
+				continue
+			var ul := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
+			var ll := sk.global_transform * sk.get_bone_global_pose(_bones[knees[i]]).origin
+			var ft := sk.global_transform * sk.get_bone_global_pose(_bones[feet[i]]).origin
+			var a := ul.distance_to(ll)
+			var b := ll.distance_to(ft)
+			var d := sqrt(a * a + b * b + 2.0 * a * b * cos(deg_to_rad(upright_knee)))
+			var tgt := targets[i].global_position
+			var hz := Vector2(ul.x - tgt.x, ul.z - tgt.z).length()
+			if d <= hz:
+				continue
+			var dv := sqrt(d * d - hz * hz) - (ul.y - tgt.y)
+			want_raise = dv if first else minf(want_raise, dv)
+			first = false
+		want_raise = clampf(want_raise, 0.0, MAX_RAISE)
+	_raise = lerpf(_raise, want_raise, 1.0 - exp(-8.0 * delta))
+	if _raise > 1e-4:
+		sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + sk.global_basis.inverse() * Vector3(0, _raise, 0))
+	debug = {"off_l": _off[0], "off_r": _off[1], "pelvis": _pelvis, "lock_l": _c_lock[0], "lock_r": _c_lock[1], "raise": _raise,
 		"h_l": heights[0], "h_r": heights[1]}
 
 

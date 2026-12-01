@@ -44,6 +44,7 @@ func _ready() -> void:
 	await _transition_test()
 	await _teleport_test()
 	await _turn_test()
+	await _posture_test()
 	await _weight_test()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
@@ -255,3 +256,45 @@ func _turn_test() -> void:
 	_check("a 90 deg turn on the spot: the feet re-plant, the legs never cross", not crossed and sep > 0.05, "separation %.2f m" % sep)
 	_check("and the stance twists < 40 deg past its own before he steps round", twist - twist0 < deg_to_rad(40.0), "+%.0f deg" % rad_to_deg(twist - twist0))
 	body.rotation.y = y0
+
+
+var _post := {}
+
+
+## As displayed (after every modifier): the straightest weight-bearing knee
+## and the lowest sole.
+func _on_posture() -> void:
+	var sk := boy.skel
+	var g := func(n: String) -> Vector3: return sk.global_transform * sk.get_bone_global_pose(sk.find_bone(n)).origin
+	var y0 := body.global_position.y
+	var best := 180.0
+	var low := 9.0
+	for side in ["Left", "Right"]:
+		var up: Vector3 = g.call(side + "UpperLeg")
+		var kn: Vector3 = g.call(side + "LowerLeg")
+		var an: Vector3 = g.call(side + "Foot")
+		var sole := an.y - y0 - BoyFootPlant.ANKLE_H
+		low = minf(low, sole)
+		if sole < 0.03:
+			best = minf(best, 180.0 - rad_to_deg((up - kn).angle_to(an - kn)))
+	_post = {"knee": best, "sole": low}
+
+
+## A child standing and walking out of a fight stands nearly straight (the
+## clips' fighter crouch is ~30 deg at rest), and his soles meet the ground.
+func _posture_test() -> void:
+	var dt := 1.0 / 60.0
+	boy.skel.skeleton_updated.connect(_on_posture)
+	for i in 120:
+		boy.animate(dt, {"state": "MOVE", "move": 0.0, "vel": Vector3.ZERO})
+		await get_tree().physics_frame
+	_check("standing, unarmed: the weight-bearing knee is nearly straight (< 15 deg)", float(_post["knee"]) < 15.0, "%.0f deg" % float(_post["knee"]))
+	_check("standing: the soles are on the ground (+-1.5 cm)", absf(float(_post["sole"])) < 0.015, "%.3f m" % float(_post["sole"]))
+	var lows: Array[float] = []
+	for i in 120:
+		_step(dt, 1.3, 0.3)
+		await get_tree().physics_frame
+		lows.append(float(_post["sole"]))
+	lows.sort()
+	_check("walking: the lowest sole meets the ground every step (+-1.5 cm)", absf(lows[0]) < 0.015, "%.3f m" % lows[0])
+	boy.skel.skeleton_updated.disconnect(_on_posture)
