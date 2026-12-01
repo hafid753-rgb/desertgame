@@ -6,6 +6,7 @@ extends Node
 const SOUNDS := [
 	"swing", "hit", "parry", "block", "dodge", "perfect", "hurt", "tier1", "tier2", "tier3",
 	"fire", "wind", "jump", "land", "glide", "grab", "tel_swipe", "tel_lunge", "tel_burst", "banish",
+	"step1", "step2", "step3",
 ]
 const POOL_SIZE := 12
 
@@ -17,7 +18,6 @@ var _streams: Dictionary = {}
 var _pool: Array[AudioStreamPlayer3D] = []
 var _flat: Array[AudioStreamPlayer] = []
 var _next: int = 0
-var _hitstop_until: int = 0
 
 
 func _ready() -> void:
@@ -62,16 +62,28 @@ func play(name: String, pos: Variant = null, pitch: float = 1.0, db: float = 0.0
 	p.play()
 
 
+## The freeze is counted in UNSCALED game time (this node always
+## processes; its delta is scaled by time_scale, so delta / time_scale is the
+## real step). It used to end on the wall clock, which never caught up when
+## frames ran faster than real time (headless tests) and left the world stuck
+## at 5 % speed.
+const HITSTOP_SCALE := 0.05
+var _hold := 0.0
+
+
 func hitstop(seconds: float) -> void:
 	if not enabled_hitstop or seconds <= 0.0:
 		return
-	var until := Time.get_ticks_msec() + int(seconds * 1000.0)
-	if until <= _hitstop_until:
+	_hold = maxf(_hold, seconds)
+	Engine.time_scale = HITSTOP_SCALE
+
+
+func _process(delta: float) -> void:
+	if _hold <= 0.0:
 		return
-	_hitstop_until = until
-	Engine.time_scale = 0.05
-	await get_tree().create_timer(seconds, true, false, true).timeout
-	if Time.get_ticks_msec() >= _hitstop_until:
+	_hold -= delta / maxf(Engine.time_scale, 1e-3)
+	if _hold <= 0.0:
+		_hold = 0.0
 		Engine.time_scale = 1.0
 
 

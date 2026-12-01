@@ -30,6 +30,14 @@ func _run_all() -> void:
 	await _test_shadow_attacks()
 	await _test_elemental_props()
 	await _test_light_combo()
+	await _test_attack_timeline()
+	await _test_fire_sign()
+	await _test_faces_threat()
+	await _test_jump_buffer()
+	await _test_posture()
+	await _test_apex_hang()
+	await _test_criticals()
+	await _test_delayed_strike()
 	await _test_heavy_attack()
 	await _test_taking_hit()
 	await _test_block()
@@ -87,11 +95,126 @@ func _test_elemental_props() -> void:
 
 func _test_light_combo() -> void:
 	await _reset(Vector3(0, 0, -1.6))
+	# one press per swing, at the new cadence: each attack chains only from
+	# its combo window (~0.6 s in), as in Dark Souls
 	for i in 3:
 		await _tap("attack", 3)
-		await _frames(9)
-	await _frames(40)
+		await _frames(33)
+	await _frames(60)
 	_check("light combo 10+11+18 = 39 damage", is_equal_approx(jinn.damage_taken_total, 39.0), "got %.1f" % jinn.damage_taken_total)
+
+
+func _test_jump_buffer() -> void:
+	await _reset(Vector3(0, 0, -6.0))
+	await _tap("jump", 2)
+	# a buffered jump goes AIR -> land -> AIR inside one physics frame, so
+	# count take-offs as the vertical speed flipping from falling to rising
+	var jumps := 0
+	var was_up := false
+	var pressed := false
+	for f in 120:
+		await _frames(1)
+		var air := player.state == Player.State.AIR
+		var up := player.velocity.y > 1.0
+		if up and not was_up:
+			jumps += 1
+		was_up = up
+		# press jump while still falling, just above the ground
+		if air and not pressed and player.velocity.y < -2.0 and player.global_position.y < 0.35:
+			pressed = true
+			await _tap("jump", 1)
+	_check("jump buffer: jump pressed before landing jumps again", jumps >= 2 and pressed, "jumps %d pressed %s" % [jumps, pressed])
+
+
+func _test_posture() -> void:
+	await _reset(Vector3(0, 0, -1.6))
+	jinn.max_posture = 60.0
+	jinn.add_posture(30.0)
+	_check("posture fills without breaking", not jinn.broken and is_equal_approx(jinn.posture, 30.0), str(jinn.posture))
+	jinn.add_posture(34.0)  # a parry's worth
+	_check("full posture breaks the jinn (long stagger)", jinn.broken and jinn.state == Jinn.S.STAGGER, jinn.state_name())
+	var hp0: float = jinn.hp
+	player.hp = 50.0
+	jinn.target = player
+	jinn.take_damage({"amount": 10.0, "element": Combat.Element.WATER, "melee": true, "from": player.global_position})
+	_check("a deathblow pays out health (aggressive resources)", player.hp > 50.0, "hp %.0f" % player.hp)
+	player.hp = player.max_hp
+	_check("deathblow on a broken jinn takes >= 35% max hp", hp0 - jinn.hp >= jinn.max_hp * 0.35 - 0.01 and not jinn.broken, "dealt %.1f" % (hp0 - jinn.hp))
+	await _frames(170)     # let the broken stagger end
+	jinn.max_posture = 100.0
+	jinn.posture = 0.0
+	await _frames(3)
+	var cold: Color = jinn._eye_mat.albedo_color
+	jinn.posture = 90.0
+	await _frames(3)
+	var hot: Color = jinn._eye_mat.albedo_color
+	_check("rings heat toward white-hot as posture fills", hot.b > cold.b + 0.3 and hot.r >= cold.r, "%s -> %s" % [cold, hot])
+	jinn.max_posture = 0.0
+	jinn.posture = 0.0
+
+
+func _test_apex_hang() -> void:
+	# airtime with jump held vs tapped: holding hangs longer at the apex
+	var times := []
+	for hold in [false, true]:
+		await _reset(Vector3(0, 0, -6.0))
+		GameInput.press("jump")
+		if not hold:
+			await _frames(2)
+			GameInput.release("jump")
+		var f := 0
+		await _frames(2)
+		while player.state == Player.State.AIR and f < 200:
+			await _frames(1)
+			f += 1
+		GameInput.release("jump")
+		times.append(f)
+	_check("holding jump hangs longer at the apex (half gravity)", times[1] > times[0], "tap %d vs hold %d frames" % times)
+
+
+func _test_criticals() -> void:
+	# DS3 riposte: parry, then attack the staggered jinn from the front
+	await _reset(Vector3(0, 0, -1.8))
+	jinn.force_attack("swipe")
+	await _frames(int(jinn.telegraph_time("swipe") * 60.0) - 5)
+	GameInput.press("dodge")
+	await _frames(12)
+	GameInput.release("dodge")
+	_check("a parried jinn is open to a riposte", jinn.riposte_open, jinn.state_name())
+	var hp0: float = jinn.hp
+	await _tap("attack", 2)
+	_check("the riposte is an invincible critical", player.critical_target != null and player.is_invulnerable(), player.state_name())
+	await _frames(60)
+	_check("the riposte deals critical damage (~3x a heavy blow)", hp0 - jinn.hp >= 90.0, "dealt %.0f" % (hp0 - jinn.hp))
+	# DS3 backstab: behind a jinn that is not attacking
+	await _reset(Vector3(0, 0, -1.4))
+	jinn.global_rotation.y = 0.0        # facing away from the player (forward -Z)
+	jinn.ai_enabled = false
+	await _frames(3)
+	var hp1: float = jinn.hp
+	await _tap("attack", 2)
+	await _frames(60)
+	_check("a backstab is a critical (~2.5x)", hp1 - jinn.hp >= 75.0, "dealt %.0f" % (hp1 - jinn.hp))
+	jinn.ai_enabled = true
+	# DS3 stamina: one point is enough, and an action may go below zero
+	await _reset(Vector3(0, 0, -6.0))
+	player.stamina = 3.0
+	await _tap("dodge", 3)
+	await _frames(2)
+	_check("one point of stamina is enough to roll (stamina goes negative)", player.stamina < 0.0, "%.1f" % player.stamina)
+	await _frames(40)
+
+
+func _test_delayed_strike() -> void:
+	await _reset(Vector3(0, 0, -1.6))
+	jinn.delay_chance = 1.0
+	jinn.force_attack("swipe")
+	var tel: float = jinn.telegraph_time("swipe")
+	_check("delayed swipe holds its wind-up longer", is_equal_approx(tel, 0.6 / jinn.tempo + Jinn.DELAY_EXTRA), "%.2f" % tel)
+	await _frames(int((tel - Jinn.DELAY_CUE) * 60.0) + 3)
+	_check("delayed swipe flashes its cue before striking", jinn._delay_cued and jinn.state == Jinn.S.TELEGRAPH, jinn.state_name())
+	jinn.delay_chance = 0.0
+	await _frames(90)
 
 
 func _test_heavy_attack() -> void:
@@ -120,9 +243,11 @@ func _test_shadow_attacks() -> void:
 	var hp0 := jinn.hp
 	jinn.take_damage({"amount": 20.0, "element": Combat.Element.WATER})
 	_check("vanished jinn cannot be hit", jinn.hp == hp0, "")
+	# (his heading while it is unseen: once it is back he turns to face it)
+	var fwd0: Vector3 = player._forward()
 	await _frames(110)
 	_check("returns after ~2 s", not jinn.hidden, jinn.state_name())
-	var behind := player.global_transform.basis.z.dot(Combat.flat(jinn.global_position - player.global_position).normalized())
+	var behind := (-fwd0).dot(Combat.flat(jinn.global_position - player.global_position).normalized())
 	_check("reappears behind the player", behind > 0.5, "%.2f" % behind)
 	_check("follows up with the ambush kick", jinn.current == "ambush", jinn.current)
 	# ICO-style body: skeletal, black silhouette shader.
@@ -144,8 +269,29 @@ func _test_block() -> void:
 	await _frames(45)
 	_check("held guard blocks swipe", jinn.last_result == "blocked" and is_equal_approx(player.hp, 100.0), jinn.last_result)
 	_check("block costs stamina", player.stamina < player.max_stamina, "%.1f" % player.stamina)
+	# Elden Ring's guard counter: attack right after the block
+	await _reset(Vector3(0, 0, -1.8))
+	GameInput.press("dodge")
+	await _frames(15)
+	jinn.force_attack("swipe")
+	var blocked := false
+	for i in 60:
+		await _frames(1)
+		if jinn.last_result == "blocked":
+			blocked = true
+			break
 	GameInput.release("dodge")
-	await _frames(5)
+	await _frames(2)
+	await _tap("attack", 2)
+	await _frames(2)
+	_check("attack right after a block is a guard counter (fast heavy)", blocked and player.state == Player.State.ATTACK and player.is_heavy and player.current_attack.get("guard_counter", false), "%s %s" % [jinn.last_result, player.state_name()])
+	var gc: Dictionary = Player.GUARD_COUNTER
+	_check("the guard counter: shorter windup than a heavy, the most posture damage", float(gc["windup"]) < float(Player.HEAVY_ATTACK["windup"]) and float(gc["posture"]) > float(Player.HEAVY_ATTACK["posture"]), "")
+	await _frames(70)
+	await _tap("attack", 2)
+	await _frames(2)
+	_check("outside the window it is an ordinary attack", not player.current_attack.get("guard_counter", false), "")
+	await _frames(70)
 
 
 func _test_parry() -> void:
@@ -162,8 +308,8 @@ func _test_parry() -> void:
 	var before := jinn.damage_taken_total
 	await _tap("attack", 3)
 	await _frames(20)
-	# 10 x1.5 counter x1.25 stagger = 18.75
-	_check("counter attack on staggered jinn deals 18.75", is_equal_approx(jinn.damage_taken_total - before, 18.75), "got %.2f" % (jinn.damage_taken_total - before))
+	# DS3: attacking the parried jinn is a riposte: 96 critical x1.25 stagger
+	_check("attack after a parry is a riposte (96 x1.25 stagger = 120)", is_equal_approx(jinn.damage_taken_total - before, 120.0), "got %.2f" % (jinn.damage_taken_total - before))
 
 
 func _test_dodge_iframes() -> void:
@@ -472,11 +618,11 @@ func _test_hand_poses() -> void:
 	m.animate(0.016, {"state": "ATTACK", "t": 0.05, "combo": 0, "windup_frac": 0.5})
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var hp0 := m.hand_r.global_position
+	var hp0: Vector3 = m.hand_r.global_position
 	m.animate(0.016, {"state": "ATTACK", "t": 0.6, "combo": 0, "windup_frac": 0.5})
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var hp1 := m.hand_r.global_position
+	var hp1: Vector3 = m.hand_r.global_position
 	_check("attack clip swings the sword hand", hp0.distance_to(hp1) > 0.15, "%.2f m" % hp0.distance_to(hp1))
 	_check("robe faces forward on the rig", m.body.global_transform.basis.z.dot(m.global_transform.basis.z) > 0.8, "")
 	m._blink_t = 0.0
@@ -525,6 +671,115 @@ func _test_jinn_enchantment_rule() -> void:
 
 # --- Helpers ----------------------------------------------------------------
 
+## Attack timeline (docs/COMBAT_PLAN.md step 1): commitment and weight.
+func _test_attack_timeline() -> void:
+	# data: every attack carries the full timeline; light cycles sit between a
+	# DS3 straight sword (0.633 s) and a greatsword (1.02 s); heavy costs more
+	var ok := true
+	for a in Player.COMBO + [Player.HEAVY_ATTACK]:
+		for k in ["windup", "active", "recovery", "cost", "root", "combo_open", "cancel_open", "turn", "mv", "posture", "hyper"]:
+			if not a.has(k):
+				ok = false
+	_check("every attack has the full timeline", ok, "")
+	var c0: Dictionary = Player.COMBO[0]
+	var cyc := float(c0["windup"]) + float(c0["active"]) + float(c0["recovery"])
+	_check("light cycle between DS3 straight sword and greatsword", cyc > 0.633 and cyc < 1.02, "%.2f s" % cyc)
+	_check("heavy needs much more stamina than light", float(Player.HEAVY_ATTACK["cost"]) >= 1.8 * float(c0["cost"]), "")
+	_check("turn angle maths: 90 deg left", absf(Player.attack_turn_angle(Vector3.FORWARD, Vector3.LEFT) - PI * 0.5) < 1e-4, "")
+	# no instant 180: a target straight behind is turned toward gradually
+	await _reset(Vector3(0, 0, 1.8))
+	player.lock_target = jinn
+	var y0 := player.rotation.y
+	await _tap("attack", 2)
+	await _frames(3)
+	var turned := absf(angle_difference(y0, player.rotation.y))
+	_check("an attack cannot snap 180 deg to its target", turned < deg_to_rad(60.0), "%.0f deg in 5 frames" % rad_to_deg(turned))
+	await _frames(70)
+	# commitment: a roll pressed in the active frames does not cancel them
+	await _reset(Vector3(0, 0, -1.6))
+	await _tap("attack", 2)
+	while player.state == Player.State.ATTACK and player.state_time < float(player.current_attack["windup"]) + 0.03:
+		await _frames(1)
+	await _tap("dodge", 2)
+	_check("no roll during the active frames", player.state == Player.State.ATTACK, player.state_name())
+	await _frames(70)
+	# hyperarmour: the heavy swing is not interrupted by a hit in its window
+	await _reset(Vector3(0, 0, -1.6))
+	player.stamina = 100.0
+	player.current_attack = Player.HEAVY_ATTACK
+	player._enter(Player.State.ATTACK)
+	player.state_time = 0.3
+	var r := player.receive_attack({"damage": 5.0}, jinn)
+	_check("heavy hyperarmour absorbs the interruption", r == "hyperarmour" and player.state == Player.State.ATTACK, r)
+	await _frames(90)
+
+
+## The Fire sign (own button): a space-maker. Fire passes through jinn smoke
+## (existing rule) so no HP damage; the blast throws them back and strains
+## their posture; a jinn behind the boy is not touched.
+func _test_fire_sign() -> void:
+	await _reset(Vector3(0, 0, -1.9))
+	jinn.max_posture = 60.0          # posture is per-kind; on for this test
+	player.stamina = 100.0
+	var hp0 := jinn.hp
+	var d0 := Combat.flat(jinn.global_position - player.global_position).length()
+	var post0 := jinn.posture
+	await _tap("sign", 2)
+	_check("the Fire sign costs 35 stamina", absf(player.stamina - 65.0) < 3.0, "%.1f" % player.stamina)
+	_check("the sign has its own state", player.state == Player.State.SIGN, player.state_name())
+	await _frames(50)
+	var d1 := Combat.flat(jinn.global_position - player.global_position).length()
+	_check("fire does not harm the jinn (smokeless fire rule kept)", is_equal_approx(jinn.hp, hp0), "%.1f -> %.1f" % [hp0, jinn.hp])
+	_check("the blast throws the jinn back (makes space)", d1 > d0 + 0.3, "%.2f -> %.2f m" % [d0, d1])
+	_check("and strains its posture", jinn.posture > post0, "%.1f -> %.1f" % [post0, jinn.posture])
+	await _frames(40)
+	await _reset(Vector3(0, 0, 1.9))
+	player.stamina = 100.0
+	player.rotation.y = 0.0
+	var behind0 := jinn.global_position
+	# (steered ahead he faces ahead: the cone is about the stick, the jinn behind)
+	GameInput.touch_move = Vector2(0, -1)
+	await _frames(1)
+	await _tap("sign", 2)
+	GameInput.touch_move = Vector2.ZERO
+	await _frames(50)
+	_check("a jinn behind the boy is untouched", jinn.global_position.distance_to(behind0) < 0.05 and jinn.posture == 0.0, "")
+	await _frames(40)
+
+
+## Without a lock the boy keeps his eyes on the threat at hand: standing,
+## he turns to the jinn at his side; steered, he faces where he goes; an
+## attack with the stick at rest turns to a jinn beside him, not past it.
+func _test_faces_threat() -> void:
+	await _reset(Vector3(2.5, 0, 0))
+	player.rotation.y = 0.0
+	await _frames(30)
+	var to := Combat.flat(jinn.global_position - player.global_position).normalized()
+	_check("standing, he turns to face the jinn at his side", player._forward().dot(to) > 0.97, "dot %.2f" % player._forward().dot(to))
+	GameInput.touch_move = Vector2(-1, 0)
+	await _frames(30)
+	GameInput.touch_move = Vector2.ZERO
+	_check("steered away, he faces the way he goes", player._forward().dot(Vector3(-1, 0, 0)) > 0.9, "dot %.2f" % player._forward().dot(Vector3(-1, 0, 0)))
+	await _frames(40)
+	to = Combat.flat(jinn.global_position - player.global_position).normalized()
+	_check("stopped, he turns back to it", player._forward().dot(to) > 0.95, "dot %.2f" % player._forward().dot(to))
+	# beyond the focus range he is left alone (no jinn to watch)
+	await _reset(Vector3(9.0, 0, 0))
+	player.rotation.y = 0.0
+	await _frames(30)
+	_check("a jinn beyond 6 m does not turn him", player._forward().dot(Vector3(0, 0, -1)) > 0.99, "dot %.2f" % player._forward().dot(Vector3(0, 0, -1)))
+	# an attack at a jinn beside him, stick at rest
+	await _reset(Vector3(-1.5, 0, 0))
+	player.stamina = 100.0
+	player.rotation.y = 0.0
+	await _tap("attack", 2)
+	var wind: float = Player.COMBO[0]["windup"]
+	await _frames(int(wind * 60.0))
+	to = Combat.flat(jinn.global_position - player.global_position).normalized()
+	_check("an attack turns to the jinn beside him by the strike", player._forward().dot(to) > 0.9, "dot %.2f" % player._forward().dot(to))
+	await _frames(60)
+
+
 func _reset(jinn_offset: Vector3) -> void:
 	for j in get_tree().get_nodes_in_group("jinn"):
 		j.remove_from_group("jinn")
@@ -545,6 +800,10 @@ func _reset(jinn_offset: Vector3) -> void:
 	jinn = Jinn.new()
 	jinn.ai_enabled = false
 	jinn.position = jinn_offset
+	# face the player (DS3 backstabs need its back turned)
+	var to_p := Vector3(-jinn_offset.x, 0, -jinn_offset.z)
+	if to_p.length() > 0.01:
+		jinn.rotation.y = atan2(-to_p.x, -to_p.z)
 	main.add_child(jinn)
 	await _frames(3)
 

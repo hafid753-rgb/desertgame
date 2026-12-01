@@ -16,6 +16,7 @@ const BUTTONS := {
 	"lock": {"label": "LOCK", "offset": Vector2(-185, 150), "r": 38.0, "color": Color(1, 1, 1), "top": true},
 	"element": {"label": "ELM", "offset": Vector2(-75, 150), "r": 38.0, "color": Color(1, 1, 1), "top": true},
 	"act": {"label": "ACT", "offset": Vector2(-455, -165), "r": 48.0, "color": Color(1.0, 0.85, 0.45)},
+	"sign": {"label": "FIRE", "offset": Vector2(-415, -330), "r": 46.0, "color": Color(1.0, 0.6, 0.35)},
 }
 const JOY_RADIUS := 90.0
 const TAP_MOVE := 14.0
@@ -104,6 +105,8 @@ func _button_radius(id: String) -> float:
 func _button_visible(id: String) -> bool:
 	if id == "act":
 		return player != null and player.current_interactable != null
+	if id == "element" and player != null and player.journey_mode:
+		return player.state == Player.State.SURF     # the boost, while riding
 	return true
 
 
@@ -254,9 +257,10 @@ func _draw_hud() -> void:
 	if player:
 		_bar(Vector2(30, 28), 300.0, player.hp / player.max_hp, Color(0.9, 0.3, 0.3), "HP")
 		_bar(Vector2(30, 58), 300.0 * player.max_stamina / 100.0, player.stamina / player.max_stamina, Color(0.45, 0.85, 0.4), "ST")
-		var ename: String = Combat.ELEMENT_NAMES[player.element]
-		_canvas.draw_rect(SPECIES_RECT, Color(0, 0, 0, 0.35))
-		_canvas.draw_string(_font, Vector2(30, 102), "%s  |  %s   >" % [str(player.species["name"]), ename], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Combat.ELEMENT_COLORS[player.element])
+		if not player.journey_mode:
+			var ename: String = Combat.ELEMENT_NAMES[player.element]
+			_canvas.draw_rect(SPECIES_RECT, Color(0, 0, 0, 0.35))
+			_canvas.draw_string(_font, Vector2(30, 102), "%s  |  %s   >" % [str(player.species["name"]), ename], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Combat.ELEMENT_COLORS[player.element])
 		if player.counter_window > 0.0:
 			_canvas.draw_string(_font, Vector2(30, 172), "COUNTER x1.5", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1, 0.95, 0.5))
 		# Stamina wheel beside the character while climbing/gliding (BOTW-style).
@@ -326,17 +330,28 @@ func _draw_hud() -> void:
 		var c := _button_center(id)
 		var r := _button_radius(id)
 		var col: Color = b["color"]
-		if id == "special" and player:
+		if id == "special" and player and not player.journey_mode:
 			col = Combat.ELEMENT_COLORS[player.element]
 		var pressed := GameInput.is_held(id)
 		_canvas.draw_circle(c, r, Color(0.05, 0.04, 0.06, 0.55 if pressed else 0.35))
 		if pressed:
 			_canvas.draw_circle(c, r, Color(col, 0.3))
 		_canvas.draw_arc(c, r, 0, TAU, 48, Color(col, 0.8), 3.0)
+		if id == "element" and player and player.journey_mode:
+			# cooldown ring
+			var cd := player.surf.boost_cd / SwordSurf.BOOST_COOLDOWN
+			if cd > 0.0:
+				_canvas.draw_arc(c, r + 5.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - cd), 48, Color(0.55, 0.95, 1.0, 0.9), 4.0)
 		var label: String = b["label"]
 		if player:
 			if id == "lock" and player.lock_target:
 				label = "UNLK"
+			elif player.journey_mode and id == "special":
+				label = "STEP" if player.state == Player.State.SURF else "SURF"
+			elif player.journey_mode and id == "dodge" and player.state == Player.State.SURF:
+				label = "BRAKE"
+			elif player.journey_mode and id == "element":
+				label = "BOOST"
 			elif id == "special" and player.is_airborne():
 				label = "GLIDE" if player.state == Player.State.AIR else "CLOSE"
 			elif id == "jump" and player.state == Player.State.CLIMB:

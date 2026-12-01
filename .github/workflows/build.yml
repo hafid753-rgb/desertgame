@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 env:
-  GODOT_VERSION: 4.6.3
+  GODOT_VERSION: 4.7.2
 
 jobs:
   build:
@@ -40,10 +40,17 @@ jobs:
       - name: Import project
         run: ~/godot/godot --headless --path . --import
 
-      - name: Combat tests
+      - name: Tests
         run: |
           ~/godot/godot --headless --path . --fixed-fps 60 res://tests/combat_test.tscn
           ~/godot/godot --headless --path . --fixed-fps 60 res://tests/village_test.tscn
+          ~/godot/godot --headless --path . --fixed-fps 60 res://tests/journey_test.tscn
+          ~/godot/godot --headless --path . --fixed-fps 60 res://tests/crawler_test.tscn
+          ~/godot/godot --headless --path . --fixed-fps 60 res://tests/light_test.tscn
+          ~/godot/godot --headless --path . --fixed-fps 60 res://tests/blade_test.tscn
+          ~/godot/godot --headless --path . --fixed-fps 60 res://tests/jinn_ai_test.tscn
+          ~/godot/godot --headless --path . --fixed-fps 60 res://tests/town_test.tscn
+          ~/godot/godot --headless --path . --fixed-fps 60 res://tests/locomotion_test.tscn
 
       - uses: actions/setup-java@v4
         with:
@@ -52,12 +59,25 @@ jobs:
 
       - name: Configure Android export
         run: |
-          mkdir -p ~/.local/share/godot/keystores
-          keytool -genkeypair -keystore ~/.local/share/godot/keystores/debug.keystore -storepass android \
-            -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
+          KS="$HOME/.local/share/godot/keystores/debug.keystore"
+          mkdir -p "$(dirname "$KS")"
+          # Godot's first headless launch (the import step) can already have
+          # created this debug keystore. Reuse it when it holds a usable
+          # androiddebugkey (store and key passwords "android"); only create
+          # (or replace) it when it is missing or unusable.
+          if [ -f "$KS" ] \
+             && keytool -list -keystore "$KS" -storepass android -alias androiddebugkey >/dev/null 2>&1 \
+             && keytool -certreq -keystore "$KS" -storepass android -alias androiddebugkey -keypass android -file /dev/null >/dev/null 2>&1; then
+            echo "Reusing existing debug keystore: $KS"
+          else
+            echo "Creating debug keystore: $KS"
+            rm -f "$KS"
+            keytool -genkeypair -keystore "$KS" -storepass android \
+              -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
           mkdir -p ~/.config/godot
-          cat > ~/.config/godot/editor_settings-4.6.tres <<EOF
+          cat > ~/.config/godot/editor_settings-4.7.tres <<EOF
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/android_sdk_path = "$ANDROID_HOME"
@@ -72,8 +92,12 @@ jobs:
           mkdir -p build
           ~/godot/godot --headless --path . --export-debug "Android" build/hafid-the-room.apk
           ls -la build
+          # fail loudly if no installable APK came out
+          test -s build/hafid-the-room.apk
+          unzip -l build/hafid-the-room.apk | grep -q "AndroidManifest.xml"
 
       - uses: actions/upload-artifact@v4
         with:
           name: hafid-the-room-apk
           path: build/hafid-the-room.apk
+          if-no-files-found: error

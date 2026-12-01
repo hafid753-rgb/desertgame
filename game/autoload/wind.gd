@@ -17,10 +17,33 @@ var turbulence := 0.3
 var time := 0.0
 ## Sheltered regions: [Vector3 centre, radius, factor 0..1].
 var shelters: Array = []
+## Guiding wind (after Ghost of Tsushima: one vector from the hero to the
+## goal, no fluid sim). While a guide is active the whole field swings to
+## blow from the boy toward the target and freshens, so grass, palms, dust
+## and the daraa all point the way. When it lapses the wind eases back.
+var guide_target := Vector3.INF
+var guide_time := 0.0
+var _home_dir := Vector2(0.92, 0.38)
+var _home_strength := 0.35
+const GUIDE_TURN := 0.9        # rad/s the wind swings
+const GUIDE_BOOST := 0.25
+
+
+func guide_to(target: Vector3, seconds: float) -> void:
+	if guide_target == Vector3.INF:
+		_home_dir = direction
+		_home_strength = strength
+	guide_target = target
+	guide_time = seconds
+
+
+func guiding() -> bool:
+	return guide_target != Vector3.INF
 
 
 func _process(delta: float) -> void:
 	time += delta
+	_tick_guide(delta)
 	var rs := RenderingServer
 	rs.global_shader_parameter_set("wind_time", time)
 	rs.global_shader_parameter_set("wind_dir", direction.normalized())
@@ -32,6 +55,29 @@ func _process(delta: float) -> void:
 	var p := get_tree().get_first_node_in_group("player") as Node3D
 	if p:
 		rs.global_shader_parameter_set("player_pos", p.global_position)
+
+
+func _tick_guide(delta: float) -> void:
+	if guide_target == Vector3.INF:
+		return
+	guide_time -= delta
+	var want := _home_dir
+	var want_s := _home_strength
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if guide_time > 0.0 and p:
+		var to := Vector2(guide_target.x - p.global_position.x, guide_target.z - p.global_position.z)
+		if to.length() > 4.0:
+			want = to.normalized()
+			want_s = _home_strength + GUIDE_BOOST
+		else:
+			guide_time = 0.0
+	var a := direction.angle_to(want)
+	direction = direction.normalized().rotated(clampf(a, -GUIDE_TURN * delta, GUIDE_TURN * delta))
+	strength = move_toward(strength, want_s, 0.3 * delta)
+	if guide_time <= 0.0 and absf(a) < 0.02 and absf(strength - _home_strength) < 0.01:
+		direction = _home_dir
+		strength = _home_strength
+		guide_target = Vector3.INF
 
 
 ## Gust envelope 0..1 at a world position (same maths as the shader).

@@ -1,130 +1,97 @@
-# Hafid — The Room
+# Hafid: North
 
-First playable prototype of **Hafid**, a Mauritanian fantasy action RPG.
-Two questions: **is touch combat fun, and does climbing and gliding feel good, on a cheap Android phone?**
+A boy wakes at the foot of a dune with an oversized takouba. His village is to
+the north. By day he reads the dunes, surfs the slip faces on the sword and
+crosses an empty ksar and the Adrar escarpment. At dusk the jinn announce
+themselves; at night they hunt. He has to reach the lantern at the oasis well
+and rest until dawn. Godot 4.7.2.
 
-A greybox Saharan courtyard with walkable walls, the Cat (switchable to Fennec and
-Lizard), and one shadow jinn with three telegraphed attacks that respawns 3 s after
-it is banished. Outside the open gate: dunes, a ruined wall, a 10 m pillar, and a
-20 m mesa that only the Lizard can climb in one go.
+## Start here: where things are
+
+| What | Where |
+| --- | --- |
+| **The latest game** | branch `claude/determined-mayer-cymfrr`, open as **draft pull request #1**. Not merged yet. |
+| `main` | the older release, v3.5.4 (the Room prototype and the first journey). Everything after it is in PR #1. |
+| Android build | `releases/hafid-the-room-3.5.4.apk` (old). CI builds a fresh APK for every push: GitHub, *Actions*, latest run, *Artifacts*. |
+| Videos | `media/videos/`. Only a few older clips are tracked; new reels are made locally and sent separately. |
+
+Your three repositories:
+
+| Repository | What it is |
+| --- | --- |
+| **desertgame** (this one) | the game: the journey North, the boy, the jinn, combat |
+| **desert-drive** | the top-down desert driving prototype, split out of this repo |
+| **desert-game** | empty (a README from "Initial commit"); nothing uses it |
 
 ## Run it
 
-- **Phone:** install `hafid-the-room.apk` (Android 7.0 or newer; allow "install unknown apps").
-- **PC:** open this folder in Godot **4.6.3** and press F5.
-- **Tests:** `godot --headless --path . --fixed-fps 60 res://tests/combat_test.tscn` (45 checks: combat, traversal, species, menu; exit code 0 = pass).
-- **Elements:** Wind and Fire remain the existing attacks. **Water/Ice** chills
-  jinn and creates a short frontal ice barrier. **Earth** restores HP and
-  reduces incoming damage during elemental defense. Element selection cycles
-  Wind → Fire → Water/Ice → Earth; the other two mobility moves are greybox
-  placeholders until we implement actual equipment and terrain interactions.
-- **Characters:** `pip install bpy` then `python tools/blender/build_characters.py` rebuilds
-  `game/art/characters/*.glb` (Cat, Fennec, Lizard in their daraas, the masked jinn, sword and shield).
-  Render a lineup with `godot --path . res://tools/portrait.tscn`.
-- **Sounds:** `python3 tools/gen_sfx.py` regenerates `game/audio/*.wav` (original, procedurally generated).
-- **Screenshots:** `godot --path . res://tools/screenshot.tscn` → `user://shots/`.
+- **PC:** open this folder in Godot **4.7.2** and press F5. The main scene is
+  `res://game/journey/journey.tscn`. Options after `--`: `time=0.72` (time of
+  day), `spawn=ksar|escarpment|north|oasis`, `daylen=300`, `nojinn`.
+- **Phone:** install the APK (Android 7+, allow "install unknown apps").
+- **Controls:** WASD / left stick to move, right mouse / right stick for the
+  camera. J / X attack (hold for heavy), K / B dodge (hold to block; start the
+  block just before a hit to parry), Tab / LB lock-on, Shift / RB surf on the
+  sword, Space / A jump, E / Y interact at a well. The full table is in
+  [docs/THE_ROOM.md](docs/THE_ROOM.md).
 
-## Controls
+## The boy
 
-| Touch | Keyboard / mouse | Gamepad | Action |
-| --- | --- | --- | --- |
-| Left side: floating joystick | WASD | Left stick | Move (push fully for 0.5 s = sprint) |
-| Right side: swipe | Right-mouse drag | Right stick | Camera |
-| Tap a jinn on screen / LOCK | Tab | LB | Lock-on (Q / R3 cycles) |
-| ATK tap | J / left click | X | Combo (3 hits) |
-| ATK hold | hold J | hold X | Heavy strike on release |
-| DGE tap | K / Space | B | Dodge (direction of stick; backstep if neutral) |
-| DGE hold | hold K | hold B | Block. Starting the block ≤150 ms before a hit = **PARRY** |
-| SPC hold | hold L / Shift | RB | Charge element: tier I 0.35 s, II 0.8 s, III 1.4 s |
-| SPC held + ATK | | | Elemental attack (Wind gust or Fire strike) |
-| SPC held + DGE | | | Elemental mobility (wind dash / fire burst) |
-| DGE held + tap SPC | | | Elemental defense (wind deflect / fire riposte) |
-| ELM (top right) | E | Y | Cycle Wind → Fire → Water/Ice → Earth (out of combat) |
-| JMP | Space | A | Jump. On a wall: LEAP off |
-| Push into a wall | push W into a wall | push stick | Climb (uses stamina; reach the top to mantle) |
-| DGE while climbing | | | DROP (let go) |
-| SPC tap in the air | | | Open the daraa and glide; tap again (or JMP) to close |
-| Tap species label | 1 | Back | Cat → Fennec → Lizard |
-| II (top right) | Esc / P | Start | Pause: left-handed layout, button size, sound, session stats |
+Built from the owner's drawings and reference photos and rebuilt in Blender by
+script, so nothing is hand-edited:
 
-Release SPC without pressing anything = cancel, no stamina cost.
-Falling faster than 17 m/s (about a 6 m drop) hurts; glide to land safely.
+- `python tools/blender/build_boy2.py` builds `game/art/boy/boy2.glb`: body,
+  painted face (eyes over the litham), hawli, daraa, baldric and sandals.
+- `python tools/blender/build_takouba.py` builds the sword and scabbard.
+- In the game (`game/actors/boy/`), the clips are layered with:
+  - inertialized transitions (no blends that float);
+  - feet planted, pinned and flat on the sand, with the pelvis dropping to keep them in reach;
+  - directional gaits (side steps, walking backward) that turn the legs while the chest stays on the target;
+  - the body's weight and lean, and a gaze that brings the torso into wide turns;
+  - two hands on the grip;
+  - the sand stopping the blade.
 
-## Characters
+  Research notes are in [docs/COMBAT_STUDY.md](docs/COMBAT_STUDY.md) and [docs/RESEARCH.md](docs/RESEARCH.md).
+- Animations: the souls-like library (CC0) and Quaternius' Universal Animation
+  Library 2 (CC0). Licences for everything are in [LICENSES.md](LICENSES.md).
 
-Boxy, Rayman-style adventurers: rounded-box heads, long daraa robes, floating
-paws and leather boots, all generated by `tools/blender/build_characters.py`.
-Each paw has five poses, picked from what the character is doing:
+## Tests
 
-| Pose | When |
-| --- | --- |
-| open | walking, idle, climbing, gliding, casting |
-| fist | sprinting, dodging, unarmed attacks |
-| grip | holding the sword (it is drawn near jinn or in a fight, sheathed on the back after 5 s of calm) |
-| thumbs_up | emote after banishing a jinn |
-| peace | emote when claiming a village or switching species |
-
-## Species
-
-| | Cat | Fennec | Lizard |
-| --- | --- | --- | --- |
-| Run speed | 1.15× | 1.0× | 0.9× |
-| Climb speed | 1.3× | 1.0× | 0.8× |
-| Stamina | 70 | 100 | 140 |
-| Height climbed on a full bar (measured in tests) | 15.5 m | 16.8 m | 20 m mesa topped |
-Parry or perfect dodge = 1 s counter window (x1.5 damage); a staggered jinn takes x1.25.
-
-## Reading the jinn
-
-| Eyes | Attack | Telegraph | Answer |
-| --- | --- | --- | --- |
-| Orange + rising whine | Swipe (arc in front) | 0.6 s | Parry, or dodge sideways |
-| Red + pulsing growl | Lunge (dashes at you) | 0.9 s, pulls back | Dodge late for a perfect dodge |
-| Violet + swelling ring + deep rumble | Smoke burst (3.4 m ring) | 1.2 s | Get out, or dodge through it |
-
-Each attack has its own sound, so it can be read by ear as well as by colour.
-
-## Layout
+Each suite runs headless and exits with 0 when it passes. Use a display
+(`xvfb-run`) when running them locally; under a slow headless run a few
+timing checks can fail.
 
 ```
-game/
-  autoload/   game_input.gd (one input path for touch/keys/pad), perf_logger.gd (CSV per second),
-              juice.gd (sound, hit-stop, shake), settings.gd (saved options)
-  audio/      generated placeholder sound effects
-  art/        character .glb files + CharacterArt loader
-  shaders/    toon (cel + rim + spec, vertex colours), outline (inverted hull)
-  actors/     player/ (rules, species, placeholder model)  jinn/ (AI, smoke shader)
-  camera/     orbit + lock-on rig
-  combat/     shared rules (Combat), effects (Fx)
-  input/      touch HUD
-  world/      greybox courtyard
-tests/        headless combat acceptance tests
-tools/        screenshot capture
-docs/         ADRs, playtest protocol
+godot --path . --fixed-fps 60 res://tests/<name>_test.tscn
 ```
 
-Combat rules sit in `player.gd` / `jinn.gd` with no rendering dependencies,
-so they can move to a headless server in Phase 3.
+| Suite | Checks | Covers |
+| --- | --- | --- |
+| combat | 132 | rules, hitstop, parry, guard counter |
+| journey | 56 | terrain, surf, day/night, footprints, blade on walls and sand |
+| blade | 37 | grip, swing plane, two hands, ground stops the blade |
+| locomotion | 24 | foot locking, cadence, posture, flat soles, lean |
+| village / town / crawler / light / jinn_ai | 29 / 14 / 13 / 16 / 10 | world and enemies |
+| body | 43 | the five pillars: skeleton, locomotion, upper body, feet, weapon (not in CI) |
 
-## Performance log
-
-Every second the game appends a row to `user://perf_<timestamp>.csv`
-(FPS, p95/p99 frame time, draw calls, memory, input-to-action latency).
-On Android that is `/data/data/dev.overcode.hafid/files/`; the same numbers show live at the bottom of the screen.
+CI (`.github/workflows/build.yml`) runs every suite except `body`, then builds the APK.
 
 ## Status
 
-Prototype v0.3 (elemental expansion). Placeholder art and generated sounds.
-No networking, terrain streaming, village, player equipment system or Jinn King yet.
-Ice-slide and earth-wave bursts in this build are NOT the final gear-gated
-traversal system: skis/board, fire shoes and special daraa need real equipment
-and ground-material detection. Earth healing is self-only until allies exist.
+The body audit (`tests/body_test.gd`) still has three open items:
 
-This package was modified without a Godot runtime in the build environment:
-Python-based source checks completed, but **the Godot integration suite and Android
-build are NOT verified**. Run the headless tests and playtest on a real device
-before treating these changes as working gameplay.
+- The left hand slips off the grip in two of the souls-like attacks.
+- In the first attack the blade passes into his head (about 6 cm).
+- On a slope only one sole tilts with the ground.
 
+## Folders
 
-## v0.4 research prototype additions
-See `docs/implementation-v0.4.md` for the spectral jinn, Zelda-style lock-on indicator, Journey-like sand and physics props. Godot runtime checks are pending.
+```
+game/        the game: actors (boy, jinn, player), journey, combat, shaders, world
+tools/       builders (Blender, terrain bake) and capture scenes (reels, portraits)
+tests/       the suites above
+docs/        research, plans, ADRs; docs/THE_ROOM.md for the first prototype
+media/       stills and videos
+releases/    APKs
+addons/      third-party Godot add-ons
+```

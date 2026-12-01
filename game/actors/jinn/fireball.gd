@@ -31,68 +31,141 @@ static func spawn(parent: Node, at: Vector3, direction: Vector3, attack: Diction
 	return f
 
 
+## Smokeless fire (fire_ball.gdshader): colour from temperature, no smoke
+## below the Draper point, a tail along the relative wind bent up by
+## buoyancy. Rise speed of the hot gas (Froude): u = sqrt(g L dT / T_air)
+## with L = the ball's diameter, dT = T_GAS - T_AIR.
+const RADIUS := 0.3
+const T_GAS := 1900.0
+const T_AIR := 310.0
+const T_CORE := 2250.0
+var _fire: MeshInstance3D
+var _fire_mat: ShaderMaterial
+var _core: MeshInstance3D
+var _noise := FastNoiseLite.new()
+
+
+static func buoyant_rise(diameter: float) -> float:
+	return sqrt(9.8 * diameter * (T_GAS - T_AIR) / T_AIR)
+
+
+## Direction the flame streams: the air relative to the ball (-velocity)
+## plus the buoyant rise.
+static func tail_dir(velocity: Vector3, diameter: float) -> Vector3:
+	return (-velocity + Vector3.UP * buoyant_rise(diameter)).normalized()
+
+
+static func ember_ramp(t_start: float, life: float, tau: float) -> Gradient:
+	var g := Gradient.new()
+	var n := 8
+	var pts := PackedFloat32Array()
+	var cols := PackedColorArray()
+	for i in n:
+		var f := float(i) / float(n - 1)
+		var t := Blackbody.cooled(t_start, T_AIR, f * life, tau)
+		var c := Blackbody.color(t)
+		var b := pow(Blackbody.luminance(t) / Blackbody.luminance(t_start), 0.3)
+		pts.append(f)
+		cols.append(Color(c.r * b, c.g * b, c.b * b, smoothstep(798.0, 950.0, t)))
+	g.offsets = pts
+	g.colors = cols
+	return g
+
+
 func _ready() -> void:
-	var core := MeshInstance3D.new()
+	add_to_group("fireball")
+	_noise.frequency = 3.0
+	_noise.seed = randi()
+	var ramp := Blackbody.ramp_texture(700.0, 2400.0, 1900.0)
+	_fire = MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = 0.2
-	sm.height = 0.4
-	sm.radial_segments = 12
-	sm.rings = 6
-	core.mesh = sm
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 24
+	sm.rings = 14
+	_fire.mesh = sm
+	_fire_mat = ShaderMaterial.new()
+	_fire_mat.shader = preload("res://game/shaders/fire_ball.gdshader")
+	_fire_mat.set_shader_parameter("ramp", ramp)
+	_fire_mat.set_shader_parameter("t_core", T_CORE)
+	_fire_mat.set_shader_parameter("seed", randf() * 50.0)
+	_fire_mat.set_shader_parameter("flow", SPEED / RADIUS * 0.3)
+	_fire.material_override = _fire_mat
+	_fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fire.top_level = true
+	add_child(_fire)
+	# the nucleus: the hottest gas, small and steady
+	_core = MeshInstance3D.new()
+	var cs := SphereMesh.new()
+	cs.radius = RADIUS * 0.42
+	cs.height = RADIUS * 0.84
+	cs.radial_segments = 12
+	cs.rings = 6
+	_core.mesh = cs
 	var cm := StandardMaterial3D.new()
 	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cm.albedo_color = Color(1.0, 0.92, 0.6)
-	core.material_override = cm
-	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(core)
-	var halo := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(1.2, 1.2)
-	halo.mesh = q
-	var hm := StandardMaterial3D.new()
-	hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	hm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	hm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	hm.albedo_texture = JinnLook.glow_texture()
-	hm.albedo_color = Color(1.0, 0.45, 0.12)
-	halo.material_override = hm
-	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(halo)
+	var hot := Blackbody.color(2600.0)
+	cm.albedo_color = Color(hot.r, hot.g, hot.b).lerp(Color.WHITE, 0.35)
+	_core.material_override = cm
+	_core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_core)
+	# embers: thrown off the surface, they keep a little of the ball's
+	# motion (drag), fall slowly and cool by Newton's law until they pass
+	# the Draper point and vanish (no smoke, no ash)
 	_trail = CPUParticles3D.new()
 	var pq := QuadMesh.new()
-	pq.size = Vector2(0.45, 0.45)
-	# Phase 4: pixel-art flame puffs (world-texel discs, dithered fade)
-	var pm := ShaderMaterial.new()
-	pm.shader = preload("res://game/shaders/dust_dither.gdshader")
-	pm.set_shader_parameter("lit", Color(1.0, 0.96, 0.72))
-	pm.set_shader_parameter("shade", Color(1.0, 0.52, 0.22))
-	pm.set_shader_parameter("quad_size", 0.45)
+	pq.size = Vector2(0.07, 0.07)
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	pm.vertex_color_use_as_albedo = true
+	pm.albedo_texture = JinnLook.glow_texture()
 	pq.material = pm
 	_trail.mesh = pq
-	_trail.amount = 24
-	_trail.lifetime = 0.45
+	_trail.amount = 46
+	_trail.lifetime = 0.7
 	_trail.local_coords = false
+	_trail.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE_SURFACE
+	_trail.emission_sphere_radius = RADIUS * 0.8
 	_trail.spread = 180.0
-	_trail.initial_velocity_min = 0.2
-	_trail.initial_velocity_max = 0.8
-	_trail.gravity = Vector3(0, 1.2, 0)
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 0.85, 0.4, 0.9))
-	ramp.set_color(1, Color(0.4, 0.05, 0.02, 0.0))
-	ramp.add_point(0.4, Color(1.0, 0.35, 0.08, 0.6))
-	_trail.color_ramp = ramp
-	var shrink := Curve.new()
-	shrink.add_point(Vector2(0, 1.0))
-	shrink.add_point(Vector2(1, 0.2))
-	_trail.scale_amount_curve = shrink
+	_trail.initial_velocity_min = 0.4
+	_trail.initial_velocity_max = 2.6
+	_trail.gravity = Vector3(0, -2.5, 0)
+	_trail.damping_min = 1.0
+	_trail.damping_max = 2.5
+	_trail.scale_amount_min = 0.5
+	_trail.scale_amount_max = 1.3
+	_trail.color_ramp = ember_ramp(T_GAS, 0.7, 0.3)
 	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_trail)
 	_light = OmniLight3D.new()
-	_light.light_color = Color(1.0, 0.55, 0.2)
-	_light.light_energy = 1.4
-	_light.omni_range = 4.0
+	_light.light_color = Blackbody.color(T_GAS)
+	_light.light_energy = 1.6
+	_light.omni_range = 5.0
+	_light.omni_attenuation = 2.0
 	add_child(_light)
+	_orient()
+
+
+## The flame mesh: +Z down the tail, scaled to the ball.
+func _orient() -> void:
+	var td := tail_dir(dir * SPEED, RADIUS * 2.0 * scale.x)
+	var up := Vector3.UP if absf(td.dot(Vector3.UP)) < 0.98 else Vector3.RIGHT
+	var bz := td
+	var bx := up.cross(bz).normalized()
+	var by := bz.cross(bx)
+	var r := RADIUS * scale.x
+	_fire.global_transform = Transform3D(Basis(bx, by, bz).scaled(Vector3(r, r, r)), global_position)
+
+
+func _process(_delta: float) -> void:
+	if _done or _fire == null:
+		return
+	_orient()
+	# flicker: the light follows the turbulent burning rate, not a sine
+	_light.light_energy = 1.6 + 0.5 * _noise.get_noise_1d(_t * 6.0)
 
 
 func _physics_process(delta: float) -> void:
@@ -123,7 +196,7 @@ func _physics_process(delta: float) -> void:
 
 func _explode() -> void:
 	_done = true
-	Fx.burst(fx_parent, global_position, Color(1.0, 0.5, 0.15, 0.8), 1.3, 0.3)
+	FireBurst.spawn(fx_parent, global_position, scale.x)
 	Fx.ring(fx_parent, global_position - Vector3(0, 0.6, 0), Color(1.0, 0.6, 0.2, 0.5), 1.4, 0.3)
 	Juice.play("fire", global_position)
 	queue_free()

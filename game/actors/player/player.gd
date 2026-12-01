@@ -14,8 +14,10 @@ signal health_changed(hp: float, max_hp: float)
 signal stamina_changed(stamina: float, max_stamina: float)
 signal announced(text: String, color: Color)
 signal died
+## Journey: "act" with nothing to interact with = stop and read the sky.
+signal read_sky
 
-enum State { MOVE, ATTACK, HEAVY_CHARGE, GUARD, DODGE, CAST, MOBILITY, DEFENSE, HITSTUN, DEAD, AIR, CLIMB, MANTLE, GLIDE, SURF }
+enum State { MOVE, ATTACK, HEAVY_CHARGE, GUARD, DODGE, CAST, MOBILITY, DEFENSE, HITSTUN, DEAD, AIR, CLIMB, MANTLE, GLIDE, SURF, SIGN }
 
 const GRAVITY := 24.0
 const BASE_SPEED := 4.6
@@ -23,7 +25,7 @@ const SPRINT_MULT := 1.55
 const SPRINT_DELAY := 0.5
 const SPRINT_COST := 14.0
 const BASE_STAMINA := 100.0
-const STAMINA_REGEN := 34.0
+const STAMINA_REGEN := 45.0        # DS3: 45 per second
 const STAMINA_DELAY := 0.7
 const INPUT_BUFFER := 0.10
 const TAP_MAX := 0.18
@@ -34,15 +36,32 @@ const PERFECT_DODGE_WINDOW := 0.22
 const COUNTER_TIME := 1.0
 const DODGE_TIME := 0.42
 const DODGE_SPEED := 9.0
-const DODGE_COST := 20.0
+const DODGE_COST := 18.0
 const IFRAME_START := 0.03
-const IFRAME_END := 0.32
+const IFRAME_END := 0.43            # DS3: a roll grants 12 i-frames = 0.4 s
+## DS3 stamina: 1 point is enough to act; an action may drive it to -60, and
+## you cannot act again until it is back above 0 (same regen rate).
+const STAMINA_FLOOR := -60.0
+## DS3: hits landed during the enemy's active frames do +30%.
+const COUNTER_HIT := 1.3
+## Critical attacks (DS3 ripostes / backstabs). The sheet gives the mechanism
+## (a weapon-specific critical multiplier), not one number: ~3x the heavy
+## blow for a riposte and ~2.5x for a backstab (straight-sword class).
+const RIPOSTE: Dictionary = {"windup": 0.28, "active": 0.14, "recovery": 0.62, "damage": 96.0, "range": 2.8, "arc": 360.0, "cost": 0.0, "lunge": 2.0, "stagger": 2}
+const BACKSTAB: Dictionary = {"windup": 0.24, "active": 0.14, "recovery": 0.55, "damage": 80.0, "range": 2.0, "arc": 360.0, "cost": 0.0, "lunge": 1.5, "stagger": 2}
+const RIPOSTE_RANGE := 2.6
+const BACKSTAB_RANGE := 1.7
 const LOCK_RANGE := 18.0
 const VERTICAL_REACH := 1.8
 
 # Traversal
 const JUMP_VELOCITY := 7.2
 const COYOTE_TIME := 0.12
+## Jump pressed this long before touching down still jumps on the landing
+## frame (Celeste-style jump buffer; pairs with coyote time).
+const JUMP_BUFFER := 0.13
+## Holding jump near the apex (|vy| below this) halves gravity (Celeste).
+const APEX_BAND := 2.2
 const AIR_CONTROL := 0.7
 const CLIMB_SPEED := 1.7
 const CLIMB_COST := 10.0
@@ -63,16 +82,59 @@ const SURF_MAX := 21.0
 const SURF_FRICTION := 0.22
 const SURF_STEER := 2.2
 
+## Attack timeline (docs/COMBAT_PLAN.md). Every attack is one record and the
+## single source of truth: phases in seconds (windup -> active -> recovery),
+## when the combo may continue (combo_open, fraction of recovery), when a roll
+## may cancel it (cancel_open), how fast he may still turn in each phase
+## (turn: deg/s for [anticipation, windup, active, recovery]), the stamina, the
+## motion value (mv), posture damage, root motion (metres travelled through
+## windup + active) and the hyperarmour window (seconds into the attack).
+## Timing anchor: Dark Souls III's own animation data (heyobi/ds3-frame-dps):
+## a chained straight-sword R1 cycles in 0.633 s, a greatsword's in ~1.02 s;
+## the oversized takouba sits between them (~0.8 s per light attack).
 const COMBO: Array[Dictionary] = [
-	{"windup": 0.10, "active": 0.10, "recovery": 0.26, "damage": 10.0, "range": 2.3, "arc": 110.0, "cost": 7.0, "lunge": 2.5, "stagger": 0},
-	# stab: narrow, long reach, deep lunge
-	{"windup": 0.10, "active": 0.10, "recovery": 0.28, "damage": 11.0, "range": 3.2, "arc": 50.0, "cost": 7.0, "lunge": 4.5, "stagger": 0},
-	# spinning sweep finisher: hits all around
-	{"windup": 0.16, "active": 0.14, "recovery": 0.42, "damage": 18.0, "range": 2.7, "arc": 360.0, "cost": 10.0, "lunge": 2.5, "stagger": 1},
+	# horizontal sweep
+	{"windup": 0.28, "active": 0.14, "recovery": 0.36, "damage": 10.0, "range": 2.3, "arc": 110.0, "cost": 16.0,
+		"root": 0.45, "combo_open": 0.45, "cancel_open": 0.5, "turn": [540.0, 240.0, 45.0, 120.0],
+		"mv": 1.0, "posture": 1.0, "hyper": [], "lunge": 0.0, "stagger": 0},
+	# thrust: narrow, long reach
+	{"windup": 0.30, "active": 0.10, "recovery": 0.45, "damage": 11.0, "range": 3.2, "arc": 50.0, "cost": 18.0, "thrust": true,
+		"root": 0.7, "combo_open": 0.45, "cancel_open": 0.5, "turn": [540.0, 200.0, 30.0, 120.0],
+		"mv": 1.15, "posture": 1.2, "hyper": [], "lunge": 0.0, "stagger": 0},
+	# spinning cut
+	{"windup": 0.32, "active": 0.16, "recovery": 0.50, "damage": 18.0, "range": 2.7, "arc": 360.0, "cost": 20.0,
+		"root": 0.4, "combo_open": 0.5, "cancel_open": 0.55, "turn": [480.0, 180.0, 60.0, 100.0],
+		"mv": 1.2, "posture": 1.5, "hyper": [], "lunge": 0.0, "stagger": 1},
 ]
-const HEAVY_ATTACK: Dictionary = {"windup": 0.22, "active": 0.14, "recovery": 0.5, "damage": 32.0, "range": 2.8, "arc": 160.0, "cost": 18.0, "lunge": 5.0, "stagger": 2}
+# overhead heavy: long readable windup, hyperarmour through the swing
+const HEAVY_ATTACK: Dictionary = {"windup": 0.55, "active": 0.18, "recovery": 0.62, "damage": 32.0, "range": 2.8, "arc": 160.0,
+	"cost": 30.0, "root": 0.8, "combo_open": 1.0, "cancel_open": 0.6, "turn": [360.0, 150.0, 20.0, 90.0],
+	"mv": 1.7, "posture": 2.5, "hyper": [0.15, 0.75], "lunge": 0.0, "stagger": 2}
+# Guard counter (Elden Ring): right after a block, the attack button answers
+# with a fast heavy from the guard. It is the block's reward: short windup
+# (the guard was the anticipation), hyperarmour through the windup, and the
+# heaviest posture damage of any normal attack, so a counter or two breaks a
+# stance and opens a riposte. Window: 0.6 s after the block.
+const GUARD_COUNTER_WINDOW := 0.6
+const GUARD_COUNTER: Dictionary = {"windup": 0.30, "active": 0.18, "recovery": 0.58, "damage": 26.0, "range": 2.8, "arc": 160.0,
+	"cost": 20.0, "root": 0.9, "combo_open": 1.0, "cancel_open": 0.6, "turn": [600.0, 300.0, 20.0, 90.0],
+	"mv": 1.5, "posture": 3.4, "hyper": [0.0, 0.9], "lunge": 0.0, "stagger": 2, "guard_counter": true}
+# a fully charged heavy: the charge was the anticipation, so a short windup
+const CHARGED_HEAVY_T := 0.6
+const CHARGED_EXTRA_COST := 10.0
+const CHARGED_MV := 2.6
 
 @export var species_id: String = "cat"
+## Journey mode (the Mauritanian Sahara single-player demo): the boy model,
+## sword surfing on SPECIAL, braking on DODGE, a heavier two-handed sword,
+## no elements, no species switching, no daraa glide. Off = "The Room".
+@export var journey_mode: bool = false
+var surf := SwordSurf.new()
+var air_on_board := false
+## Scripted moments (drinking at a well, resting): the body holds still and
+## plays busy_anim until busy_until.
+var busy_until := -1.0
+var busy_anim := ""
 
 var species: Dictionary
 var max_hp: float = 100.0
@@ -96,6 +158,7 @@ var attack_held: bool = false
 var attack_press_time: float = -10.0
 var buffered_attack_t: float = -10.0
 var buffered_dodge_t: float = -10.0
+var buffered_jump_t: float = -10.0
 
 var dodge_held: bool = false
 var guard_start: float = -10.0
@@ -139,6 +202,18 @@ var wall_push_time: float = 0.0
 var regrab_at: float = 0.0
 var climb_normal: Vector3 = Vector3.BACK
 var climb_velocity: Vector3 = Vector3.ZERO
+## Climbing on something that moves (Shadow of the Colossus: the walker jinn
+## is a level): the boy is carried by the body's motion each frame.
+var climb_carrier: Node3D = null
+## The jinn a riposte / backstab is aimed at (only it takes the critical).
+var critical_target: Node3D = null
+var _carrier_xf := Transform3D.IDENTITY
+var _stab_cd := 0.0
+var _carrier_vel := Vector3.ZERO
+const WALL_KICK_REACH := 0.95
+const STAB_COST := 9.0
+const STAB_DAMAGE := 26.0
+const STAB_POSTURE := 22.0
 var mantle_from: Vector3 = Vector3.ZERO
 var mantle_to: Vector3 = Vector3.ZERO
 var air_horizontal: Vector3 = Vector3.ZERO
@@ -160,7 +235,7 @@ var current_interactable: Interactable = null
 
 var camera_rig: CameraRig
 var lock_target: Node3D = null
-var model: CreatureModel
+var model: Node3D   # CreatureModel ("The Room") or BoyModel (journey)
 var fx_parent: Node
 
 ## Session stats for the playtest report and the pause screen.
@@ -199,13 +274,18 @@ func set_species(id: String) -> void:
 	climb_mult = float(species["climb"])
 	if model:
 		model.queue_free()
-	model = CreatureModel.new()
+	model = BoyModel.new() if journey_mode else CreatureModel.new()
 	add_child(model)
 	model.build(species)
+	if model is BoyModel:
+		# where the jinn's limbs can land (same swept system as the blade)
+		hurtboxes = Hurtbox.add_to_skeleton(self, (model as BoyModel).skel, BOY_HURTBOXES)
 	stamina_changed.emit(stamina, max_stamina)
 
 
 func next_species() -> void:
+	if journey_mode:
+		return
 	var ids: Array = Species.DATA.keys()
 	set_species(ids[(ids.find(species_id) + 1) % ids.size()])
 	announced.emit(str(species["name"]), species["fur"])
@@ -244,6 +324,8 @@ func is_charging() -> bool:
 
 
 func is_invulnerable() -> bool:
+	if state == State.ATTACK and critical_target != null:
+		return true             # DS: ripostes and backstabs cannot be interrupted
 	if state == State.DODGE:
 		return state_time >= IFRAME_START and state_time <= IFRAME_END
 	if state == State.MOBILITY:
@@ -260,6 +342,8 @@ func state_name() -> String:
 
 
 func respawn() -> void:
+	air_on_board = false
+	busy_until = -1.0
 	hp = max_hp
 	stamina = max_stamina
 	global_position = spawn_point
@@ -320,6 +404,8 @@ func receive_attack(atk: Dictionary, attacker: Node3D) -> String:
 			stats["parries"] += 1
 			announced.emit("PARRY!", Color(1.0, 0.95, 0.5))
 			Fx.burst(fx_parent, global_position + _forward() * 0.6 + Vector3(0, 0.8, 0), Color(1, 0.95, 0.6, 0.9), 1.2, 0.2)
+			if journey_mode:
+				SlashFx.parry(fx_parent, global_position + _forward() * 0.7 + Vector3(0, 1.1, 0), _forward())
 			Juice.play("parry", global_position)
 			Juice.hitstop(0.12)
 			Juice.shake(0.3)
@@ -328,6 +414,7 @@ func receive_attack(atk: Dictionary, attacker: Node3D) -> String:
 		if stamina >= cost:
 			_spend(cost)
 			stats["blocks"] += 1
+			guard_counter_until = now + GUARD_COUNTER_WINDOW
 			knock_velocity = -to_attacker * 2.5
 			Fx.burst(fx_parent, global_position + _forward() * 0.5 + Vector3(0, 0.8, 0), Color(1, 1, 1, 0.6), 0.6, 0.15)
 			Juice.play("block", global_position)
@@ -338,6 +425,10 @@ func receive_attack(atk: Dictionary, attacker: Node3D) -> String:
 		announced.emit("GUARD BROKEN", Color(1, 0.5, 0.4))
 		return "guard_break"
 
+	if in_hyperarmour():
+		# hyperarmour: the blow lands but does not interrupt the swing
+		_take_damage(dmg, -to_attacker * 0.3, 0.0)
+		return "hyperarmour"
 	_take_damage(dmg, -to_attacker * float(atk.get("knockback", 3.0)), float(atk.get("stun", 0.4)))
 	return "hit"
 
@@ -348,6 +439,26 @@ func toggle_lock() -> void:
 		return
 	var cands := _lock_candidates()
 	_set_lock(cands[0] if not cands.is_empty() else null)
+
+
+## Lock onto the nearest other candidate on one side of the screen
+## (side = -1 left, +1 right), from a stick flick or a swipe.
+func switch_target(side: float) -> void:
+	if camera_rig == null or lock_target == null:
+		return
+	var cam := camera_rig.camera
+	var cur_x := cam.unproject_position(lock_target.global_position).x
+	var best: Node3D = null
+	var best_dx := 1e9
+	for c in _lock_candidates():
+		if c == lock_target or cam.is_position_behind(c.global_position):
+			continue
+		var dx: float = (cam.unproject_position(c.global_position).x - cur_x) * side
+		if dx > 4.0 and dx < best_dx:
+			best_dx = dx
+			best = c
+	if best:
+		_set_lock(best)
 
 
 func cycle_target() -> void:
@@ -391,6 +502,7 @@ func _physics_process(delta: float) -> void:
 	now += delta
 	state_time += delta
 	counter_window = maxf(0.0, counter_window - delta)
+	sign_cd = maxf(0.0, sign_cd - delta)
 	element_cooldown = maxf(0.0, element_cooldown - delta)
 	if lock_target and (not is_instance_valid(lock_target) or lock_target.is_dead()):
 		_set_lock(null)
@@ -398,6 +510,13 @@ func _physics_process(delta: float) -> void:
 		last_floor_time = now
 
 	current_interactable = _find_interactable()
+	if now < busy_until:
+		GameInput.consume_events()
+		velocity = Vector3(0, minf(velocity.y, 0.0) - GRAVITY * delta, 0)
+		move_and_slide()
+		_tick_stamina(delta)
+		model.animate(delta, {"state": busy_anim, "move": 0.0, "vel": Vector3.ZERO})
+		return
 	for e in GameInput.consume_events():
 		_handle_input(e)
 
@@ -419,6 +538,8 @@ func _physics_process(delta: float) -> void:
 			horizontal = _tick_dodge()
 		State.CAST:
 			horizontal = _tick_cast(delta)
+		State.SIGN:
+			horizontal = _tick_sign(delta)
 		State.MOBILITY:
 			horizontal = _tick_mobility()
 		State.DEFENSE:
@@ -434,8 +555,9 @@ func _physics_process(delta: float) -> void:
 		State.GLIDE:
 			horizontal = _tick_glide(delta)
 		State.SURF:
-			horizontal = _tick_surf(delta)
+			horizontal = _tick_sword_surf(delta) if journey_mode else _tick_surf(delta)
 		State.CLIMB:
+			_carry_climb()
 			_tick_climb(delta)
 		State.MANTLE:
 			_tick_mantle()
@@ -450,14 +572,25 @@ func _physics_process(delta: float) -> void:
 		velocity.x = horizontal.x + knock_velocity.x
 		velocity.z = horizontal.z + knock_velocity.z
 		if jump_requested:
-			velocity.y = JUMP_VELOCITY + (maxf(surf_vy, 0.0) if air_from_surf else 0.0)
+			if air_on_board:
+				velocity.y = JUMP_VELOCITY * 0.75 + maxf(surf.vy, 0.0)
+			else:
+				velocity.y = JUMP_VELOCITY + (maxf(surf_vy, 0.0) if air_from_surf else 0.0)
 			jump_requested = false
+		elif state == State.SURF and hovering():
+			velocity.y = _hover_vy
+		elif state == State.SURF and journey_mode and is_on_floor():
+			velocity.y = surf.vy
 		elif state == State.SURF and is_on_floor():
 			velocity.y = surf_vy          # follow the slope; at a lip we fly on
 		elif is_on_floor() and velocity.y <= 0.0:
 			velocity.y = -0.5
 		else:
-			velocity.y -= GRAVITY * delta
+			var g := SwordSurf.AIR_G if air_on_board else GRAVITY
+			# Celeste: holding jump, the top of the jump hangs at half gravity
+			if state == State.AIR and not air_on_board and absf(velocity.y) < APEX_BAND and GameInput.is_held("jump"):
+				g *= 0.5
+			velocity.y -= g * delta
 			if state == State.GLIDE:
 				velocity.y = maxf(velocity.y, -GLIDE_FALL)
 	var was_airborne := is_airborne()
@@ -467,6 +600,8 @@ func _physics_process(delta: float) -> void:
 		respawn()
 	if was_airborne and is_on_floor() and state_time > 0.05:
 		_land(fall_speed)
+	if state == State.SURF and hovering():
+		_hover_after_move()
 	highest_y = maxf(highest_y, global_position.y)
 	stats["max_height_m"] = maxf(float(stats["max_height_m"]), global_position.y)
 
@@ -490,7 +625,7 @@ func _handle_input(e: Dictionary) -> void:
 				attack_press_time = now
 				_on_attack_pressed()
 			elif state == State.HEAVY_CHARGE:
-				_start_attack(HEAVY_ATTACK, true)
+				_start_attack(_heavy_release(state_time), true)
 		"dodge":
 			dodge_held = pressed
 			if pressed:
@@ -502,6 +637,11 @@ func _handle_input(e: Dictionary) -> void:
 				else:
 					_enter(State.MOVE)
 		"special":
+			if journey_mode:
+				if pressed:
+					last_input_usec = t_usec
+					_toggle_sword_surf()
+				return
 			special_held = pressed
 			if pressed:
 				last_input_usec = t_usec
@@ -517,6 +657,8 @@ func _handle_input(e: Dictionary) -> void:
 		"act":
 			if pressed and current_interactable and state == State.MOVE:
 				current_interactable.interact(self)
+			elif pressed and journey_mode and state == State.MOVE:
+				read_sky.emit()
 		"lock":
 			if pressed:
 				toggle_lock()
@@ -524,14 +666,62 @@ func _handle_input(e: Dictionary) -> void:
 			if pressed:
 				cycle_target()
 		"element":
-			if pressed:
+			if pressed and not journey_mode:
 				_toggle_element()
+			elif pressed and journey_mode and state == State.SURF and hovering():
+				if surf.try_boost():
+					stats["boosts"] = int(stats.get("boosts", 0)) + 1
+					Juice.play("wind", global_position, 1.4)
+					if model and model.has_method("boost_burst"):
+						model.boost_burst()
 		"species":
 			if pressed and state == State.MOVE:
 				next_species()
+		"sign":
+			if pressed:
+				last_input_usec = t_usec
+				_start_sign()
+
+
+## DS3 critical attacks: a riposte on a parried jinn in front of you, or a
+## backstab on one that is not attacking with its back to you.
+func _try_critical() -> bool:
+	if stamina <= 0.0:
+		return false
+	for j in _jinn_in_reach():
+		var to: Vector3 = Combat.flat(j.global_position - global_position)
+		var d := to.length()
+		var jf: Vector3 = Combat.flat(-(j as Node3D).global_basis.z).normalized()
+		var kind := ""
+		if j.riposte_open and d < RIPOSTE_RANGE + j.radius:
+			kind = "riposte"
+		elif d < BACKSTAB_RANGE + j.radius and jf.dot(-to.normalized()) < -0.7 \
+				and j.state != Jinn.S.ATTACK and j.state != Jinn.S.TELEGRAPH and not j.is_dead():
+			kind = "backstab"
+		if kind == "":
+			continue
+		critical_target = j
+		rotation.y = Combat.yaw_for(to)
+		current_attack = RIPOSTE if kind == "riposte" else BACKSTAB
+		is_heavy = true
+		attack_hit_done = false
+		queued_attack = false
+		_enter(State.ATTACK)
+		stats[kind + "s"] = int(stats.get(kind + "s", 0)) + 1
+		announced.emit("RIPOSTE" if kind == "riposte" else "BACKSTAB", Color(1.0, 0.85, 0.4))
+		Juice.play("swing", global_position, 0.7)
+		return true
+	return false
 
 
 func _on_attack_pressed() -> void:
+	if state in [State.MOVE, State.GUARD] and _try_critical():
+		return
+	if state in [State.MOVE, State.GUARD] and now <= guard_counter_until:
+		guard_counter_until = -10.0
+		stats["guard_counters"] = int(stats.get("guard_counters", 0)) + 1
+		_start_attack(GUARD_COUNTER, true)
+		return
 	if is_charging():
 		var tier := charge_tier()
 		if tier >= 1:
@@ -541,6 +731,8 @@ func _on_attack_pressed() -> void:
 	match state:
 		State.MOVE:
 			_start_attack(COMBO[0], false)
+		State.CLIMB:
+			_climb_stab()
 		State.ATTACK:
 			if not is_heavy and state_time >= float(current_attack["windup"]) - INPUT_BUFFER:
 				queued_attack = true
@@ -556,7 +748,9 @@ func _on_dodge_pressed() -> void:
 		State.MOVE, State.HEAVY_CHARGE:
 			_start_guard()
 		State.ATTACK:
-			if state_time >= float(current_attack["windup"]) + float(current_attack["active"]):
+			var strike := float(current_attack["windup"]) + float(current_attack["active"])
+			var rec_u := (state_time - strike) / maxf(float(current_attack["recovery"]), 0.001)
+			if state_time >= strike and rec_u >= float(current_attack.get("cancel_open", 0.5)):
 				_start_guard()
 			else:
 				buffered_dodge_t = now
@@ -565,6 +759,8 @@ func _on_dodge_pressed() -> void:
 		State.GLIDE:
 			_enter(State.AIR)
 		State.SURF:
+			if journey_mode:
+				return      # held DODGE = brake (read in _tick_sword_surf)
 			ground_vel = surf_vel * 0.6
 			floor_snap_length = 0.3
 			_enter(State.MOVE)
@@ -582,7 +778,8 @@ func _on_special_pressed() -> void:
 			return
 		State.AIR:
 			charge_cancelled = true
-			_start_glide()
+			if not journey_mode:
+				_start_glide()
 			return
 		State.GLIDE:
 			charge_cancelled = true
@@ -593,6 +790,19 @@ func _on_special_pressed() -> void:
 
 func _on_jump_pressed() -> void:
 	match state:
+		State.SURF when journey_mode and hover_ground != null:
+			# hover ollie: a kick along the sand normal; the field does the rest
+			_hover_jump = true
+			Juice.play("jump", global_position, 1.1)
+		State.SURF when journey_mode:
+			# ollie: pop off the sand with the board under the feet
+			jump_requested = true
+			air_horizontal = surf.vel
+			air_on_board = true
+			air_from_surf = false
+			last_floor_time = -10.0
+			_enter(State.AIR)
+			Juice.play("jump", global_position, 1.1)
 		State.SURF:
 			# hop off the board, carrying the speed (and the slope's lift)
 			jump_requested = true
@@ -604,6 +814,10 @@ func _on_jump_pressed() -> void:
 		State.MOVE:
 			if now - last_floor_time <= COYOTE_TIME:
 				_jump()
+		State.AIR:
+			# Celeste: a wall within reach (not touching) still gives a kick
+			if not _wall_kick():
+				buffered_jump_t = now
 		State.CLIMB:
 			_let_go(true)
 		State.GLIDE:
@@ -624,6 +838,8 @@ func _toggle_element() -> void:
 func _enter(s: int) -> void:
 	state = s
 	state_time = 0.0
+	if s != State.ATTACK:
+		critical_target = null
 	if s == State.MOVE:
 		ground_vel = Combat.flat(velocity)
 		combo_step = 0 if not queued_attack else combo_step
@@ -645,7 +861,7 @@ func _tick_move(delta: float) -> Vector3:
 		air_horizontal = Combat.flat(velocity)
 		_enter(State.AIR)
 		return air_horizontal
-	if _can_surf(dir):
+	if not journey_mode and _can_surf(dir):
 		_start_surf()
 		return surf_vel
 	if input.length() > 0.92 and not is_charging() and lock_target == null:
@@ -671,7 +887,8 @@ func _tick_move(delta: float) -> Vector3:
 		_skid_puffed = false
 	ground_vel = ground_vel.move_toward(want, rate * delta)
 	var h := ground_vel
-	_face_target_or(want if want.length() > 0.1 else h, delta, 12.0)
+	# steered: face the way he goes; standing: face the threat (if any)
+	_face_target_or(want, delta, 12.0)
 	_play_charge_ticks()
 	# Push into a wall for a moment to start climbing.
 	if dir.length() > 0.5 and not is_charging() and now >= regrab_at:
@@ -687,36 +904,228 @@ func _tick_move(delta: float) -> Vector3:
 	return h
 
 
+# --- The Fire sign (like the Witcher's Igni; its own button) ------------------
+# Jinn are smokeless fire: by the existing rules fire passes through them
+# (no damage, no burn). The sign is therefore a SPACE-MAKER: the blast throws
+# them back, hurts their posture and interrupts a wind-up; it ignites props.
+const SIGN := {"windup": 0.35, "active": 0.3, "recovery": 0.5, "cost": 35.0, "range": 4.2, "half_angle": 25.0,
+	"turn": [540.0, 240.0, 30.0, 120.0], "knockback": 5.5, "posture": 14.0}
+const SIGN_COOLDOWN := 1.2
+var sign_cd := 0.0
+var _sign_hit := {}
+
+
+func _start_sign() -> void:
+	if state != State.MOVE or sign_cd > 0.0:
+		return
+	if stamina < 1.0:
+		announced.emit("Out of stamina", Color(1, 0.6, 0.5))
+		return
+	_spend(float(SIGN["cost"]))
+	sign_cd = SIGN_COOLDOWN
+	_sign_hit.clear()
+	_aim_node = _aim_candidate()
+	current_attack = SIGN
+	_enter(State.SIGN)
+	Juice.play("fire", global_position)
+
+
+func _tick_sign(delta: float) -> Vector3:
+	var w0: float = SIGN["windup"]
+	var act: float = SIGN["active"]
+	var turn: Array = SIGN["turn"]
+	var w: float = turn[0] if state_time < w0 * 0.3 else (turn[1] if state_time < w0 else (turn[2] if state_time < w0 + act else turn[3]))
+	if _aim_node and is_instance_valid(_aim_node):
+		var want := Combat.flat(_aim_node.global_position - global_position)
+		if want.length() > 0.05:
+			rotation.y += clampf(attack_turn_angle(_forward(), want.normalized()), -deg_to_rad(w) * delta, deg_to_rad(w) * delta)
+	var hand := global_position + Vector3.UP * 1.25 + _forward() * 0.45
+	if state_time >= w0 and state_time - delta < w0:
+		FireSignFx.spawn(fx_parent, hand, _forward())
+	if state_time >= w0 and state_time <= w0 + act:
+		for t in sign_targets(hand, _forward()):
+			if _sign_hit.has(t):
+				continue
+			_sign_hit[t] = true
+			var d: float = Combat.flat(t.global_position - global_position).length()
+			var f := 1.0 - 0.5 * clampf(d / float(SIGN["range"]), 0.0, 1.0)
+			if t.has_method("take_damage"):
+				t.take_damage({"amount": 0.0, "element": Combat.Element.FIRE, "from": global_position, "sign": true,
+					"knockback": float(SIGN["knockback"]) * f, "posture_dmg": float(SIGN["posture"]) * f, "stagger": 2})
+			elif t.has_method("receive_element"):
+				t.receive_element(Combat.Element.FIRE, _forward(), 10.0 * f)
+	if state_time >= w0 + act + float(SIGN["recovery"]):
+		_enter(State.MOVE)
+	return Vector3.ZERO
+
+
+## Everything inside the sign's cone that the hand can see: jinn and
+## elemental props within range and half-angle, line of sight to the hand.
+func sign_targets(hand: Vector3, fwd: Vector3) -> Array:
+	var out: Array = []
+	var space := get_world_3d().direct_space_state
+	var cands: Array = get_tree().get_nodes_in_group("jinn") + get_tree().get_nodes_in_group("elemental_props")
+	for t in cands:
+		if t.has_method("is_dead") and t.is_dead():
+			continue
+		var c: Vector3 = (t as Node3D).global_position + Vector3.UP * 0.8
+		var to := c - hand
+		if to.length() > float(SIGN["range"]) + 0.5:
+			continue
+		if rad_to_deg(Combat.flat(to).angle_to(Combat.flat(fwd))) > float(SIGN["half_angle"]):
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(hand, c, Combat.LAYER_WORLD)
+		ray.exclude = [get_rid()]
+		var hit := space.intersect_ray(ray)
+		if not hit.is_empty() and hit["collider"] != t:
+			continue
+		out.append(t)
+	return out
+
+
+## The heavy released after holding `held` seconds: a full charge swaps the
+## windup for the charge itself and hits harder (and costs more).
+func _heavy_release(held: float) -> Dictionary:
+	var a := HEAVY_ATTACK.duplicate()
+	if held >= CHARGED_HEAVY_T:
+		a["windup"] = 0.3
+		a["mv"] = CHARGED_MV
+		a["damage"] = float(a["damage"]) * CHARGED_MV / float(HEAVY_ATTACK["mv"])
+		a["posture"] = 4.0
+		a["cost"] = float(a["cost"]) + CHARGED_EXTRA_COST
+		a["hyper"] = [0.0, 0.5]
+	return a
+
+
+var _aim_node: Node3D = null
+
+
+var _bite_c := 0.0
+var _bite_t := 0.0
+var guard_counter_until := -10.0
+
+
+## The live blade met the world. Sand under a chop: it bites in, throws a
+## spray and leaves a gash. A wall (a steep face) struck with the outer blade
+## before the swing is through: the blade rebounds (Dark Souls' wall
+## bounce): sparks, a ring, a short recoil, and the swing is lost. Returns
+## true if the attack ended.
+func _blade_meets_world(h: Dictionary, swinging: bool) -> bool:
+	var at: Vector3 = h["point"]
+	var n: Vector3 = h["normal"]
+	var dir: Vector3 = h["dir"]
+	if n.y > 0.55:
+		var speed := (h["v"] as Vector3).length()
+		if speed < 2.0:
+			return false
+		if model and model.has_method("puff"):
+			model.puff(at, clampi(int(speed * 1.4), 6, 20))
+		var sfx := get_tree().get_first_node_in_group("sand_fx")
+		if sfx:
+			sfx.footprint(at, Combat.flat(dir).normalized(), 1.8)
+		Juice.play("land", at, 0.75)
+		Juice.hitstop(2.0 / 60.0)
+		stats["sand_strikes"] = int(stats.get("sand_strikes", 0)) + 1
+		return false
+	if not swinging or float(h["s"]) < 0.25 or absf(n.y) > 0.5:
+		return false
+	SlashFx.parry(fx_parent, at, n)
+	Juice.play("block", at, 0.9)
+	Juice.hitstop(4.0 / 60.0)
+	stats["wall_bounces"] = int(stats.get("wall_bounces", 0)) + 1
+	var tracker: BladeTracker = model.get("blade") if model else null
+	if tracker:
+		tracker.armed = false
+	knock_velocity = Combat.flat(n) * 1.2
+	hitstun_time = 0.42
+	_enter(State.HITSTUN)
+	return true
+
+
 func _start_attack(atk: Dictionary, heavy: bool) -> void:
+	_bite_c = 0.0
 	var cost: float = atk["cost"]
 	if stamina < 1.0:
 		announced.emit("Out of stamina", Color(1, 0.6, 0.5))
 		_enter(State.MOVE)
 		return
+	if journey_mode:
+		atk = _heavy_sword(atk)
+	critical_target = null
 	_spend(cost)
 	current_attack = atk
 	is_heavy = heavy
 	attack_hit_done = false
 	queued_attack = false
-	_soft_aim()
+	# no snap: the attack turns toward its target at a bounded rate (_tick_attack)
+	_aim_node = _aim_candidate()
+	_blade_hit_set.clear()
+	var tracker: BladeTracker = model.get("blade") if model else null
+	if tracker:
+		tracker.armed = false
+		tracker.take_hits()
 	_enter(State.ATTACK)
 	Juice.play("swing", global_position, 0.8 if heavy else 1.0 + combo_step * 0.08)
 	PerfLogger.record_latency(last_input_usec)
 
 
-func _tick_attack(_delta: float) -> Vector3:
+func _tick_attack(delta: float) -> Vector3:
+	# cut resistance: give back part of this frame while the blade is in a body
+	if _bite_c > 0.0:
+		state_time -= delta * (1.0 - CombatMath.bite_rate(_bite_t, _bite_c))
+		_bite_t += delta
+		if _bite_t > CombatMath.BITE_TAU * 5.0:
+			_bite_c = 0.0
 	var windup: float = current_attack["windup"]
 	var active: float = current_attack["active"]
 	var recovery: float = current_attack["recovery"]
+	var strike := windup + active
+	# commitment: bounded turning, fast in the anticipation, almost none
+	# while the blade is live: dyaw = clamp(theta, -w dt, +w dt)
+	var turn: Array = current_attack.get("turn", [540.0, 240.0, 45.0, 120.0])
+	var w: float = turn[0] if state_time < windup * 0.3 else (turn[1] if state_time < windup else (turn[2] if state_time < strike else turn[3]))
+	var want := Vector3.ZERO
+	if _aim_node and is_instance_valid(_aim_node) and not (_aim_node.has_method("is_dead") and _aim_node.is_dead()):
+		# aim the cut, not the nose: a diagonal chop lands ~55 deg front-right
+		# (BoyModel.impact_bearing), so face left of the target by that much
+		want = Combat.flat(_aim_node.global_position - global_position).rotated(Vector3.UP, cut_bearing())
+	elif _move_vector().length() > 0.3:
+		want = _move_vector()
+	if want.length() > 0.05:
+		rotation.y += clampf(attack_turn_angle(_forward(), want.normalized()), -deg_to_rad(w) * delta, deg_to_rad(w) * delta)
+	# root motion: the body travels `root` metres through windup + active on a
+	# smooth velocity profile (6u(1-u)/T), stopping short at sword reach
 	var h := Vector3.ZERO
-	if state_time < windup + active:
-		var lunge: float = current_attack["lunge"]
-		h = _forward() * lunge * (1.0 - state_time / (windup + active))
-	if not attack_hit_done and state_time >= windup:
+	var root: float = current_attack.get("root", 0.0)
+	if state_time < strike and root > 0.0:
+		var u := state_time / strike
+		var spd := root * 6.0 * u * (1.0 - u) / strike
+		if _aim_node and is_instance_valid(_aim_node):
+			var gap := Combat.flat(_aim_node.global_position - global_position).length() - float(_aim_node.get("radius") if _aim_node.get("radius") != null else 0.5)
+			spd *= clampf((gap - 0.55) / 0.5, 0.0, 1.0)
+		h = _forward() * spd
+	var tracker: BladeTracker = model.get("blade") if model else null
+	if tracker:
+		# the sword's real swept path decides what is hit (BladeSweep), only
+		# while the attack is live; one hit per target per swing
+		tracker.armed = state_time >= windup - 0.02 and state_time <= strike + 0.02
+		for hit in tracker.take_hits():
+			_blade_hit(hit, current_attack)
+		if tracker.world_hit.get("fresh", false):
+			tracker.world_hit["fresh"] = false
+			if _blade_meets_world(tracker.world_hit, state_time < strike):
+				return Vector3.ZERO
+	elif not attack_hit_done and state_time >= windup:
 		attack_hit_done = true
 		_melee_hit(current_attack)
-	if state_time >= windup + active:
-		if queued_attack and not is_heavy and combo_step < COMBO.size() - 1:
+	var rec_u := (state_time - strike) / maxf(recovery, 0.001)
+	if state_time >= strike:
+		# a roll pressed earlier waits for the cancel window (still buffered)
+		if rec_u >= float(current_attack.get("cancel_open", 0.5)) and now - buffered_dodge_t <= 0.35:
+			buffered_dodge_t = -10.0
+			_start_guard() if dodge_held else _start_dodge()
+			return h
+		if queued_attack and not is_heavy and combo_step < COMBO.size() - 1 and rec_u >= float(current_attack.get("combo_open", 0.45)):
 			combo_step += 1
 			queued_attack = false
 			_start_attack(COMBO[combo_step], false)
@@ -724,10 +1133,54 @@ func _tick_attack(_delta: float) -> Vector3:
 		if attack_held and not is_heavy and now - attack_press_time >= HEAVY_HOLD:
 			_enter(State.HEAVY_CHARGE)
 			return h
-	if state_time >= windup + active + recovery:
+	if state_time >= strike + recovery:
 		queued_attack = false
 		_enter(State.MOVE)
 	return h
+
+
+## Bearing of the current swing's cut off the facing (rad, + = right).
+func cut_bearing() -> float:
+	if model and model.has_method("impact_bearing"):
+		return model.impact_bearing(model.attack_clip(is_heavy, combo_step))
+	return 0.0
+
+
+## Signed angle from `fwd` to `to` about +Y (both flat, unit):
+## theta = atan2((fwd x to) . up, fwd . to)
+static func attack_turn_angle(fwd: Vector3, to: Vector3) -> float:
+	return atan2(fwd.cross(to).dot(Vector3.UP), fwd.dot(to))
+
+
+## True while the current attack's hyperarmour window is open.
+func in_hyperarmour() -> bool:
+	if state != State.ATTACK:
+		return false
+	var hy: Array = current_attack.get("hyper", [])
+	return hy.size() == 2 and state_time >= float(hy[0]) and state_time <= float(hy[1])
+
+
+## Who an attack would turn toward: the lock target; else the nearest jinn
+## within 3.5 m in a 150 deg cone about the stick (or about his facing);
+## with the stick at rest, the threat at hand in any direction (a jinn at
+## his side or back is not swung past).
+func _aim_candidate() -> Node3D:
+	if lock_target and is_instance_valid(lock_target):
+		return lock_target
+	var mv := _move_vector()
+	var ref := mv.normalized() if mv.length() > 0.3 else _forward()
+	var best: Node3D = null
+	var best_d := 3.5
+	for j in _jinn_in_reach():
+		var to := Combat.flat(j.global_position - global_position)
+		if to.length() < best_d and ref.angle_to(to.normalized()) < deg_to_rad(75.0):
+			best_d = to.length()
+			best = j
+	if best == null and mv.length() <= 0.3:
+		var th := _threat()
+		if th and Combat.flat(th.global_position - global_position).length() < 3.5 + float(th.get("radius") if th.get("radius") != null else 0.5):
+			best = th
+	return best
 
 
 ## The blade carries the chosen element only for Water and Earth; those are
@@ -736,16 +1189,90 @@ func sword_element() -> int:
 	return element if Combat.harms_jinn(element) else Combat.Element.NONE
 
 
+var _blade_hit_set := {}
+var hurtboxes: Array = []
+const BOY_HURTBOXES := [
+	["Head", "", 0.13, "head", 1.0], ["Chest", "Neck", 0.17, "torso", 1.0], ["Hips", "Chest", 0.16, "torso", 1.0],
+	["LeftUpperArm", "LeftLowerArm", 0.06, "arm", 1.0], ["LeftLowerArm", "LeftHand", 0.05, "arm", 1.0],
+	["RightUpperArm", "RightLowerArm", 0.06, "arm", 1.0], ["RightLowerArm", "RightHand", 0.05, "arm", 1.0],
+	["LeftUpperLeg", "LeftLowerLeg", 0.08, "leg", 1.0], ["LeftLowerLeg", "LeftFoot", 0.06, "leg", 1.0],
+	["RightUpperLeg", "RightLowerLeg", 0.08, "leg", 1.0], ["RightLowerLeg", "RightFoot", 0.06, "leg", 1.0],
+]
+
+
+## One contact of the swept blade (BladeSweep): damage with the hurtbox's
+## location multiplier; the handle barely hurts; the same target is hit once
+## per swing; criticals still only hit their critical target.
+func _blade_hit(hit: Dictionary, atk: Dictionary) -> void:
+	var hb: Hurtbox = hit["hurtbox"]
+	var j = hb.target
+	if j == self:
+		return          # the boy's own hurtboxes
+	if j == null or not is_instance_valid(j) or _blade_hit_set.has(j) or j.is_dead():
+		return
+	if critical_target != null and j != critical_target:
+		return
+	_blade_hit_set[j] = true
+	var s: float = hit["s"]
+	# physically informed damage (CombatMath): how fast and how squarely the
+	# blade met the target, where on the body, and the counter state
+	var tracker: BladeTracker = model.get("blade")
+	var bdir := (tracker.t1 - tracker.b1).normalized() if tracker else _forward()
+	var v_target: Vector3 = j.get("velocity") if j.get("velocity") is Vector3 else Vector3.ZERO
+	var v_rel: Vector3 = (hit["v"] as Vector3) - v_target
+	var thrust: bool = atk.get("thrust", false)
+	var v_cut := CombatMath.cut_speed(v_rel, bdir, thrust)
+	var k := CombatMath.impact_strength(v_cut)
+	var a := CombatMath.alignment(v_rel, v_cut)
+	if thrust and s > 0.85:
+		a *= 1.1
+	var counter := 1.5 if counter_window > 0.0 and critical_target == null else 1.0
+	if critical_target == null and j.state == Jinn.S.ATTACK:
+		counter *= COUNTER_HIT
+	var where := hb.mult * (0.3 if s < 0.12 else 1.0)
+	var d_raw: float = float(atk["damage"]) * k * a * where * counter
+	var hit_dmg := CombatMath.resisted(d_raw, float(j.get("resistance") if j.get("resistance") != null else 0.0))
+	var mass: float = float(j.get("mass")) if j.get("mass") != null else 60.0
+	var blade := sword_element()
+	j.take_damage({
+		"amount": hit_dmg, "element": blade, "from": global_position,
+		"knockback": CombatMath.knockback(v_cut, is_heavy, mass), "stagger": int(atk["stagger"]), "counter": counter_window > 0.0, "melee": true,
+		"chill_seconds": 0.0 if journey_mode else 2.0, "point": hit["point"], "velocity": v_rel, "region": hb.region,
+		"posture_dmg": float(atk.get("posture", 1.0)) * k * a * 4.0, "impact": k,
+	})
+	stats["blade_hits"] = int(stats.get("blade_hits", 0)) + 1
+	if Combat.harms_jinn(blade):
+		var at: Vector3 = hit["point"]
+		if journey_mode:
+			SlashFx.spawn(fx_parent, at, _forward(), is_heavy, 1.0 if combo_step % 2 == 0 else -1.0)
+		# heavier blows ring lower; the freeze grows with the damage dealt
+		Juice.play("hit", at, lerpf(1.08, 0.78, clampf(hit_dmg / 40.0, 0.0, 1.0)))
+		Juice.hitstop(CombatMath.hitstop_frames(hit_dmg, critical_target != null) / 60.0)
+		# then the blade bites: the swing slows through the body (_tick_attack)
+		_bite_c = CombatMath.bite_depth(mass)
+		_bite_t = 0.0
+	elif now - _hint_at > 6.0:
+		_hint_at = now
+		announced.emit("Steel passes through smoke: enchant with Water or Earth (ELM)", Color(0.8, 0.9, 1.0))
+
+
 func _melee_hit(atk: Dictionary) -> void:
-	var mult := 1.5 if counter_window > 0.0 else 1.0
+	var mult := 1.5 if counter_window > 0.0 and critical_target == null else 1.0
 	var dmg: float = float(atk["damage"]) * mult
 	var hit_any := false
 	var blade := sword_element()
 	for j in _jinn_in_reach():
+		if critical_target != null and j != critical_target:
+			continue
 		if Combat.in_arc(global_position, _forward(), j.global_position, float(atk["range"]) + j.radius, float(atk["arc"])):
+			var hit_dmg := dmg
+			if critical_target == null and j.state == Jinn.S.ATTACK:
+				hit_dmg *= COUNTER_HIT
 			j.take_damage({
-				"amount": dmg, "element": blade, "from": global_position,
-				"knockback": 5.0 if is_heavy else 1.5, "stagger": int(atk["stagger"]), "counter": counter_window > 0.0,
+				"amount": hit_dmg, "element": blade, "from": global_position,
+				"knockback": 5.0 if is_heavy else 1.5, "stagger": int(atk["stagger"]), "counter": counter_window > 0.0, "melee": true,
+				# journey: the old takouba itself cuts smoke (no element, no chill)
+				"chill_seconds": 0.0 if journey_mode else 2.0,
 			})
 			if Combat.harms_jinn(blade):
 				hit_any = true
@@ -753,7 +1280,11 @@ func _melee_hit(atk: Dictionary) -> void:
 				_hint_at = now
 				announced.emit("Steel passes through smoke: enchant with Water or Earth (ELM)", Color(0.8, 0.9, 1.0))
 	if hit_any:
-		Fx.burst(fx_parent, global_position + _forward() * 1.4 + Vector3(0, 0.9, 0), Color(1, 1, 0.9, 0.8), 0.7, 0.12)
+		if journey_mode:
+			SlashFx.spawn(fx_parent, global_position + _forward() * 1.1 + Vector3(0, 1.0, 0), _forward(), is_heavy,
+				1.0 if combo_step % 2 == 0 else -1.0)
+		else:
+			Fx.burst(fx_parent, global_position + _forward() * 1.4 + Vector3(0, 0.9, 0), Color(1, 1, 0.9, 0.8), 0.7, 0.12)
 		Juice.play("hit", global_position, 0.85 if is_heavy else 1.0)
 		Juice.hitstop(0.09 if is_heavy else 0.045)
 		Juice.shake(0.25 if is_heavy else 0.1)
@@ -767,7 +1298,7 @@ func _start_guard() -> void:
 
 
 func _start_dodge() -> void:
-	if stamina < 5.0:
+	if stamina <= 0.0:
 		announced.emit("Out of stamina", Color(1, 0.6, 0.5))
 		_enter(State.MOVE)
 		return
@@ -776,6 +1307,9 @@ func _start_dodge() -> void:
 	dodge_dir = dir.normalized() if dir.length() > 0.2 else -_forward()
 	dodge_started_at = now
 	perfect_used = false
+	if journey_mode:
+		# the boy rolls the way he dodges (the roll clip is a forward roll)
+		rotation.y = Combat.yaw_for(dodge_dir)
 	_enter(State.DODGE)
 	Juice.play("dodge", global_position)
 
@@ -783,7 +1317,8 @@ func _start_dodge() -> void:
 var _groove_from := Vector3.INF
 
 func _tick_dodge() -> Vector3:
-	var k := clampf(1.0 - state_time / DODGE_TIME, 0.0, 1.0)
+	var dodge_time := 0.56 if journey_mode else DODGE_TIME
+	var k := clampf(1.0 - state_time / dodge_time, 0.0, 1.0)
 	# the roll ploughs a short groove through the sand
 	var sfx := get_tree().get_first_node_in_group("sand_fx")
 	if sfx and is_on_floor():
@@ -794,7 +1329,7 @@ func _tick_dodge() -> Vector3:
 			_groove_from = global_position
 	var back := dodge_dir.dot(_forward()) < -0.7
 	var spd := DODGE_SPEED * (0.75 if back else 1.0) * sqrt(k)
-	if state_time >= DODGE_TIME:
+	if state_time >= dodge_time:
 		_enter(State.MOVE)
 	return dodge_dir * spd
 
@@ -1024,7 +1559,11 @@ func _tick_air(delta: float) -> Vector3:
 	var dir := _move_vector()
 	floor_snap_length = 0.3
 	# off a dune at speed: open the daraa and glide instead of dropping
-	if air_from_surf and velocity.y < -0.5 and state_time > 0.12 and stamina > 3.0:
+	if air_on_board:
+		surf.air_step(dir, air_horizontal, delta)
+		_face_target_or(surf.heading, delta, 10.0)
+		return air_horizontal
+	if air_from_surf and not journey_mode and velocity.y < -0.5 and state_time > 0.12 and stamina > 3.0:
 		air_from_surf = false
 		_start_glide()
 		return air_horizontal
@@ -1043,9 +1582,17 @@ func _tick_air(delta: float) -> Vector3:
 
 func _land(fall_speed: float) -> void:
 	air_from_surf = false
+	if air_on_board:
+		_land_on_board(fall_speed)
+		return
 	if state == State.AIR or state == State.GLIDE:
 		ground_vel = air_horizontal
 		_enter(State.MOVE)
+		if now - buffered_jump_t <= JUMP_BUFFER:
+			buffered_jump_t = -10.0
+			last_floor_time = now
+			_jump()
+			return
 	if fall_speed > 7.5:
 		land_lag = LAND_LAG
 	# landing impression + dust burst in the sand (spec 06/07)
@@ -1177,9 +1724,21 @@ func _tick_glide(delta: float) -> Vector3:
 	return air_horizontal
 
 
+func _hold(col: Object) -> void:
+	var c := col as Node3D
+	if c != null and c.has_meta("climb_carrier"):
+		if c != climb_carrier:
+			climb_carrier = c
+			_carrier_xf = c.global_transform
+	else:
+		climb_carrier = null
+
+
 func _start_climb(normal: Vector3) -> void:
 	if stamina < 1.0:
 		return
+	climb_carrier = null
+	_carrier_vel = Vector3.ZERO
 	climb_normal = Combat.flat(normal).normalized()
 	wall_push_time = 0.0
 	velocity = Vector3.ZERO
@@ -1187,6 +1746,48 @@ func _start_climb(normal: Vector3) -> void:
 	_set_lock(null)
 	_enter(State.CLIMB)
 	Juice.play("grab", global_position)
+
+
+## Ride the climbed body: apply its motion since last frame to the boy and
+## to the wall normal (it walks, turns and shakes under him).
+func _carry_climb() -> void:
+	_stab_cd = maxf(0.0, _stab_cd - get_physics_process_delta_time())
+	if climb_carrier == null or not is_instance_valid(climb_carrier):
+		climb_carrier = null
+		return
+	var nx := climb_carrier.global_transform
+	var d := nx * _carrier_xf.affine_inverse()
+	var before := global_position
+	global_position = d * global_position
+	var dt := get_physics_process_delta_time()
+	if dt > 0.0:
+		_carrier_vel = _carrier_vel.lerp((global_position - before) / dt, 0.5).limit_length(12.0)
+	climb_normal = Combat.flat(d.basis * climb_normal).normalized()
+	_carrier_xf = nx
+	# a shaking creature costs grip
+	if climb_carrier.has_meta("jinn"):
+		var jn: Jinn = climb_carrier.get_meta("jinn")
+		if is_instance_valid(jn) and jn.shaking:
+			_spend(CLIMB_COST * 1.2 * get_physics_process_delta_time())
+
+
+## Drive the takouba into the creature you are clinging to.
+func _climb_stab() -> void:
+	if _stab_cd > 0.0 or stamina < STAB_COST or climb_carrier == null or not climb_carrier.has_meta("jinn"):
+		return
+	var jn: Jinn = climb_carrier.get_meta("jinn")
+	if not is_instance_valid(jn) or jn.is_dead():
+		return
+	_stab_cd = 0.7
+	_spend(STAB_COST)
+	jn.take_damage({"amount": STAB_DAMAGE, "element": sword_element(), "from": global_position, "knockback": 0.0,
+		"stagger": 0, "melee": true, "chill_seconds": 0.0})
+	jn.add_posture(STAB_POSTURE)
+	if journey_mode:
+		SlashFx.spawn(fx_parent, global_position + Vector3(0, 1.1, 0) - climb_normal * 0.4, -climb_normal, true)
+	Juice.play("hit", global_position, 0.8)
+	Juice.hitstop(0.08)
+	stats["stabs"] = int(stats.get("stabs", 0)) + 1
 
 
 func _tick_climb(delta: float) -> void:
@@ -1212,6 +1813,7 @@ func _tick_climb(delta: float) -> void:
 			_let_go(false)
 		return
 	climb_normal = Combat.flat(chest["normal"]).normalized()
+	_hold(chest.get("collider"))
 	# Reached the top: the head ray finds no wall but the chest ray does.
 	if up_in > 0.1 and _wall_ray(-climb_normal, 1.55).is_empty():
 		_try_mantle()
@@ -1249,16 +1851,44 @@ func _tick_mantle() -> void:
 		_enter(State.MOVE)
 
 
+## Kick off a wall within WALL_KICK_REACH while airborne (no grab needed).
+func _wall_kick() -> bool:
+	if stamina < WALL_JUMP_COST * 0.5 or now < regrab_at:
+		return false
+	var dirs := [_forward(), -_forward(), _forward().cross(Vector3.UP), -_forward().cross(Vector3.UP)]
+	var space := get_world_3d().direct_space_state
+	for d in dirs:
+		var from := global_position + Vector3.UP * 0.9
+		var q := PhysicsRayQueryParameters3D.create(from, from + (d as Vector3) * WALL_KICK_REACH, Combat.LAYER_WORLD)
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or absf((hit["normal"] as Vector3).y) > 0.3:
+			continue
+		var n := Combat.flat(hit["normal"]).normalized()
+		_spend(WALL_JUMP_COST)
+		air_horizontal = n * 4.0 + Combat.flat(air_horizontal) * 0.3
+		velocity.y = 5.5
+		regrab_at = now + REGRAB_DELAY
+		stats["wall_kicks"] = int(stats.get("wall_kicks", 0)) + 1
+		Juice.play("jump", global_position)
+		return true
+	return false
+
+
 func _let_go(jump_off: bool) -> void:
 	regrab_at = now + REGRAB_DELAY
+	# momentum storage (Celeste): leaving a moving body keeps its velocity
+	var carried := Combat.flat(_carrier_vel) if climb_carrier != null else Vector3.ZERO
+	var carried_y := _carrier_vel.y if climb_carrier != null else 0.0
+	climb_carrier = null
+	_carrier_vel = Vector3.ZERO
 	if jump_off and stamina >= WALL_JUMP_COST * 0.5:
 		_spend(WALL_JUMP_COST)
-		air_horizontal = climb_normal * 4.0
-		velocity.y = 5.0
+		air_horizontal = climb_normal * 4.0 + carried
+		velocity.y = 5.0 + maxf(carried_y, 0.0)
 		Juice.play("jump", global_position)
 	else:
-		air_horizontal = climb_normal * 1.2
-		velocity.y = 0.0
+		air_horizontal = climb_normal * 1.2 + carried
+		velocity.y = maxf(carried_y, 0.0)
 	_enter(State.AIR)
 
 
@@ -1292,13 +1922,15 @@ func _take_damage(amount: float, knock: Vector3, stun: float) -> void:
 		died.emit()
 		announced.emit("Defeated", Color(1, 0.4, 0.4))
 		return
+	if stun <= 0.0 and state == State.ATTACK:
+		return          # hyperarmour: the swing carries on
 	hitstun_time = stun
 	charge_cancelled = true
 	_enter(State.HITSTUN)
 
 
 func _spend(amount: float) -> void:
-	stamina = maxf(0.0, stamina - amount)
+	stamina = maxf(STAMINA_FLOOR, stamina - amount)
 	stamina_delay = STAMINA_DELAY
 	stamina_changed.emit(stamina, max_stamina)
 
@@ -1377,14 +2009,44 @@ func _jinn_in_reach() -> Array:
 	return out
 
 
+## Face the lock target; else the way he is steered; else, with nothing to
+## steer by (standing, guarding, casting, after a roll), the threat at hand:
+## a fighter keeps his eyes on the jinn closing on him.
 func _face_target_or(dir: Vector3, delta: float, rate: float) -> void:
 	var look := Vector3.ZERO
 	if lock_target and is_instance_valid(lock_target):
 		look = Combat.flat(lock_target.global_position - global_position)
 	elif dir.length() > 0.1:
 		look = dir
+	else:
+		var th := _threat()
+		if th:
+			look = Combat.flat(th.global_position - global_position)
 	if look.length() > 0.05:
 		rotation.y = lerp_angle(rotation.y, Combat.yaw_for(look), 1.0 - exp(-rate * delta))
+
+
+const FOCUS_RANGE := 6.0
+
+
+## Whom he watches without a lock: the lock target, else the jinn within
+## FOCUS_RANGE, nearest first, one winding up or striking counted 3 m nearer
+## (the blow coming is the one to face).
+func _threat() -> Node3D:
+	if lock_target and is_instance_valid(lock_target) and not lock_target.is_dead():
+		return lock_target
+	var best: Node3D = null
+	var best_s := INF
+	for j in _jinn_in_reach():
+		var d := Combat.flat(j.global_position - global_position).length()
+		if d > FOCUS_RANGE or j.get("hidden") == true:
+			continue     # (a vanished jinn is not seen)
+		var st = j.get("state")
+		var sc := d - (3.0 if st == Jinn.S.TELEGRAPH or st == Jinn.S.ATTACK else 0.0)
+		if sc < best_s:
+			best_s = sc
+			best = j
+	return best
 
 
 ## Snap toward the lock target, or the nearest jinn in front within 3.5 m.
@@ -1431,8 +2093,17 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		t = clampf(state_time / total, 0.0, 1.0)
 		if is_heavy:
 			anim_state = "HEAVY"
+	elif state == State.SIGN:
+		t = clampf(state_time / (float(SIGN["windup"]) + float(SIGN["active"]) + float(SIGN["recovery"])), 0.0, 1.0)
 	elif state == State.CLIMB:
 		t = climb_velocity.y
+	if journey_mode and model is BoyModel:
+		var bm := model as BoyModel
+		bm.surf_crouch = surf.compression
+		bm.surf_lean = surf.lean
+		bm.surf_brake = 1.0 if (surf.braking and state == State.SURF) else 0.0
+		bm.has_board = state == State.SURF and hovering()
+		bm.board_world = surf.board
 	model.animate(delta, {
 		"move": clampf(horizontal.length() / (move_speed * SPRINT_MULT), 0.0, 1.0),
 		"state": anim_state,
@@ -1445,7 +2116,21 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		"rising": velocity.y > 0.5,
 		"windup_frac": _phase_frac(0) if state == State.ATTACK else 0.25,
 		"active_frac": _phase_frac(1) if state == State.ATTACK else 0.45,
+		"on_board": air_on_board and state == State.AIR,
+		"look_at": _look_point(),
 	})
+
+
+## Where his head turns (BoyWeight): the lock target or the threat at hand,
+## else the thing he could interact with; INF = straight ahead.
+func _look_point() -> Vector3:
+	var t: Node3D = lock_target if lock_target and is_instance_valid(lock_target) else _threat()
+	if t:
+		return t.global_position + Vector3(0, 1.2, 0)
+	var it := _find_interactable()
+	if it:
+		return it.global_position + Vector3(0, 0.8, 0)
+	return Vector3.INF
 
 
 ## End of the wind-up (0) or the active window (1) as a fraction of the
@@ -1455,3 +2140,267 @@ func _phase_frac(which: int) -> float:
 	var a: float = current_attack["active"]
 	var r: float = current_attack["recovery"]
 	return (w if which == 0 else w + a) / maxf(w + a + r, 0.001)
+
+
+# --- Journey: sword surfing ------------------------------------------------------
+
+## SPECIAL: drop the sword under the feet (anywhere on the ground; on flat
+## sand it barely moves) or step off it.
+## Journey: the terrain the hovering board reads (height(x, z), normal_at(x, z)).
+var hover_ground: Node = null
+var _hover_jump := false
+var _hover_vy := 0.0
+var _hover_air := false
+var _hover_peak := 0.0
+
+
+func hovering() -> bool:
+	return journey_mode and hover_ground != null
+
+
+func _toggle_sword_surf() -> void:
+	if state == State.SURF:
+		_step_off_board()
+		return
+	if state != State.MOVE or not is_on_floor() or lock_target != null:
+		return
+	if hovering():
+		surf.hover_start(ground_vel, _forward())
+		_hover_air = false
+		floor_snap_length = 0.0
+		_enter(State.SURF)
+		_surf_groove = global_position
+		Juice.play("glide", global_position, 0.8, -6.0)
+		if model and model.has_method("puff"):
+			model.puff(global_position, 10)
+		return
+	surf.start(ground_vel, _forward(), get_floor_normal())
+	surf.surface = _surface_type()
+	_enter(State.SURF)
+	_surf_groove = global_position
+	floor_snap_length = 0.6
+	Juice.play("glide", global_position, 0.8, -6.0)
+	if model and model.has_method("puff"):
+		model.puff(global_position, 8)
+
+
+func _step_off_board() -> void:
+	ground_vel = surf.vel * 0.5
+	floor_snap_length = 0.3
+	air_on_board = false
+	_enter(State.MOVE)
+
+
+func _tick_sword_surf(delta: float) -> Vector3:
+	if hovering():
+		return _tick_hover(delta)
+	if not is_on_floor():
+		_surf_air_t += delta
+		if _surf_air_t > 0.1:
+			_launch_board(velocity.y)
+		return surf.vel
+	_surf_air_t = 0.0
+	# walls and rocks bleed speed off the board
+	var real := Combat.flat(get_real_velocity())
+	if is_on_wall() or (surf.vel.length() > 2.0 and real.length() < surf.vel.length() * 0.5):
+		surf.vel = surf.vel.lerp(real, 0.6)
+	surf.surface = _surface_type()
+	var res: Dictionary = surf.step(get_floor_normal(), _move_vector(), dodge_held, GRAVITY, delta)
+	surf_vel = surf.vel
+	floor_snap_length = 0.0 if surf.vy > 0.5 else 0.6
+	_face_target_or(surf.heading, delta, 14.0)
+	stats["surf_s"] = float(stats.get("surf_s", 0.0)) + delta
+	var sfx := get_tree().get_first_node_in_group("sand_fx")
+	if sfx and surf.surface == "sand" and global_position.distance_to(_surf_groove) > 0.12:
+		_carve_trail(sfx)
+		_surf_groove = global_position
+	var spd: float = surf.speed()
+	# sand plumes: SandSpray (journey) reads surf speed and curvature
+	if res["launch"]:
+		_launch_board(surf.vy)
+		return surf.vel
+	if res["exit"]:
+		_step_off_board()
+	return surf.vel
+
+
+## Hovering takouba (SwordSurf.hover_step): the board's own integrator moves it;
+## the body follows with move_and_slide so walls and rocks still stop it.
+func _tick_hover(delta: float) -> Vector3:
+	var p := global_position
+	var gy: float = hover_ground.height(p.x, p.z)
+	var n: Vector3 = hover_ground.normal_at(p.x, p.z)
+	# walls and rocks bleed speed off the board
+	var real := get_real_velocity()
+	if is_on_wall() and surf.v3.length() > 1.0:
+		surf.v3 = surf.v3.lerp(real, 0.6)
+	var res: Dictionary = surf.hover_step(p, gy, n, _move_vector(), dodge_held, _hover_jump, delta)
+	_hover_jump = false
+	var to: Vector3 = res["pos"]
+	_hover_vy = (to.y - p.y) / maxf(delta, 0.0001)
+	surf_vel = surf.vel
+	floor_snap_length = 0.0
+	_face_target_or(surf.heading, delta, 14.0)
+	stats["surf_s"] = float(stats.get("surf_s", 0.0)) + delta
+	# the cushion blows a shallow groove in the sand under the blade
+	var sfx := get_tree().get_first_node_in_group("sand_fx")
+	var under := Vector3(p.x, gy, p.z)
+	if sfx and surf.ride < 0.9 and under.distance_to(_surf_groove) > 0.12:
+		_carve_hover(sfx, under)
+		_surf_groove = under
+	elif surf.ride >= 0.9:
+		_surf_groove = under
+	# airborne bookkeeping and landing verdicts from the field's catch
+	if surf.airborne and not _hover_air:
+		_hover_air = true
+		_hover_peak = p.y
+		stats["airs"] = int(stats.get("airs", 0)) + 1
+	_hover_peak = maxf(_hover_peak, p.y)
+	var impact: float = res["impact"]
+	if _hover_air and not surf.airborne:
+		_hover_air = false
+		var verdict := "clean" if impact < 9.0 else ("rough" if impact < 14.0 else "fall")
+		stats["landings_" + verdict] = int(stats.get("landings_" + verdict, 0)) + 1
+		if sfx and impact > 3.0:
+			sfx.crater(under, clampf(0.3 + impact * 0.02, 0.3, 0.6), clampf(impact / 10.0, 0.3, 1.0))
+		if model and model.has_method("puff"):
+			model.puff(under, clampi(int(8 + impact), 8, 24))
+		if verdict == "rough":
+			Juice.shake(0.25)
+			surf.v3 *= 0.7
+		elif verdict == "fall":
+			Juice.shake(0.45)
+			ground_vel = surf.vel * 0.3
+			land_lag = 0.6
+			if impact > 17.0:
+				_take_damage((impact - 17.0) * 6.0, Vector3.ZERO, 0.5)
+			_enter(State.MOVE)
+			floor_snap_length = 0.6
+			return ground_vel
+	if res["exit"]:
+		_step_off_board()
+	var h := surf.v3
+	return Vector3(h.x, 0, h.z)
+
+
+func _hover_after_move() -> void:
+	# keep the integrator in step with where the body actually ended up
+	var moved := global_position
+	if moved.y < hover_ground.height(moved.x, moved.z) + 0.05:
+		global_position.y = hover_ground.height(moved.x, moved.z) + 0.08
+
+
+func _carve_hover(sfx: Node, at: Vector3) -> void:
+	var spd := surf.speed()
+	var k := clampf(1.0 - (surf.ride - 0.1) / 0.8, 0.0, 1.0)      # closer = deeper
+	var edge := clampf(absf(surf.lean) * 1.5 + (0.6 if surf.braking else 0.0), 0.0, 1.2)
+	var width := (0.16 + 0.22 * cos(edge)) * (0.7 + 0.6 * k)
+	var depth := clampf(0.012 * surf.hover_load * k * (1.0 + 0.8 * edge) + (0.03 if surf.braking else 0.0), 0.003, 0.06)
+	var berm := clampf(0.004 + 0.001 * spd * spd * surf.curvature * k, 0.002, 0.03)
+	if sfx.has_method("carve"):
+		sfx.carve(_surf_groove, at, width, depth, berm, signf(surf.lean) * clampf(edge, 0.0, 1.0))
+
+
+## The blade cuts a continuous trail: an edged carve is narrow and deep, a
+## flat glide wide and shallow; depth follows the load (gravity into the slope
+## plus the turn's centripetal pull); the berm is thrown to the outside.
+func _carve_trail(sfx: Node) -> void:
+	var spd := surf.speed()
+	var edge := clampf(absf(surf.lean) * 1.7 + (0.6 if surf.braking else 0.0), 0.0, 1.25)
+	var width := 0.07 + 0.17 * cos(edge)
+	var n := get_floor_normal()
+	var load := (SwordSurf.G * maxf(n.y, 0.2) + spd * spd * surf.curvature) / SwordSurf.G
+	var depth := clampf(0.022 * load * (1.0 + 0.7 * edge), 0.01, 0.075)
+	var berm := clampf(0.006 + 0.0012 * spd * spd * surf.curvature + (0.01 if surf.braking else 0.0), 0.004, 0.04)
+	var side := signf(surf.lean) * clampf(edge, 0.0, 1.0)
+	if sfx.has_method("carve"):
+		sfx.carve(_surf_groove, global_position, width, depth, berm, side)
+	else:
+		sfx.groove(_surf_groove, global_position, width, depth / 0.03)
+
+
+func _launch_board(vy: float) -> void:
+	air_horizontal = surf.vel
+	air_on_board = true
+	velocity.y = vy
+	floor_snap_length = 0.0
+	_enter(State.AIR)
+
+
+func _land_on_board(fall_speed: float) -> void:
+	var verdict: String = surf.land(fall_speed, air_horizontal)
+	var sfx := get_tree().get_first_node_in_group("sand_fx")
+	if sfx and fall_speed > 3.0:
+		sfx.crater(global_position, clampf(0.25 + fall_speed * 0.02, 0.25, 0.55), clampf(fall_speed / 10.0, 0.3, 1.0))
+	if model and model.has_method("puff"):
+		model.puff(global_position, clampi(int(6 + fall_speed), 6, 24))
+	stats["landings_" + verdict] = int(stats.get("landings_" + verdict, 0)) + 1
+	match verdict:
+		"clean", "rough":
+			air_on_board = false
+			_enter(State.SURF)
+			_surf_groove = global_position
+			floor_snap_length = 0.6
+			if verdict == "rough":
+				Juice.play("land", global_position, 0.9, 0.0)
+				Juice.shake(0.25)
+		_:
+			air_on_board = false
+			ground_vel = surf.vel
+			land_lag = 0.6
+			_enter(State.MOVE)
+			Juice.play("land", global_position, 0.8, 2.0)
+			Juice.shake(0.45)
+			if fall_speed > 17.0:
+				_take_damage((fall_speed - 17.0) * 6.0, Vector3.ZERO, 0.5)
+
+
+## Floor material under the player: colliders in group "rock" or "pan",
+## otherwise soft sand.
+func _surface_type() -> String:
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i).get_collider()
+		if c is Node:
+			if (c as Node).is_in_group("rock"):
+				return "rock"
+			if (c as Node).is_in_group("pan"):
+				return "pan"
+	return "sand"
+
+
+## The oversized takouba: slower wind-up and recovery, more reach and damage.
+func _heavy_sword(atk: Dictionary) -> Dictionary:
+	# the table's timings and costs are already the takouba's (COMBO doc);
+	# only its reach and bite are larger than the village sword's
+	var a := atk.duplicate()
+	a["damage"] = float(atk["damage"]) * 1.4
+	a["range"] = float(atk["range"]) * 1.2
+	return a
+
+
+## Hold the body still and play a clip (well ritual, resting).
+func play_busy(anim: String, seconds: float) -> void:
+	busy_anim = anim
+	busy_until = now + seconds
+	velocity = Vector3.ZERO
+	ground_vel = Vector3.ZERO
+	if state != State.MOVE:
+		_enter(State.MOVE)
+
+
+## Put the body back into plain ground movement (tests, scripted moments).
+func reset_motion() -> void:
+	air_on_board = false
+	air_from_surf = false
+	velocity = Vector3.ZERO
+	ground_vel = Vector3.ZERO
+	busy_until = -1.0
+	floor_snap_length = 0.3
+	_enter(State.MOVE)
+
+
+func heal_full() -> void:
+	hp = max_hp
+	stamina = max_stamina
+	health_changed.emit(hp, max_hp)
+	stamina_changed.emit(stamina, max_stamina)

@@ -102,6 +102,25 @@ def main():
     save("tel_burst", sweep(60, 160, 1.2) * np.minimum(1, tb * 1.2) + lowpass(noise(1.2), 0.02) * tb, 0.65)
     tbn = t(1.2)
     save("banish", sweep(400, 1200, 1.2) * np.exp(-tbn * 2.5) * 0.5 + whoosh(1.2, 0.01, 0.1), 0.6)
+    # (after the others, on its own generator, so the earlier takes stay
+    # byte-identical)
+    srng = np.random.default_rng(11)
+
+    def snoise(sec):
+        return srng.uniform(-1, 1, int(SR * sec))
+
+    # Footsteps on sand: a soft heel thump (~70-90 Hz, the body's weight
+    # arriving) under a short granular crunch (grains shearing: band-limited
+    # noise broken into ~2 ms grains), three takes so a walk never repeats.
+    for k in range(3):
+        sec = 0.16
+        ts = t(sec)
+        f0 = 70 + 12 * k
+        thump = np.sin(2 * np.pi * f0 * ts) * np.exp(-ts * 38)
+        grains = lowpass(snoise(sec), 0.35 + 0.08 * k) - lowpass(snoise(sec), 0.05)
+        gate = (srng.uniform(0, 1, ts.size // 44 + 1) > 0.45).repeat(44)[:ts.size]
+        crunch = grains * gate * np.exp(-ts * (22 + 4 * k)) * np.minimum(1, ts * 400)
+        save("step%d" % (k + 1), thump * 0.9 + crunch * 0.7, 0.45)
     print("wrote", len(os.listdir(OUT)), "files to", os.path.abspath(OUT))
 
 

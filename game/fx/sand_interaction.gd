@@ -14,6 +14,7 @@ const RES := 256
 const SIZE := 16.0
 const TEXEL := SIZE / RES
 const RECENTRE := 4.0
+const NEUTRAL_HEIGHT := 128.0 / 255.0
 
 var img := Image.create(RES, RES, false, Image.FORMAT_RGB8)
 var tex: ImageTexture
@@ -54,7 +55,7 @@ func _process(_delta: float) -> void:
 		var y := (_sweep / RES) % RES
 		_sweep = (_sweep + 1) % (RES * RES)
 		var c := img.get_pixel(x, y)
-		if c.r != 0.5 or c.g > 0.0:
+		if not is_equal_approx(c.r, NEUTRAL_HEIGHT) or c.g > 0.0:
 			var age := (now - int(round(c.b * 255.0)) + 256) % 256
 			if age > 120:
 				img.set_pixel(x, y, Color(0.5, 0.0, 0.0))
@@ -89,7 +90,7 @@ func _put(x: int, y: int, h: float, comp: float) -> void:
 	var c := img.get_pixel(x, y)
 	var age := (_now_q() - int(round(c.b * 255.0)) + 256) % 256
 	var keep := 1.0 - clampf(float(age) / 90.0, 0.0, 1.0)     # older marks give way
-	var cur_h := (c.r - 0.5) * 2.0 * keep
+	var cur_h := (c.r - NEUTRAL_HEIGHT) * 2.0 * keep
 	var nh := clampf(minf(cur_h, h) if h < 0.0 else maxf(cur_h, h), -1.0, 1.0)
 	if h > 0.0 and cur_h < -0.1:
 		nh = cur_h                       # rims never fill an existing dent
@@ -121,12 +122,23 @@ func footprint(world: Vector3, fwd: Vector3, depth: float = 1.0) -> void:
 					_put(x, y, rim * depth * 0.6, 0.0)
 
 
-## Continuous groove (slides, dodges): stamps along the segment.
+## Sweep a rounded groove along the segment for tyres, slides and dodges.
 func groove(a: Vector3, b: Vector3, width: float = 0.22, depth: float = 0.8) -> void:
-	var n := maxi(1, int(a.distance_to(b) / (TEXEL * 1.5)))
-	for i in n + 1:
-		var p := a.lerp(b, float(i) / n)
-		crater(p, width * 0.5, depth, 0.0)
+	var start := _texel(a)
+	var end := _texel(b)
+	var delta := end - start
+	var length_sq := maxf(delta.length_squared(), 0.00001)
+	var r := maxf(width * 0.5 / TEXEL, 0.01)
+	var lo := Vector2i((start.min(end) - Vector2.ONE * r).floor()).max(Vector2i.ZERO)
+	var hi := Vector2i((start.max(end) + Vector2.ONE * r).ceil()).min(Vector2i(RES, RES))
+	for y in range(lo.y, hi.y):
+		for x in range(lo.x, hi.x):
+			var offset := Vector2(x + 0.5, y + 0.5) - start
+			var along := clampf(offset.dot(delta) / length_sq, 0.0, 1.0)
+			var d2 := (offset - along * delta).length_squared() / (r * r)
+			if d2 < 1.0:
+				_put(x, y, -depth * (1.0 - d2), 0.6 * depth * (1.0 - d2))
+	stamps += 1
 
 
 ## Round impression (landings): bowl with a soft rim.

@@ -58,12 +58,45 @@ var home: Vector3 = Vector3.ZERO
 var aggro_radius: float = 1.0e9
 var subdued: bool = false
 var state: int = S.IDLE
+## Attack token: only one jinn per target telegraphs or strikes at a time;
+## the others keep their distance and circle, waiting their turn (the
+## souls-like "one at a time" rule, so a pack reads instead of swarming).
+static var _token: Dictionary = {}   # target instance id -> holder Jinn
+## Breathing room between turns (God of War's aggression tokens rewarded
+## offence with short windows of advantage): after a jinn gives up its turn
+## the next may not start for TOKEN_GAP s, or TOKEN_GAP_PUNISHED s if the
+## boy landed blows on it during its turn. Simulated time (physics frames).
+static var _token_free_at: Dictionary = {}   # target id -> physics frame
+const TOKEN_GAP := 0.35
+const TOKEN_GAP_PUNISHED := 0.9
+var _hit_on_turn := false
+## Delayed strikes (souls-like): some swipes and lunges hold their wind-up
+## longer, but never silently: a white glint flashes in the eyes
+## DELAY_CUE s before the blow, so the late timing is readable, not memorised.
+var delay_chance: float = 0.0
+var _delay: float = 0.0
+var _delay_cued := false
+const DELAY_EXTRA := 0.45
+const DELAY_CUE := 0.25
+var _wait_time := 0.0
 var state_time: float = 0.0
 var current: String = ""
 var attack_hit_done: bool = false
 var last_result: String = ""
 var target: Player
 var circle_dir: float = 1.0
+## tactics (JinnBrain, LimboAI): current tactic, retreat timer, ring slot
+## angle, and what the jinn PERCEIVES of the boy (delayed by its reaction
+## time: it never reads inputs, it sees the past ~0.25 s)
+var tactic := "ring"
+var retreat_t := 0.0
+var ring_angle := NAN
+var reaction_delay := 0.25
+var _brain: BTPlayer
+var _brain_acc := 0.0
+var _seen: Array = []          # [time, position, state, stamina] samples
+var _rolls: Array[float] = []  # side (+1/-1) of the boy's recent rolls
+var _was_dodging := false
 var circle_time: float = 1.0
 var stagger_time: float = 0.0
 var knock_velocity: Vector3 = Vector3.ZERO
@@ -87,6 +120,7 @@ var _rng := RandomNumberGenerator.new()
 var _arm_r: Node3D
 var _arm_l: Node3D
 var _gold_rings: Array[Node3D] = []
+var _ring_gold := Color(1.0, 0.8, 0.3)
 var _wisps: CPUParticles3D
 ## Golden rings orbiting the smoke (the King has more).
 var ring_count: int = 3
@@ -106,6 +140,31 @@ var hidden := false
 var _vanish_cd := 0.0
 var _ambush_at := Vector3.ZERO
 var _range_cd := 0.0
+## Posture (Sekiro-style, big jinn only; 0 = off): parries and heavy blows
+## fill it, it drains when the jinn is left alone. Full = the smoke buckles
+## (long stagger) and the next blade hit is a deathblow.
+## Climbable (Shadow of the Colossus): a solid body on the world layer that
+## moves with the jinn, so the boy can climb it and stab; it shakes him.
+var climbable := false
+var shaking := false
+var _climb_body: AnimatableBody3D
+var _shake_t := 0.0
+const SHAKE_EVERY := 3.2
+const SHAKE_FOR := 0.9
+## DS3: a parried attacker is open to a riposte for its parry stagger.
+var riposte_open := false
+var max_posture: float = 0.0
+var posture: float = 0.0
+var broken := false
+var _posture_idle := 0.0
+const POSTURE_PARRY := 34.0
+const POSTURE_HEAVY := 18.0
+const POSTURE_LIGHT := 4.0
+const POSTURE_DRAIN := 9.0        # per second, after POSTURE_GRACE
+const POSTURE_GRACE := 2.5
+const BROKEN_TIME := 2.6
+const DEATHBLOW_HEAL := 18.0
+const DEATHBLOW_STAMINA := 35.0
 
 
 func _ready() -> void:
@@ -121,10 +180,49 @@ func _ready() -> void:
 	shape.position = Vector3(0, cap.height * 0.5, 0)
 	add_child(shape)
 	home = global_position if is_inside_tree() else position
+	if climbable:
+		_build_climb_body(cap)
 	_build_visual()
 	if fx_parent == null:
 		fx_parent = get_parent()
 	_rng.seed = hash(get_instance_id())
+
+
+func _build_climb_body(cap: CapsuleShape3D) -> void:
+	_climb_body = AnimatableBody3D.new()
+	_climb_body.sync_to_physics = false
+	_climb_body.collision_layer = Combat.LAYER_WORLD
+	_climb_body.collision_mask = 0
+	_climb_body.set_meta("climb_carrier", true)
+	_climb_body.set_meta("jinn", self)
+	var cs := CollisionShape3D.new()
+	var c2 := CapsuleShape3D.new()
+	c2.radius = cap.radius + 0.12
+	c2.height = cap.height + 0.2
+	cs.shape = c2
+	cs.position = Vector3(0, c2.height * 0.5, 0)
+	_climb_body.add_child(cs)
+	add_child(_climb_body)
+	add_collision_exception_with(_climb_body)
+
+
+## Someone is clinging to this jinn's body.
+func carrying_player() -> bool:
+	return target != null and target.climb_carrier == _climb_body and target.state == Player.State.CLIMB
+
+
+func _tick_shake(delta: float) -> void:
+	if _climb_body == null:
+		return
+	if carrying_player() and state != S.DEAD and state != S.STAGGER:
+		_shake_t += delta
+		shaking = fmod(_shake_t, SHAKE_EVERY) > SHAKE_EVERY - SHAKE_FOR
+		if shaking:
+			# a violent twist and lurch: the carried boy swings with it
+			rotate_y(sin(_shake_t * 22.0) * 2.2 * delta)
+	else:
+		_shake_t = 0.0
+		shaking = false
 
 
 func is_dead() -> bool:
@@ -138,7 +236,7 @@ func _target_in_territory(margin: float = 0.0) -> bool:
 
 
 func telegraph_time(name: String) -> float:
-	return float(attacks[name]["telegraph"]) / tempo
+	return float(attacks[name]["telegraph"]) / tempo + (_delay if name == current else 0.0)
 
 
 ## The Jinn King has fallen: stop fighting, kneel, become recruitable.
@@ -193,6 +291,27 @@ func take_damage(info: Dictionary) -> void:
 		apply_chill(float(info.get("chill_seconds", 2.0)), 0.6)
 	if state == S.STAGGER:
 		amount *= 1.25
+	var deathblow := false
+	if target and _token.get(target.get_instance_id()) == self:
+		_hit_on_turn = true
+	if broken and info.get("melee", false):
+		# deathblow: the blade finds the heart of the buckled smoke
+		amount = maxf(amount * 3.0, max_hp * 0.35)
+		broken = false
+		posture = 0.0
+		deathblow = true
+		# Doom Eternal's aggressive resources: the finisher pays out
+		if target and is_instance_valid(target) and not target.is_dead():
+			target._heal(DEATHBLOW_HEAL)
+			target._restore_stamina(DEATHBLOW_STAMINA)
+		Fx.ring(fx_parent, global_position, Color(1.0, 0.9, 0.55, 0.9), 3.2, 0.35)
+		Juice.hitstop(0.16)
+		Juice.shake(0.55)
+	elif info.has("posture_dmg"):
+		# the blade's own posture damage (CombatMath: MV_posture x K x A)
+		add_posture(float(info["posture_dmg"]))
+	elif info.get("melee", false):
+		add_posture(POSTURE_HEAVY if stagger >= 2 else POSTURE_LIGHT)
 	hp = maxf(0.0, hp - amount)
 	damage_taken_total += amount
 	health_changed.emit(hp, max_hp)
@@ -201,6 +320,12 @@ func take_damage(info: Dictionary) -> void:
 	var push := Combat.flat(global_position - from).normalized()
 	var knock: float = info.get("knockback", 1.5)
 	knock_velocity = push * knock
+	# a directional flinch from where the blade came from (additive spring)
+	if _flinch and info.has("velocity"):
+		var hv: Vector3 = info["velocity"]
+		if hv.length() > 0.01:
+			var h_local := global_basis.inverse() * hv.normalized()
+			_flinch.hit(h_local, float(info.get("impact", 1.0)) * clampf(pow(60.0 / mass, 1.0 / 3.0), 0.3, 1.5))
 	var col := Color(1, 1, 1)
 	if element == Combat.Element.FIRE:
 		col = Color(1, 0.55, 0.2)
@@ -210,14 +335,16 @@ func take_damage(info: Dictionary) -> void:
 		col = Combat.ELEMENT_COLORS[Combat.Element.WATER]
 	if info.get("counter", false):
 		col = Color(1, 0.95, 0.4)
-	Fx.popup(fx_parent, global_position + Vector3(0, 2.3, 0), str(roundi(amount)), col, 72 if amount >= 25 else 56)
+	if deathblow:
+		col = Color(1.0, 0.85, 0.35)
+	Fx.popup(fx_parent, global_position + Vector3(0, 2.3, 0), str(roundi(amount)), col, 84 if deathblow else (72 if amount >= 25 else 56))
 	if hp <= 0.0:
 		_die()
 		return
 	# Light hits do not interrupt attacks; stagger >= 2, or wind stagger >= 1
 	# during a telegraph, does.
 	var interrupts := stagger >= 2 or (stagger >= 1 and (state == S.TELEGRAPH and element == Combat.Element.WIND or state == S.RECOVER or state == S.CIRCLE))
-	if interrupts:
+	if interrupts and not broken:
 		_stagger(0.6 + 0.15 * stagger)
 
 
@@ -225,6 +352,15 @@ func take_damage(info: Dictionary) -> void:
 ## Wind still pushes the jinn back (crowd control, not harm).
 func _pass_through(info: Dictionary, element: int) -> void:
 	immune_hits += 1
+	if info.get("sign", false):
+		# the Fire sign: no harm (smokeless fire), but the blast throws the
+		# jinn back, strains its posture and breaks a wind-up
+		var src: Vector3 = info.get("from", global_position)
+		knock_velocity = Combat.flat(global_position - src).normalized() * float(info.get("knockback", 4.0)) * clampf(pow(60.0 / mass, 1.0 / 3.0), 0.3, 1.5)
+		add_posture(float(info.get("posture_dmg", 10.0)))
+		if state == S.TELEGRAPH and not broken:
+			_stagger(0.5)
+		return
 	if element == Combat.Element.WIND:
 		var from: Vector3 = info.get("from", global_position)
 		knock_velocity = Combat.flat(global_position - from).normalized() * float(info.get("knockback", 1.5))
@@ -246,6 +382,17 @@ func _physics_process(delta: float) -> void:
 	if target == null or not is_instance_valid(target):
 		target = get_tree().get_first_node_in_group("player") as Player
 	_tick_burn(delta)
+	_tick_posture(delta)
+	_tick_shake(delta)
+	_perceive(delta)
+	retreat_t = maxf(0.0, retreat_t - delta)
+	if ai_enabled and state in [S.CIRCLE, S.CHASE]:
+		if _brain == null:
+			_brain = JinnBrain.build_player(self)
+		_brain_acc += delta
+		if _brain_acc >= 1.0 / JinnBrain.HZ:
+			_brain_acc = 0.0
+			_brain.update(1.0 / JinnBrain.HZ)
 	var h := Vector3.ZERO
 	match state:
 		S.IDLE:
@@ -302,9 +449,50 @@ func _physics_process(delta: float) -> void:
 	_animate(delta)
 
 
+func _has_token() -> bool:
+	if target == null:
+		return true
+	var h: Variant = _token.get(target.get_instance_id())
+	if h != self and (h == null or not is_instance_valid(h)) and Engine.get_physics_frames() < int(_token_free_at.get(target.get_instance_id(), 0)):
+		return false
+	return h == self or h == null or not is_instance_valid(h) or (h as Jinn).is_dead() or not (h as Jinn)._fighting()
+
+
+func _fighting() -> bool:
+	return state == S.TELEGRAPH or state == S.ATTACK or state == S.RECOVER or state == S.STAGGER and _token.values().has(self)
+
+
+func _take_token() -> bool:
+	if not _has_token():
+		return false
+	if target:
+		_token[target.get_instance_id()] = self
+	return true
+
+
+func _release_token() -> void:
+	for k in _token.keys():
+		if _token[k] == self:
+			_token.erase(k)
+			var gap := TOKEN_GAP_PUNISHED if _hit_on_turn else TOKEN_GAP
+			_token_free_at[k] = Engine.get_physics_frames() + int(gap * Engine.physics_ticks_per_second)
+	_hit_on_turn = false
+
+
+func _exit_tree() -> void:
+	_release_token()
+
+
 func _enter(s: int) -> void:
+	if s != S.STAGGER:
+		riposte_open = false
+	if _strike_exception and s != S.ATTACK and target and is_instance_valid(target):
+		remove_collision_exception_with(target)
+		_strike_exception = false
 	state = s
 	state_time = 0.0
+	if s != S.TELEGRAPH and s != S.ATTACK and s != S.RECOVER and s != S.STAGGER:
+		_release_token()
 	_ring.visible = s == S.TELEGRAPH
 	if s == S.CIRCLE:
 		circle_time = _rng.randf_range(0.8, 1.8)
@@ -319,11 +507,11 @@ func _tick_chase(delta: float) -> Vector3:
 		return Vector3.ZERO
 	var to := Combat.flat(target.global_position - global_position)
 	_face(to, 1.0 - exp(-6.0 * delta))
-	if to.length() < 3.2:
+	if to.length() < (5.2 if not _has_token() else 3.2):
 		_enter(S.CIRCLE)
 		return Vector3.ZERO
 	# from range: throw fire or step into the shadows
-	if ai_enabled and state_time > 1.0 and to.length() > 5.0 and to.length() < 13.0 and _range_cd <= 0.0 and attacks.has("fireball"):
+	if ai_enabled and state_time > 1.0 and to.length() > 5.0 and to.length() < 13.0 and _range_cd <= 0.0 and attacks.has("fireball") and _take_token():
 		_range_cd = 2.5
 		_begin_telegraph("vanish" if attacks.has("vanish") and _vanish_cd <= 0.0 and _rng.randf() < 0.3 else "fireball")
 		return Vector3.ZERO
@@ -338,17 +526,89 @@ func _tick_circle(delta: float) -> Vector3:
 	var dist := to.length()
 	_face(to, 1.0 - exp(-8.0 * delta))
 	var tangent := Vector3(-to.z, 0, to.x).normalized() * circle_dir
+	# waiting for the token: hold a wider ring and drift around the boy
+	var waiting := not _has_token()
+	var near := 4.6 if waiting else 2.6
+	var far := 5.6 if waiting else 3.4
 	var radial := 0.0
-	if dist > 3.4:
+	if dist > far:
 		radial = 1.0
-	elif dist < 2.6:
+	elif dist < near:
 		radial = -0.7
-	var h := (tangent + to.normalized() * radial).normalized() * CIRCLE_SPEED * chill_multiplier
-	if dist > 6.0:
+	if tactic == "retreat" and retreat_t > 0.0:
+		radial = -1.0
+	# a ring slot: steer round the boy toward the assigned angle
+	if waiting and not is_nan(ring_angle):
+		var my_a := atan2(-to.z, -to.x)
+		var off := angle_difference(my_a, ring_angle)
+		if absf(off) > 0.2:
+			tangent = Vector3(-to.z, 0, to.x).normalized() * -signf(off)
+	var h := (tangent + to.normalized() * radial).normalized() * CIRCLE_SPEED * chill_multiplier * (0.75 if waiting else 1.0)
+	if dist > (9.0 if waiting else 6.0):
 		_enter(S.CHASE)
 	elif state_time >= circle_time and ai_enabled:
-		_begin_telegraph(_choose_attack(dist))
+		if _brain != null:
+			pass       # JinnBrain decides when and what to attack
+		elif _take_token():
+			_begin_telegraph(_choose_attack(dist))
+		else:
+			# feint now and then while waiting: a step in, then back to the ring
+			_wait_time += delta
+			if _wait_time > 1.6:
+				_wait_time = 0.0
+				circle_dir = -circle_dir
 	return h
+
+
+## What the jinn perceives of the boy, delayed by its reaction time.
+func _perceive(_delta: float) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	var now_t := Time.get_ticks_msec() / 1000.0 if Engine.get_physics_frames() == 0 else Engine.get_physics_frames() / float(Engine.physics_ticks_per_second)
+	_seen.append([now_t, target.global_position, target.state, target.stamina])
+	while _seen.size() > 2 and now_t - float(_seen[1][0]) > reaction_delay:
+		_seen.pop_front()
+	# the side of each new roll (relative to this jinn), to punish repetition
+	var dodging: bool = target.state == Player.State.DODGE
+	if dodging and not _was_dodging:
+		var to := Combat.flat(target.global_position - global_position)
+		_rolls.append(signf(to.cross(target.dodge_dir).y))
+		if _rolls.size() > 3:
+			_rolls.pop_front()
+	_was_dodging = dodging
+
+
+func perceived() -> Array:
+	return _seen[0] if not _seen.is_empty() else [0.0, target.global_position if target else global_position, 0, 100.0]
+
+
+## Utility choice over this jinn's attacks (JinnUtility), from what it saw.
+func utility_pick() -> String:
+	var seen := perceived()
+	var pos: Vector3 = seen[1]
+	var to := Combat.flat(pos - global_position)
+	var facing_away := 0.0
+	if target:
+		facing_away = clampf(0.5 + 0.5 * target._forward().dot(to.normalized()), 0.0, 1.0)
+	var repeat := 0.0
+	if _rolls.size() >= 3 and _rolls[0] == _rolls[1] and _rolls[1] == _rolls[2]:
+		repeat = 1.0
+	var ctx := {
+		"dist": to.length(), "facing_away": facing_away,
+		"recovering": int(seen[2]) in [Player.State.ATTACK, Player.State.HITSTUN], "stamina_low": float(seen[3]) < 15.0,
+		"roll_repeat": repeat, "cooldown": {"vanish": 1.0 if _vanish_cd > 0.0 else 0.0, "fireball": 1.0 if _range_cd > 0.0 else 0.0},
+		"recent": _recent,
+	}
+	var names: Array = []
+	for n in attacks.keys():
+		if n == "vanish" and _vanish_cd > 0.0:
+			continue
+		names.append(n)
+	var pick := JinnUtility.pick(names, ctx, _rng)
+	_recent.append(pick)
+	if _recent.size() > 3:
+		_recent.pop_front()
+	return pick
 
 
 ## Range decides the options; never the same attack three times in a row,
@@ -378,7 +638,14 @@ func _choose_attack(dist: float) -> String:
 
 
 func _begin_telegraph(name: String) -> void:
+	_limb_prev.clear()
+	if target:
+		_token[target.get_instance_id()] = self
 	current = name
+	_delay = 0.0
+	_delay_cued = false
+	if (name == "swipe" or name == "lunge") and _rng.randf() < delay_chance:
+		_delay = DELAY_EXTRA
 	attack_hit_done = false
 	last_result = ""
 	_enter(S.TELEGRAPH)
@@ -405,6 +672,11 @@ func _tick_telegraph(delta: float) -> Vector3:
 		h = -_forward() * 0.8 * (1.0 - p)  # pull back
 	if current == "vanish":
 		_smoke_mat.set_shader_parameter("dissolve", smoothstep(0.35, 1.0, p))
+	if _delay > 0.0 and not _delay_cued and state_time >= tel - DELAY_CUE:
+		_delay_cued = true
+		_eye_mat.albedo_color = Color(2.0, 2.0, 2.0)
+		Fx.burst(fx_parent, global_position + Vector3(0, 1.9 * visual_scale / DEFAULT_VISUAL_SCALE, 0) + _forward() * 0.2, Color(1, 1, 1, 0.9), 0.5, 0.12)
+		Juice.play("tel_swipe", global_position, 1.6)
 	if state_time >= tel:
 		_enter(S.ATTACK)
 		_eye_mat.albedo_color = Color(1, 1, 1)
@@ -417,7 +689,12 @@ func _tick_attack(_delta: float) -> Vector3:
 	var h := Vector3.ZERO
 	match current:
 		"swipe":
-			if not attack_hit_done:
+			if _limbs_reach_target():
+				if state_time <= delta_guard():
+					Fx.burst(fx_parent, global_position + _forward() * 1.3 + Vector3(0, 1.0, 0), Color(0.2, 0.1, 0.3, 0.7), 1.4, 0.2, Vector3(1.5, 0.4, 1))
+				h = _limb_lunge(atk, LIMBS_ARMS)
+				_sweep_limbs(atk, LIMBS_ARMS)
+			elif not attack_hit_done:
 				attack_hit_done = true
 				Fx.burst(fx_parent, global_position + _forward() * 1.3 + Vector3(0, 1.0, 0), Color(0.2, 0.1, 0.3, 0.7), 1.4, 0.2, Vector3(1.5, 0.4, 1))
 				_try_hit(atk)
@@ -443,7 +720,12 @@ func _tick_attack(_delta: float) -> Vector3:
 		"vanish":
 			return _tick_vanish()
 		"ambush":
-			if not attack_hit_done:
+			if _limbs_reach_target():
+				if state_time <= delta_guard():
+					Fx.burst(fx_parent, global_position + _forward() * 1.2 + Vector3(0, 0.8, 0), Color(0.02, 0.01, 0.04, 0.8), 1.4, 0.25)
+				h = _limb_lunge(atk, LIMBS_LEGS)
+				_sweep_limbs(atk, LIMBS_LEGS)
+			elif not attack_hit_done:
 				attack_hit_done = true
 				Fx.burst(fx_parent, global_position + _forward() * 1.2 + Vector3(0, 0.8, 0), Color(0.02, 0.01, 0.04, 0.8), 1.4, 0.25)
 				_try_hit(atk)
@@ -502,6 +784,85 @@ func _set_hidden(on: bool) -> void:
 		_smoke_mat.set_shader_parameter("dissolve", 0.0)
 
 
+# --- the jinn's limbs use the same swept collision as the boy's blade ---------
+# (plan step 6): the forearm-to-claw segments for the swipe, shin-to-foot for
+# the kick, swept between physics ticks against the boy's hurtboxes.
+## [from bone, to bone, extension past the last bone (the ink claws)]
+const LIMBS_ARMS := [["lowerarm.l", "hand.l", 2.6], ["lowerarm.r", "hand.r", 2.6]]
+const LIMBS_LEGS := [["lowerleg.l", "foot.l", 1.5], ["lowerleg.r", "foot.r", 1.5]]
+const CLAW_RADIUS := 0.14
+var _limb_prev := {}
+var _strike_exception := false
+
+
+func delta_guard() -> float:
+	return 1.0 / Engine.physics_ticks_per_second + 1e-4
+
+
+func _limbs_reach_target() -> bool:
+	if target == null or not is_instance_valid(target):
+		return false
+	var hb = target.get("hurtboxes")
+	return hb is Array and not (hb as Array).is_empty()
+
+
+## World segment of a limb: from bone `a` to bone `b`, extended by `ext`
+## (claws / toes past the last bone).
+func _limb_segment(spec: Array) -> Array:
+	var ia := _skel.find_bone(String(spec[0]))
+	var ib := _skel.find_bone(String(spec[1]))
+	if ia < 0 or ib < 0:
+		return []
+	var pa := _skel.global_transform * _skel.get_bone_global_pose(ia).origin
+	var pb := _skel.global_transform * _skel.get_bone_global_pose(ib).origin
+	return [pa, pa + (pb - pa) * float(spec[2])]
+
+
+## A limb strike carries the body in: close the gap between the claws'
+## reach and the boy over the active frames (like the boy's root motion),
+## capped at 8 m/s. Returns the step velocity.
+func _limb_lunge(atk: Dictionary, limbs: Array) -> Vector3:
+	if target == null or attack_hit_done:
+		return Vector3.ZERO
+	# the claws' actual reach this tick (measured on the skeleton, not assumed)
+	var reach := 0.3
+	for spec in limbs:
+		var seg := _limb_segment(spec)
+		if not seg.is_empty():
+			reach = maxf(reach, Combat.flat((seg[1] as Vector3) - global_position).length())
+	var gap := Combat.flat(target.global_position - global_position).length() - reach - 0.1
+	if gap <= 0.0:
+		return Vector3.ZERO
+	return _forward() * minf(gap / maxf(float(atk["active"]) * 0.6, 0.05), 9.0)
+
+
+func _sweep_limbs(atk: Dictionary, limbs: Array) -> void:
+	if attack_hit_done:
+		return
+	# the strike's contact: the two movement capsules may overlap for its
+	# active frames (removed when the attack ends, _enter)
+	if target and not _strike_exception:
+		add_collision_exception_with(target)
+		_strike_exception = true
+	var space := get_world_3d().direct_space_state
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	for spec in limbs:
+		var seg := _limb_segment(spec)
+		if seg.is_empty():
+			continue
+		var key := String(spec[1])
+		var prev: Array = _limb_prev.get(key, seg)
+		_limb_prev[key] = seg
+		var chest := global_position + Vector3.UP * 0.9 * visual_scale / DEFAULT_VISUAL_SCALE
+		for hit in BladeSweep.sweep(space, prev[0], prev[1], seg[0], seg[1], dt, [], Combat.LAYER_WORLD, chest, CLAW_RADIUS):
+			if (hit["hurtbox"] as Hurtbox).target != target:
+				continue
+			attack_hit_done = true
+			last_result = target.receive_attack(atk, self)
+			_resolve_hit_result()
+			return
+
+
 func _try_hit(atk: Dictionary) -> void:
 	if target == null or target.is_dead():
 		return
@@ -509,15 +870,48 @@ func _try_hit(atk: Dictionary) -> void:
 		return
 	attack_hit_done = true
 	last_result = target.receive_attack(atk, self)
+	_resolve_hit_result()
+
+
+## How the boy met the blow decides what the jinn does next.
+func _resolve_hit_result() -> void:
+	if last_result in ["blocked", "parried", "dodged", "perfect_dodge", "deflected", "ice_block"]:
+		retreat_t = 1.1
 	match last_result:
 		"parried":
 			_stagger(STAGGER_PARRIED)
+			riposte_open = true
+			add_posture(POSTURE_PARRY)
 			knock_velocity = -_forward() * 4.0
 		"deflected":
 			_stagger(0.6)
 			knock_velocity = -_forward() * 5.0
 		"perfect_dodge":
 			pass
+
+
+func add_posture(amount: float) -> void:
+	if max_posture <= 0.0 or state == S.DEAD or broken:
+		return
+	posture = minf(max_posture, posture + amount)
+	_posture_idle = 0.0
+	if posture >= max_posture:
+		broken = true
+		_stagger(BROKEN_TIME)
+		Fx.burst(fx_parent, global_position + Vector3(0, 1.4 * visual_scale / DEFAULT_VISUAL_SCALE, 0), Color(1.0, 0.85, 0.4, 0.9), 2.0, 0.3)
+		Fx.popup(fx_parent, global_position + Vector3(0, 2.8 * visual_scale / DEFAULT_VISUAL_SCALE, 0), "BROKEN", Color(1.0, 0.85, 0.4), 60)
+		Juice.play("parry", global_position)
+
+
+func _tick_posture(delta: float) -> void:
+	if max_posture <= 0.0:
+		return
+	if broken and state != S.STAGGER:
+		broken = false          # the window closed: the smoke pulls itself together
+		posture = max_posture * 0.5
+	_posture_idle += delta
+	if not broken and _posture_idle > POSTURE_GRACE:
+		posture = maxf(0.0, posture - POSTURE_DRAIN * delta)
 
 
 func _stagger(duration: float) -> void:
@@ -528,6 +922,8 @@ func _stagger(duration: float) -> void:
 
 func _die() -> void:
 	_enter(S.DEAD)
+	if _climb_body:
+		_climb_body.collision_layer = 0
 	Juice.play("banish", global_position)
 	Juice.shake(0.3)
 	collision_layer = 0
@@ -557,6 +953,11 @@ func _separate_from_player() -> void:
 		return
 	var to := Combat.flat(global_position - target.global_position)
 	var min_d := radius + 0.45
+	# during a limb strike the bodies may close to their physical size (the
+	# claws reach ~0.5 m from the body; the normal spacing would keep them
+	# from ever touching)
+	if state == S.ATTACK and current in ["swipe", "ambush"]:
+		min_d = radius * 0.5 + 0.3
 	if to.length() < min_d and to.length() > 0.001:
 		global_position += to.normalized() * (min_d - to.length())
 
@@ -592,7 +993,13 @@ func _animate(delta: float) -> void:
 		eye_col = Color(1, 1, 1).lerp(attacks[current]["color"], tel_p)
 	for e in _eyes:
 		((e as MeshInstance3D).material_override as StandardMaterial3D).albedo_color = eye_col
-	JinnLook.spin(_gold_rings, delta, tel_p if state == S.TELEGRAPH else (0.6 if state == S.ATTACK else 0.0))
+	# posture you can read: the golden rings heat toward white-hot and spin
+	# faster as posture fills (big jinn only); broken = they gutter dark
+	var pf := posture / max_posture if max_posture > 0.0 else 0.0
+	if max_posture > 0.0 and (state == S.IDLE or state == S.CHASE or state == S.CIRCLE or state == S.RECOVER):
+		_eye_mat.albedo_color = _ring_gold.lerp(Color(1.7, 1.5, 1.15), pf * pf)
+	var excite := tel_p if state == S.TELEGRAPH else (0.6 if state == S.ATTACK else 0.0)
+	JinnLook.spin(_gold_rings, delta, maxf(excite, pf * 0.45))
 
 
 func _jplay(clip: String, blend: float = 0.2, speed: float = 1.0) -> void:
@@ -660,12 +1067,28 @@ func _drive_anim(delta: float) -> void:
 		_exag.amount = lerpf(_exag.amount, ex, 1.0 - exp(-12.0 * delta))
 
 
+var mass := 60.0
+var resistance := 0.0
+var _flinch: Flinch
+
+
+## [bone, child bone, radius (m, in the model's scale), region, damage x]
+const HURTBOXES := [
+	["head", "", 0.22, "head", 1.2], ["chest", "head", 0.26, "torso", 1.0], ["hips", "chest", 0.24, "torso", 1.0],
+	["upperarm.l", "lowerarm.l", 0.09, "arm", 0.8], ["lowerarm.l", "wrist.l", 0.08, "arm", 0.8],
+	["upperarm.r", "lowerarm.r", 0.09, "arm", 0.8], ["lowerarm.r", "wrist.r", 0.08, "arm", 0.8],
+	["upperleg.l", "lowerleg.l", 0.11, "leg", 0.8], ["lowerleg.l", "foot.l", 0.09, "leg", 0.8],
+	["upperleg.r", "lowerleg.r", 0.11, "leg", 0.8], ["lowerleg.r", "foot.r", 0.09, "leg", 0.8],
+]
+
+
 func _build_visual() -> void:
 	var look := ShadowLook.build(self, visual_scale, ring_count)
 	_visual = look["visual"]
 	_smoke_mat = look["smoke_mat"]
 	# _eye_mat drives the golden rings: they carry the attack colours.
 	_eye_mat = look["ring_mat"]
+	_ring_gold = _eye_mat.albedo_color
 	_gold_rings = look["rings"]
 	_wisps = look["wisps"]
 	_emitters = look["emitters"]
@@ -675,6 +1098,12 @@ func _build_visual() -> void:
 	_pool = look["pool"]
 	_pool_mat = look["pool_mat"]
 	_skel = look["skel"]
+	# where the blade can land (Hurtbox, bone-attached; movement collider apart)
+	Hurtbox.add_to_skeleton(self, _skel, HURTBOXES, 1.0)
+	# mass grows with the cube of size: a walker or the King barely moves
+	mass = CombatMath.mass_for_scale(visual_scale / DEFAULT_VISUAL_SCALE)
+	_flinch = Flinch.new()
+	_skel.add_child(_flinch)
 	head_anchor = BoneAttachment3D.new()
 	(head_anchor as BoneAttachment3D).bone_name = "head"
 	_skel.add_child(head_anchor)

@@ -16,6 +16,14 @@ uniform float pixel_detail_strength : hint_range(0.0, 1.0) = 0.0;
 varying vec3 obj_pos;
 varying vec3 obj_nrm;
 
+#ifdef PAINTED
+// The owner's painting on the boy's face (tools/blender/boy_face.py projects
+// it; alpha fades it into the skin). It carries its own painted light, so a
+// share of it is kept out of the cel shadow (paint_self).
+uniform sampler2D paint_tex : source_color, filter_linear_mipmap, repeat_disable;
+uniform float paint_self : hint_range(0.0, 1.0) = 0.22;
+#endif
+
 #ifdef CLOTH_WIND
 // Daraa sail as cloth (owner: "move with the wind, not stiff, fall a bit
 // downward"). Object space of each wing: x runs from the shoulder seam
@@ -108,6 +116,10 @@ void fragment() {
 		float k = damask_strength * mix(1.0, 0.45, smoothstep(0.5, 0.85, lum));
 		ALBEDO *= 1.0 + k * (m - mix(0.35, 0.0, smoothstep(0.5, 0.85, lum)));
 	}
+#ifdef PAINTED
+	vec4 pt = texture(paint_tex, UV);
+	ALBEDO = mix(ALBEDO, pt.rgb * tint.rgb, pt.a);
+#endif
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;
 #ifdef DOUBLE_SIDED
@@ -118,5 +130,8 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	EMISSION = flash_color.rgb * flash;
+#ifdef PAINTED
+	EMISSION += pt.rgb * pt.a * paint_self;
+#endif
 }
 
