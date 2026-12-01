@@ -10,8 +10,8 @@ and rest until dawn. Godot 4.7.2.
 
 | What | Where |
 | --- | --- |
-| **The latest game** | branch `claude/determined-mayer-cymfrr`, open as **draft pull request #1**. Not merged yet. |
-| `main` | the older release, v3.5.4 (the Room prototype and the first journey). Everything after it is in PR #1. |
+| **The latest game** | `main`. Pull request #1 (everything after v3.5.4: the rebuilt boy, combat, body systems) was merged on 2026-12-01. |
+| New work | arrives on a branch and a pull request, then merges into `main`. |
 | Android build | `releases/hafid-the-room-3.5.4.apk` (old). CI builds a fresh APK for every push: GitHub, *Actions*, latest run, *Artifacts*. |
 | Videos | `media/videos/`. Only a few older clips are tracked; new reels are made locally and sent separately. |
 

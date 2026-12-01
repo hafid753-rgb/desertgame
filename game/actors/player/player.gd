@@ -37,6 +37,17 @@ const COUNTER_TIME := 1.0
 const DODGE_TIME := 0.42
 const DODGE_SPEED := 9.0
 const DODGE_COST := 18.0
+## The boy's roll in the journey: slower and heavier than the Room's dodge
+## (owner: "dodge is too fast"). 0.8 s at 62 % of the burst covers the same
+## ~3 m (distance = v T 2/3) and lets the roll clip play at its own pace
+## (BoyModel.ROLL_TIME).
+const JOURNEY_ROLL_TIME := 0.8
+## Journey attacks: every phase this much longer, and the final pose held.
+const ATTACK_SLOW := 1.025
+## Journey, locked on: his pace as a fraction of move_speed (a guarded walk).
+const FIGHT_PACE := 0.42
+const ATTACK_HOLD := 0.3
+const JOURNEY_ROLL_SPEED := 0.62
 const IFRAME_START := 0.03
 const IFRAME_END := 0.43            # DS3: a roll grants 12 i-frames = 0.4 s
 ## DS3 stamina: 1 point is enough to act; an action may drive it to -60, and
@@ -870,6 +881,10 @@ func _tick_move(delta: float) -> Vector3:
 		sprint_time = 0.0
 	sprinting = sprint_time > SPRINT_DELAY and stamina > 1.0
 	var spd := move_speed * (SPRINT_MULT if sprinting else 1.0) * (0.5 if is_charging() else 1.0)
+	# owner: in a fight the boy moves with weight: locked on (circling,
+	# stepping in and out) he walks at FIGHT_PACE of his speed, no sprint
+	if journey_mode and lock_target and is_instance_valid(lock_target):
+		spd = move_speed * FIGHT_PACE
 	if sprinting:
 		_spend(SPRINT_COST * delta)
 	land_lag = maxf(0.0, land_lag - delta)
@@ -1317,7 +1332,7 @@ func _start_dodge() -> void:
 var _groove_from := Vector3.INF
 
 func _tick_dodge() -> Vector3:
-	var dodge_time := 0.56 if journey_mode else DODGE_TIME
+	var dodge_time := JOURNEY_ROLL_TIME if journey_mode else DODGE_TIME
 	var k := clampf(1.0 - state_time / dodge_time, 0.0, 1.0)
 	# the roll ploughs a short groove through the sand
 	var sfx := get_tree().get_first_node_in_group("sand_fx")
@@ -1328,7 +1343,7 @@ func _tick_dodge() -> Vector3:
 			sfx.groove(_groove_from, global_position, 0.26, 0.7 * k + 0.2)
 			_groove_from = global_position
 	var back := dodge_dir.dot(_forward()) < -0.7
-	var spd := DODGE_SPEED * (0.75 if back else 1.0) * sqrt(k)
+	var spd := DODGE_SPEED * (0.75 if back else 1.0) * sqrt(k) * (JOURNEY_ROLL_SPEED if journey_mode else 1.0)
 	if state_time >= dodge_time:
 		_enter(State.MOVE)
 	return dodge_dir * spd
@@ -2116,6 +2131,7 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		"rising": velocity.y > 0.5,
 		"windup_frac": _phase_frac(0) if state == State.ATTACK else 0.25,
 		"active_frac": _phase_frac(1) if state == State.ATTACK else 0.45,
+		"hold_frac": _phase_frac(2) if state == State.ATTACK else 0.0,
 		"on_board": air_on_board and state == State.AIR,
 		"look_at": _look_point(),
 	})
@@ -2139,6 +2155,8 @@ func _phase_frac(which: int) -> float:
 	var w: float = current_attack["windup"]
 	var a: float = current_attack["active"]
 	var r: float = current_attack["recovery"]
+	if which == 2:
+		return float(current_attack.get("hold", 0.0)) / maxf(w + a + r, 0.001)
 	return (w if which == 0 else w + a) / maxf(w + a + r, 0.001)
 
 
@@ -2375,6 +2393,12 @@ func _heavy_sword(atk: Dictionary) -> Dictionary:
 	var a := atk.duplicate()
 	a["damage"] = float(atk["damage"]) * 1.4
 	a["range"] = float(atk["range"]) * 1.2
+	# owner: attacks 2.5 % slower, and the follow-through held 0.3 s at the
+	# end of the swing (a chained attack still cuts in before the hold)
+	for k in ["windup", "active", "recovery"]:
+		a[k] = float(atk[k]) * ATTACK_SLOW
+	a["recovery"] = float(a["recovery"]) + ATTACK_HOLD
+	a["hold"] = ATTACK_HOLD
 	return a
 
 

@@ -24,10 +24,22 @@ const SWORD_PATH := "res://game/art/boy/takouba2.glb"
 const LOOPS: Array[String] = ["LightIdle", "HeavyIdle", "LightWalking", "HeavyWalking", "LightRunning",
 	"HeavyRunning", "Sprint", "Guarding", "LightFalling", "HeavyFalling", "InjuredIdle", "Ladder_Climbing02",
 	"HeavyStrafeL", "HeavyStrafeR"]
-## Two-handed heavy set for the oversized blade: a three-hit chain, the
-## charged blow, and a sprinting attack.
-const ATTACK_CLIPS: Array[String] = ["Heavy1", "Heavy2", "HeavySpin"]
+## The light chain is Quaternius' Universal Animation Library 2 sword set
+## (CC0; game/art/third_party/ual2): cut A, cut B and the dash cut as the
+## finisher (cut C sweeps 43 deg to his right; the dash lands square ahead),
+## played two-handed
+## through BoyOffHand. The charged blow keeps the souls-like two-handed
+## release, which follows its own charge clip.
+const ATTACK_CLIPS: Array[String] = ["ual2/Sword_Regular_A", "ual2/Sword_Regular_B", "ual2/Sword_Dash_RM"]
 const HEAVY_CLIP := "HeavyRelease"
+## A blow that lands on his guard: UAL2's block meets it and turns it aside
+## (holding the guard keeps the souls-like stance, which sits close to the
+## armed run: entering the block clip from a run carried a ~107 deg offset
+## and jumped the forearm 23-26 deg a frame).
+const BLOCKED_CLIP := "ual2/Sword_Block"
+## The roll fills the journey dodge (Player.JOURNEY_ROLL_TIME).
+const ROLL_TIME := 0.8
+const UAL2_PATH := "res://game/art/third_party/ual2/UAL2_Standard.glb"
 const CHARGE_CLIP := "HeavyCharge"
 ## Diagonal across the back, hilt over the right shoulder (model space).
 const BACK_ANGLE := 0.72
@@ -188,6 +200,10 @@ func build(_data: Dictionary = {}) -> void:
 	anim.root_node = anim.get_path_to(rig)
 	var lib: AnimationLibrary = _clean_library()
 	anim.add_animation_library("", lib)
+	anim.add_animation_library("ual2", _ual2_library())
+	# UAL2 clips carry a Root track: its travel is extracted, not posed (the
+	# controller moves the body; reels read get_root_motion_position)
+	anim.root_motion_track = NodePath("%GeneralSkeleton:Root")
 	for n in LOOPS:
 		if anim.has_animation(n):
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
@@ -233,6 +249,27 @@ static var _lib_clean: AnimationLibrary = null
 ## lengths, so a scaled thigh made it bend the knee for the wrong lengths and
 ## stop the planted foot ~2 cm short of the sand. Scale tracks are dropped
 ## once (shared by every boy): bones keep their real lengths.
+static var _lib_ual2: AnimationLibrary = null
+
+
+## Universal Animation Library 2, retargeted to the humanoid profile on import
+## (UAL2_Standard.glb.import), loops as imported, scale tracks dropped as for
+## the souls-like set. Built once, shared by every boy.
+static func _ual2_library() -> AnimationLibrary:
+	if _lib_ual2 == null:
+		_lib_ual2 = AnimationLibrary.new()
+		var src := (load(UAL2_PATH) as PackedScene).instantiate()
+		var ap := src.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+		for n in ap.get_animation_list():
+			var a := ap.get_animation(n).duplicate(true) as Animation
+			for t in range(a.get_track_count() - 1, -1, -1):
+				if a.track_get_type(t) == Animation.TYPE_SCALE_3D:
+					a.remove_track(t)
+			_lib_ual2.add_animation(n, a)
+		src.free()
+	return _lib_ual2
+
+
 static func _clean_library() -> AnimationLibrary:
 	if _lib_clean == null:
 		_lib_clean = (load(LIB_PATH) as AnimationLibrary).duplicate(true)
@@ -698,7 +735,9 @@ func animate(delta: float, info: Dictionary) -> void:
 				elif t < a:
 					at = imp + (t - w) / maxf(a - w, 0.01) * 0.08
 				else:
-					at = imp + 0.08 + (t - a) / maxf(1.0 - a, 0.01) * (0.95 - imp - 0.08)
+					# the follow-through plays out, then its last pose is held
+					var hf: float = info.get("hold_frac", 0.0)
+					at = imp + 0.08 + clampf((t - a) / maxf(1.0 - a - hf, 0.01), 0.0, 1.0) * (0.95 - imp - 0.08)
 				_scrub(clip, at * length)
 				attack_trail(t > w * 0.6 and t < a + 0.1)
 			"HEAVY_CHARGE":
@@ -709,7 +748,7 @@ func animate(delta: float, info: Dictionary) -> void:
 			"DODGE", "MOBILITY":
 				if entered:
 					anim_name = ""
-				_play("Roll", 0.05, 1.55)
+				_play("Roll", 0.05, anim.get_animation("Roll").length * 0.95 / ROLL_TIME)
 			"HITSTUN":
 				if entered:
 					_hit_flip = not _hit_flip
@@ -769,6 +808,9 @@ func animate(delta: float, info: Dictionary) -> void:
 		weight.idle = state == "MOVE" and move < 0.06 and _land_t <= 0.0
 		weight.alert = armed
 	if _plant:
+		# planting off (a roll, the air, the board): the old locks are stale
+		if _plant.active and not grounded:
+			_plant.reset_contacts()
 		_plant.active = grounded
 		_plant.lock_feet = state in LOCK_STATES
 		_plant.upright_knee = _upright_knee(state, Vector2(vel.x, vel.z).length())
@@ -804,7 +846,7 @@ func _watch_reactions() -> void:
 		var v := int(st.get(key, 0))
 		if _last_stats.has(key) and v > int(_last_stats[key]):
 			# a blade rebounding off a wall plays the being-deflected recoil
-			_react_clip = {"parries": "GuardParry", "blocks": "GuardBlocked", "wall_bounces": "Parried"}[key]
+			_react_clip = {"parries": "GuardParry", "blocks": BLOCKED_CLIP, "wall_bounces": "Parried"}[key]
 			_react_t = 0.45
 			anim_name = ""
 		_last_stats[key] = v
@@ -1329,7 +1371,9 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 	var sign_ := 1.0
 	if gait_dir == 1 or gait_dir == -1:
 		clip = "HeavyStrafeR" if gait_dir == 1 else "HeavyStrafeL"
-		lim = Vector2(RATE_WALK.x, 2.2)
+		# a side step is already wide: no stretching it (stride warping past
+		# 1 splayed the leg out), and a measured cadence (owner: slower legs)
+		lim = Vector2(RATE_WALK.x, 1.2)
 	elif sprinting:
 		clip = "Sprint"
 		lim = RATE_RUN
@@ -1347,7 +1391,14 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 	var nat := clip_speed(clip)
 	gait_rate = clampf(speed / maxf(nat, 0.05), lim.x, lim.y)
 	_play(clip, 0.15 if speed >= WALK_MAX else 0.18, gait_rate * sign_)
-	_set_stride(speed / maxf(nat * gait_rate, 0.05), vel)
+	# in a fight (sword drawn, walking pace) the cadence stays slow and
+	# heavy: the rate is held down and the steps lengthen a little instead
+	if armed and speed < WALK_MAX and gait_dir != 1 and gait_dir != -1:
+		gait_rate = minf(gait_rate, 1.05)
+	var r := speed / maxf(nat * gait_rate, 0.05)
+	if gait_dir == 1 or gait_dir == -1:
+		r = minf(r, 1.0)
+	_set_stride(r, vel)
 	if not _real_steps():
 		_footsteps(speed >= WALK_MAX)
 
@@ -1451,13 +1502,13 @@ func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 	anim.speed_scale = speed
 
 
-func _scrub(clip: String, time: float) -> void:
+func _scrub(clip: String, time: float, halflife: float = 0.07) -> void:
 	if anim == null or not anim.has_animation(clip):
 		return
 	if clip != anim_name:
 		anim_name = clip
 		anim.play(clip, 0.0)
 		if inertia and use_inertia:
-			inertia.transition(0.07)
+			inertia.transition(halflife)
 	anim.speed_scale = 0.0
 	anim.seek(clampf(time, 0.0, anim.get_animation(clip).length - 0.01), true)
