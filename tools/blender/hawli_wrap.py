@@ -36,7 +36,11 @@ def _smooth(a, b, x):
     return t * t * (3.0 - 2.0 * t)
 
 
-def build_hawli(arm, body, colors, head_scale=1.14):
+def build_hawli(arm, body, colors, head_scale=1.14, open_face=False):
+    """open_face: the litham is worn LOWERED (the face shows, as in the
+    owner's painting): the turban's front edge rises to the hairline and the
+    opening runs from there to below the chin; the veil stays gathered
+    around the neck like a scarf."""
     bw = lambda n, tail=False: arm.matrix_world @ (arm.data.bones[n].tail_local if tail else arm.data.bones[n].head_local)
     head = bw("DEF-head")
     eye = bw("DEF-eye.L")
@@ -82,6 +86,9 @@ def build_hawli(arm, body, colors, head_scale=1.14):
     vcols = {}
     slit_top = ez + 0.021
     slit_bot = ez - 0.023
+    if open_face:
+        slit_top = ez + 0.094        # the hairline (the eye BONES sit ~2 cm under the eyes): the forehead and its mark show
+        slit_bot = ez - 0.118        # below the chin: the veil is lowered to the neck
     for i, row in enumerate(grid):
         vrow = []
         for j, (phi, th, d, r) in enumerate(row):
@@ -142,7 +149,13 @@ def build_hawli(arm, body, colors, head_scale=1.14):
         cm = f.calc_center_median()
         rel = cm - hc
         th = math.atan2(rel.x, -rel.y)
-        if slit_bot < cm.z < slit_top and abs(th) < math.radians(52.0) and rel.y < 0.0:
+        half = math.radians(52.0)
+        if open_face:
+            # wider at the cheeks than at the brow and the chin (the oval of a face)
+            mid_z = (slit_top + slit_bot) * 0.5
+            k = 1.0 - ((cm.z - mid_z) / ((slit_top - slit_bot) * 0.5)) ** 2
+            half = math.radians(46.0 + 26.0 * max(0.0, k))
+        if slit_bot < cm.z < slit_top and abs(th) < half and rel.y < 0.0:
             kill.append(f)
     bmesh.ops.delete(bm, geom=kill, context="FACES")
     # clean edges: snap the opening's boundary onto the brow / veil lines
@@ -153,6 +166,18 @@ def build_hawli(arm, body, colors, head_scale=1.14):
             v.co.z = slit_top
         elif abs(v.co.z - slit_bot) < 0.012:
             v.co.z = slit_bot
+        elif open_face and v.co.y < hc.y:
+            # the sides of the face opening follow the grid's stair steps:
+            # turn each edge vertex about the head's vertical axis onto the
+            # opening's half-angle at its height (a smooth oval)
+            mid_z = (slit_top + slit_bot) * 0.5
+            k = 1.0 - ((v.co.z - mid_z) / ((slit_top - slit_bot) * 0.5)) ** 2
+            half = math.radians(46.0 + 26.0 * max(0.0, k))
+            rel = v.co - hc
+            r = math.hypot(rel.x, rel.y)
+            sgn = 1.0 if rel.x >= 0.0 else -1.0
+            v.co.x = hc.x + sgn * r * math.sin(half)
+            v.co.y = hc.y - r * math.cos(half)
     bm.verts.index_update()
     keep_cols = {v.index: vcols.get(v, (turban[0], turban[1], turban[2], 1.0)) for v in bm.verts}
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)

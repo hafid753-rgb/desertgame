@@ -31,6 +31,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 import build_boy as kit  # helpers + palette  # noqa: E402
+import boy_face  # noqa: E402
 import daraa_tailor  # noqa: E402
 import hawli_wrap  # noqa: E402
 
@@ -282,7 +283,7 @@ def build_extras(arm, body):
     r = Vector((0.098, 0.112, 0.125)) * HEAD_SCALE
     # hawli: a fitted tagelmust (wound turban + litham veil, eye opening)
     wrap = hawli_wrap.build_hawli(arm, body, {"TURBAN": kit.srgb("#263A86"), "TURBAN_LIP": kit.srgb("#3A50A6"),
-                                              "VEIL": kit.srgb("#22337A")}, HEAD_SCALE)
+                                              "VEIL": kit.srgb("#22337A")}, HEAD_SCALE, open_face=FACE_FROM_PAINTING)
     kit.set_mat(wrap, "cloth")
     parts.append(("head", wrap))
     neck = bone_world(arm, "DEF-neck")
@@ -485,13 +486,31 @@ def calm_hem(ob, hip_z):
         hips.add([v.index], 0.6 * k, "ADD")
 
 
+## The face is the owner's painting (boy_face): the head is reshaped to its
+## landmarks and the painting projected onto it; the litham is lowered.
+FACE_FROM_PAINTING = True
+
+
 def main():
+    global SKIN
     arm, body = load_base()
     eyes = [bpy.data.objects[n] for n in ("Eyes", "Lashes") if n in bpy.data.objects]
     enlarge_head(arm, [body] + eyes)
     a_pose(arm, [body] + eyes)
-    recolor_body(body)
-    paint_eyes(arm, eyes)
+    if FACE_FROM_PAINTING:
+        meta = boy_face.load_meta()
+        # the painted lashes replace the mesh ones
+        for o in [o for o in eyes if o.name == "Lashes"]:
+            eyes.remove(o)
+            bpy.data.objects.remove(o, do_unlink=True)
+        # the body's skin matches the (graded) painting
+        SKIN = kit.srgb("#%02X%02X%02X" % tuple(int(round(c * 255)) for c in meta["skin_srgb"]))
+        frame = boy_face.warp_face(arm, body, eyes, meta)
+        recolor_body(body)
+        boy_face.project(body, eyes, meta, frame, SKIN)
+    else:
+        recolor_body(body)
+        paint_eyes(arm, eyes)
     # v3: a tailored coat/poncho cut (daraa_tailor) replaces the cloth-sim
     # sheet (drape_poncho/style_daraa, kept for reference)
     cols = {"DARAA": DARAA, "SHADE": DARAA_SHADE, "GOLD": GOLD, "INDIGO": kit.srgb("#1E2F6B")}

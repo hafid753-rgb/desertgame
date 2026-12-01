@@ -15,6 +15,8 @@ extends Node3D
 ## body rolled into the turn, arms out, feet pinned by TwoBoneIK3D.
 
 const BOY_PATH := "res://game/art/boy/boy2.glb"
+const FACE_SHADER := preload("res://game/shaders/toon_face.gdshader")
+const FACE_PAINT := preload("res://game/art/boy/face_paint.png")
 const LIB_PATH := "res://game/art/third_party/souls_like/melee_lib.res"
 const SWORD_PATH := "res://game/art/third_party/kaykit/takouba_kaykit.glb"   # KayKit CC0 two-hander, reshaped
 const LOOPS: Array[String] = ["LightIdle", "HeavyIdle", "LightWalking", "HeavyWalking", "LightRunning",
@@ -320,7 +322,14 @@ func _apply_materials() -> void:
 	cloth.set_shader_parameter("rim_strength", 0.5)
 	var metal := CharacterArt.toon_material(outline, 0.004, "skin")
 	metal.set_shader_parameter("spec_strength", 0.9)
-	_mats = [skin, cloth, metal]
+	# the face: the owner's painting projected onto the head (boy_face.py)
+	# no ink outline on the face: the painting draws its own lines (the hull
+	# outline inked the nose and mouth creases like a moustache)
+	var face := CharacterArt.toon_material(outline, 0.0, "skin")
+	face.shader = FACE_SHADER
+	CharacterArt.preset(face, "skin")
+	face.set_shader_parameter("paint_tex", FACE_PAINT)
+	_mats = [skin, cloth, metal, face]
 	for m in _mats:
 		m.set_shader_parameter("vertex_color_linear", true)
 		m.set_shader_parameter("pixel_detail_strength", 0.0)
@@ -332,7 +341,8 @@ func _apply_materials() -> void:
 	eye.metallic_specular = 0.9
 	for mi in rig.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
-		if m.name in ["Eyes", "Lashes"]:
+		var painted := m.mesh.get_surface_count() > 0 and m.mesh.surface_get_material(0) != null and m.mesh.surface_get_material(0).resource_name == "face"
+		if m.name in ["Eyes", "Lashes"] and not painted:
 			for s in m.mesh.get_surface_count():
 				m.set_surface_override_material(s, eye)
 		else:
@@ -342,7 +352,7 @@ func _apply_materials() -> void:
 func _assign(mi: MeshInstance3D) -> void:
 	for s in mi.mesh.get_surface_count():
 		var nm := mi.mesh.surface_get_material(s).resource_name if mi.mesh.surface_get_material(s) else "skin"
-		var m: ShaderMaterial = _mats[1] if nm.begins_with("cloth") else (_mats[2] if nm.begins_with("metal") else _mats[0])
+		var m: ShaderMaterial = _mats[3] if nm == "face" else (_mats[1] if nm.begins_with("cloth") else (_mats[2] if nm.begins_with("metal") else _mats[0]))
 		mi.set_surface_override_material(s, m)
 
 
