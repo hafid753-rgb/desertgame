@@ -132,10 +132,20 @@ func _town() -> void:
 	await _fade(1.0, 0.5)
 
 
-## Stick at a fraction of full deflection toward a world direction.
+## Stick at a fraction of full deflection toward a world direction, through
+## the frame the player reads it in (the rig's yaw, whatever the camera does).
 func _steer_k(dir: Vector3, k: float) -> void:
-	_steer(dir)
-	GameInput.touch_move *= k
+	var local := Basis(Vector3.UP, rig.yaw).inverse() * Combat.flat(dir).normalized()
+	GameInput.touch_move = Vector2(local.x, local.z) * k
+
+
+## A free camera tracking the boy from a fixed world offset (side-on).
+func _track(offset: Vector3, look_up: float) -> void:
+	rig.set_process(false)
+	_cam_driver = func() -> void:
+		var c := p.global_position
+		cam.global_position = c + offset
+		cam.look_at(c + Vector3(0, look_up, 0))
 
 
 func _drive(dir: Vector3, k: float, seconds: float) -> void:
@@ -153,9 +163,9 @@ func _gait() -> void:
 	var base := _clear_spot(Vector3(40, 0, -110))
 	_place(base.x, base.z, 0.0)
 	p.stamina = p.max_stamina
-	# side-on from +x, low, so the feet and the lean read; the rig's own
-	# camera, so the stick and the view agree
-	_chase(PI * 0.5, -0.1, 5.0)
+	# side-on from +x, low, so the feet and the lean read (he runs along -z)
+	rig.yaw = 0.0
+	_track(Vector3(4.6, 0.9, 0.0), 0.75)
 	await _wait(0.3)
 	_fade(0.0, 0.5)
 	_caption("Weight", "inertialized clips, feet pinned where they land, a body that leans into its speed")
@@ -174,7 +184,13 @@ func _gait() -> void:
 	w.global_position = _ground(at.x, at.z)
 	w.target = p
 	await _wait(1.6)
-	await _close_to(w, 1.5)
+	var tt := 0.0
+	while tt < 2.0 and Combat.flat(w.global_position - p.global_position).length() > 1.5:
+		_steer_k(w.global_position - p.global_position, 0.5)
+		await get_tree().physics_frame
+		tt += get_physics_process_delta_time()
+	GameInput.touch_move = Vector2.ZERO
+	_face(w.global_position)
 	await _wait(0.3)
 	await _press("attack")
 	await _wait(1.0)
@@ -183,6 +199,7 @@ func _gait() -> void:
 	w._die()
 	await _wait(1.0)
 	await _fade(1.0, 0.5)
+	_cam_driver = Callable()
 
 
 # 3. the abandoned ksar: crawlers, one at a time (their own AI; the boy
