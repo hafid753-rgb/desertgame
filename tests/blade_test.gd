@@ -254,10 +254,51 @@ func _grip_tests() -> void:
 		var d := (hx * boy.blade.tip_local - hx * boy.blade.base_local).normalized()
 		worst = maxf(worst, -d.z)     # model faces -Z: forward component
 	_check("armed idle: the blade does not point at the enemy (forward < 0.3)", worst < 0.3, "forward %.2f" % worst)
-	var b1 := rad_to_deg(boy.impact_bearing("Heavy1"))
-	var br := rad_to_deg(boy.impact_bearing("HeavyRelease"))
-	_check("the diagonal chops land front-right (30..75 deg)", b1 > 30.0 and b1 < 75.0 and br > 30.0 and br < 75.0, "%.0f / %.0f deg" % [b1, br])
+	# with the mount fitted to the clips, every cut lands in front of him (he
+	# faces what he strikes; the old mount threw the chops ~55 deg right)
+	var bears := []
+	var widest := 0.0
+	for c in ["Heavy1", "Heavy2", "HeavySpin", "HeavyRelease"]:
+		var bb := rad_to_deg(boy.impact_bearing(c))
+		bears.append("%s %+.0f" % [c, bb])
+		widest = maxf(widest, absf(bb))
+	_check("every cut lands in front of him (|bearing| < 40 deg)", widest < 40.0, ", ".join(bears))
+	# the blade follows the swing: in the swing plane during the fast frames
+	_check("the blade travels in its swing plane (mean < 20 deg out of it)", _swing_plane_error(boy) < 20.0, "%.1f deg" % _swing_plane_error(boy))
 	var imp := boy.impact_of("Heavy2")
 	_check("hit frames fall inside the clip's body (0.12..0.88)", imp > 0.12 and imp < 0.88, "%.2f" % imp)
 	boy.queue_free()
 	await get_tree().physics_frame
+
+
+## Mean angle between the blade and the swing plane (shoulder->hand and the
+## hand's velocity) over the fast frames of the four attack clips.
+func _swing_plane_error(boy: BoyModel) -> float:
+	var sk := boy.skel
+	var mx := boy._model_xform(sk)
+	var hand := sk.find_bone("RightHand")
+	var sh := sk.find_bone("RightUpperArm")
+	var total := 0.0
+	var count := 0
+	for c in ["Heavy1", "Heavy2", "HeavySpin", "HeavyRelease"]:
+		var a := boy.anim.get_animation(c)
+		boy.anim.play(c, 0.0)
+		var rows: Array = []
+		var peak := 0.0
+		var prev := Vector3.INF
+		for i in 121:
+			boy.anim.seek(a.length * float(i) / 120.0, true)
+			var hx := mx * sk.get_bone_global_pose(hand)
+			if prev != Vector3.INF:
+				var v := (hx.origin - prev) * 120.0 / a.length
+				var radial := (hx.origin - mx * sk.get_bone_global_pose(sh).origin).normalized()
+				var bd := ((hx * boy.HAND_SWORD).basis * Vector3.UP).normalized()
+				if v.length() > 0.5:
+					rows.append([v.length(), rad_to_deg(asin(clampf(absf(bd.dot(radial.cross(v).normalized())), 0.0, 1.0)))])
+					peak = maxf(peak, v.length())
+			prev = hx.origin
+		for r in rows:
+			if r[0] > peak * 0.5:
+				total += r[1]
+				count += 1
+	return total / maxf(1.0, float(count))

@@ -29,14 +29,21 @@ const CHARGE_CLIP := "HeavyCharge"
 const BACK_ANGLE := 0.72
 const BACK_GRIP := Vector3(0.16, 1.27, 0.15)
 var BACK_SWORD := Transform3D.IDENTITY
-## In the right hand: blade out of the little-finger side of the fist, as
-## in the clips' own template (Cat's Souls-like Template, player_charbody3d
-## .tscn, RightHand/HandPivot: weapon +Y -> hand -Z, edge across hand X,
-## grip at (0, 0.085, 0.025)). The thumb-side grip used before pointed the
-## idle blade level at the enemy like a rifle and led every windup tip-first;
-## a sphere search over 2000 blade directions scored it 5.0 against 11.9 for
-## this grip (forward reach at the hit frames, clear of the torso at rest).
-var HAND_SWORD := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, 0.085, 0.025))
+## In the right hand: the mount FITTED to the heavy clips' own swings. The
+## clips came with a weapon mounted differently from the template's sword,
+## so neither the thumb-side nor the little-finger grip made the blade
+## follow the arc: the arms swept sideways while the blade stood up like a
+## pole. Fitted over the fast frames (hand speed > 50 % of peak) of Heavy1,
+## Heavy2, HeavySpin and HeavyRelease (38 frames):
+##  * direction: the blade in the swing plane (span of shoulder->hand and the
+##    hand's velocity) and near the arm's line, as a cut extends the arms:
+##    out of plane 74.9 -> 7.5 deg, against the arm line 88.6 -> 31.7 deg
+##  * roll about the blade: the edge leads along the direction of travel
+##    (hasuji, the test-cutter's rule: no twist between blade and path):
+##    edge-lead error 55.3 -> 11.7 deg
+## Grip point unchanged: the fist's centre on the sword's grip.
+const HAND_SWORD_Q := Quaternion(0.423523, 0.904531, 0.014315, -0.047404)
+var HAND_SWORD := Transform3D(Basis(HAND_SWORD_Q.normalized()), Vector3(0.0, 0.085, 0.025))
 const STANCE := 0.24
 ## Grip position when the takouba is the board: the blade (guard 0.3 m,
 ## tip 1.3 m from the grip) is centred under the rider.
