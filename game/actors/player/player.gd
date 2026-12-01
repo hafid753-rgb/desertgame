@@ -37,6 +37,12 @@ const COUNTER_TIME := 1.0
 const DODGE_TIME := 0.42
 const DODGE_SPEED := 9.0
 const DODGE_COST := 18.0
+## The boy's roll in the journey: slower and heavier than the Room's dodge
+## (owner: "dodge is too fast"). 0.8 s at 62 % of the burst covers the same
+## ~3 m (distance = v T 2/3) and lets the roll clip play at its own pace
+## (BoyModel.ROLL_TIME).
+const JOURNEY_ROLL_TIME := 0.8
+const JOURNEY_ROLL_SPEED := 0.62
 const IFRAME_START := 0.03
 const IFRAME_END := 0.43            # DS3: a roll grants 12 i-frames = 0.4 s
 ## DS3 stamina: 1 point is enough to act; an action may drive it to -60, and
@@ -1317,7 +1323,7 @@ func _start_dodge() -> void:
 var _groove_from := Vector3.INF
 
 func _tick_dodge() -> Vector3:
-	var dodge_time := 0.56 if journey_mode else DODGE_TIME
+	var dodge_time := JOURNEY_ROLL_TIME if journey_mode else DODGE_TIME
 	var k := clampf(1.0 - state_time / dodge_time, 0.0, 1.0)
 	# the roll ploughs a short groove through the sand
 	var sfx := get_tree().get_first_node_in_group("sand_fx")
@@ -1328,7 +1334,7 @@ func _tick_dodge() -> Vector3:
 			sfx.groove(_groove_from, global_position, 0.26, 0.7 * k + 0.2)
 			_groove_from = global_position
 	var back := dodge_dir.dot(_forward()) < -0.7
-	var spd := DODGE_SPEED * (0.75 if back else 1.0) * sqrt(k)
+	var spd := DODGE_SPEED * (0.75 if back else 1.0) * sqrt(k) * (JOURNEY_ROLL_SPEED if journey_mode else 1.0)
 	if state_time >= dodge_time:
 		_enter(State.MOVE)
 	return dodge_dir * spd

@@ -37,6 +37,8 @@ const HEAVY_CLIP := "HeavyRelease"
 ## armed run: entering the block clip from a run carried a ~107 deg offset
 ## and jumped the forearm 23-26 deg a frame).
 const BLOCKED_CLIP := "ual2/Sword_Block"
+## The roll fills the journey dodge (Player.JOURNEY_ROLL_TIME).
+const ROLL_TIME := 0.8
 const UAL2_PATH := "res://game/art/third_party/ual2/UAL2_Standard.glb"
 const CHARGE_CLIP := "HeavyCharge"
 ## Diagonal across the back, hilt over the right shoulder (model space).
@@ -744,7 +746,7 @@ func animate(delta: float, info: Dictionary) -> void:
 			"DODGE", "MOBILITY":
 				if entered:
 					anim_name = ""
-				_play("Roll", 0.05, 1.55)
+				_play("Roll", 0.05, anim.get_animation("Roll").length * 0.95 / ROLL_TIME)
 			"HITSTUN":
 				if entered:
 					_hit_flip = not _hit_flip
