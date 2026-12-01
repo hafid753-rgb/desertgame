@@ -259,21 +259,21 @@ func _grip_tests() -> void:
 	# faces what he strikes; the old mount threw the chops ~55 deg right)
 	var bears := []
 	var widest := 0.0
-	for c in ["Heavy1", "Heavy2", "HeavySpin", "HeavyRelease"]:
+	for c in boy.ATTACK_CLIPS + [boy.HEAVY_CLIP]:
 		var bb := rad_to_deg(boy.impact_bearing(c))
 		bears.append("%s %+.0f" % [c, bb])
 		widest = maxf(widest, absf(bb))
 	_check("every cut lands in front of him (|bearing| < 40 deg)", widest < 40.0, ", ".join(bears))
 	# the blade follows the swing: in the swing plane during the fast frames
 	_check("the blade travels in its swing plane (mean < 20 deg out of it)", _swing_plane_error(boy) < 20.0, "%.1f deg" % _swing_plane_error(boy))
-	var imp := boy.impact_of("Heavy2")
+	var imp := boy.impact_of(boy.ATTACK_CLIPS[1])
 	_check("hit frames fall inside the clip's body (0.12..0.88)", imp > 0.12 and imp < 0.88, "%.2f" % imp)
 	boy.queue_free()
 	await get_tree().physics_frame
 
 
 ## Mean angle between the blade and the swing plane (shoulder->hand and the
-## hand's velocity) over the fast frames of the four attack clips.
+## hand's velocity) over the fast frames of the attack clips the boy uses.
 func _swing_plane_error(boy: BoyModel) -> float:
 	var sk := boy.skel
 	var mx := boy._model_xform(sk)
@@ -281,7 +281,7 @@ func _swing_plane_error(boy: BoyModel) -> float:
 	var sh := sk.find_bone("RightUpperArm")
 	var total := 0.0
 	var count := 0
-	for c in ["Heavy1", "Heavy2", "HeavySpin", "HeavyRelease"]:
+	for c in boy.ATTACK_CLIPS + [boy.HEAVY_CLIP]:
 		var a := boy.anim.get_animation(c)
 		boy.anim.play(c, 0.0)
 		var rows: Array = []

@@ -24,10 +24,18 @@ const SWORD_PATH := "res://game/art/boy/takouba2.glb"
 const LOOPS: Array[String] = ["LightIdle", "HeavyIdle", "LightWalking", "HeavyWalking", "LightRunning",
 	"HeavyRunning", "Sprint", "Guarding", "LightFalling", "HeavyFalling", "InjuredIdle", "Ladder_Climbing02",
 	"HeavyStrafeL", "HeavyStrafeR"]
-## Two-handed heavy set for the oversized blade: a three-hit chain, the
-## charged blow, and a sprinting attack.
-const ATTACK_CLIPS: Array[String] = ["Heavy1", "Heavy2", "HeavySpin"]
+## The light chain is Quaternius' Universal Animation Library 2 sword set
+## (CC0; game/art/third_party/ual2): cut A, cut B and the dash cut as the
+## finisher (cut C sweeps 43 deg to his right; the dash lands square ahead),
+## played two-handed
+## through BoyOffHand. The charged blow keeps the souls-like two-handed
+## release, which follows its own charge clip.
+const ATTACK_CLIPS: Array[String] = ["ual2/Sword_Regular_A", "ual2/Sword_Regular_B", "ual2/Sword_Dash_RM"]
 const HEAVY_CLIP := "HeavyRelease"
+const GUARD_CLIP := "ual2/Sword_Block"
+## Where the block clip has the blade up (fraction of its length): held there.
+const GUARD_HOLD := 0.45
+const UAL2_PATH := "res://game/art/third_party/ual2/UAL2_Standard.glb"
 const CHARGE_CLIP := "HeavyCharge"
 ## Diagonal across the back, hilt over the right shoulder (model space).
 const BACK_ANGLE := 0.72
@@ -115,6 +123,7 @@ var orient: BoyOrientWarp
 ## Play this clip ("library/name") instead of the state's own (reels and
 ## cutscenes); the state still drives the body layers.
 var clip_override := ""
+var _guard_t := 0.0
 var clip_speed_scale := 1.0
 var _foot_l: Node3D
 var _foot_r: Node3D
@@ -188,6 +197,10 @@ func build(_data: Dictionary = {}) -> void:
 	anim.root_node = anim.get_path_to(rig)
 	var lib: AnimationLibrary = _clean_library()
 	anim.add_animation_library("", lib)
+	anim.add_animation_library("ual2", _ual2_library())
+	# UAL2 clips carry a Root track: its travel is extracted, not posed (the
+	# controller moves the body; reels read get_root_motion_position)
+	anim.root_motion_track = NodePath("%GeneralSkeleton:Root")
 	for n in LOOPS:
 		if anim.has_animation(n):
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
@@ -233,6 +246,27 @@ static var _lib_clean: AnimationLibrary = null
 ## lengths, so a scaled thigh made it bend the knee for the wrong lengths and
 ## stop the planted foot ~2 cm short of the sand. Scale tracks are dropped
 ## once (shared by every boy): bones keep their real lengths.
+static var _lib_ual2: AnimationLibrary = null
+
+
+## Universal Animation Library 2, retargeted to the humanoid profile on import
+## (UAL2_Standard.glb.import), loops as imported, scale tracks dropped as for
+## the souls-like set. Built once, shared by every boy.
+static func _ual2_library() -> AnimationLibrary:
+	if _lib_ual2 == null:
+		_lib_ual2 = AnimationLibrary.new()
+		var src := (load(UAL2_PATH) as PackedScene).instantiate()
+		var ap := src.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
+		for n in ap.get_animation_list():
+			var a := ap.get_animation(n).duplicate(true) as Animation
+			for t in range(a.get_track_count() - 1, -1, -1):
+				if a.track_get_type(t) == Animation.TYPE_SCALE_3D:
+					a.remove_track(t)
+			_lib_ual2.add_animation(n, a)
+		src.free()
+	return _lib_ual2
+
+
 static func _clean_library() -> AnimationLibrary:
 	if _lib_clean == null:
 		_lib_clean = (load(LIB_PATH) as AnimationLibrary).duplicate(true)
@@ -705,7 +739,12 @@ func animate(delta: float, info: Dictionary) -> void:
 				var cl := anim.get_animation(CHARGE_CLIP).length
 				_scrub(CHARGE_CLIP, minf(cl * 0.95, (_t - _charge_start(entered)) * 1.0))
 			"GUARD", "DEFENSE":
-				_play("Guarding", 0.08)
+				# the block raises the blade, then holds it up
+				if entered:
+					_guard_t = 0.0
+				_guard_t += delta
+				var gl := anim.get_animation(GUARD_CLIP).length
+				_scrub(GUARD_CLIP, minf(_guard_t * 1.6, GUARD_HOLD * gl))
 			"DODGE", "MOBILITY":
 				if entered:
 					anim_name = ""
