@@ -47,6 +47,9 @@ const MAX_RAISE := 0.14
 ## leg's length a planted leg may extend to: 0.996 leaves the knee ~10 deg
 ## (2 acos(REACH) for thigh ~ shin), short of locked straight.
 const MAX_DROP := 0.06
+## The widest a leg may swing from vertical under its hip (rad).
+const LEG_SIDE := deg_to_rad(40.0)
+const LEG_FWD := deg_to_rad(50.0)
 const REACH := 0.996
 var _over := [false, false]
 var _raise := 0.0
@@ -153,7 +156,23 @@ func _process_modification_with_delta(delta: float) -> void:
 		# the sole never goes below the sand: the clip's foot height counts
 		# only upward (heel and toe lift), from the ankle's standing height
 		var base_y := root_y + ANKLE_H + maxf(heights[i], 0.0)
-		targets[i].global_position = Vector3(p.x, base_y, p.z) + up * (_off[i] + _pelvis * (1.0 - plant_w[i]))
+		var tgt: Vector3 = Vector3(p.x, base_y, p.z) + up * (_off[i] + _pelvis * (1.0 - plant_w[i]))
+		# a leg never swings out toward the horizontal: the foot stays in a
+		# cone under its hip (LEG_SIDE sideways, LEG_FWD fore and aft); a
+		# locked foot outside it lets go and steps
+		var hip := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
+		var drop := maxf(hip.y - tgt.y, 0.2)
+		var rel := model.global_basis.inverse() * Vector3(tgt.x - hip.x, 0.0, tgt.z - hip.z)
+		var lim_x := drop * tan(LEG_SIDE)
+		var lim_z := drop * tan(LEG_FWD)
+		var cx := clampf(rel.x, -lim_x, lim_x)
+		var cz := clampf(rel.z, -lim_z, lim_z)
+		if absf(cx - rel.x) > 0.01 or absf(cz - rel.z) > 0.01:
+			if _c_lock[i]:
+				_over[i] = true
+			var w := model.global_basis * Vector3(cx, 0.0, cz)
+			tgt = Vector3(hip.x + w.x, tgt.y, hip.z + w.z)
+		targets[i].global_position = tgt
 		var kb: int = _bones[knees[i]]
 		if kb >= 0 and poles.size() == 2:
 			var knee := sk.global_transform * sk.get_bone_global_pose(kb).origin

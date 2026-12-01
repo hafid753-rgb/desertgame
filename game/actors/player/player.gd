@@ -44,6 +44,8 @@ const DODGE_COST := 18.0
 const JOURNEY_ROLL_TIME := 0.8
 ## Journey attacks: every phase this much longer, and the final pose held.
 const ATTACK_SLOW := 1.025
+## Journey, locked on: his pace as a fraction of move_speed (a guarded walk).
+const FIGHT_PACE := 0.42
 const ATTACK_HOLD := 0.3
 const JOURNEY_ROLL_SPEED := 0.62
 const IFRAME_START := 0.03
@@ -879,6 +881,10 @@ func _tick_move(delta: float) -> Vector3:
 		sprint_time = 0.0
 	sprinting = sprint_time > SPRINT_DELAY and stamina > 1.0
 	var spd := move_speed * (SPRINT_MULT if sprinting else 1.0) * (0.5 if is_charging() else 1.0)
+	# owner: in a fight the boy moves with weight: locked on (circling,
+	# stepping in and out) he walks at FIGHT_PACE of his speed, no sprint
+	if journey_mode and lock_target and is_instance_valid(lock_target):
+		spd = move_speed * FIGHT_PACE
 	if sprinting:
 		_spend(SPRINT_COST * delta)
 	land_lag = maxf(0.0, land_lag - delta)
