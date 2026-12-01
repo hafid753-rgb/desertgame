@@ -808,6 +808,9 @@ func animate(delta: float, info: Dictionary) -> void:
 		weight.idle = state == "MOVE" and move < 0.06 and _land_t <= 0.0
 		weight.alert = armed
 	if _plant:
+		# planting off (a roll, the air, the board): the old locks are stale
+		if _plant.active and not grounded:
+			_plant.reset_contacts()
 		_plant.active = grounded
 		_plant.lock_feet = state in LOCK_STATES
 		_plant.upright_knee = _upright_knee(state, Vector2(vel.x, vel.z).length())

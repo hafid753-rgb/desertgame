@@ -48,8 +48,8 @@ const MAX_RAISE := 0.14
 ## (2 acos(REACH) for thigh ~ shin), short of locked straight.
 const MAX_DROP := 0.06
 ## The widest a leg may swing from vertical under its hip (rad).
-const LEG_SIDE := deg_to_rad(40.0)
-const LEG_FWD := deg_to_rad(50.0)
+const LEG_SIDE := deg_to_rad(30.0)
+const LEG_FWD := deg_to_rad(40.0)
 const REACH := 0.996
 var _over := [false, false]
 var _raise := 0.0
@@ -161,7 +161,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		# cone under its hip (LEG_SIDE sideways, LEG_FWD fore and aft); a
 		# locked foot outside it lets go and steps
 		var hip := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
-		var drop := maxf(hip.y - tgt.y, 0.2)
+		var drop := maxf(hip.y + minf(_raise, 0.0) - 0.04 - tgt.y, 0.2)
 		var rel := model.global_basis.inverse() * Vector3(tgt.x - hip.x, 0.0, tgt.z - hip.z)
 		var lim_x := drop * tan(LEG_SIDE)
 		var lim_z := drop * tan(LEG_FWD)

@@ -59,10 +59,47 @@ func _tap(action: String, hold: float = 0.06) -> void:
 	release_queue.append([t + hold, action])
 
 
+var _audit := {"ang": 0.0, "slide": 0.0, "n": 0}
+var _lock_at := [Vector3.INF, Vector3.INF]
+
+
+func _leg_audit() -> void:
+	var bm = p.model
+	if bm == null or not ("skel" in bm):
+		return
+	var sk: Skeleton3D = bm.skel
+	if not bm._plant.active:
+		return
+	for i in 2:
+		var side: String = ["Left", "Right"][i]
+		var hip := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(side + "UpperLeg")).origin
+		var ank := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(side + "Foot")).origin
+		var d := ank - hip
+		var ang := rad_to_deg(Vector3.DOWN.angle_to(d.normalized()))
+		_audit["ang"] = maxf(_audit["ang"], ang)
+		if ang > 55.0:
+			_audit["n"] += 1
+		var locked: bool = bm._plant._c_lock[i] if bm._plant else false
+		if locked:
+			if _lock_at[i] == Vector3.INF:
+				_lock_at[i] = ank
+			_audit["slide"] = maxf(_audit["slide"], Vector2(ank.x - _lock_at[i].x, ank.z - _lock_at[i].z).length())
+		else:
+			_lock_at[i] = Vector3.INF
+
+
 func _physics_process(delta: float) -> void:
 	if p == null or jinn == null:
 		return
 	t += delta
+	if OS.get_cmdline_user_args().has("AUDIT"):
+		if p.model and not p.model.skel.skeleton_updated.is_connected(_leg_audit):
+			p.model.skel.skeleton_updated.connect(_leg_audit)
+		if int(t * 60.0) % 120 == 0:
+			print("LEGS t %.0f state %s max leg angle %.0f deg, frames over 55: %d, planted slide %.3f m" % [t, p.state_name(), _audit["ang"], _audit["n"], _audit["slide"]])
+		if t > 30.0:
+			get_tree().quit()
+			return
 	for r in release_queue.duplicate():
 		if t >= float(r[0]):
 			GameInput.release(str(r[1]))
