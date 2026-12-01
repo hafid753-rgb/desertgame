@@ -1364,7 +1364,9 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 	var sign_ := 1.0
 	if gait_dir == 1 or gait_dir == -1:
 		clip = "HeavyStrafeR" if gait_dir == 1 else "HeavyStrafeL"
-		lim = Vector2(RATE_WALK.x, 2.2)
+		# a side step is already wide: speed comes from the step rate, not
+		# from stretching it (stride warping past 1 splayed the leg out)
+		lim = Vector2(RATE_WALK.x, 3.0)
 	elif sprinting:
 		clip = "Sprint"
 		lim = RATE_RUN
@@ -1382,7 +1384,10 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 	var nat := clip_speed(clip)
 	gait_rate = clampf(speed / maxf(nat, 0.05), lim.x, lim.y)
 	_play(clip, 0.15 if speed >= WALK_MAX else 0.18, gait_rate * sign_)
-	_set_stride(speed / maxf(nat * gait_rate, 0.05), vel)
+	var r := speed / maxf(nat * gait_rate, 0.05)
+	if gait_dir == 1 or gait_dir == -1:
+		r = minf(r, 1.0)
+	_set_stride(r, vel)
 	if not _real_steps():
 		_footsteps(speed >= WALK_MAX)
 
