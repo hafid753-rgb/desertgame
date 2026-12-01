@@ -67,12 +67,14 @@ built from published developer techniques:
 | --- | --- | --- | --- |
 | Clip changes keep their momentum | Inertialization (David Bollo, GDC 2018) in Daniel Holden's spring form (orangeduck/Motion-Matching, MIT, ported) | Halflife ~0.6x the old crossfade time; worst pose change 11.6 deg/frame against 17.7 for the crossfade | boy_inertia.gd |
 | Feet don't slide | Holden's `contact_update` foot locking: pin on landing, release by the clip or past 0.2 m, both inertialized. The heel strike stops dead, because the ground's impulse is not carried into the spring | Planted feet move 0.0 cm after the strike | boy_foot_plant.gd |
+| Turning on the spot steps round | A planted foot lets go once the body has turned 29 deg since it landed, one foot at a time, and re-plants on arrival | The stance gains +33 deg of twist over a 90 deg turn (+51 without), and the legs never cross | boy_foot_plant.gd |
 | The gait matches the ground speed | Speed matching plus stride warping (UE5 Animation Warping): each clip's natural speed is measured from its planted foot (walk 0.66, run 4.2, sprint 6.4 m/s); play rate within natural limits, and stride warping covers the rest | Step lengths 0.71 m walking, 1.2 m running | boy_model.gd `_gait` |
 | Footsteps | Prints, dust and a sand step (thump plus granular crunch, 3 takes) fire on the real heel strike, where the foot landed | | boy_model.gd `_on_step` |
 | Lean into speed | An inverted pendulum stays over its feet only at theta* = atan(a/g) | 0.22 rad on a sprint start, back on braking, into turns | boy_weight.gd |
 | Heel-strike compression | Pelvis kick dv = -k v; the legs fold through the IK and rebound | 1-3 cm at a run | boy_weight.gd |
 | Gaze | The vestibulo-ocular reflex: the fast part of the head's pitch and roll is cancelled, and he glances at the threat or the thing at hand (neck 40 %, head 60 %) | | boy_weight.gd |
 | Breath | Rate and depth rise with exertion, then recover | 0.28 to 0.75 Hz | boy_weight.gd |
+| A child's carriage at rest | After ~2 s still, the shoulders round and drop and the head bows a little (half with the sword drawn); it lifts as soon as he moves. With nothing to look at he glances off and back every few seconds, like Ico's characters | | boy_weight.gd |
 | The blade's inertia | I = mL^2/3 reaction torque on the pelvis and chest | | swing_weight.gd |
 
 ## 4. The grip, and aiming the cut
@@ -106,7 +108,7 @@ and the cut line crosses the target.
 
 ## 6. Not done yet
 
-- A dedicated wall-recoil clip (the recoil plays the guard-blocked reaction).
+- The wall recoil reuses the library's Parried clip; there is no dedicated rebound clip.
 - Jump attacks (Elden Ring's jumping heavy breaks stance).
 - Weapon-on-weapon clashes (two attacks meeting).
 - Walker overhead and sweep attacks (the showcase uses a shade).
