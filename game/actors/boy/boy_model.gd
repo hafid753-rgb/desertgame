@@ -18,7 +18,9 @@ const BOY_PATH := "res://game/art/boy/boy2.glb"
 const FACE_SHADER := preload("res://game/shaders/toon_face.gdshader")
 const FACE_PAINT := preload("res://game/art/boy/face_paint.png")
 const LIB_PATH := "res://game/art/third_party/souls_like/melee_lib.res"
-const SWORD_PATH := "res://game/art/third_party/kaykit/takouba_kaykit.glb"   # KayKit CC0 two-hander, reshaped
+## The takouba built from the museum record (tools/blender/build_takouba.py):
+## the sword and its scabbard (the old KayKit two-hander stays in third_party)
+const SWORD_PATH := "res://game/art/boy/takouba2.glb"
 const LOOPS: Array[String] = ["LightIdle", "HeavyIdle", "LightWalking", "HeavyWalking", "LightRunning",
 	"HeavyRunning", "Sprint", "Guarding", "LightFalling", "HeavyFalling", "InjuredIdle", "Ladder_Climbing02",
 	"HeavyStrafeL", "HeavyStrafeR"]
@@ -67,6 +69,7 @@ var skel: Skeleton3D
 var anim: AnimationPlayer
 var anim_name := ""
 var sword: Node3D
+var scabbard: Node3D
 var armed := false
 var enchanted := false
 var garment = null
@@ -358,11 +361,21 @@ func _assign(mi: MeshInstance3D) -> void:
 
 func _build_sword() -> void:
 	sword = (load(SWORD_PATH) as PackedScene).instantiate()
-	# keep the KayKit blade's own painted texture; only the old procedural
-	# takouba relies on the toon cloth/metal materials
+	# the scabbard comes out of the sword's scene: it stays on the back
+	var scab := sword.find_child("Scabbard", true, false) as Node3D
+	if scab:
+		scab.get_parent().remove_child(scab)
+		scab.transform = Transform3D.IDENTITY
+		scabbard = scab
+	# keep the KayKit blade's own painted texture; the takouba built here
+	# takes the toon steel / brass / leather materials
 	if not SWORD_PATH.contains("third_party"):
 		for mi in sword.find_children("*", "MeshInstance3D", true, false):
 			_assign(mi as MeshInstance3D)
+		if scabbard:
+			for mi in [scabbard] + scabbard.find_children("*", "MeshInstance3D", true, false):
+				if mi is MeshInstance3D:
+					_assign(mi as MeshInstance3D)
 	_sword_back = _attach("UpperChest")
 	_sword_hand = _attach("RightHand")
 	var desired := Transform3D(Basis(Vector3.BACK, PI - BACK_ANGLE), BACK_GRIP)
@@ -370,6 +383,10 @@ func _build_sword() -> void:
 	BACK_SWORD = chest_rest.affine_inverse() * desired
 	_sword_back.add_child(sword)
 	sword.transform = BACK_SWORD
+	if scabbard:
+		# hangs where the sheathed blade sits (the blade inside it)
+		_sword_back.add_child(scabbard)
+		scabbard.transform = BACK_SWORD
 
 
 func _model_xform(n: Node3D) -> Transform3D:
@@ -927,7 +944,8 @@ const TAU_COOL := 0.6
 var _glow_light: OmniLight3D
 var _glow_motes: GPUParticles3D
 var _mote_mat: StandardMaterial3D
-var _glow_mats := {}       # MeshInstance3D -> Array[Material] (emissive copies)
+var _glow_mats := {}       # MeshInstance3D -> Array[Material] (emissive copies; null = no glow)
+var _glow_base := {}       # MeshInstance3D -> Array[Material] (its own materials, restored)
 var _glow_t := 0.0
 var _flare: SwordFlare
 var blade_temp := T_CRUISE
@@ -940,14 +958,22 @@ func _build_glow() -> void:
 	for mi in sword.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		var arr: Array = []
+		var base: Array = []
 		for si in m.mesh.get_surface_count():
 			var src := m.get_active_material(si)
+			base.append(m.get_surface_override_material(si))
+			# only the steel glows (the brass hilt and leather grip do not)
+			var sname := m.mesh.surface_get_material(si).resource_name if m.mesh.surface_get_material(si) else ""
+			if sname != "" and not sname.begins_with("metal_steel") and not SWORD_PATH.contains("third_party"):
+				arr.append(null)
+				continue
 			var g: StandardMaterial3D = (src.duplicate() as StandardMaterial3D) if src is StandardMaterial3D else StandardMaterial3D.new()
 			g.emission_enabled = true
 			g.emission = Color.WHITE
 			g.emission_energy_multiplier = 2.0
 			arr.append(g)
 		_glow_mats[m] = arr
+		_glow_base[m] = base
 	_glow_light = OmniLight3D.new()
 	_glow_light.omni_range = 6.0
 	_glow_light.omni_attenuation = 2.0      # inverse-square falloff
@@ -1028,8 +1054,10 @@ func _set_glow(on: bool) -> void:
 		_mark_boy_layer()
 	for m in _glow_mats:
 		var arr: Array = _glow_mats[m]
+		var base: Array = _glow_base.get(m, [])
 		for si in arr.size():
-			(m as MeshInstance3D).set_surface_override_material(si, arr[si] if on else null)
+			var keep: Material = base[si] if si < base.size() else null
+			(m as MeshInstance3D).set_surface_override_material(si, arr[si] if (on and arr[si] != null) else keep)
 	_glow_motes.emitting = on
 	if not on:
 		_glow_light.light_energy = 0.0
@@ -1068,6 +1096,8 @@ func _tick_glow(delta: float, speed: float) -> void:
 	_mote_mat.albedo_color = c
 	for m in _glow_mats:
 		for g in _glow_mats[m]:
+			if g == null:
+				continue
 			(g as StandardMaterial3D).emission = c
 			(g as StandardMaterial3D).emission_energy_multiplier = 1.4 * b
 	# the lens flare: faint while cruising, full during the boost
