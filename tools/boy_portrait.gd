@@ -1,6 +1,6 @@
 extends Node
 ## Boy turnaround + poses: godot --path . res://tools/boy_portrait.tscn
-## Saves user://shots/boy_*.png (front, side, back, armed, run, surf).
+## Saves user://shots/boy_*.png (lineup, face, feet, surf).
 
 var models: Array[BoyModel] = []
 var infos: Array[Dictionary] = []
@@ -74,6 +74,16 @@ func _ready() -> void:
 	for i in 5:
 		await get_tree().process_frame
 	await _shot("boy_face")
+	cam.position = Vector3(-2.6, 0.45, 1.3)
+	cam.look_at(Vector3(-3.15, 0.08, 0))
+	for i in 5:
+		await get_tree().process_frame
+	await _shot("boy_feet")
+	cam.position = Vector3(-3.15 + 1.1, 0.12, 0.0)
+	cam.look_at(Vector3(-3.15, 0.08, 0))
+	for i in 5:
+		await get_tree().process_frame
+	await _shot("boy_feet_side")
 	cam.position = Vector3(3.15, 1.1, 3.0)
 	cam.look_at(Vector3(3.15, 0.65, 0))
 	for i in 5:

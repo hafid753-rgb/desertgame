@@ -54,6 +54,9 @@ var _ids := {}
 var _prev_pos := Vector3.INF
 var _vel := Vector3.ZERO
 var _prev_yaw := 0.0
+var _tick := 0
+var _acc := Vector3.ZERO
+var _yaw_rate := 0.0
 var _lean := Vector2.ZERO          # pitch, roll
 var _lean_v := Vector2.ZERO
 var _bob := 0.0
@@ -109,18 +112,32 @@ func _process_modification_with_delta(dt: float) -> void:
 	# --- measured motion of the body (world) -----------------------------
 	var pos := model.global_position
 	var yaw := model.global_rotation.y
-	var acc := Vector3.ZERO
-	var yaw_rate := 0.0
-	if _prev_pos != Vector3.INF and pos.distance_to(_prev_pos) < 2.0:
-		var v := (pos - _prev_pos) / dt
+	# The body moves on physics ticks; this runs every rendered frame. A
+	# frame between two ticks saw v = 0 and the next one a double step:
+	# +-80 m/s^2 spikes that cancelled the lean. So the motion is measured
+	# only when a tick has moved the body, over the ticks' own time.
+	var acc := _acc
+	var yaw_rate := _yaw_rate
+	var tick := Engine.get_physics_frames()
+	if _prev_pos == Vector3.INF or pos.distance_to(_prev_pos) >= 2.0:
+		_prev_pos = pos
+		_prev_yaw = yaw
+		_tick = tick
+		acc = Vector3.ZERO
+		yaw_rate = 0.0
+	elif tick != _tick:
+		var span := float(tick - _tick) / float(Engine.physics_ticks_per_second)
+		var v := (pos - _prev_pos) / span
 		v.y = 0.0
-		# light low-pass: positions arrive at physics rate, frames may not
-		var nv := _vel.lerp(v, 1.0 - exp(-dt / 0.05))
-		acc = (nv - _vel) / dt
+		var nv := _vel.lerp(v, 1.0 - exp(-span / 0.05))
+		acc = (nv - _vel) / span
 		_vel = nv
-		yaw_rate = wrapf(yaw - _prev_yaw, -PI, PI) / dt
-	_prev_pos = pos
-	_prev_yaw = yaw
+		yaw_rate = wrapf(yaw - _prev_yaw, -PI, PI) / span
+		_prev_pos = pos
+		_prev_yaw = yaw
+		_tick = tick
+	_acc = acc
+	_yaw_rate = yaw_rate
 	var basis := model.global_basis
 	var fwd := -basis.z
 	var right := basis.x

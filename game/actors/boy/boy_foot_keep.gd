@@ -1,0 +1,88 @@
+class_name BoyFootKeep
+extends SkeletonModifier3D
+## A planted foot lies flat on the sand.
+##
+## Measured (CPU skinning of the sole vertices, idle): the soles stood 28-30
+## deg toe-up with the heels 1.4-2.6 cm in the sand. The foot bone itself was
+## within 4-14 deg of its rest, but the retargeted souls-like clips and this
+## body's skin bind disagree at the ankle, and the stand-tall layer (knees
+## straightened from the clips' crouch, the foot a child of the shin through
+## the leg IK) adds to it. So the foot is constrained by the MESH, not by the
+## clip: the foot's skinning transform S = G_pose * B_bind (bind space ->
+## world) maps the modelled sole (flat, toe along +Z) onto the sand. For a
+## planted foot only S's heading is kept:
+##   f = flat(S * Z)                    the sole's heading on the ground
+##   T = tilt(UP -> n) * frame(f, UP)   level, then laid on the slope's normal
+##   S' = slerp(S, T, w)                w: how planted the foot is in the clip
+##   G' = S' * B^-1
+## A foot in the air (w -> 0) keeps the clip's swing, heel-off and toe-off.
+## Foot IK in production rigs does the same (a "foot roll" target aligned to
+## the ground under a planted foot). Runs right after the leg IK, only while
+## BoyFootPlant is active (the board and the flute seat pose the feet).
+
+## Steepest slope the sole follows (rad).
+const MAX_TILT := 0.45
+
+var plant: BoyFootPlant
+var model: Node3D
+## Last frame's correction per foot (deg), for tests.
+var correction := [0.0, 0.0]
+var _feet := [-1, -1]
+var _bind: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+var _ready_binds := false
+
+
+func _find_binds(sk: Skeleton3D) -> void:
+	_feet = [sk.find_bone("LeftFoot"), sk.find_bone("RightFoot")]
+	var found := 0
+	for mi in sk.find_children("*", "MeshInstance3D", true, false):
+		var skin := (mi as MeshInstance3D).skin
+		if skin == null:
+			continue
+		for b in skin.get_bind_count():
+			var nm := skin.get_bind_name(b)
+			var bone := sk.find_bone(nm) if nm != "" else skin.get_bind_bone(b)
+			for i in 2:
+				if bone == _feet[i]:
+					_bind[i] = skin.get_bind_pose(b).basis.get_rotation_quaternion()
+					found += 1
+		if found >= 2:
+			break
+	_ready_binds = found >= 2
+
+
+func _process_modification_with_delta(_dt: float) -> void:
+	var sk := get_skeleton()
+	if sk == null or plant == null or model == null:
+		return
+	if not _ready_binds:
+		_find_binds(sk)
+		if not _ready_binds:
+			return
+	var skq := sk.global_basis.get_rotation_quaternion()
+	for i in 2:
+		var fb: int = _feet[i]
+		var w := float(plant.planted[i])
+		correction[i] = 0.0
+		if fb < 0 or w <= 0.001:
+			continue
+		var g := skq * sk.get_bone_global_pose(fb).basis.get_rotation_quaternion()
+		var s := (g * _bind[i]).normalized()
+		var f := s * Vector3(0, 0, 1)
+		f.y = 0.0
+		if f.length() < 1e-3:
+			continue
+		f = f.normalized()
+		var level := Basis(Vector3.UP.cross(f).normalized(), Vector3.UP, f).get_rotation_quaternion()
+		var n: Vector3 = plant.ground_n[i]
+		var tilt := Quaternion.IDENTITY
+		if n.dot(Vector3.UP) < 0.9999:
+			var ang := minf(acos(clampf(n.dot(Vector3.UP), -1.0, 1.0)), MAX_TILT)
+			tilt = Quaternion(Vector3.UP.cross(n).normalized(), ang)
+		var t := (tilt * level).normalized()
+		var s2 := s.slerp(t, clampf(w, 0.0, 1.0))
+		correction[i] = rad_to_deg(s.angle_to(s2))
+		var g2 := (s2 * _bind[i].inverse()).normalized()
+		var parent := sk.get_bone_parent(fb)
+		var pg := skq * sk.get_bone_global_pose(parent).basis.get_rotation_quaternion()
+		sk.set_bone_pose_rotation(fb, (pg.inverse() * g2).normalized())

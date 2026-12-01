@@ -110,6 +110,7 @@ var _dust_i := 0
 var _print_from := Vector3.INF
 var _print_right := false
 var _ik: TwoBoneIK3D
+var foot_keep: BoyFootKeep
 var _foot_l: Node3D
 var _foot_r: Node3D
 var _knee_l: Node3D
@@ -519,6 +520,12 @@ func _build_surf_ik() -> void:
 		_ik.set_target_node(i, _ik.get_path_to(sides[i][1]))
 		_ik.set_pole_node(i, _ik.get_path_to(sides[i][2]))
 	_ik.active = false
+	# the feet get their own angle back after the leg IK (soles on the sand)
+	foot_keep = BoyFootKeep.new()
+	foot_keep.plant = _plant
+	foot_keep.model = self
+	skel.add_child(foot_keep)
+	foot_keep.active = false
 	_balance.active = false
 
 
@@ -748,6 +755,7 @@ func animate(delta: float, info: Dictionary) -> void:
 		_plant.lock_feet = state in LOCK_STATES
 		_plant.upright_knee = _upright_knee(state, Vector2(vel.x, vel.z).length())
 		_ik.active = surfing or grounded
+		foot_keep.active = grounded
 	if surfing:
 		_surf_pose(delta, info)
 	elif not _streak_pts.is_empty():

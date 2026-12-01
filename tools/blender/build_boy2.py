@@ -318,13 +318,7 @@ def build_extras(arm, body):
             kit.set_mat(ob, "skin")
             parts.append(("transfer", ob))
 
-    ch = bone_world(arm, "DEF-spine.003")
-    hp = bone_world(arm, "DEF-hips")
-    strap = kit.tube_along("Strap", Vector((-0.12, ch.y - 0.15, ch.z + 0.1)), Vector((0.17, hp.y - 0.19, hp.z + 0.05)),
-                           0.011, 0.011, seg=6, rings=4)
-    kit.solid(strap, kit.LEATHER_DARK)
-    kit.set_mat(strap, "skin")
-    parts.append(("transfer", strap))
+    # (the old straight chest strap is replaced by build_baldric's loop)
     return parts
 
 
@@ -358,8 +352,12 @@ def paint_eyes(arm, eyes):
         print("EYES verts", len(me.vertices))
 
 
+## iratimen (Tuareg sandals): a broad sole of natural tan leather, its edge
+## dark with wear, and straps dyed deep red-brown, clearly darker than the
+## skin (#8A492A) so the bare foot reads between them
 SANDAL_SOLE = kit.srgb("#3E2516")
-SANDAL_STRAP = kit.srgb("#8A3B22")
+SANDAL_TOP = kit.srgb("#B4844F")
+SANDAL_STRAP = kit.srgb("#4A1C14")
 SILVER = kit.srgb("#C9CDD2")
 
 
@@ -392,7 +390,7 @@ def build_sandal(an, sx):
             w *= 1.0 - (t - 0.85) / 0.15 * 0.45
         pts.append((cx + math.sin(a) * w * sx * (1.0 if math.sin(a) * sx > 0 else 0.92), y))
     sole = _slab("SandalSole", pts, -0.016, -0.002)
-    kit.paint(sole, lambda p, n: SANDAL_STRAP if p.z > -0.004 and n.z > 0.5 else SANDAL_SOLE)
+    kit.paint(sole, lambda p, n: SANDAL_TOP if p.z > -0.004 and n.z > 0.5 else SANDAL_SOLE)
     out.append(sole)
     inner = an.x - 0.026 * sx
     outer = an.x + 0.03 * sx
@@ -407,6 +405,18 @@ def build_sandal(an, sx):
         ([Vector((outer + 0.006 * sx, 0.02, 0.012)), Vector((outer + 0.004 * sx, 0.06, 0.035)), Vector((an.x, 0.088, 0.04)),
           Vector((inner - 0.004 * sx, 0.06, 0.035)), Vector((inner - 0.006 * sx, 0.02, 0.012))], (0.006, 0.0035)),
     ]
+    # ankle wraps (the lineup's sandals): two straps cross up from the
+    # instep band's sides over the instep to a cuff wound round the ankle
+    # over the serwal hem
+    cuff_z = 0.07
+    ac = Vector((an.x, 0.006, cuff_z))
+    cuff = []
+    for i in range(13):
+        a = math.tau * i / 12
+        cuff.append(ac + Vector((math.cos(a) * 0.05, math.sin(a) * 0.056, 0.006 * math.sin(a * 2.0))))
+    straps.append((cuff, (0.0055, 0.003)))
+    straps.append(([Vector((outer, -0.066, 0.03)), Vector((an.x - 0.004 * sx, -0.045, 0.062)), Vector((inner + 0.004 * sx, -0.02, cuff_z))], (0.005, 0.003)))
+    straps.append(([Vector((inner, -0.064, 0.03)), Vector((an.x + 0.004 * sx, -0.043, 0.06)), Vector((outer - 0.004 * sx, -0.018, cuff_z))], (0.005, 0.003)))
     for chain, r in straps:
         st = kit.skin_tube("SandalStrap", chain, [(i, i + 1) for i in range(len(chain) - 1)], [r] * len(chain), subsurf=1)
         kit.solid(st, SANDAL_STRAP)
@@ -474,6 +484,127 @@ def build_details(arm, poncho):
         ring = _ring("Bangle", at, h - f, 0.034, minor)
         kit.solid(ring, col)
         parts.append(ring)
+    return parts
+
+
+BALDRIC = kit.srgb("#5A2E1A")
+BALDRIC_EDGE = kit.srgb("#3A1C10")
+BRASS = kit.srgb("#B8913A")
+
+
+def build_baldric(arm, poncho):
+    """The sword belt (the Saharan lineup's leather straps): a 3 cm leather
+    strap worn OVER the daraa in a loop over the right shoulder, where the
+    takouba's hilt sits: across the chest to the left hip and back up
+    behind, so the scabbard rides diagonally on the back. Laid on the cloth:
+    each point snapped to the nearest daraa point and lifted along its
+    normal; the strap lies flat (its width in the cloth's tangent plane).
+    A brass buckle on the chest, brass studs every 6 cm, darker edges."""
+    from mathutils.bvhtree import BVHTree
+    dg = bpy.context.evaluated_depsgraph_get()
+    tree = BVHTree.FromObject(poncho, dg)
+    pw = poncho.matrix_world
+    pwi = pw.inverted()
+    neck = bone_world(arm, "DEF-neck")
+    chest = bone_world(arm, "DEF-spine.003")
+    hips = bone_world(arm, "DEF-hips")
+    sh_r = bone_world(arm, "DEF-upper_arm.R")
+    # the loop (Blender: the boy looks toward -y, his right is -x)
+    ctrl = [
+        Vector((sh_r.x * 0.62, neck.y, neck.z - 0.01)),          # over the right shoulder
+        Vector((sh_r.x * 0.35, neck.y - 0.12, chest.z + 0.03)),
+        Vector((0.02, neck.y - 0.16, chest.z - 0.06)),           # across the chest
+        Vector((0.11, neck.y - 0.16, hips.z + 0.16)),
+        Vector((0.17, neck.y - 0.04, hips.z + 0.10)),            # the left hip
+        Vector((0.15, neck.y + 0.12, hips.z + 0.13)),
+        Vector((0.0, neck.y + 0.16, chest.z - 0.02)),            # up across the back
+        Vector((sh_r.x * 0.4, neck.y + 0.11, chest.z + 0.05)),
+        Vector((sh_r.x * 0.62, neck.y, neck.z - 0.01)),
+    ]
+    # smooth the loop (Catmull-Rom), ~1 cm steps
+    pts = []
+    for i in range(len(ctrl) - 1):
+        p0 = ctrl[i - 1] if i > 0 else ctrl[-2]
+        p1, p2 = ctrl[i], ctrl[i + 1]
+        p3 = ctrl[i + 2] if i + 2 < len(ctrl) else ctrl[1]
+        n = max(2, int((p2 - p1).length / 0.012))
+        for k in range(n):
+            t = k / n
+            t2, t3 = t * t, t * t * t
+            pts.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
+    # the daraa is thickened (inner and outer surfaces): cast from OUTSIDE
+    # toward the body's axis so the first hit is the outer cloth
+    hits = []
+    for p in pts:
+        axis = Vector((0.0, neck.y, p.z))
+        out = p - axis
+        # over the shoulder: from above too (blended in, no kink at the collar)
+        up = min(1.0, max(0.0, (p.z - (neck.z - 0.12)) / 0.10))
+        out += Vector((0, 0, 0.6 * up * up * (3.0 - 2.0 * up))) * out.length
+        out.normalize()
+        o = p + out * 0.4
+        loc, nrm, _i, _d = tree.ray_cast(pwi @ o, (pwi.to_3x3() @ -out).normalized(), 0.8)
+        if loc is None:
+            continue
+        loc = pw @ loc
+        nrm = (pw.to_3x3() @ nrm).normalized()
+        if nrm.dot(out) < 0.0:
+            nrm = -nrm
+        hits.append((p, out, (loc - p).dot(out), nrm))
+    # a strap under tension bridges the folds: it lies on the cloth's upper
+    # envelope (the fold crests), not in the valleys. Running max of the
+    # height over +-5 cm, then smoothed; normals averaged over the window
+    n = len(hits)
+    W = 4
+    env = [max(hits[(i + j) % n][2] for j in range(-W, W + 1)) for i in range(n)]
+    for _ in range(3):
+        env = [(env[i - 1] + 2.0 * env[i] + env[(i + 1) % n]) * 0.25 for i in range(n)]
+    on = []
+    for i, (p, out, _h, _nrm) in enumerate(hits):
+        nrm = Vector((0, 0, 0))
+        for j in range(-W, W + 1):
+            nrm += hits[(i + j) % n][3]
+        nrm = (nrm.normalized() + out).normalized()
+        on.append((p + out * (env[i] + 0.008), nrm))
+    bm = bmesh.new()
+    cols = {}
+    rows = []
+    L = 0.0
+    n = len(on)
+    for i, (p, nrm) in enumerate(on):
+        q = on[(i + 1) % n][0] - on[i - 1][0]
+        side = q.normalized().cross(nrm).normalized()
+        if i > 0:
+            L += (p - on[i - 1][0]).length
+        row = []
+        for u in (-1.0, -0.7, 0.7, 1.0):
+            v = bm.verts.new(p + side * 0.015 * u)
+            stud = abs(u) < 0.8 and (L % 0.06) < 0.008
+            c = BRASS if stud else (BALDRIC_EDGE if abs(u) > 0.9 else BALDRIC)
+            cols[v] = c
+            row.append(v)
+        rows.append(row)
+    for i in range(n):
+        a, b = rows[i], rows[(i + 1) % n]
+        for k in range(3):
+            bm.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+    bm.verts.index_update()
+    keep = {v.index: (c[0], c[1], c[2], 1.0) for v, c in cols.items()}
+    me = bpy.data.meshes.new("Baldric")
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new("Baldric", me)
+    bpy.context.scene.collection.objects.link(ob)
+    daraa_tailor._write_colors(ob, keep)
+    daraa_tailor.thicken(ob, 0.003)
+    parts = [ob]
+    # the buckle: a brass frame on the chest
+    bi = min(range(n), key=lambda i: (on[i][0] - Vector((0.03, neck.y - 0.17, chest.z - 0.07))).length)
+    bp, bn = on[bi]
+    fwd = (on[(bi + 1) % n][0] - on[bi - 1][0]).normalized()
+    ring = _ring("BaldricBuckle", bp + bn * 0.003, bn, 0.019, 0.004, seg=4, mseg=4)
+    kit.solid(ring, BRASS)
+    parts.append(ring)
     return parts
 
 
@@ -559,7 +690,7 @@ def main():
                 bpy.data.objects.remove(ob, do_unlink=True)
             else:
                 daraa_tailor.hug(ob, poncho, 0.004)
-    for ob in build_details(arm, poncho):
+    for ob in build_details(arm, poncho) + build_baldric(arm, poncho):
         kit.set_mat(ob, "skin")
         extras.append(("transfer", ob))
     for kind, ob in extras:

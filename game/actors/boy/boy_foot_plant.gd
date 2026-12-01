@@ -66,6 +66,10 @@ var _c_yaw := [0.0, 0.0]
 var _c_free_t := [0.0, 0.0]
 var _prev_root := Vector3.INF
 var locks := 0                      # heel strikes so far (tests)
+## The sand's normal under each foot and how planted the foot is in the
+## clip: BoyFootKeep lays the planted soles on the sand after the leg IK.
+var ground_n: Array[Vector3] = [Vector3.UP, Vector3.UP]
+var planted := [0.0, 0.0]
 
 
 func _ready() -> void:
@@ -104,10 +108,13 @@ func _process_modification_with_delta(delta: float) -> void:
 		var h := foot.y - root_y - ANKLE_H
 		heights[i] = h
 		plant_w[i] = 1.0 - smoothstep(0.03, 0.16, h)
+		planted[i] = plant_w[i]
 		var q := PhysicsRayQueryParameters3D.create(foot + up * 0.55, foot - up * 0.7, Combat.LAYER_WORLD)
 		var hit := space.intersect_ray(q)
+		ground_n[i] = Vector3.UP
 		if not hit.is_empty():
 			want[i] = clampf((hit["position"] as Vector3).y - root_y, -MAX_ADJUST, MAX_ADJUST)
+			ground_n[i] = (hit["normal"] as Vector3).normalized()
 	var k := 1.0 - exp(-SMOOTH * delta)
 	for i in 2:
 		_off[i] = lerpf(_off[i], want[i] * plant_w[i], k)

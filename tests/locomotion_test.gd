@@ -269,6 +269,17 @@ func _on_posture() -> void:
 	var y0 := body.global_position.y
 	var best := 180.0
 	var low := 9.0
+	var flat := 0.0
+	var skq := sk.global_basis.get_rotation_quaternion()
+	for i in 2:
+		# the modelled sole (bind space, toe along +Z) as skinned: pitch of
+		# the planted foot's heel-to-toe line (the ankle height alone passed
+		# while the soles stood 29 deg toe-up, heels in the sand)
+		var b := sk.find_bone(["LeftFoot", "RightFoot"][i])
+		var s: Quaternion = skq * sk.get_bone_global_pose(b).basis.get_rotation_quaternion() * boy.foot_keep._bind[i]
+		var f := s * Vector3(0, 0, 1)
+		if float(boy._plant.planted[i]) > 0.95:
+			flat = maxf(flat, absf(rad_to_deg(atan2(f.y, Vector2(f.x, f.z).length()))))
 	for side in ["Left", "Right"]:
 		var up: Vector3 = g.call(side + "UpperLeg")
 		var kn: Vector3 = g.call(side + "LowerLeg")
@@ -277,7 +288,7 @@ func _on_posture() -> void:
 		low = minf(low, sole)
 		if sole < 0.03:
 			best = minf(best, 180.0 - rad_to_deg((up - kn).angle_to(an - kn)))
-	_post = {"knee": best, "sole": low}
+	_post = {"knee": best, "sole": low, "flat": flat}
 
 
 ## A child standing and walking out of a fight stands nearly straight (the
@@ -290,11 +301,15 @@ func _posture_test() -> void:
 		await get_tree().physics_frame
 	_check("standing, unarmed: the weight-bearing knee is nearly straight (< 15 deg)", float(_post["knee"]) < 15.0, "%.0f deg" % float(_post["knee"]))
 	_check("standing: the soles are on the ground (+-1.5 cm)", absf(float(_post["sole"])) < 0.015, "%.3f m" % float(_post["sole"]))
+	_check("standing: a planted sole lies flat, heel and toe on the sand (< 4 deg)", float(_post["flat"]) < 4.0, "%.1f deg" % float(_post["flat"]))
 	var lows: Array[float] = []
+	var tilt := 0.0
 	for i in 120:
 		_step(dt, 1.3, 0.3)
 		await get_tree().physics_frame
 		lows.append(float(_post["sole"]))
+		tilt = maxf(tilt, float(_post["flat"]))
 	lows.sort()
 	_check("walking: the lowest sole meets the ground every step (+-1.5 cm)", absf(lows[0]) < 0.015, "%.3f m" % lows[0])
+	_check("walking: a fully planted sole lies flat (< 6 deg)", tilt < 6.0, "%.1f deg" % tilt)
 	boy.skel.skeleton_updated.disconnect(_on_posture)
