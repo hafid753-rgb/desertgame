@@ -1,0 +1,85 @@
+# Shooter PoC — handoff (2026-12-10)
+
+Branch: `shooter-realism` on hafid753-rgb/desertgame. Engine: Godot 4.7.2.
+Details of every system (and the full controls) are in [SHOOTER.md](SHOOTER.md); this page is where
+things stand and what to do next.
+
+## Where it is
+
+- Third-person cover shooter on the Hafid desert: the boy (daraa, hawli,
+  takouba on the back) with AGLS's AK-47, cover, rifle, hit-reaction and
+  death clips; 7 raiders with cover AI.
+- Realistic look by default: Sky3D sky, PBR sand (Poly Haven), PBR
+  cloth/skin on the characters (`game/shooter/character_realism.gd`).
+- AGLS ledge climbing (grab, hang, shimmy, corners, jump up/back, climb up,
+  drop to ledge, let go), traversal (hurdle, vault, mantle) and rolls,
+  ported from AGLS's C++/Blueprint logic (`game/shooter/agls_*.gd`).
+- Transitions polished: pose pops measured by `tools/anim_audit.tscn`,
+  566 cm -> 265 cm summed over 15 transitions.
+
+Controls: WASD move, Shift sprint, mouse look, RMB aim, LMB fire, R reload, E cover,
+Space jump/climb/vault, Left Alt drop/let go, double-tap a direction to roll.
+
+## Setup on a new machine
+
+The AGLS assets are Jakub W's (Patreon; used with his permission) and are
+**not in git** (`.gitignore`). Rebuild them from the private fork:
+
+```
+git clone https://github.com/hafid753-rgb/AGLS && (cd AGLS && git lfs pull)
+python3 tools/agls/build.py /path/to/AGLS
+godot --headless --path . --import
+```
+
+Without them the shooter scene has no rifle, cover or climbing clips.
+
+## Checks (all passing at 28c5377)
+
+```
+godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 29/29
+godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn     # 27/27
+godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 265 cm
+```
+
+Videos/stills need a display (xvfb-run), Movie Maker at about 0.6 fps:
+`tools/climb_reel.tscn` (video), `tools/climb_probe.tscn` (stills to /tmp).
+
+## Open decisions / next steps
+
+1. **Player model: a Mauritanian soldier** (owner's request). The kid does
+   not fit. Proposed: grab3d.com's CC0 rigged soldier
+   (https://grab3d.com/dl/soldier-rigged/soldier-rigged.glb, 13 MB), retargeted
+   to the humanoid profile, camo recoloured to desert sand/brown, a tan chech
+   from the existing scarf code, a Mauritanian flag shoulder patch (the patch
+   is new work: get the owner's OK). Blocked: grab3d.com is not reachable
+   from the cloud sandbox; allow it in claude.ai Settings > Capabilities or
+   attach the file. Keep the file local/gitignored like AGLS. The raiders
+   use the same kid body and need the same swap.
+2. **Daraa removal** was tried and reverted: the shirt and trousers are part
+   of the same `cloth` surface of boy2.glb's Clothes mesh, so removing it
+   leaves the bare base body. Solved by the soldier model, not by stripping.
+3. Remaining transition hotspots (anim_audit): stand > grab > hang 41 cm
+   (the clip's own fast reach), aimed side roll 32, run > roll > run 27,
+   hurdle exit 22.
+4. AGLS clips are authored for an adult mannequin; on the kid's proportions
+   the climbing reads stiff. The adult soldier should look more natural.
+5. Before shipping anything: AGLS includes Epic/ALS content licensed for
+   Unreal only (see game/art/third_party/agls/CREDITS.md).
+
+## Rules the owner set for this project
+
+- Use existing repos and open-source assets; don't build anything from
+  scratch without asking first.
+- Commit to this branch; AGLS files never committed (ported GDScript is OK
+  to push publicly).
+
+## Godot 4.7 gotchas found here
+
+- The modified skeleton pose is only readable inside `skeleton_updated`;
+  elsewhere bones read as the raw clip.
+- A partial `SkeletonModifier3D.influence` blends against the pose before ALL
+  modifiers: fading a late layer strips earlier ones. Use `PoseFade`.
+- A finished non-looping clip leaves nothing playing (rest pose for a
+  frame): `BoyModel._play` holds the last frame.
+- Run `--import` after adding a `class_name` script; headless tests need
+  `--fixed-fps 30`.
