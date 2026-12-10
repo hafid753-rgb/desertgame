@@ -16,10 +16,12 @@ things stand and what to do next.
   feet on the ground with no sliding (stance changes become small steps),
   hands on the ledge edge while hanging, braced feet set on the wall, limbs
   pushed out of walls. Figures are in SHOOTER.md.
-- AK held from AGLS's AK-47 data: support hand on the handguard (AGLS's AK
-  poses), and a final grip pass after inertialization. When aiming, the butt
-  sits in the shoulder pocket, the torso is bladed and the cheek rests on
-  the stock. See "Holding the AK" in SHOOTER.md.
+- The rifle overlay is AGLS's own layer blend (FJWAN_LayerBlendingLogic),
+  ported. The locomotion is an additive against ALS_N_Pose, laid over
+  AGLS's AK-47 poses region by region using that clip's Layering_* curves
+  (now exported as <set>_curves.json). The hands follow AGLS's IK
+  retargeter, and the left hand goes on the gun after inertialization. The
+  earlier hand-made aim (torso twist, cheek drop, shoulder pocket) is gone.
 - Realistic look by default: Sky3D sky, PBR sand (Poly Haven), PBR
   cloth/skin on the characters (`game/shooter/character_realism.gd`).
 - AGLS ledge climbing (grab, hang, shimmy, corners, jump up/back, climb up,
@@ -59,13 +61,28 @@ then run `tools/vitruvian/build_man.py` (numpy, scipy, opencv, OpenEXR) and
 ## Checks (all passing at 3152535)
 
 ```
-godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 31/31
+godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 30/30
 godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn     # 27/27
-godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 268 cm + contact figures
+godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 268 cm + contact figures (shooter_test 30/30)
 ```
 
 Videos/stills need a display (xvfb-run), Movie Maker at about 0.6 fps:
 `tools/climb_reel.tscn` (video), `tools/climb_probe.tscn` (stills to /tmp).
+
+## Owner's latest ask (2026-12-10)
+
+"Still weird and clunky: study how AGLS does it and replicate it" for the AK
+hold, walking and running, climbing and vaulting, and transitions. Done: the
+AK hold, through the layering port. Next, in this order:
+1. Motion matching. Port AGLS_Player_AnimInstanceCore's trajectory and
+   UpdateMotionMatching (Plugins/IWALS_AbilitySystem). Build a small pose
+   search in GDScript over the NormalWalk / NormalRun / NormalIdle start,
+   stop, pivot and loop clips (pull them from LFS first).
+2. BasePose_N / BasePose_CLF weighting, so the overlay's legs can stay on
+   while moving. They are off while moving now (legs_weight in
+   AglsRifleLayer), because the legs went into a lunge.
+3. Climbing and traversal: read each montage's notifies (EarlyBlendOut,
+   MovementAction) and play rates, as already done for the climb-up.
 
 ## Open decisions / next steps
 

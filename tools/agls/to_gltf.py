@@ -94,6 +94,7 @@ def export(out, skel_path, clip_paths, fps=30.0):
     index = {b['name']: base + i for i, b in enumerate(bones)}
     anims = []
     report = []
+    curves = {}
     for cp in clip_paths:
         try:
             clip = read_clip(cp)
@@ -120,6 +121,12 @@ def export(out, skel_path, clip_paths, fps=30.0):
                 samplers.append({'input': t_acc, 'output': g.add(arr, typ), 'interpolation': 'LINEAR'})
                 channels.append({'sampler': len(samplers) - 1, 'target': {'node': node, 'path': path}})
         anims.append({'name': clip['name'], 'samplers': samplers, 'channels': channels})
+        # anim curves (ALS layering etc.), per frame at `fps`, for the sidecar
+        if clip.get('curves'):
+            from upkg import sample as _sample
+            tick = clip['tick'] or (fps, 1)
+            tps = tick[0] / tick[1]
+            curves[clip['name']] = {k: [round(_sample(ch, f / fps * tps, 0.0), 4) for f in range(n)] for k, ch in clip['curves'].items()}
         report.append((clip['name'], '%d frames' % n))
     doc = {'asset': {'version': '2.0', 'generator': 'agls uasset reader'}, 'scene': 0,
            'scenes': [{'nodes': [0]}], 'nodes': nodes, 'meshes': meshes, 'skins': skins,
@@ -134,6 +141,9 @@ def export(out, skel_path, clip_paths, fps=30.0):
         f.write(struct.pack('<III', 0x46546C67, 2, 12 + 8 + len(js) + 8 + len(g.bin)))
         f.write(struct.pack('<II', len(js), 0x4E4F534A)); f.write(js)
         f.write(struct.pack('<II', len(g.bin), 0x004E4942)); f.write(g.bin)
+    # the clips' anim curves (ALS layering, BasePose_*, Enable_*) beside the glb
+    with open(out[:-4] + '_curves.json', 'w') as f:
+        json.dump(curves, f, separators=(',', ':'))
     return report
 
 

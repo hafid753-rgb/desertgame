@@ -313,7 +313,23 @@ def read_clip(path):
                     tick = c['tick']
         if name:
             bones[name.replace('_CONTROL', '')] = ch
-    return {'length': length, 'tick': tick, 'bones': bones, 'name': p.package_name.split('/')[-1]}
+    # anim curves (ALS layering, BasePose_*, Enable_*): the Control Rig's
+    # scalar parameters "<curve>_CURVE_CONTROL"
+    curves = {}
+    sc = [t for t in tags if t['name'] == 'ScalarParameterNamesAndCurves']
+    if sc:
+        r = Reader(p.d, sc[0]['start'])
+        for _ in range(r.i32()):
+            el = read_tags(p, r, None, top=False)
+            cname, ch = None, None
+            for t in el:
+                if t['name'] == 'ParameterName':
+                    cname = p.fname(Reader(p.d, t['start']))
+                elif t['name'] == 'ParameterCurve':
+                    ch = read_float_channel(p.d, t['start'])
+            if cname and ch and cname.endswith('_CURVE_CONTROL'):
+                curves[cname[:-len('_CURVE_CONTROL')]] = ch
+    return {'length': length, 'tick': tick, 'bones': bones, 'curves': curves, 'name': p.package_name.split('/')[-1]}
 
 
 def bake(clip, fps=30.0):

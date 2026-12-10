@@ -337,5 +337,6 @@ func _animate(delta: float) -> void:
 	layer.aim_point = _aim_point
 	layer.aiming = smoothstep(0.0, 1.0, _aim)
 	layer.ready_amount = 1.0 if alerted else 0.0
+	layer.legs_weight = move_toward(layer.legs_weight, 1.0 - smoothstep(0.2, 1.2, Vector2(velocity.x, velocity.z).length()), delta * 3.0)
 	layer.spine_weight = 1.0 if state != "COVER" else _aim
 	layer.tick_action(delta, 0.3)

@@ -57,6 +57,7 @@ SETS = {
     # clips, and AGLS's motion-matching loops (idle, walk, run, 8 directions)
     'agls_loco': pick('MannequinSkeleton/AnimationExamples/Base/Locomotion/ALS_N_*.uasset')
         + pick('MannequinSkeleton/AnimationExamples/Base/InAir/ALS_N_*.uasset')
+        + pick('MannequinSkeleton/AnimationExamples/Base/BasePoses/ALS_*_Pose.uasset')
         + pick('AnimsMM/NormalIdle/MM_Neutral_Stand_Idle_Loop.uasset')
         + pick('AnimsMM/NormalWalk/MM_Neutral_Walk_Loop_*.uasset')
         + pick('AnimsMM/NormalRun/MM_Neutral_Run_Loop_*.uasset'),

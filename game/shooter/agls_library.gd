@@ -39,3 +39,26 @@ static func attach(model: BoyModel) -> void:
 	for s in SETS:
 		if not model.anim.has_animation_library(s):
 			model.anim.add_animation_library(s, library(s))
+
+
+static var _curves := {}
+## A clip's anim curves (ALS layering, BasePose_*, Enable_*), per frame at
+## 30 fps, from the <set>_curves.json the extractor writes beside the glb.
+## "agls_rifle/ALS_Props_Rifle_AK-47_Poses" -> {"Layering_Arm_R": [...], ...}
+static func curves(clip: String) -> Dictionary:
+	var set_name := clip.get_slice("/", 0)
+	if not _curves.has(set_name):
+		var path := (SETS[set_name] as String).trim_suffix(".glb") + "_curves.json"
+		_curves[set_name] = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {}
+	return (_curves[set_name] as Dictionary).get(clip.get_slice("/", 1), {})
+
+
+static func curve_at(clip: String, curve: String, frame: float) -> float:
+	var arr: Array = curves(clip).get(curve, [])
+	if arr.is_empty():
+		return 0.0
+	var f := clampf(frame, 0.0, arr.size() - 1.0)
+	var i := int(floor(f))
+	var j := mini(i + 1, arr.size() - 1)
+	return lerpf(float(arr[i]), float(arr[j]), f - i)
+

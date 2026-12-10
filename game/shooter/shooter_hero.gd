@@ -613,6 +613,7 @@ func _animate(delta: float) -> void:
 	layer.aiming = aim_now
 	layer.ready_amount = 1.0
 	layer.crouched = 0.0
+	layer.legs_weight = move_toward(layer.legs_weight, 1.0 - smoothstep(0.2, 1.2, speed), delta * 3.0)
 	# in cover the AGLS cover clip keeps the trunk; aiming takes it back
 	layer.spine_weight = lerpf(0.0, 1.0, aim_now) if state == "COVER" else 1.0
 	hands.left_ik = 0.0 if _reload_t >= 0.0 else 1.0

@@ -31,17 +31,30 @@ enum Phase { OVERLAY, HANDS, GRIP }
 const POSES := "agls_rifle/ALS_Props_Rifle_AK-47_Poses"
 const SWEEP := "agls_rifle/ALS_Props_Rifle_Aim_Sweep"
 const SWEEP_C := "agls_rifle/ALS_Props_Rifle_Aim_Sweep_Crouched"
+## The overlay pose frames (ALS_Props_Rifle_AK-47_Poses; read from the
+## clip: pelvis height, hand height and the Enable_SpineRotation curve):
+## standing relaxed 0, ready 2, aiming 4; crouched relaxed 6, ready 7, aim 8.
 const F_RELAXED := 0.0
-const F_READY := 9.0
-const F_RELAXED_C := 2.0
-const F_READY_C := 4.0
+const F_READY := 2.0
+const F_AIM := 4.0
+const F_RELAXED_C := 6.0
+const F_READY_C := 7.0
+const F_AIM_C := 8.0
 const FPS := 30.0
-## Bone weights of the overlay (ALS layering curves, flattened per bone).
-const LAYER := {
-	"Spine": 0.55, "Chest": 0.7, "UpperChest": 0.85, "Neck": 0.6, "Head": 0.5,
-	"LeftShoulder": 1.0, "LeftUpperArm": 1.0, "LeftLowerArm": 1.0, "LeftHand": 1.0,
-	"RightShoulder": 1.0, "RightUpperArm": 1.0, "RightLowerArm": 1.0, "RightHand": 1.0,
-}
+## ALS's neutral stance: the base layer's additive is taken against it
+## (FJWAN_LayerBlendingLogic BasePosesInput, AGLS: BasePose_N).
+const BASE_POSE := "agls_loco/ALS_N_Pose"
+## FJWAN_LayerBlendingLogic's regions: which bones take which layering curves.
+const LEGS := ["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes"]
+const PELVIS := ["Hips"]
+const SPINE := ["Spine", "Chest", "UpperChest"]
+const HEAD := ["Neck", "Head"]
+const ARM_L := ["LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand"]
+const ARM_R := ["RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]
+const CURVE_NAMES := ["Layering_Legs", "Layering_Pelvis", "Layering_Spine", "Layering_Spine_Add", "Layering_Head",
+	"Layering_Head_Add", "Layering_Arm_L", "Layering_Arm_L_Add", "Layering_Arm_L_LS", "Layering_Arm_R",
+	"Layering_Arm_R_Add", "Layering_Arm_R_LS", "Layering_Hand_L", "Layering_Hand_R", "Enable_HandIK_L",
+	"Enable_HandIK_R", "Enable_SpineRotation", "Retarget_Hand_L_BlendToSource", "Retarget_Hand_R_BlendToSource"]
 const SPINE_ROT := ["Spine", "Chest", "UpperChest", "Neck"]
 
 var phase := Phase.OVERLAY
@@ -52,6 +65,10 @@ var aiming := 0.0           # 0..1: blend to the aim sweep
 var ready_amount := 1.0     # 0 relaxed .. 1 ready (when not aiming)
 var crouched := 0.0         # 0 stand .. 1 crouch pose set
 var spine_weight := 1.0     # 0 in cover: the cover clip keeps the trunk
+## The overlay's legs and pelvis (AGLS's ready/aim stance, knees bent) only
+## while standing: over AGLS's motion-matching loops the leg additive against
+## ALS_N_Pose doubled the crouch into a lunge. 1 standing .. 0 moving.
+var legs_weight := 1.0
 var action := ""            # an AGLS clip over the upper body (reload, recoil)
 var action_t := 0.0
 var action_w := 0.0
@@ -136,40 +153,218 @@ func aiming_angle() -> Vector2:
 	return Vector2(yaw, pitch)
 
 
-func _overlay(sk: Skeleton3D) -> void:
+## The overlay pose for the current blend (relaxed / ready / aim sweep /
+## action), every bone: local rotations and the hips' position.
+func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 	var ang := aiming_angle()
 	var sweep_t := remap(clampf(ang.y, -90.0, 90.0), -90.0, 90.0, 1.0, 0.0)
 	var sw := SWEEP_C if crouched > 0.5 else SWEEP
 	var sweep_len := _anim(sw).length if _anim(sw) else 1.0
-	var bones: Array[String] = []
-	bones.assign(LAYER.keys())
-	bones.append_array(_fingers)
-	for b in bones:
-		if not _ids.has(b):
+	var fr := lerpf(F_RELAXED, F_RELAXED_C, crouched) / FPS
+	var fy := lerpf(F_READY, F_READY_C, crouched) / FPS
+	var rot := {}
+	for b in _ids:
+		var q = _sample(POSES, b, fr)
+		if q == null:
 			continue
-		var id: int = _ids[b]
-		var relaxed = _sample(POSES, b, lerpf(F_RELAXED, F_RELAXED_C, crouched) / FPS)
-		var readyq = _sample(POSES, b, lerpf(F_READY, F_READY_C, crouched) / FPS)
-		if relaxed == null or readyq == null:
-			continue
-		var q: Quaternion = (relaxed as Quaternion).slerp(readyq, ready_amount)
-		var aimq = _sample(sw, b, sweep_t * sweep_len)
-		if aimq != null and aiming > 0.001:
-			q = q.slerp(aimq, aiming)
+		var qr = _sample(POSES, b, fy)
+		var o: Quaternion = (q as Quaternion).slerp(qr if qr != null else q, ready_amount)
+		if aiming > 0.001:
+			var qa = _sample(sw, b, sweep_t * sweep_len)
+			if qa != null:
+				o = o.slerp(qa, aiming)
 		if action != "" and action_w > 0.001:
-			var aq = _sample(action, b, action_t)
-			if aq != null:
-				q = q.slerp(aq, action_w)
-		var w: float = LAYER.get(b, 1.0)
-		if b in ["Spine", "Chest", "UpperChest", "Neck", "Head"]:
-			w *= spine_weight
-		var base := sk.get_bone_pose_rotation(id)
-		sk.set_bone_pose_rotation(id, base.slerp(q, w))
+			var qx = _sample(action, b, action_t)
+			if qx != null:
+				o = o.slerp(qx, action_w)
+		rot[b] = o
+	var hips := _sample_pos(POSES, "Hips", fr).lerp(_sample_pos(POSES, "Hips", fy), ready_amount)
+	return {"rot": rot, "hips": hips}
+
+
+func _sample_pos(clip: String, bone: String, t: float) -> Vector3:
+	var a := _anim(clip)
+	if a == null:
+		return Vector3.ZERO
+	var i := a.find_track(NodePath("%GeneralSkeleton:" + bone), Animation.TYPE_POSITION_3D)
+	return a.position_track_interpolate(i, clampf(t, 0.0, a.length)) if i >= 0 else Vector3.ZERO
+
+
+## The layering curves of the overlay's current blend (the pose frames carry
+## them; the aim sweep has none: aiming takes the aim pose frame's).
+func layering() -> Dictionary:
+	var out := {}
+	var fr := lerpf(F_RELAXED, F_RELAXED_C, crouched)
+	var fy := lerpf(F_READY, F_READY_C, crouched)
+	var fa := lerpf(F_AIM, F_AIM_C, crouched)
+	for c in CURVE_NAMES:
+		var v := lerpf(AglsLibrary.curve_at(POSES, c, fr), AglsLibrary.curve_at(POSES, c, fy), ready_amount)
+		out[c] = lerpf(v, AglsLibrary.curve_at(POSES, c, fa), aiming)
+	return out
+
+
+var _base_pose := {}
+func _neutral(sk: Skeleton3D) -> Dictionary:
+	if _base_pose.is_empty():
+		var rot := {}
+		for b in _ids:
+			var q = _sample(BASE_POSE, b, 0.0)
+			rot[b] = q if q != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
+		_base_pose = {"rot": rot, "hips": _sample_pos(BASE_POSE, "Hips", 0.0)}
+	return _base_pose
+
+
+## Skeleton-space rotations from local ones (parents first).
+func _globals(sk: Skeleton3D, local: Dictionary) -> Dictionary:
+	var g := {}
+	for i in _order:
+		var n := sk.get_bone_name(i)
+		var l: Quaternion = local.get(n, sk.get_bone_pose_rotation(i))
+		var p := sk.get_bone_parent(i)
+		g[n] = (g[sk.get_bone_name(p)] as Quaternion) * l if p >= 0 else l
+	return g
+
+
+var _order: Array[int] = []
+func _parents_first(sk: Skeleton3D) -> void:
+	var done := {}
+	while _order.size() < sk.get_bone_count():
+		for i in sk.get_bone_count():
+			if done.has(i):
+				continue
+			var p := sk.get_bone_parent(i)
+			if p < 0 or done.has(p):
+				_order.append(i)
+				done[i] = true
+
+
+## FJWAN_LayerBlendingLogic (AGLS, Jakub W), ported: the base layer's motion
+## is taken as an additive against ALS's neutral pose (in mesh space and in
+## local space) and laid back over the overlay pose region by region, each
+## region then blended over the base by its layering curve:
+##   legs   overlay + 1.0 x mesh-space additive,            by Layering_Legs
+##   pelvis overlay + 1.0 x mesh-space additive,            by Layering_Pelvis
+##   spine  overlay + Layering_Spine_Add x mesh additive,   by Layering_Spine
+##   head   overlay + Layering_Head_Add x mesh additive,    by Layering_Head
+##   arms   overlay + Layering_Arm_X_Add x local additive,  by Layering_Arm_X,
+##          kept in mesh space, or local space by Layering_Arm_X_LS
+##   hands  the overlay's fingers by Layering_Hand_X
+## then ALS's spine rotation (aim yaw / 4 on four bones) by
+## Enable_SpineRotation.
+func _overlay(sk: Skeleton3D) -> void:
+	if _order.is_empty():
+		_parents_first(sk)
+	var cur := layering()
+	_layer = cur
+	var ov := _overlay_pose(sk)
+	var orot: Dictionary = ov["rot"]
+	var neu := _neutral(sk)
+	var prot: Dictionary = neu["rot"]
+	var brot := {}
+	for b in _ids:
+		brot[b] = sk.get_bone_pose_rotation(_ids[b])
+	var bhips := sk.get_bone_pose_position(_ids["Hips"])
+	var bg := _globals(sk, brot)
+	var pg := _globals(sk, prot)
+	var og := _globals(sk, orot)
+	var sw := spine_weight
+	# per region: [bones, add alpha, blend alpha, mesh space additive]
+	var regions := [
+		[LEGS, 1.0, cur["Layering_Legs"] * legs_weight, true],
+		[PELVIS, 1.0, cur["Layering_Pelvis"] * legs_weight, true],
+		[SPINE, cur["Layering_Spine_Add"], cur["Layering_Spine"] * sw, true],
+		[HEAD, cur["Layering_Head_Add"], cur["Layering_Head"] * sw, true],
+		[ARM_L + _fingers_of("Left"), cur["Layering_Arm_L_Add"], cur["Layering_Arm_L"], false],
+		[ARM_R + _fingers_of("Right"), cur["Layering_Arm_R_Add"], cur["Layering_Arm_R"], false],
+	]
+	var final_local := brot.duplicate()
+	var final_g := {}
+	var region_g := {}      # bone -> wanted skeleton-space rotation (mesh-space regions)
+	var region_l := {}      # bone -> wanted local rotation (local-space regions)
+	for r in regions:
+		var bones: Array = r[0]
+		var add_a: float = r[1]
+		var blend_a: float = r[2]
+		if blend_a <= 0.001:
+			continue
+		var ms: bool = r[3]
+		# overlay + additive, whole skeleton, for this region's alpha
+		var xl := {}
+		if ms:
+			var xg := {}
+			for i in _order:
+				var n := sk.get_bone_name(i)
+				var ad := (bg[n] as Quaternion) * (pg[n] as Quaternion).inverse()
+				xg[n] = Quaternion.IDENTITY.slerp(ad, add_a) * (og[n] as Quaternion)
+			for i in _order:
+				var n := sk.get_bone_name(i)
+				var p := sk.get_bone_parent(i)
+				xl[n] = ((xg[sk.get_bone_name(p)] as Quaternion).inverse() * (xg[n] as Quaternion)).normalized() if p >= 0 else xg[n]
+		else:
+			for n in _ids:
+				var ad := (brot[n] as Quaternion) * (prot[n] as Quaternion).inverse()
+				xl[n] = (Quaternion.IDENTITY.slerp(ad, add_a) * (orot.get(n, brot[n]) as Quaternion)).normalized()
+		# blended over the base (local space)
+		var rl := {}
+		for n in _ids:
+			rl[n] = (brot[n] as Quaternion).slerp(xl[n], blend_a)
+		var arm_ls: float = 0.0
+		if bones[0] == "LeftShoulder":
+			arm_ls = cur["Layering_Arm_L_LS"]
+		elif bones[0] == "RightShoulder":
+			arm_ls = cur["Layering_Arm_R_LS"]
+		var rg := _globals(sk, rl)
+		for n in bones:
+			if not _ids.has(n):
+				continue
+			if ms or arm_ls < 0.5:
+				region_g[n] = rg[n]
+			else:
+				region_l[n] = rl[n]
+		if bones == PELVIS:
+			var oh: Vector3 = ov["hips"]
+			var x := oh + (bhips - (neu["hips"] as Vector3))
+			sk.set_bone_pose_position(_ids["Hips"], bhips.lerp(x, blend_a))
+	# assemble parents first: mesh-space bones keep their region's skeleton
+	# rotation under the final parents, local-space bones their local one
+	for i in _order:
+		var n := sk.get_bone_name(i)
+		var p := sk.get_bone_parent(i)
+		var pgq: Quaternion = final_g[sk.get_bone_name(p)] if p >= 0 else Quaternion.IDENTITY
+		var l: Quaternion = final_local[n]
+		if region_g.has(n):
+			l = (pgq.inverse() * (region_g[n] as Quaternion)).normalized()
+		elif region_l.has(n):
+			l = region_l[n]
+		final_local[n] = l
+		final_g[n] = pgq * l
+	# the hands' fingers: the overlay's by Layering_Hand_X
+	for side in [["Left", cur["Layering_Hand_L"]], ["Right", cur["Layering_Hand_R"]]]:
+		var w: float = side[1]
+		if w > 0.001:
+			for n in _fingers_of(side[0]):
+				if orot.has(n):
+					final_local[n] = (final_local[n] as Quaternion).slerp(orot[n], w)
+	for n in _ids:
+		sk.set_bone_pose_rotation(_ids[n], final_local[n])
 	# ALS spine rotation: yaw / 4 on four bones, around the actor's up
-	var yaw := deg_to_rad(clampf(ang.x, -89.0, 89.0)) / 4.0 * maxf(aiming, ready_amount * 0.5)
+	var ang := aiming_angle()
+	var yaw := deg_to_rad(clampf(ang.x, -89.0, 89.0)) / 4.0 * float(cur["Enable_SpineRotation"])
 	if absf(yaw) > 1e-4:
 		for b in SPINE_ROT:
 			_rotate_global(sk, _ids[b], Vector3.UP, yaw)
+
+
+var _layer := {}
+var _finger_cache := {}
+func _fingers_of(side: String) -> Array:
+	if not _finger_cache.has(side):
+		var out := []
+		for n in _fingers:
+			if n.begins_with(side):
+				out.append(n)
+		_finger_cache[side] = out
+	return _finger_cache[side]
 
 
 func _rotate_global(sk: Skeleton3D, id: int, axis: Vector3, angle: float) -> void:
@@ -190,6 +385,10 @@ func _hands(sk: Skeleton3D) -> void:
 		action = source.action
 		action_t = source.action_t
 		action_w = source.action_w
+		_layer = source._layer
+	# AGLS's IK retargeter puts the hands where the source mannequin's are
+	# (Retarget_Hand_X_BlendToSource): the clip's ik_hand_r / ik_hand_l
+	# relative to UpperChest, scaled to his arms; the weapon rides the right.
 	var uc := sk.global_transform * sk.get_bone_global_pose(_ids["UpperChest"])
 	uc = uc.orthonormalized()
 	# ALS hand IK: the clip's own ik_hand_r / ik_hand_l (relative to
@@ -201,6 +400,7 @@ func _hands(sk: Skeleton3D) -> void:
 	var inv := sk.global_transform.affine_inverse()
 	var comp := _component(sk)
 	var want_r := _want(uc, comp, tg, "r", k)
+	var rw := float(_layer.get("Retarget_Hand_R_BlendToSource", 1.0)) if _layer.has("Retarget_Hand_R_BlendToSource") else 1.0
 	var rsh := (sk.global_transform * sk.get_bone_global_pose(_ids["RightUpperArm"])).origin
 	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * want_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
 	_set_global_basis(sk, _ids["RightHand"], want_r.basis)
@@ -223,31 +423,22 @@ func _hands(sk: Skeleton3D) -> void:
 ## Unscaled: the gun is its real size whatever the arms.
 var _left_grip := Transform3D.IDENTITY
 var _left_grip_ok := false
+var _grips := {}
+func _grip_at(frame: float) -> Transform3D:
+	if not _grips.has(frame):
+		var t := _ik_of(POSES, frame / FPS)
+		_grips[frame] = (t["rc"] as Transform3D).orthonormalized().affine_inverse() * (t["lc"] as Transform3D).orthonormalized()
+	return _grips[frame]
+
+
+## ik_hand_l relative to ik_hand_gun (= the right hand) in the AK poses, for
+## the overlay's current blend (ALS hand IK: the left hand's target rides the
+## gun).
 func left_grip() -> Transform3D:
-	if not _left_grip_ok:
-		var t := _ik_of(POSES, F_READY / FPS)
-		_left_grip = (t["rc"] as Transform3D).orthonormalized().affine_inverse() * (t["lc"] as Transform3D).orthonormalized()
-		_left_grip_ok = true
-	return _left_grip
-
-
-## How an AK is held, aimed: the butt plate in the right shoulder pocket
-## (just inside the shoulder joint), the bore on the line to the target, the
-## rifle upright; the firing hand high on the pistol grip (AGLS's
-## hand_RifleSocket, inverted); the support hand on the handguard where
-## AGLS's AK poses put it, slid back toward the receiver only as far as the
-## arm needs to reach it. Relaxed and ready keep AGLS's own carry.
-const BUTT := Vector3(0.0, 0.037, -0.307)    # butt plate centre, rifle space
-const POCKET_IN := 0.05                      # m inside the shoulder joint
-const POCKET_FWD := 0.02
-const POCKET_DOWN := 0.03
-const GUARD_SLIDE := 0.16                    # m the support hand may slide back
-## A shouldered rifle blades the torso: the trunk turns toward the firing
-## side so the support shoulder comes forward to the handguard; the neck and
-## head turn back so the eyes stay on the target (over the sights).
-const BLADE := deg_to_rad(32.0)
-const CHEEK := deg_to_rad(14.0)
-const BLADE_SPLIT := {"Spine": 0.3, "Chest": 0.35, "UpperChest": 0.35}
+	var a := _grip_at(F_RELAXED).interpolate_with(_grip_at(F_RELAXED_C), crouched)
+	var b := _grip_at(F_READY).interpolate_with(_grip_at(F_READY_C), crouched)
+	var c := _grip_at(F_AIM).interpolate_with(_grip_at(F_AIM_C), crouched)
+	return a.interpolate_with(b, ready_amount).interpolate_with(c, aiming)
 
 
 func _grip(sk: Skeleton3D) -> void:
@@ -259,52 +450,22 @@ func _grip(sk: Skeleton3D) -> void:
 	var side := fwd.cross(Vector3.UP)             # the body's right
 	var hand := (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
 	var gun := hand * source.socket
-	var aim_w := smoothstep(0.0, 1.0, source.aiming)
-	if aim_w > 0.001:
-		for b in BLADE_SPLIT:
-			_rotate_global(sk, _ids[b], Vector3.UP, -BLADE * aim_w * float(BLADE_SPLIT[b]))
-		_rotate_global(sk, _ids["Neck"], Vector3.UP, BLADE * aim_w * 0.55)
-		_rotate_global(sk, _ids["Head"], Vector3.UP, BLADE * aim_w * 0.45)
-		# cheek down onto the stock: the eye comes over the sights
-		_rotate_global(sk, _ids["Neck"], side, -CHEEK * 0.4 * aim_w)
-		_rotate_global(sk, _ids["Head"], side, -CHEEK * 0.6 * aim_w)
-		var rsh := (g * sk.get_bone_global_pose(_ids["RightUpperArm"])).origin
-		var pocket := rsh - side * POCKET_IN + fwd * POCKET_FWD + Vector3.DOWN * POCKET_DOWN
-		var d := gun.basis.z.normalized()
-		if source.aim_point != Vector3.INF:
-			d = (source.aim_point - pocket).normalized()
-		var x := Vector3.UP.cross(d).normalized()
-		var shouldered := Basis(x, d.cross(x).normalized(), d)
-		var aimed := Transform3D(shouldered, pocket - shouldered * BUTT)
-		gun = gun.interpolate_with(aimed, aim_w)
-		# the firing hand to the grip of the shouldered rifle
-		var want_r := gun * source.socket.affine_inverse()
-		BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * want_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.3))
-		_set_global_basis(sk, _ids["RightHand"], want_r.basis)
-		hand = (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
-		gun = hand * source.socket
 	solved_hand = hand.origin
-	butt = gun * BUTT
 	var away := source.rifle_to_w
 	rifle.global_transform = gun.interpolate_with(source.rifle_to, away) if away > 0.0 else gun
-	var w := source.left_ik * (1.0 - away)
+	# Enable_HandIK_L: the overlay pose's own say whether the left hand is on
+	# the gun (off in AGLS's one-handed frames)
+	aiming = source.aiming
+	ready_amount = source.ready_amount
+	crouched = source.crouched
+	var w := source.left_ik * (1.0 - away) * float(source._layer.get("Enable_HandIK_L", 1.0))
 	if w <= 0.001:
 		return
 	var want := hand * left_grip()
 	var lh := (g * sk.get_bone_global_pose(_ids["LeftHand"])).origin
 	var lsh := (g * sk.get_bone_global_pose(_ids["LeftUpperArm"])).origin
-	# along the handguard toward the receiver until the arm reaches
 	var reach := (g * sk.get_bone_global_pose(_ids["LeftLowerArm"])).origin.distance_to(lsh) \
 		+ (g * sk.get_bone_global_pose(_ids["LeftHand"])).origin.distance_to((g * sk.get_bone_global_pose(_ids["LeftLowerArm"])).origin)
-	var back := -gun.basis.z.normalized()
-	var over := lsh.distance_to(want.origin) - reach * 0.97
-	if over > 0.0:
-		var t := 0.0
-		for i in 8:
-			t += GUARD_SLIDE / 8.0
-			if lsh.distance_to(want.origin + back * t) <= reach * 0.97:
-				break
-		want.origin += back * t
 	BoyLimbIK._solve(sk, _ids["LeftUpperArm"], _ids["LeftLowerArm"], _ids["LeftHand"], inv * lh.lerp(want.origin, w), inv * (lsh + Vector3.DOWN * 0.5 - side * 0.2))
 	var lg := (g * sk.get_bone_global_pose(_ids["LeftHand"])).basis.get_rotation_quaternion()
 	_set_global_basis(sk, _ids["LeftHand"], Basis(lg.slerp(want.basis.get_rotation_quaternion(), w)))
@@ -313,7 +474,6 @@ func _grip(sk: Skeleton3D) -> void:
 	grip_reach = lsh.distance_to(want.origin) / reach
 
 
-var butt := Vector3.ZERO     # the butt plate after the grip (tests)
 var grip_error := 0.0     # the left wrist's distance from its grip (tests)
 var grip_reach := 0.0
 
