@@ -128,7 +128,7 @@ func _ready() -> void:
 	await _frames(45)
 	var moved := hero.global_position.x - hp.x
 	_check("shimmies right along it", moved > 0.4 and hero.climbing.state == "HANG" and hero.climbing.moving == 1, "%.2f m" % moved)
-	ok = await _until(func(): return hero.climbing.state == "ACTION" and hero.climbing.last.begins_with("CMC_Climb_Corner"), 200)
+	ok = await _until(func(): return hero.climbing.state == "ACTION" and hero.climbing.last.begins_with("CMC_Climb_Corner"), 400)
 	_check("turns the corner at the end", ok, hero.climbing.last)
 	ok = await _until(func(): return hero.climbing.state == "HANG", 120)
 	var f := -hero.global_basis.z

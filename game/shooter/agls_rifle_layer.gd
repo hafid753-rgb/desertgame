@@ -51,6 +51,10 @@ var left_ik := 1.0
 var socket := Transform3D.IDENTITY   # hand_RifleSocket relative to RightHand
 var solved_left := Vector3.ZERO      # the left wrist after the hands IK (tests)
 var solved_hand := Vector3.ZERO      # the right wrist the weapon was placed on (tests)
+## Blends the rifle from the hand to this transform (slung on the back while
+## the layer fades out for a climb or a roll).
+var rifle_to := Transform3D.IDENTITY
+var rifle_to_w := 0.0
 var source: AglsRifleLayer           # HANDS reads the overlay's blend from it
 
 var _ids := {}
@@ -191,7 +195,8 @@ func _hands(sk: Skeleton3D) -> void:
 	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * want_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
 	_set_global_basis(sk, _ids["RightHand"], want_r.basis)
 	var hand := sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])
-	rifle.global_transform = hand.orthonormalized() * socket
+	var at := hand.orthonormalized() * socket
+	rifle.global_transform = at.interpolate_with(rifle_to, rifle_to_w) if rifle_to_w > 0.0 else at
 	solved_hand = hand.origin
 	if left_ik > 0.001:
 		var want_l := _want(uc, comp, tg, "l", k)

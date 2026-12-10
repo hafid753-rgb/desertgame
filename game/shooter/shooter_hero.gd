@@ -79,6 +79,18 @@ var _roll := {}
 var _taps := {}               # key -> last press time (double-tap rolls)
 var _roll_windows := {}
 var _air_t := 0.0
+var _act_w := 0.0             # 0 normal, 1 climbing / rolling: the rifle layers fade by it
+var _ground_w := 1.0          # the leg layers ease back in after a move
+var _fade_overlay: PoseFade   # PoseFade pairs: fading by influence would strip
+var _fade_hands: PoseFade     # the earlier modifiers (BoyInertia) mid-fade
+var _fade_ground: PoseFade
+var _sling_xf := Transform3D.IDENTITY   # the slung rifle, from the drawn pose
+## A second BoyInertia at the END of the modifier stack: the layers after the
+## first one switch on and off by state (foot plant and leg IK when a move
+## starts or the feet leave the ground); this one carries the difference
+## across such a switch and lets it settle, as the first does for clips.
+var _post_inertia: BoyInertia
+var _was := {}
 
 
 func _ready() -> void:
@@ -109,6 +121,17 @@ func _ready() -> void:
 	var l := AglsRifleLayer.equip(model, rifle)
 	layer = l[0]
 	hands = l[1]
+	_fade_overlay = PoseFade.bracket(model.skel, layer, layer)
+	_fade_hands = PoseFade.bracket(model.skel, hands, hands)
+	_fade_ground = PoseFade.bracket(model.skel, model._plant, model.foot_keep)
+	model.skel.skeleton_updated.connect(_on_pose)
+	_post_inertia = BoyInertia.new()
+	_post_inertia.name = "PostInertia"
+	model.skel.add_child(_post_inertia)
+	# before the blade tracker, which must stay last
+	for c in model.skel.get_children():
+		if c.get_script() and c.get_script().get_global_name() == "BladeTracker":
+			model.skel.move_child(_post_inertia, c.get_index())
 	if model.anim.has_animation(RELOAD_CLIP):
 		_reload_time = model.anim.get_animation(RELOAD_CLIP).length
 	cover = AglsCover.new(self, RADIUS, HALF_HEIGHT)
@@ -197,7 +220,10 @@ func _physics_process(delta: float) -> void:
 	if _pressed("swap"):
 		cam.shoulder = -cam.shoulder
 	var want_aim := bool(ctl["aim"]) or bool(ctl["fire"])
-	aim_w = move_toward(aim_w, 1.0 if want_aim and _reload_t < 0.0 else 0.0, delta * (7.0 if want_aim else 5.0))
+	# raising the aim waits on the rifle coming back round from the back
+	# after a climb or a roll (the grip would swing between relaxed and aimed)
+	var raise_rate := lerpf(7.0, 2.5, smoothstep(0.0, 1.0, _act_w))
+	aim_w = move_toward(aim_w, 1.0 if want_aim and _reload_t < 0.0 else 0.0, delta * (raise_rate if want_aim else 5.0))
 	cam.aim_amount = smoothstep(0.0, 1.0, aim_w)
 	if state in ["CLIMB", "ROLL"]:
 		aim_w = 0.0
@@ -609,17 +635,44 @@ func _animate(delta: float) -> void:
 	# the step out past a high wall's end (the capsule stays in cover)
 	var along := AglsCover.right_of(AglsCover.normal_to_vector(cover_normal)) if cover_normal != Vector3.ZERO else Vector3.ZERO
 	model.position = global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta)
-	var on := not dead and not acting
+	# a move fades the rifle layers out (and the rifle onto the back) and back
+	# in after; the grounded leg layers return more slowly, so the feet
+	# settle onto the sand instead of snapping to it
+	# slung fast (0.22 s), drawn back steadier (0.35 s): the support hand
+	# follows the rifle round from the back
+	_act_w = move_toward(_act_w, 1.0 if acting else 0.0, delta / (0.22 if acting else 0.35))
+	var fade := smoothstep(0.0, 1.0, _act_w)
+	# (in the air too: landing, the planted feet ease onto the sand)
+	var airborne := not is_on_floor() and _air_t > 0.1
+	# a layer switched by state: inertialize the whole pose across it
+	var now := {"acting": acting, "air": airborne, "dead": dead}
+	if not _was.is_empty() and now != _was:
+		_post_inertia.transition(0.12)
+	_was = now
+	_ground_w = 0.0 if acting or airborne else move_toward(_ground_w, 1.0, delta / 0.35)
+	_fade_ground.weight = smoothstep(0.0, 1.0, _ground_w)
+	var on := not dead and _act_w < 0.999
 	layer.active = on
 	hands.active = on
+	_fade_overlay.weight = 1.0 - fade
+	_fade_hands.weight = 1.0 - fade
 	rifle.visible = not dead
-	if acting:
-		_sling_rifle()
+	hands.rifle_to = _sling_xf
+	hands.rifle_to_w = fade
+
+
+## The modified pose (inertia, IK, layers) is only readable during
+## skeleton_updated; outside it the bones read back as the raw clip, which
+## jumps at every clip change. The sling is placed from the drawn pose.
+func _on_pose() -> void:
+	_sling_xf = _sling()
+	if not hands.active and not dead:
+		rifle.global_transform = _sling_xf
 
 
 ## Climbing and rolling: the AK slung across his back (muzzle up over the
 ## right shoulder; the takouba's hilt is over the left).
-func _sling_rifle() -> void:
+func _sling() -> Transform3D:
 	var sk := model.skel
 	var chest := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("UpperChest"))
 	var b := global_basis
@@ -628,4 +681,4 @@ func _sling_rifle() -> void:
 	var y := back
 	var x := y.cross(z).normalized()
 	y = z.cross(x).normalized()
-	rifle.global_transform = Transform3D(Basis(x, y, z), chest.origin + back * 0.2 - z * 0.05)
+	return Transform3D(Basis(x, y, z), chest.origin + back * 0.2 - z * 0.05)

@@ -88,6 +88,40 @@ scripted fight).
 hanging, shimmying, corners, climbing up, dropping to a ledge, letting go,
 jumping between ledges, catching a ledge in the air, rolls).
 
+## Animation transitions
+
+`godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn` runs
+every move on a course of boxes and reports pose pops per transition (the
+largest second difference of the hands, feet, hips, head and rifle, in the
+body's frame and the world). Run on the commit before the polish and after:
+total 566 cm -> 265 cm; climb up 73 -> 13, landing 76 -> 20, let go 77 -> 20,
+hurdle 66 -> 22, mantle 44 -> 10, roll 53 -> 27, aimed side roll 52 -> 32; the
+rifle 40-55 -> 9-17 (running and aiming unchanged: 17 / 21).
+
+What changed:
+
+- **No `influence` fades.** In Godot 4.7 a partial `SkeletonModifier3D.influence`
+  blends against the pose from before ALL modifiers, so fading a late layer
+  strips the earlier ones (BoyInertia's offsets) while it is partial and they
+  pop back when it is switched off. `PoseFade` (game/actors/boy/pose_fade.gd)
+  brackets a group instead: a snapshot before it, a blend after it.
+  The rifle layers fade out over 0.22 s (the AK onto the back) and back in
+  over 0.35 s; the grounded leg layers ease back in over 0.35 s after a move
+  or a landing.
+- **A second BoyInertia at the end of the stack** inertializes the whole pose
+  when a state switches layers on or off (a move starting or ending, take-off,
+  landing).
+- **One-shot clips hold their last frame** (BoyModel._play): asked for again
+  after running out they restarted (a landing played twice), and the frame in
+  between had nothing playing, so the mixer showed the rest pose.
+- **The slung rifle is placed from the drawn pose.** Godot exposes the
+  modified pose only during `skeleton_updated`; read anywhere else the bones
+  are the raw clip, which jumps at every clip change.
+- **Climbing**: the hand fit is measured once a hang settles and kept per hang
+  type (braced, free), moves ease to the next hang's fit; the shimmy eases in
+  and out with the move cycle's rate following the speed; raising the aim
+  waits on the rifle coming back after a climb or a roll.
+
 ## Known gaps
 
 - Raiders use the boy's rig and face (dark daraa); they need their own model.

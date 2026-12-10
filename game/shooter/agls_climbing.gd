@@ -48,6 +48,10 @@ var free_hang := false
 var moving := 0                   # shimmy: -1 left, +1 right
 var action := {}
 var hand_fit := 0.0               # the model raised/lowered so the hands meet the ledge
+var fit_mem := {false: 0.0, true: 0.0}    # the settled fit per hang (braced, free)
+var fit_known := {false: false, true: false}
+var shimmy_v := 0.0               # signed shimmy speed (m/s), eased in and out
+var _hang_t := 0.0
 var last := ""                    # the last move started (tests, the demo)
 var no_grab_until := 0            # physics frame: no catching a ledge right after letting go
 var _root_tracks := {}
@@ -124,8 +128,13 @@ func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate :
 		else:
 			scale[k] = 1.0
 			add[k] = want[k] - got[k]
+	var free := false
+	if next == "HANG" and not new_ledge.is_empty():
+		free = not ledges.braced(AglsLedges.ledge_to_capsule(new_ledge["origin"]))
 	action = {"clip": name, "t": 0.0, "dur": a.length, "from": from, "to": to, "scale": scale, "add": add,
-		"next": next, "ledge": new_ledge, "rate": rate}
+		"next": next, "ledge": new_ledge, "rate": rate, "free": free, "fit0": hand_fit}
+	shimmy_v = 0.0
+	model.clip_speed_scale = 1.0
 	state = "ACTION"
 	last = clip
 	moving = 0
@@ -151,8 +160,9 @@ func _tick_action(delta: float) -> void:
 		model.clip_time = -1.0
 		if a["next"] == "HANG":
 			ledge = a["ledge"]
-			free_hang = not ledges.braced(AglsLedges.ledge_to_capsule(ledge["origin"]))
+			free_hang = a["free"]
 			state = "HANG"
+			_hang_t = 0.0
 		else:
 			state = ""
 			model.clip_override = ""
@@ -297,14 +307,21 @@ func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3)
 			if l["valid"]:
 				_jump_to(l)
 		return
-	# shimmy along the ledge
-	moving = int(ax.y)
+	# shimmy along the ledge: the speed eases in and out (a quarter second) and
+	# the move cycle plays at the rate of the speed, so the hands don't slide
+	var dir := int(ax.y)
+	var cyc_i := 0 if (dir if dir != 0 else int(signf(shimmy_v))) < 0 else 1
+	var cyc: String = LIB + CYCLE[free_hang][cyc_i]
+	var speed := travel(cyc).length() / model.anim.get_animation(cyc).length
+	if dir != 0 and signf(shimmy_v) != 0.0 and signf(shimmy_v) != dir:
+		shimmy_v = move_toward(shimmy_v, 0.0, speed / 0.18 * delta)
+	else:
+		shimmy_v = move_toward(shimmy_v, dir * speed, speed / 0.25 * delta)
+	moving = int(signf(shimmy_v)) if absf(shimmy_v) > 0.02 else 0
 	if moving != 0:
-		var speed := travel(LIB + CYCLE[free_hang][0 if moving < 0 else 1]).length() \
-			/ model.anim.get_animation(LIB + CYCLE[free_hang][0 if moving < 0 else 1]).length
 		var right := AglsTrace.right_of(-hero.global_basis.z)
 		var keep := hero.global_position
-		hero.global_position += right * moving * speed * delta
+		hero.global_position += right * shimmy_v * delta
 		var nl := ledges.update_per_frame(ledge, Vector2(0, moving))
 		if nl["valid"]:
 			ledge = nl
@@ -324,19 +341,44 @@ func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3)
 				_start(CORNER[key], _hang_xform(c["ledge"]), "HANG", c["ledge"])
 				return
 			moving = 0
+			shimmy_v = 0.0
 	model.clip_override = LIB + (CYCLE[free_hang][0 if moving < 0 else 1] if moving != 0 else HANG[free_hang])
 	model.clip_time = -1.0
+	model.clip_speed_scale = clampf(absf(shimmy_v) / maxf(speed, 0.01), 0.3, 1.0) if moving != 0 else 1.0
 
 
 ## The model's height offset that brings the hands onto the ledge (AGLS's
 ## CMC_HandsIK_Global does this per hand; here the body takes it).
+##
+## The fit is measured only once a hang has settled (still for a third of a
+## second: the clip's blend in would feed back into it) and kept per hang
+## type; a move eases from its own start value to the next state's: the
+## known fit of the hang it ends in, or none for one that ends standing.
 func fit_hands(delta: float) -> float:
-	var want := 0.0
+	var target := 0.0
+	var rate := 6.0
 	if state == "HANG" and not ledge.is_empty() and model.skel:
-		var sk := model.skel
-		var lh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftHand"))
-		var rh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))
-		var hy := (lh.origin.y + rh.origin.y) * 0.5 - hand_fit
-		want = clampf((ledge["origin"]["location"] as Vector3).y + 0.02 - hy, -0.4, 0.4)
-	hand_fit = lerpf(hand_fit, want, 1.0 - exp(-8.0 * delta))
+		_hang_t = _hang_t + delta if moving == 0 else 0.0
+		if _hang_t > 0.35 or not fit_known[free_hang]:
+			var sk := model.skel
+			var lh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftHand"))
+			var rh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))
+			var hy := (lh.origin.y + rh.origin.y) * 0.5 - hand_fit
+			var want := clampf((ledge["origin"]["location"] as Vector3).y + 0.02 - hy, -0.4, 0.4)
+			if _hang_t > 0.35:
+				fit_mem[free_hang] = lerpf(fit_mem[free_hang], want, 1.0 - exp(-3.0 * delta)) if fit_known[free_hang] else want
+				fit_known[free_hang] = true
+			target = fit_mem[free_hang] if fit_known[free_hang] else want
+		else:
+			target = fit_mem[free_hang]
+	elif state == "ACTION" and not action.is_empty():
+		var u: float = float(action["t"]) / maxf(0.001, float(action["dur"]))
+		var f0: float = action["fit0"]
+		if action["next"] == "HANG":
+			var dest: float = fit_mem[action["free"]] if fit_known[action["free"]] else f0
+			target = lerpf(f0, dest, smoothstep(0.45, 1.0, u))
+		else:
+			target = lerpf(f0, 0.0, smoothstep(0.0, 0.5, u))
+		rate = 14.0
+	hand_fit = lerpf(hand_fit, target, 1.0 - exp(-rate * delta))
 	return hand_fit

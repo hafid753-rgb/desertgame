@@ -1499,6 +1499,14 @@ func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 	if clip == anim_name and anim.is_playing():
 		anim.speed_scale = speed
 		return
+	# a one-shot clip that has run out and is asked for again holds its last
+	# frame: restarting it replayed it (a landing twice), and the frame in
+	# between had nothing playing, so the mixer fell back to the rest pose
+	if clip == anim_name and anim.get_animation(clip).loop_mode == Animation.LOOP_NONE:
+		anim.play(clip, 0.0)
+		anim.seek(anim.get_animation(clip).length, true)
+		anim.speed_scale = 0.0
+		return
 	anim_name = clip
 	if inertia and use_inertia:
 		anim.play(clip, 0.0)
