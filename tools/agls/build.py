@@ -53,6 +53,13 @@ SETS = {
             exclude=('_Montage', '_M.uasset', 'Blend', 'Zipline', 'NarrowFloor', 'Stride', 'Velocity_Offset', 'Pistol1H'))]
         + pick('AnimsMM/Traversal/LedgeHold/MM_Climb_*.uasset'),
     # Traversal actions (Cpp_TraversalActionComponent): hurdle, vault, mantle, climb
+    # Base locomotion: ALS V4's directional walk/run/sprint set and in-air
+    # clips, and AGLS's motion-matching loops (idle, walk, run, 8 directions)
+    'agls_loco': pick('MannequinSkeleton/AnimationExamples/Base/Locomotion/ALS_N_*.uasset')
+        + pick('MannequinSkeleton/AnimationExamples/Base/InAir/ALS_N_*.uasset')
+        + pick('AnimsMM/NormalIdle/MM_Neutral_Stand_Idle_Loop.uasset')
+        + pick('AnimsMM/NormalWalk/MM_Neutral_Walk_Loop_*.uasset')
+        + pick('AnimsMM/NormalRun/MM_Neutral_Run_Loop_*.uasset'),
     'agls_traversal': pick('AnimsMM/Traversal/MM_*.uasset') + pick('AnimsMM/Traversal/Climb/MM_*.uasset')
         + pick('Animations/Climbing_System/Vault/ALSv2_*.uasset')
         + pick('MannequinSkeleton/AnimationExamples/Actions/*Mantle*.uasset'),

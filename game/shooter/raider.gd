@@ -1,6 +1,6 @@
 class_name Raider
 extends CharacterBody3D
-## A desert raider with an AK-47: the boy's rig in a dark daraa with AGLS's
+## A desert raider with an AK-47: the man (AglsMan) in a dark shirt with AGLS's
 ## rifle layers (AglsRifleLayer), cover clips, hit reactions and deaths.
 ## Cover AI as in AGLS's human AI: a cover query against the hero
 ## (CoverPoints, the EQS part), the spot checked with FindCoverFast (wall
@@ -67,19 +67,12 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = 0.875
 	add_child(col)
-	model = BoyModel.new()
+	# the same man (AglsMan) in a dark shirt: not the player
+	model = AglsMan.new()
+	model.shirt_color = Color(0.2, 0.19, 0.18)
+	model.pants_color = Color(0.3, 0.26, 0.2)
 	add_child(model)
 	model.build()
-	model.set_armed(false, true)
-	if model.sword:
-		model.sword.visible = false
-	if model.scabbard:
-		model.scabbard.visible = false
-	# a dark indigo-black daraa and darker hawli: not the boy
-	if model._mats.size() > 1:
-		(model._mats[1] as ShaderMaterial).set_shader_parameter("tint", Color(0.36, 0.3, 0.3))
-	if get_parent().get("realistic"):
-		CharacterRealism.apply(model, Color(0.36, 0.3, 0.3))
 	rifle = Rifle.new()
 	model.add_child(rifle)
 	rifle.top_level = true

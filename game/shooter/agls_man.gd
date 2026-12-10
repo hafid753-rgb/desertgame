@@ -1,0 +1,333 @@
+class_name AglsMan
+extends BoyModel
+## The shooter's man: a Mauritanian man in a T-shirt, built by
+## tools/vitruvian/ from VitruvianGodot (CC0 body/head, MIT code) and
+## CharMorph-Vitruvian's CC0 morphs, retargeted to the humanoid profile on
+## import (man_body.glb.import). He plays AGLS animation ONLY: idle, walk,
+## run and sprint are AGLS's directional loops, jumps, falls and landings are
+## ALS V4's in-air clips (agls_loco), and every action (climbing, cover,
+## rifle, rolls, deaths) comes from the other AGLS sets as before.
+##
+## It keeps BoyModel's interface (clip_override / clip_time, the modifier
+## slots the shooter brackets) so ShooterHero, Raider, AglsClimbing and
+## AglsRifleLayer drive it unchanged. None of the boy's own clips, sword,
+## scarf or procedural body layers (weight, balance, orient warp) are built:
+## only the inertialization and the ground layer (foot planting + leg IK).
+
+const DIR := "res://game/art/third_party/vitruvian/"
+const BODY := DIR + "man_body.glb"
+const HEAD := DIR + "man_head.glb"
+const HAIR := DIR + "man_hair.glb"
+const LOCO := "agls_loco/"
+const IDLE := LOCO + "MM_Neutral_Stand_Idle_Loop"
+## Directional loops (AGLS motion matching set): their own root travel gives
+## each one's heading and natural speed (measured once, _measure).
+const WALKS := ["F", "FL", "FR", "LL", "RR", "B", "BL", "BR"]
+const SPRINT_CLIP := LOCO + "ALS_N_Sprint_F"
+const SPRINT_SPEED := 6.4
+const JUMPS := {"walk": [LOCO + "ALS_N_JumpWalk_LF", LOCO + "ALS_N_JumpWalk_RF"],
+	"run": [LOCO + "ALS_N_JumpRun_LF", LOCO + "ALS_N_JumpRun_RF"]}
+const JUMP_LOOP := LOCO + "ALS_N_JumpLoop"
+const FALL_LOOP := LOCO + "ALS_N_FallLoop"
+const LAND_LIGHT := LOCO + "ALS_N_Land_Light"
+const LAND_HEAVY := LOCO + "ALS_N_Land_Heavy"
+## Walk below this speed, run above (with hysteresis); m/s.
+const RUN_AT := 2.6
+const RUN_HYST := 0.25
+const LOCO_DIR_HYST := 0.35
+
+var shirt_color := Color(0.86, 0.83, 0.76)
+var pants_color := Color(0.16, 0.15, 0.14)
+var head_rig: Node3D
+var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
+var _running := false
+var _cur_dir := ""
+var _jump_flip := false
+var _air_clip := ""
+static var _gait_cache := {}
+
+
+func build(_data: Dictionary = {}) -> void:
+	rig = (load(BODY) as PackedScene).instantiate()
+	add_child(rig)
+	# glTF faces +Z; the body faces -Z (as the boy)
+	rig.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
+	skel = rig.find_children("*", "Skeleton3D", true, false)[0]
+	anim = AnimationPlayer.new()
+	rig.add_child(anim)
+	anim.root_node = anim.get_path_to(rig)
+	anim.playback_default_blend_time = 0.15
+	AglsLibrary.attach(self)
+	for n in [IDLE, JUMP_LOOP, FALL_LOOP, SPRINT_CLIP]:
+		if anim.has_animation(n):
+			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+	_measure()
+	_dress()
+	_build_head()
+	hand_r = _attach("RightHand")
+	hand_l = _attach("LeftHand")
+	_build_dust()
+	_build_surf_ik()
+	# the ground layer only: no procedural lean/breath, no balance
+	if weight:
+		weight.queue_free()
+		weight = null
+	if _balance:
+		_balance.queue_free()
+		_balance = null
+	# clip changes carry their momentum (inertialization, first modifier)
+	inertia = BoyInertia.new()
+	skel.add_child(inertia)
+	skel.move_child(inertia, 0)
+	_play(IDLE, 0.0)
+
+
+func set_armed(_on: bool, _force: bool = false) -> void:
+	armed = false
+
+
+func _set_surfing(_on: bool) -> void:
+	surfing = false
+
+
+## Heading (body-local, 0 ahead, + to his right) and natural speed of each
+## directional loop, from its root track.
+func _measure() -> void:
+	if not _gait_cache.is_empty():
+		_gaits = _gait_cache
+		return
+	for kind in ["Walk", "Run"]:
+		for d in WALKS:
+			var n: String = LOCO + "MM_Neutral_%s_Loop_%s" % [kind, d]
+			var a := anim.get_animation(n)
+			if a == null:
+				continue
+			a.loop_mode = Animation.LOOP_LINEAR
+			var ti := a.find_track(NodePath("%GeneralSkeleton:Root"), Animation.TYPE_POSITION_3D)
+			if ti < 0:
+				continue
+			var r0 := a.position_track_interpolate(ti, 0.0)
+			var r1 := a.position_track_interpolate(ti, a.length)
+			var v := Vector3(-(r1.x - r0.x), 0.0, -(r1.z - r0.z)) / a.length
+			if v.length() < 0.2:
+				continue
+			_gaits[n] = {"dir": Vector3.FORWARD.signed_angle_to(v.normalized(), Vector3.DOWN),
+				"speed": v.length(), "run": kind == "Run"}
+	_gait_cache = _gaits
+
+
+func animate(delta: float, info: Dictionary) -> void:
+	_t += delta
+	var state: String = info.get("state", "MOVE")
+	var move: float = info.get("move", 0.0)
+	var sprinting: bool = info.get("sprinting", false)
+	var vel: Vector3 = info.get("vel", Vector3.ZERO)
+	var entered := state != _anim_state
+	var prev := _anim_state
+	_anim_state = state
+	var speed := Vector2(vel.x, vel.z).length()
+	if clip_override != "":
+		if clip_time >= 0.0:
+			_scrub(clip_override, clip_time, 0.1)
+		else:
+			_play(clip_override, 0.2, clip_speed_scale)
+	elif state == "AIR":
+		_fall_v = minf(_fall_v, vel.y)
+		if entered and prev == "MOVE" and info.get("rising", vel.y > 1.0):
+			_jump_flip = not _jump_flip
+			var set_: Array = JUMPS["run" if speed > RUN_AT else "walk"]
+			_air_clip = set_[1 if _jump_flip else 0]
+			anim_name = ""
+			_play(_air_clip, 0.08)
+		elif anim_name == _air_clip and anim.is_playing() and anim.current_animation_position < anim.current_animation_length - 0.05:
+			pass
+		else:
+			_play(JUMP_LOOP if vel.y > 0.5 else FALL_LOOP, 0.25)
+	else:
+		if entered and prev == "AIR":
+			_land_clip = LAND_HEAVY if _fall_v < -9.0 else LAND_LIGHT
+			_land_t = anim.get_animation(_land_clip).length * (0.6 if _land_clip == LAND_LIGHT else 0.8)
+			_fall_v = 0.0
+			anim_name = ""
+		_land_t = maxf(0.0, _land_t - delta)
+		if _land_t > 0.0 and move < 0.5:
+			_play(_land_clip, 0.05)
+		elif speed < 0.25:
+			_play(IDLE, 0.3)
+			_cur_dir = ""
+		else:
+			_locomote(speed, sprinting, vel)
+	var grounded := foot_plant and state == "MOVE" and clip_override == ""
+	if _plant:
+		if _plant.active and not grounded:
+			_plant.reset_contacts()
+		_plant.active = grounded
+		_plant.lock_feet = speed < 0.25 and _land_t <= 0.0
+		_plant.upright_knee = 0.0
+		_plant.stride = 1.0
+		_plant.stride_dir = Vector3.ZERO
+		_ik.active = grounded
+		foot_keep.active = grounded
+	_flash = maxf(0.0, _flash - delta * 6.0)
+	for m in _flash_mats:
+		m.emission = _flash_color * _flash * 0.6
+
+
+## Walk/run/sprint: the AGLS loop nearest the travel direction (with
+## hysteresis), played at the rate that matches the ground speed.
+func _locomote(speed: float, sprinting: bool, vel: Vector3) -> void:
+	var fwd := Combat.flat(-global_basis.z).normalized()
+	var theta := fwd.signed_angle_to(Vector3(vel.x, 0, vel.z).normalized(), Vector3.DOWN)
+	_running = speed > RUN_AT + (-RUN_HYST if _running else RUN_HYST)
+	if sprinting and absf(theta) < 0.6 and anim.has_animation(SPRINT_CLIP):
+		_play(SPRINT_CLIP, 0.2, clampf(speed / SPRINT_SPEED, 0.75, 1.3))
+		_cur_dir = SPRINT_CLIP
+		return
+	var best := ""
+	var bd := INF
+	for n in _gaits:
+		var g: Dictionary = _gaits[n]
+		if g["run"] != _running:
+			continue
+		var d := absf(angle_difference(theta, g["dir"]))
+		if n == _cur_dir:
+			d -= LOCO_DIR_HYST
+		if d < bd:
+			bd = d
+			best = n
+	if best == "":
+		_play(IDLE, 0.3)
+		return
+	_cur_dir = best
+	var nat: float = _gaits[best]["speed"]
+	_play(best, 0.22, clampf(speed / maxf(nat, 0.1), 0.6, 1.5))
+
+
+# --- looks ------------------------------------------------------------------------
+
+var _flash_mats: Array[StandardMaterial3D] = []
+
+
+func flash(color: Color, amount: float = 1.0) -> void:
+	_flash = amount
+	_flash_color = color
+
+
+func _tex(n: String) -> Texture2D:
+	return load(DIR + n) as Texture2D
+
+
+func _skin_mat(face: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = _tex("man_face_bc.png" if face else "man_body_bc.png")
+	m.normal_enabled = true
+	m.normal_texture = _tex("man_face_n.png" if face else "man_body_n.png")
+	m.normal_scale = 0.8
+	m.roughness_texture = _tex("man_face_rough.png" if face else "man_body_rough.png")
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	m.roughness = 1.0
+	m.metallic_specular = 0.35
+	m.subsurf_scatter_enabled = true
+	m.subsurf_scatter_strength = 0.35
+	m.subsurf_scatter_skin_mode = true
+	m.emission_enabled = true
+	m.emission = Color.BLACK
+	_flash_mats.append(m)
+	return m
+
+
+func _cloth_mat(c: Color, scale: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.9
+	m.normal_enabled = true
+	m.normal_texture = _tex("vit_fabric_n.png")
+	m.normal_scale = 0.5
+	m.uv1_triplanar = true
+	m.uv1_scale = Vector3.ONE * scale
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.emission_enabled = true
+	m.emission = Color.BLACK
+	_flash_mats.append(m)
+	return m
+
+
+func _dress() -> void:
+	var skin := _skin_mat(false)
+	var shirt := _cloth_mat(shirt_color, 26.0)
+	var pants := _cloth_mat(pants_color, 40.0)
+	var shoes := StandardMaterial3D.new()
+	shoes.albedo_color = Color(0.09, 0.075, 0.06)
+	shoes.roughness = 0.6
+	for mi in rig.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for s in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(s)
+			var n := src.resource_name.get_slice(".", 0) if src else ""
+			m.set_surface_override_material(s, {"VitShirt": shirt, "VitPants": pants, "VitShoes": shoes}.get(n, skin))
+
+
+## Head, eyes and hair are separate meshes in the body's bind space: they ride
+## the Head bone with its bind pose (as a vertex skinned fully to it would).
+func _build_head() -> void:
+	var hi := skel.find_bone("Head")
+	var bind := Transform3D.IDENTITY
+	var body_mi := rig.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+	var sk := body_mi.skin
+	for b in sk.get_bind_count():
+		if sk.get_bind_name(b) == &"Head" or (sk.get_bind_bone(b) == hi and sk.get_bind_name(b) == &""):
+			bind = sk.get_bind_pose(b)
+	var att := BoneAttachment3D.new()
+	att.bone_name = "Head"
+	skel.add_child(att)
+	head_rig = Node3D.new()
+	att.add_child(head_rig)
+	head_rig.transform = bind
+	var head := (load(HEAD) as PackedScene).instantiate()
+	head_rig.add_child(head)
+	var face := _skin_mat(true)
+	var mouth := ShaderMaterial.new()
+	mouth.shader = load(DIR + "mouth_interior.gdshader")
+	mouth.set_shader_parameter("tex_albedo", _tex("vit_mouth.png"))
+	for mi in head.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if m.name.begins_with("Eye") else m.cast_shadow
+		for s in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(s)
+			var n := src.resource_name.get_slice(".", 0) if src else ""
+			var mat: Material = null
+			match n:
+				"VitSkin": mat = face
+				"VitMouth": mat = mouth
+				"VitSclera": mat = _plain(Color(0.93, 0.9, 0.88), 0.18, "vit_sclera.png", true)
+				"VitIris": mat = _plain(Color(0.55, 0.42, 0.32), 0.5, "vit_iris.png")
+				"VitEyeBack": mat = _plain(Color(0.01, 0.01, 0.01), 1.0)
+				"VitCaruncle": mat = _plain(Color(0.45, 0.24, 0.2), 0.4)
+				_: mat = _plain(Color(1, 1, 1, 0.0), 0.05, "", true)   # cornea, tearline, eyeshadow: clear
+			m.set_surface_override_material(s, mat)
+	var hair := (load(HAIR) as PackedScene).instantiate()
+	head_rig.add_child(hair)
+	var hm := ShaderMaterial.new()
+	hm.shader = load(DIR + "hair_card.gdshader")
+	hm.set_shader_parameter("hair_color", Color(0.025, 0.02, 0.018))
+	hm.set_shader_parameter("coverage_atlas", _tex("vit_hair_atlas.png"))
+	hm.set_shader_parameter("use_red_mask", true)
+	hm.set_shader_parameter("alpha_threshold", 0.12)
+	hm.set_shader_parameter("root_darkening", 0.6)
+	hm.set_shader_parameter("roughness_val", 0.85)
+	hm.set_shader_parameter("specular_val", 0.12)
+	for mi in hair.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for s in m.mesh.get_surface_count():
+			m.set_surface_override_material(s, hm)
+
+
+func _plain(c: Color, rough: float, tex := "", alpha := false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = rough
+	if tex != "":
+		m.albedo_texture = _tex(tex)
+	if alpha:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m

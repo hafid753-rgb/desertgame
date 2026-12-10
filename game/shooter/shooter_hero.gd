@@ -1,6 +1,6 @@
 class_name ShooterHero
 extends CharacterBody3D
-## The boy in his daraa with AGLS's AK-47, cover and rifle animations.
+## A Mauritanian man (AglsMan) with AGLS's AK-47, cover and rifle animations.
 ##
 ## Keyboard and mouse: WASD move, mouse look, right button aim, left button
 ## fire, Space take/leave cover, R reload, Shift sprint, Tab swap shoulder.
@@ -105,16 +105,10 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = HALF_HEIGHT
 	add_child(col)
-	model = BoyModel.new()
+	# a Mauritanian man in a T-shirt, AGLS animation only (AglsMan)
+	model = AglsMan.new()
 	add_child(model)
 	model.build()
-	model.set_armed(false, true)
-	_sword_left()
-	# a shorter hawli tail for the close shoulder camera
-	if model.scarf:
-		model.scarf.segments = 6
-	if get_parent().get("realistic"):
-		CharacterRealism.apply(model)
 	rifle = Rifle.new()
 	model.add_child(rifle)
 	rifle.top_level = true
@@ -146,17 +140,6 @@ func _ready() -> void:
 
 ## The takouba rides the back with its hilt over the LEFT shoulder: the
 ## right one is the rifle's (and the camera's).
-func _sword_left() -> void:
-	var desired := Transform3D(Basis(Vector3.BACK, -(PI - BoyModel.BACK_ANGLE)), Vector3(-BoyModel.BACK_GRIP.x, BoyModel.BACK_GRIP.y, BoyModel.BACK_GRIP.z))
-	var chest_rest := model._model_xform(model.skel) * model.skel.get_bone_global_rest(model.skel.find_bone("UpperChest"))
-	var back := chest_rest.affine_inverse() * desired
-	model.BACK_SWORD = back
-	if model.sword:
-		model.sword.transform = back
-	if model.scabbard:
-		model.scabbard.transform = back
-
-
 func _unhandled_input(e: InputEvent) -> void:
 	if autopilot:
 		return
