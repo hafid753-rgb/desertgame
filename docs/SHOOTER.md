@@ -3,9 +3,9 @@
 A third-person cover shooter in the journey's desert, built on AGLS (Jakub
 W's Adventure Game Locomotion System for Unreal), used with his permission.
 The desert is the journey's: the baked dunes and sand shader, sky, haze, the
-empty ksar and the fortress on its mesa. The boy wears his daraa and hawli,
-the takouba on his back (hilt over the left shoulder: the right is the
-rifle's), and carries AGLS's AK-47.
+empty ksar and the fortress on its mesa. The player is a Mauritanian man in
+a T-shirt (AglsMan, below) carrying AGLS's AK-47; the raiders are the same
+man in dark clothes. He plays AGLS animation only.
 
 Run it: play `res://game/shooter/shooter.tscn` in Godot 4.7.2. Options after
 `--`: `demo` (scripted fight), `quit` (exit when it ends), `enemies=<n>`
@@ -70,8 +70,8 @@ clips carry a run in and out for motion matching).
 
 ## What is the project's own
 
-- The desert, ruins and the boy (Hafid).
-- The base locomotion (the boy's walk, run and idle clips, foot planting).
+- The desert and ruins (Hafid).
+- The ground layer (foot planting, leg IK) and the IK correction layer.
 - Shooting (hitscan from the muzzle to the crosshair, spread), the camera,
   the HUD, the raiders' state machine, the demo, effects and the
   synthesised gun sound.
@@ -122,11 +122,91 @@ What changed:
   and out with the move cycle's rate following the speed; raising the aim
   waits on the rifle coming back after a climb or a roll.
 
+## The man (AglsMan)
+
+`game/shooter/agls_man.gd`, built from open-source parts by
+`tools/vitruvian/` (credits in `game/art/third_party/vitruvian/CREDITS.md`):
+
+- **Body, T-shirt, trousers, head:** VitruvianGodot's CC0 "Vitruvian"
+  character, morphed (no Blender) with CharMorph-Vitruvian's CC0 morphs: male,
+  half Middle-Eastern half African, lean and fit. The joints are refit to the
+  new shape with CharMorph's own joint data.
+- **Skin:** CharMorph's 4K light/dark skin maps blended to a dark brown.
+- **Hair:** a short crop carded from CharMorph's guide strands with
+  VitruvianGodot's hair-card code (needs the `bpy` module to rebuild).
+- **Rig:** retargeted to Godot's humanoid profile on import, so every AGLS
+  clip plays on him. VitruvianGodot's Mixamo clips are not used.
+- **Animation, AGLS only:** `agls_loco` (tools/agls/build.py): AGLS's
+  motion-matching walk and run loops in 8 directions (the nearest one to
+  the travel direction, played at the rate that matches the ground speed),
+  its stand idle, ALS V4's sprint, jumps, fall loops and landings. Cover,
+  rifle, climbing, traversal, rolls, reactions and deaths as before. None of
+  the boy's clips or procedural body layers are used.
+
+Rebuild: `python3 tools/vitruvian/build_man.py <VitruvianGodot> <CharMorph-Vitruvian>`
+then `python3 tools/vitruvian/build_hair.py <VitruvianGodot> <CharMorph-Vitruvian>`.
+Stills: `godot --path . --resolution 1280x720 res://tools/man_probe.tscn`.
+
+## IK correction layer
+
+`AglsContactIK` (`game/shooter/agls_contact_ik.gd`) is the last modifier on
+the man's skeleton, after every animation layer, inertialization included.
+It doesn't pose him. It checks the finished pose against the world and
+corrects a hand or foot only where it's wrong; on every other frame the
+animation is left exactly as it is.
+
+- **Feet on the ground:** a sole under the ground is lifted onto it, and a
+  still sole hovering under 3 cm is set down. A still foot in contact is
+  pinned so it can't slide, and the pin lets go when the clip lifts it. When
+  a clip slides a foot along the ground to change stance (an aim stance, a
+  turn on the spot), the foot takes a small 6 cm step instead. In plain
+  locomotion the ground layer (BoyFootPlant) still sets the soles on the
+  sand and now locks the feet while he moves too.
+- **Hands on a ledge (hanging):** each wrist goes to the ledge edge. The
+  depth is always corrected. The height is corrected only near contact, so
+  a hand the clip lifts to shimmy keeps its lift, and a hand clearly off the
+  ledge is left alone. `AglsClimbing.fit_hands` also brings the body toward
+  the wall, but only until his face or braced feet would meet it.
+- **Braced feet:** a foot near the wall is set on it.
+- **Inside a wall:** a hand or foot inside a solid is pushed out to its
+  surface, quickly.
+- **Solve:** analytic two-bone IK in the limb's own bend plane, so knees and
+  elbows keep the animation's bend direction. Reach is capped at 98.5 % of
+  the limb, so it never stretches or locks straight. Hands and feet keep
+  their animated orientation, and a planted foot tilts half way to a slope.
+  Each correction is capped in size, spring-smoothed and faded in and out.
+
+`tools/anim_audit.tscn` measures contact quality per move: foot travel during
+a stance, how deep a sole goes under the ground, the hand-to-ledge-edge gap
+while hanging, and frames with a limb inside a wall. With `off=AglsContactIK`
+it gives the same figures without the layer.
+
+| Move | Layer off: slide / gap / in-wall frames | Layer on |
+| --- | --- | --- |
+| run | 12.7 cm / - / 0 | 0.5 cm / - / 0 |
+| aim in/out | 52.9 cm (stance slid) / - / 0 | 0 / - / 0 |
+| jump > land | 20.0 cm / - / 2 | 5.9 cm / - / 1 |
+| stand > grab > hang | 13.4 cm / 25.9 cm / 34 | 3.5 cm / 22.7 cm / 0 |
+| hang > shimmy | - / 45.2 cm / 0 | - / 14.6 cm / 0 |
+| shimmy > corner | - / 46.7 cm / 15 | - / 14.6 cm / 12 |
+| hang > climb up | 26.6 cm / - / 79 | 1.0 cm / - / 20 |
+| walk > mantle | 69.1 cm / - / 10 | 46.3 cm / - / 9 |
+| run > hurdle | 23.5 cm / - / 0 | 13.9 cm / - / 0 |
+| all moves (in-wall frames) | 178 | 69 |
+
+Each correction is faded in and out, but switching them on and off still
+raises the audit's pose-pop sum: 229 cm → 258 cm. The largest single spike is
+22 cm, on a hand during the drop to a ledge.
+
 ## Known gaps
 
-- Raiders use the boy's rig and face (dark daraa); they need their own model.
-- The base locomotion is not AGLS's motion matching (its PoseSearch
-  databases are Unreal data); only cover, overlay, reactions are.
+- The base locomotion plays AGLS's motion-matching loops by direction and
+  speed, not AGLS's PoseSearch matching itself (its databases are Unreal
+  data): no starts, stops or pivots yet.
+- The hands on a ledge still end ~15 cm short of the edge on some hangs: the
+  man's arms are shorter for his size than the mannequin AGLS was animated
+  on, and the body may come only so close before his face or feet meet the
+  wall.
 - Raiders walk in straight lines (no navmesh), and don't climb.
 - Not ported from AGLS climbing: rope swinging, ziplines, pickaxe climbing,
   ladders, narrow-floor walking, aiming while hanging.
@@ -148,11 +228,9 @@ with `painted` to get the journey's painted look back.
   horizon ring, Poly Haven clay plaster on mud brick, ambientCG Rock023 on
   rock and masonry. Vertex colours still tint. Sources are listed in
   `game/art/third_party/pbr/CREDITS.md`.
-- **Characters:** `CharacterRealism` replaces the boy's and the raiders' toon
-  materials and ink outlines with StandardMaterial3D after `BoyModel.build()`.
-  Models, AGLS animation, daraa folds and vertex colours stay. Cloth gets Poly
-  Haven's CC0 rough-linen weave (object-space triplanar, since the meshes have
-  no UVs), skin gets subsurface scattering, and the face keeps the owner's
-  painting as its albedo. The toon hit-flash doesn't show on these materials.
+- **Characters:** the man (AglsMan) has PBR materials of his own: baked skin
+  maps with subsurface scattering, and a fabric weave on the shirt and
+  trousers. `CharacterRealism` is only for the boy now, and the shooter
+  doesn't use him.
 - **AGLS assets are not in git.** Rebuild `game/art/third_party/agls/` from an
   AGLS checkout with `python3 tools/agls/build.py <AGLS path>` before running.

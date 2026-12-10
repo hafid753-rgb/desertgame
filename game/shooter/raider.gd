@@ -79,6 +79,7 @@ func _ready() -> void:
 	var l := AglsRifleLayer.equip(model, rifle)
 	layer = l[0]
 	hands = l[1]
+	model.finish_stack()
 	_face_yaw = _rng.randf() * TAU
 	rotation.y = _face_yaw
 	_wait = _rng.randf_range(0.2, 0.9)
@@ -330,6 +331,7 @@ func _animate(delta: float) -> void:
 	_aim_point = aim_at if _aim_point == Vector3.INF else _aim_point.lerp(aim_at, 1.0 - exp(-8.0 * delta))
 	model.look_target = _aim_point
 	model.animate(delta, {"state": "MOVE", "move": speed / RUN, "vel": velocity, "sprinting": false, "look_at": _aim_point})
+	model.contact_frame(self, {}, false)
 	if dead:
 		return
 	layer.aim_point = _aim_point

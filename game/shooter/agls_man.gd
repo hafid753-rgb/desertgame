@@ -39,6 +39,8 @@ const LOCO_DIR_HYST := 0.35
 var shirt_color := Color(0.86, 0.83, 0.76)
 var pants_color := Color(0.16, 0.15, 0.14)
 var head_rig: Node3D
+## The IK correction layer (AglsContactIK): kept the last modifier.
+var contact: AglsContactIK
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
 var _running := false
 var _cur_dir := ""
@@ -79,7 +81,30 @@ func build(_data: Dictionary = {}) -> void:
 	inertia = BoyInertia.new()
 	skel.add_child(inertia)
 	skel.move_child(inertia, 0)
+	contact = AglsContactIK.new()
+	contact.name = "ContactIK"
+	skel.add_child(contact)
 	_play(IDLE, 0.0)
+
+
+## Puts the IK correction layer back at the end of the stack (after the
+## owner's own layers: rifle, post-inertia).
+func finish_stack() -> void:
+	skel.move_child(contact, -1)
+
+
+## The IK correction layer's inputs for this frame.
+func contact_frame(body: CharacterBody3D, hang_ledge: Dictionary, is_braced: bool) -> void:
+	contact.feet_on = not (_plant and _plant.active)
+	contact.forward = -body.global_basis.z
+	contact.exclude = [body.get_rid()]
+	contact.braced = is_braced
+	if hang_ledge.is_empty():
+		contact.ledge = {}
+	else:
+		var o: Dictionary = hang_ledge["origin"]
+		var into: Vector3 = o["normal"]
+		contact.ledge = {"point": o["location"], "into": into, "along": into.cross(Vector3.UP).normalized()}
 
 
 func set_armed(_on: bool, _force: bool = false) -> void:
@@ -162,7 +187,7 @@ func animate(delta: float, info: Dictionary) -> void:
 		if _plant.active and not grounded:
 			_plant.reset_contacts()
 		_plant.active = grounded
-		_plant.lock_feet = speed < 0.25 and _land_t <= 0.0
+		_plant.lock_feet = true
 		_plant.upright_knee = 0.0
 		_plant.stride = 1.0
 		_plant.stride_dir = Vector3.ZERO

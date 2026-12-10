@@ -126,6 +126,7 @@ func _ready() -> void:
 	for c in model.skel.get_children():
 		if c.get_script() and c.get_script().get_global_name() == "BladeTracker":
 			model.skel.move_child(_post_inertia, c.get_index())
+	model.finish_stack()
 	if model.anim.has_animation(RELOAD_CLIP):
 		_reload_time = model.anim.get_animation(RELOAD_CLIP).length
 	cover = AglsCover.new(self, RADIUS, HALF_HEIGHT)
@@ -606,6 +607,7 @@ func _animate(delta: float) -> void:
 	}
 	model.look_target = cam.aim_point
 	model.animate(delta, info)
+	model.contact_frame(self, climbing.ledge if climbing.state == "HANG" else {}, not climbing.free_hang)
 	var aim_now := smoothstep(0.0, 1.0, aim_w)
 	layer.aim_point = cam.aim_point
 	layer.aiming = aim_now
@@ -617,7 +619,7 @@ func _animate(delta: float) -> void:
 	cam.crouch_amount = _crouch
 	# the step out past a high wall's end (the capsule stays in cover)
 	var along := AglsCover.right_of(AglsCover.normal_to_vector(cover_normal)) if cover_normal != Vector3.ZERO else Vector3.ZERO
-	model.position = global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta)
+	model.position = global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta) + Vector3.FORWARD * climbing.hand_fit_fwd
 	# a move fades the rifle layers out (and the rifle onto the back) and back
 	# in after; the grounded leg layers return more slowly, so the feet
 	# settle onto the sand instead of snapping to it

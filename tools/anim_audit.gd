@@ -17,6 +17,15 @@ var worst := {}         # seg -> Array of [value, key, frame, label]
 var seg_max := {}       # seg -> {key: max}
 var frame := 0
 var pending := {}       # the latest skeleton update this frame (the one drawn)
+## Contact quality (the IK correction layer's job), per segment:
+##   slide  : the most a foot moved over the ground during one stance (a
+##            contact of 4+ frames: a planted foot should not travel)
+##   pen    : how deep a sole went under the ground
+##   gap    : hanging, how far a hand was from the ledge top (above or below)
+##   wall   : frames with a hand or foot inside a wall
+var contact := {}       # seg -> {slide, pen, gap, wall}
+var _foot_prev := {}    # foot -> [pos, in_contact]
+const ANKLE := 0.085    # ankle above the sole (the man's bind pose)
 
 
 func _box(pos: Vector3, size: Vector3) -> void:
@@ -51,6 +60,8 @@ func _until(cond: Callable, max_frames := 300) -> void:
 
 func _segment(name: String) -> void:
 	seg = name
+	contact[seg] = {"slide": 0.0, "pen": 0.0, "gap": 0.0, "wall": 0}
+	_foot_prev.clear()
 	hist.clear()
 	worst[seg] = []
 	seg_max[seg] = {}
@@ -109,6 +120,7 @@ func _commit() -> void:
 		if b.ends_with("Hand") or b.ends_with("Foot"):
 			_sample(b + "@world", w, label)
 	_sample("Rifle@world", pd["rifle"], label)
+	_contact(pd, label)
 	if OS.get_cmdline_user_args().has("rifle") and seg.begins_with("hang > jump"):
 		print("R f%d %s rifle %s hero %s handsact %s" % [frame, label, (pd["rifle"] as Vector3).snapped(Vector3.ONE * 0.01), hero.global_position.snapped(Vector3.ONE * 0.01), hero.hands.active])
 	if OS.get_cmdline_user_args().has("verbose=" + seg.get_slice(" ", 0)):
@@ -120,6 +132,74 @@ func _commit() -> void:
 			print("   ap %s @%.2f blend? %s | stride %.2f dir %s vel %s | plant act %s lock %s h_l %.2f off_l %.2f raise %.2f pelvis %.2f tgtL %s over %s fade %.2f" % [hero.model.anim.current_animation, hero.model.anim.current_animation_position, hero.model.anim.get_playing_speed(), pl.stride, pl.stride_dir.snapped(Vector3.ONE * 0.01), Vector2(hero.velocity.x, hero.velocity.z).snapped(Vector2.ONE * 0.01), pl.active, pl.debug.get("lock_l"), pl.debug.get("h_l", 0.0), pl.debug.get("off_l", 0.0), pl.debug.get("raise", 0.0), pl.debug.get("pelvis", 0.0), tl.snapped(Vector3.ONE * 0.01), pl._over, hero._fade_ground.weight])
 		print("V f%d %s rf %s rh %s inert %.3f t %.3f" % [frame, label, rf.snapped(Vector3.ONE * 0.01), rh.snapped(Vector3.ONE * 0.01),
 			hero.model.inertia.debug_offset, float(hero._roll.get("t", -1.0)) if hero.state == "ROLL" else -1.0])
+
+
+func _ray(from: Vector3, to: Vector3) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.exclude = [hero.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+func _inside(p: Vector3, r: float) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sp := SphereShape3D.new()
+	sp.radius = r
+	q.shape = sp
+	q.transform = Transform3D(Basis.IDENTITY, p)
+	q.exclude = [hero.get_rid()]
+	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+func _contact(pd: Dictionary, label: String) -> void:
+	if not contact.has(seg):
+		return
+	var c: Dictionary = contact[seg]
+	var hanging := label.begins_with("CLIMB/HANG")
+	for f in ["LeftFoot", "RightFoot"]:
+		var p: Vector3 = pd["vals"][f]
+		# from just above the ankle: a ray from higher catches a ledge top the
+		# foot is merely beside (a foot braced on a wall under its edge)
+		var hit := _ray(p + Vector3.UP * 0.06, p + Vector3.DOWN * 0.4)
+		if _inside(p, 0.02):
+			c["wall"] += 1
+		var touching := false
+		if not hit.is_empty():
+			var sole: float = p.y - ANKLE - (hit["position"] as Vector3).y
+			if not hanging:
+				c["pen"] = maxf(c["pen"], -sole)
+			touching = sole < 0.012
+		# a stance: consecutive frames in contact; its travel is the slide
+		var pv: Array = _foot_prev.get(f, [])
+		if touching:
+			if pv.is_empty() or not pv[1]:
+				pv = [p, true, 0]
+			pv[2] = int(pv[2]) + 1
+			if OS.get_cmdline_user_args().has("slidedbg") and seg.begins_with("aim in"):
+				print("SL f%d %s %s n%d hero %s vel %s" % [frame, f, p.snapped(Vector3.ONE * 0.01), int(pv[2]), hero.global_position.snapped(Vector3.ONE * 0.01), hero.velocity.snapped(Vector3.ONE * 0.01)])
+			if int(pv[2]) >= 4:
+				var start: Vector3 = pv[0]
+				c["slide"] = maxf(c["slide"], Vector2(p.x - start.x, p.z - start.z).length())
+			_foot_prev[f] = pv
+		else:
+			_foot_prev[f] = [p, false, 0]
+	for h in ["LeftHand", "RightHand"]:
+		var p: Vector3 = pd["vals"][h]
+		if _inside(p, 0.02):
+			c["wall"] += 1
+		if hanging:
+			# the ledge edge in front of the hand: the wall face (a level ray
+			# along the body's forward), then the top just past it
+			var fwd := -hero.global_basis.z
+			var face := _ray(p - fwd * 0.4, p + fwd * 0.8)
+			if not face.is_empty():
+				var fp: Vector3 = face["position"]
+				var top := _ray(Vector3(fp.x, p.y + 0.4, fp.z) + fwd * 0.04, Vector3(fp.x, p.y - 0.4, fp.z) + fwd * 0.04)
+				if not top.is_empty():
+					var horiz := Vector2(p.x - fp.x, p.z - fp.z).dot(Vector2(fwd.x, fwd.z))
+					var g := Vector2(minf(horiz, 0.0), p.y - (top["position"] as Vector3).y).length()
+					if OS.get_cmdline_user_args().has("gapdbg"):
+						print("GAP ", h, " horiz %.3f dy %.3f hand %s face %s hero %s fwd %s modelpos %s att %s" % [horiz, p.y - (top["position"] as Vector3).y, p.snapped(Vector3.ONE*0.01), fp.snapped(Vector3.ONE*0.01), hero.global_position.snapped(Vector3.ONE*0.01), fwd.snapped(Vector3.ONE*0.01), hero.model.position.snapped(Vector3.ONE*0.01), (hero.model.hand_r.global_position if h == "RightHand" else hero.model.hand_l.global_position).snapped(Vector3.ONE*0.01)])
+					c["gap"] = maxf(c["gap"], g)
 
 
 func _sample(key: String, p: Vector3, label: String) -> void:
@@ -165,6 +245,14 @@ func _report() -> void:
 			seen[e[2]] = true
 			print("%-26s %6.1f cm  %-16s f%d  %s" % [s, e[0] * 100.0, e[1], e[2], e[3]])
 			shown += 1
+	print("\n=== contact: foot slide over a stance (cm), sole under ground (cm), hand-ledge gap hanging (cm), limbs in walls (frames) ===")
+	var cs := {"slide": 0.0, "pen": 0.0, "gap": 0.0, "wall": 0}
+	for s2 in contact:
+		var c: Dictionary = contact[s2]
+		print("%-26s slide %5.1f   pen %5.1f   gap %5.1f   wall %4d" % [s2, c["slide"] * 100.0, c["pen"] * 100.0, c["gap"] * 100.0, c["wall"]])
+		cs["slide"] = maxf(cs["slide"], c["slide"]); cs["pen"] = maxf(cs["pen"], c["pen"])
+		cs["gap"] = maxf(cs["gap"], c["gap"]); cs["wall"] += c["wall"]
+	print("AUDIT contact slide %.1f pen %.1f gap %.1f wall %d" % [cs["slide"] * 100.0, cs["pen"] * 100.0, cs["gap"] * 100.0, cs["wall"]])
 	print("AUDIT body-sum %.1f" % (total * 100.0))
 
 

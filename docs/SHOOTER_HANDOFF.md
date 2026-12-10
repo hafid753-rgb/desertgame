@@ -1,4 +1,4 @@
-# Shooter PoC — handoff (2026-12-10)
+# Shooter PoC — handoff (2026-12-10, updated)
 
 Branch: `shooter-realism` on hafid753-rgb/desertgame. Engine: Godot 4.7.2.
 Details of every system (and the full controls) are in [SHOOTER.md](SHOOTER.md); this page is where
@@ -6,9 +6,16 @@ things stand and what to do next.
 
 ## Where it is
 
-- Third-person cover shooter on the Hafid desert: the boy (daraa, hawli,
-  takouba on the back) with AGLS's AK-47, cover, rifle, hit-reaction and
-  death clips; 7 raiders with cover AI.
+- Third-person cover shooter on the Hafid desert: a Mauritanian man in a
+  T-shirt (AglsMan: CC0 Vitruvian body morphed with CharMorph's CC0 morphs)
+  with AGLS's AK-47; 7 raiders (the same man, dark clothes) with cover AI.
+- AGLS animation only: walk, run, idle, sprint, jumps, falls and landings
+  come from the new `agls_loco` set; cover, rifle, climbing, traversal,
+  rolls, reactions and deaths come from the other AGLS sets.
+- IK correction layer (`AglsContactIK`), the last modifier on the skeleton:
+  feet on the ground with no sliding (stance changes become small steps),
+  hands on the ledge edge while hanging, braced feet set on the wall, limbs
+  pushed out of walls. Figures are in SHOOTER.md.
 - Realistic look by default: Sky3D sky, PBR sand (Poly Haven), PBR
   cloth/skin on the characters (`game/shooter/character_realism.gd`).
 - AGLS ledge climbing (grab, hang, shimmy, corners, jump up/back, climb up,
@@ -36,13 +43,21 @@ godot --headless --path . --import
 ```
 
 Without them the shooter scene has no rifle, cover or climbing clips.
+The `agls_loco` set needs these files pulled from LFS as well:
+`AnimationExamples/Base/{Locomotion,InAir}/ALS_N_*`,
+`AnimsMM/Normal{Idle,Walk,Run}/MM_Neutral_*_Loop*`.
+
+The man is committed (CC0/MIT) under `game/art/third_party/vitruvian/`.
+To rebuild him, clone ibrews/VitruvianGodot and Upliner/CharMorph-Vitruvian,
+then run `tools/vitruvian/build_man.py` (numpy, scipy, opencv, OpenEXR) and
+`tools/vitruvian/build_hair.py` (needs `pip install bpy`).
 
 ## Checks (all passing at ea8d82e)
 
 ```
 godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 29/29
 godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn     # 27/27
-godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 256 cm
+godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 258 cm + contact figures
 ```
 
 Videos/stills need a display (xvfb-run), Movie Maker at about 0.6 fps:
@@ -50,7 +65,8 @@ Videos/stills need a display (xvfb-run), Movie Maker at about 0.6 fps:
 
 ## Open decisions / next steps
 
-1. **Player model: a Mauritanian soldier** (owner's request). The kid does
+1. **Done (as a civilian in a T-shirt): a Mauritanian man.** The original
+   request was a soldier. The kid does
    not fit. Proposed: grab3d.com's CC0 rigged soldier
    (https://grab3d.com/dl/soldier-rigged/soldier-rigged.glb, 13 MB), retargeted
    to the humanoid profile, camo recoloured to desert sand/brown, a tan chech
@@ -59,7 +75,7 @@ Videos/stills need a display (xvfb-run), Movie Maker at about 0.6 fps:
    from the cloud sandbox; allow it in claude.ai Settings > Capabilities or
    attach the file. Keep the file local/gitignored like AGLS. The raiders
    use the same kid body and need the same swap.
-2. **Daraa removal** was tried and reverted: the shirt and trousers are part
+2. (Old) **Daraa removal** was tried and reverted: the shirt and trousers are part
    of the same `cloth` surface of boy2.glb's Clothes mesh, so removing it
    leaves the bare base body. Solved by the soldier model, not by stripping.
 3. Remaining transition hotspots (anim_audit): stand > grab > hang 41 cm

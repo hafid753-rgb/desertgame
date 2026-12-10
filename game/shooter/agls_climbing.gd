@@ -48,6 +48,13 @@ var free_hang := false
 var moving := 0                   # shimmy: -1 left, +1 right
 var action := {}
 var hand_fit := 0.0               # the model raised/lowered so the hands meet the ledge
+## ... and moved toward the wall (m, body forward): the man's arms reach less
+## far ahead of his body than the mannequin AGLS was made on. Capped so his
+## face keeps clear of the wall; AglsContactIK places the hands the rest.
+var hand_fit_fwd := 0.0
+var fit_mem_f := {false: 0.0, true: 0.0}
+const HEAD_CLEAR := 0.15
+const WRIST_BACK := 0.05
 var fit_mem := {false: 0.0, true: 0.0}    # the settled fit per hang (braced, free)
 var fit_known := {false: false, true: false}
 var shimmy_v := 0.0               # signed shimmy speed (m/s), eased in and out
@@ -132,7 +139,7 @@ func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate :
 	if next == "HANG" and not new_ledge.is_empty():
 		free = not ledges.braced(AglsLedges.ledge_to_capsule(new_ledge["origin"]))
 	action = {"clip": name, "t": 0.0, "dur": a.length, "from": from, "to": to, "scale": scale, "add": add,
-		"next": next, "ledge": new_ledge, "rate": rate, "free": free, "fit0": hand_fit}
+		"next": next, "ledge": new_ledge, "rate": rate, "free": free, "fit0": hand_fit, "fit0f": hand_fit_fwd}
 	shimmy_v = 0.0
 	model.clip_speed_scale = 1.0
 	state = "ACTION"
@@ -356,6 +363,7 @@ func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3)
 ## known fit of the hang it ends in, or none for one that ends standing.
 func fit_hands(delta: float) -> float:
 	var target := 0.0
+	var target_f := 0.0
 	var rate := 6.0
 	if state == "HANG" and not ledge.is_empty() and model.skel:
 		_hang_t = _hang_t + delta if moving == 0 else 0.0
@@ -363,22 +371,41 @@ func fit_hands(delta: float) -> float:
 			var sk := model.skel
 			var lh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftHand"))
 			var rh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))
+			var hd := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head"))
 			var hy := (lh.origin.y + rh.origin.y) * 0.5 - hand_fit
 			var want := clampf((ledge["origin"]["location"] as Vector3).y + 0.02 - hy, -0.4, 0.4)
+			var into: Vector3 = ledge["origin"]["normal"]
+			var edge: Vector3 = ledge["origin"]["location"]
+			var hands_d := (edge - (lh.origin + rh.origin) * 0.5).dot(into) + hand_fit_fwd - WRIST_BACK
+			var head_d := (edge - hd.origin).dot(into) + hand_fit_fwd - HEAD_CLEAR
+			# braced feet stay outside the wall (AglsContactIK takes up ~10 cm
+			# by bending the knees more)
+			var feet_d := INF
+			for fb in ["LeftFoot", "RightFoot"]:
+				var fp := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(fb))
+				feet_d = minf(feet_d, (edge - fp.origin).dot(into) + hand_fit_fwd - 0.07 + 0.1)
+			var want_f := clampf(minf(minf(hands_d, head_d), feet_d), 0.0, 0.35)
 			if _hang_t > 0.35:
 				fit_mem[free_hang] = lerpf(fit_mem[free_hang], want, 1.0 - exp(-3.0 * delta)) if fit_known[free_hang] else want
+				fit_mem_f[free_hang] = lerpf(fit_mem_f[free_hang], want_f, 1.0 - exp(-3.0 * delta)) if fit_known[free_hang] else want_f
 				fit_known[free_hang] = true
 			target = fit_mem[free_hang] if fit_known[free_hang] else want
+			target_f = fit_mem_f[free_hang] if fit_known[free_hang] else want_f
 		else:
 			target = fit_mem[free_hang]
+			target_f = fit_mem_f[free_hang]
 	elif state == "ACTION" and not action.is_empty():
 		var u: float = float(action["t"]) / maxf(0.001, float(action["dur"]))
 		var f0: float = action["fit0"]
+		var f0f: float = action.get("fit0f", 0.0)
 		if action["next"] == "HANG":
-			var dest: float = fit_mem[action["free"]] if fit_known[action["free"]] else f0
-			target = lerpf(f0, dest, smoothstep(0.45, 1.0, u))
+			var known: bool = fit_known[action["free"]]
+			target = lerpf(f0, fit_mem[action["free"]] if known else f0, smoothstep(0.45, 1.0, u))
+			target_f = lerpf(f0f, fit_mem_f[action["free"]] if known else f0f, smoothstep(0.45, 1.0, u))
 		else:
 			target = lerpf(f0, 0.0, smoothstep(0.0, 0.5, u))
+			target_f = lerpf(f0f, 0.0, smoothstep(0.0, 0.5, u))
 		rate = 14.0
+	hand_fit_fwd = lerpf(hand_fit_fwd, target_f, 1.0 - exp(-rate * delta))
 	hand_fit = lerpf(hand_fit, target, 1.0 - exp(-rate * delta))
 	return hand_fit
