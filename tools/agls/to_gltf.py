@@ -104,10 +104,13 @@ def export(out, skel_path, clip_paths, fps=30.0):
         times = np.arange(n, dtype=np.float32) / fps
         t_acc = g.add(times, 'SCALAR', minmax=True)
         samplers, channels = [], []
+        # control names match bones case-insensitively, as FNames do in UE
+        # (some AGLS/ALS clips key "UpperArm_L", "Thigh_R", "Pelvis", "Head")
+        lower = {k.lower(): v for k, v in index.items()}
         for name, tr in baked.items():
-            if name not in index:
+            node = index.get(name, lower.get(name.lower()))
+            if node is None:
                 continue
-            node = index[name]
             for path, data, typ in (('translation', [pos(v) for v in tr['t']], 'VEC3'),
                                     ('rotation', [quat(v) for v in tr['r']], 'VEC4'),
                                     ('scale', [scl(v) for v in tr['s']], 'VEC3')):
