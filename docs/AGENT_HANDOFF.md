@@ -284,10 +284,20 @@ montages. Bone names match case-insensitively; a past bug dropped
      chest bobbed 2.7 cm. Now the orientation stays in component space (ALS
      mesh-space arms) and the position rides the chest (`_want`). The probe
      prints `GUN` lines (chest bob vs gun bob per step).
-   - Still: unaimed, the right hand is IK'd to a chest-relative target from
-     a static AK pose frame, so the locomotion's arm sway (Layering_Arm_*_Add)
-     never reaches the gun. ALS leaves the right arm to the layered FK and
-     IKs only the left hand to the gun.
+   - Rifle held the owner's way (2026-12-10, `AglsRifleLayer._shouldered`):
+     - The stock's end (`BUTT`) sits on the chest where AGLS's pose blend
+       puts it (relative to UpperChest).
+     - The front follows the animated support hand (`FRONT_SWAY` 0.6, the
+       pre-IK left hand recorded in HANDS), or the aim point when aiming.
+     - Both hands are then IK'd onto the gun. If the left can't reach, the
+       gun comes back toward that shoulder; if the right can't, the gun
+       slides to it.
+     - Result: wrists on the gun 0.0 cm in every probe step (probe `HANDS`
+       lines). Before, the gun hung off the right hand and swung with it.
+     - The demo fight clears in 20.6 s, 26 shots (was 37.6 s, 46 shots).
+   - `chest_straighten` (6 deg over Spine/Chest/UpperChest, HANDS phase): the
+     owner asked for a straighter chest. Not aiming, the gun keeps AGLS's
+     angle (the ready test needs > 20 deg off the line; it's 20.6).
    Unverified:
    - the frame map;
    - which base pose is used;

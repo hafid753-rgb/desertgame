@@ -69,6 +69,15 @@ var spine_weight := 1.0     # 0 in cover: the cover clip keeps the trunk
 ## while standing: over AGLS's motion-matching loops the leg additive against
 ## ALS_N_Pose doubled the crouch into a lunge. 1 standing .. 0 moving.
 var legs_weight := 1.0
+## Degrees the chest leans back from AGLS's ready pose (the owner's ask).
+var chest_straighten := 6.0
+## The left hand where the animation put it, before IK (HANDS phase).
+var anim_left := Vector3.INF
+## The stock's end in the rifle's frame (+Z muzzle, +Y up): it sits on the
+## chest (AGLS's pose decides where), the front follows the hands.
+const BUTT := Vector3(0.0, 0.02, -0.30)
+## How much the animated left hand steers the barrel when not aiming.
+const FRONT_SWAY := 0.6
 var action := ""            # an AGLS clip over the upper body (reload, recoil)
 var action_t := 0.0
 var action_w := 0.0
@@ -386,6 +395,15 @@ func _hands(sk: Skeleton3D) -> void:
 		action_t = source.action_t
 		action_w = source.action_w
 		_layer = source._layer
+	# the owner's ask: the chest a little straighter than AGLS's ready lean
+	# (spread over the three spine bones, before anything anchors to it)
+	if chest_straighten != 0.0:
+		var right := _fwd().cross(Vector3.UP).normalized()
+		for b in ["Spine", "Chest", "UpperChest"]:
+			_rotate_global(sk, _ids[b], right, deg_to_rad(chest_straighten) / 3.0)
+	# the left hand where the animation (the overlay with the locomotion's
+	# arm additive) has it, before any IK: it steers the gun's front
+	anim_left = (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).origin
 	# AGLS's IK retargeter puts the hands where the source mannequin's are
 	# (Retarget_Hand_X_BlendToSource): the clip's ik_hand_r / ik_hand_l
 	# relative to UpperChest, scaled to his arms; the weapon rides the right.
@@ -448,20 +466,42 @@ func _grip(sk: Skeleton3D) -> void:
 	var inv := g.affine_inverse()
 	var fwd := _fwd()
 	var side := fwd.cross(Vector3.UP)             # the body's right
-	var hand := (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
-	var gun := hand * source.socket
-	solved_hand = hand.origin
 	var away := source.rifle_to_w
-	rifle.global_transform = gun.interpolate_with(source.rifle_to, away) if away > 0.0 else gun
+	var gun := _shouldered(sk, fwd, side)
+	if away > 0.0:
+		gun = gun.interpolate_with(source.rifle_to, away)
+	# the support hand must reach the handguard: if the gun's front is past
+	# the left arm's reach (aiming far out), the gun comes back toward that
+	# shoulder by the excess
+	if float(source._layer.get("Enable_HandIK_L", 1.0)) * source.left_ik > 0.001:
+		var lsh0 := (g * sk.get_bone_global_pose(_ids["LeftUpperArm"])).origin
+		var lel := (g * sk.get_bone_global_pose(_ids["LeftLowerArm"])).origin
+		var lwr := (g * sk.get_bone_global_pose(_ids["LeftHand"])).origin
+		var reach_l := (lsh0.distance_to(lel) + lel.distance_to(lwr)) * 0.97
+		var lt := (gun * source.socket.affine_inverse() * left_grip()).origin
+		var dd := lt.distance_to(lsh0)
+		if dd > reach_l:
+			gun.origin += (lsh0 - lt).normalized() * (dd - reach_l)
+	# the right hand onto the gun's grip; if the arm can't reach it, the gun
+	# comes to the hand instead (the hands never leave the gun)
+	var want_r := gun * source.socket.affine_inverse()
+	var rsh := (g * sk.get_bone_global_pose(_ids["RightUpperArm"])).origin
+	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * want_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
+	_set_global_basis(sk, _ids["RightHand"], want_r.basis)
+	var hand := (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
+	gun.origin += hand.origin - want_r.origin
+	rifle.global_transform = gun
+	solved_hand = hand.origin
 	# Enable_HandIK_L: the overlay pose's own say whether the left hand is on
 	# the gun (off in AGLS's one-handed frames)
 	aiming = source.aiming
 	ready_amount = source.ready_amount
 	crouched = source.crouched
 	var w := source.left_ik * (1.0 - away) * float(source._layer.get("Enable_HandIK_L", 1.0))
+	_grip_w = w
 	if w <= 0.001:
 		return
-	var want := hand * left_grip()
+	var want := gun * source.socket.affine_inverse() * left_grip()
 	var lh := (g * sk.get_bone_global_pose(_ids["LeftHand"])).origin
 	var lsh := (g * sk.get_bone_global_pose(_ids["LeftUpperArm"])).origin
 	var reach := (g * sk.get_bone_global_pose(_ids["LeftLowerArm"])).origin.distance_to(lsh) \
@@ -475,6 +515,64 @@ func _grip(sk: Skeleton3D) -> void:
 
 
 var grip_error := 0.0     # the left wrist's distance from its grip (tests)
+var _grip_w := 0.0
+
+
+## The gun from the chest out, the way a rifle is held: the stock's end on
+## the chest where AGLS's pose blend puts it (relative to UpperChest, scaled
+## to his arms), the front toward the animated support hand (not aiming) or
+## the aim point (aiming), roll from the pose. The hands are then solved
+## onto it.
+func _shouldered(sk: Skeleton3D, _fwd_v: Vector3, _side: Vector3) -> Transform3D:
+	var uc := (sk.global_transform * sk.get_bone_global_pose(_ids["UpperChest"])).orthonormalized()
+	var tg := source.ik_targets()
+	var k := source._arm_scale(sk)
+	var r: Transform3D = tg["r"]
+	r.origin *= k
+	var l: Transform3D = tg["l"]
+	l.origin *= k
+	var gun_c := r * source.socket                 # the pose's gun, chest space
+	var gun := uc * gun_c
+	var butt := uc * (gun_c * BUTT)
+	var front_pose := uc * l.origin                # the pose's support hand
+	# the front: toward where the animation has the support hand (sway), or
+	# along the aim
+	var to_pose := front_pose - butt
+	var to_want := to_pose
+	if source.anim_left != Vector3.INF:
+		to_want = to_pose.lerp(source.anim_left - butt, FRONT_SWAY)
+	var rot := _arc(to_pose, to_want)
+	var aim_w := smoothstep(0.0, 1.0, aiming)
+	if aim_w > 0.001 and source.aim_point != Vector3.INF:
+		var aim_rot := _arc(gun.basis.z, source.aim_point - butt)
+		rot = rot.slerp(aim_rot, aim_w)
+	# the straighter chest would tip the lowered gun up with it: not aiming,
+	# the gun keeps AGLS's angle
+	if source.chest_straighten != 0.0:
+		var right := _fwd().cross(Vector3.UP).normalized()
+		rot = Quaternion(right, -deg_to_rad(source.chest_straighten) * (1.0 - aim_w)) * rot
+	var b := Basis(rot) * gun.basis
+	return Transform3D(b, butt - b * BUTT)
+
+
+## The shortest rotation taking direction a to direction b.
+static func _arc(a: Vector3, b: Vector3) -> Quaternion:
+	a = a.normalized()
+	b = b.normalized()
+	if a.is_zero_approx() or b.is_zero_approx():
+		return Quaternion.IDENTITY
+	var d := clampf(a.dot(b), -1.0, 1.0)
+	if d > 0.99999:
+		return Quaternion.IDENTITY
+	var axis := a.cross(b)
+	if axis.length() < 1e-6:
+		axis = a.cross(Vector3.UP) if absf(a.y) < 0.9 else a.cross(Vector3.RIGHT)
+	return Quaternion(axis.normalized(), acos(d))
+
+
+## How much the left hand is meant to be on the gun this frame (0..1).
+func left_ik_weight() -> float:
+	return _grip_w
 var grip_reach := 0.0
 
 

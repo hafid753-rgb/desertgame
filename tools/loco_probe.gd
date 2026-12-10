@@ -17,6 +17,10 @@ var _trace := Vector2(INF, INF)
 ## rifle vs chest motion per scripted step: [n, sum, sumsq] of heights
 var _gun := {}
 var _step := ""
+## hands on the gun, read from the final pose (skeleton_updated): per step
+## [n, sum_r, max_r, sum_l, max_l] wrist error in cm
+var _hands := {}
+var _last_hands := Vector2.ZERO
 const SCRIPT := [
 	[1.5, Vector2.ZERO, false, "idle"],
 	[2.5, Vector2(0, 1), false, "start + run forward"],
@@ -46,11 +50,21 @@ func _ready() -> void:
 		r.set_physics_process(false)
 		r.visible = false
 	s.cam.yaw = h.rotation.y
+	h.model.skel.skeleton_updated.connect(_on_pose)
 	if s.cam.has_method("set"):
 		s.cam.target = h.model
 	await get_tree().create_timer(0.5).timeout
 	var total := 0.0
-	for step in SCRIPT:
+	# user arg steps=1,4,7: only those script steps (shorter videos)
+	var only := []
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("steps="):
+			for x in a.trim_prefix("steps=").split(","):
+				only.append(int(x))
+	for si in SCRIPT.size():
+		var step: Array = SCRIPT[si]
+		if not only.is_empty() and not only.has(si):
+			continue
 		print("--- ", step[3])
 		_step = step[3]
 		h.ctl["move"] = step[1]
@@ -64,6 +78,9 @@ func _ready() -> void:
 		var n: float = g["n"]
 		var sd := func(a: String) -> float: return sqrt(maxf(g[a + "2"] / n - pow(g[a] / n, 2), 0.0)) * 100.0
 		print("GUN %-24s chest bob %4.1f cm  gun bob %4.1f cm  gun-vs-chest %4.1f cm  gun yaw vs hips %4.1f deg" % [k, sd.call("c"), sd.call("g"), sd.call("r"), sd.call("y") / 100.0])
+	for k in _hands:
+		var e: Array = _hands[k]
+		print("HANDS %-24s right wrist off gun: mean %4.1f max %4.1f cm   left: mean %4.1f max %4.1f cm" % [k, e[1] / e[0], e[2], e[3] / e[0], e[4]])
 	print("searches %d, mean %d us, worst %d us" % [n_search, sum_us / maxi(n_search, 1), worst_us])
 	get_tree().quit()
 
@@ -103,3 +120,34 @@ func _physics_process(delta: float) -> void:
 		last = key
 		var v := Vector2(h.velocity.x, h.velocity.z).length()
 		print("%5.2f %-11s %-44s t=%.2f cost=%.2f v=%.2f yaw_off=%.0f" % [t, mm.group, mm.clip.trim_prefix("MM_Neutral_"), mm.time, mm.debug_cost, v, rad_to_deg(mm.yaw_offset)])
+
+
+
+## Where the wrists are against the gun, from the final pose: the right
+## should sit at the socket (rifle = hand * socket), the left at the grip
+## (left = right * left_grip). Keeps the frame's last reading.
+func _on_pose() -> void:
+	if _step == "" or h == null or h.rifle == null:
+		return
+	var sk: Skeleton3D = h.model.skel
+	var grip = sk.get_node_or_null("RifleGrip")
+	if grip == null or not grip.active:
+		return
+	var rh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))
+	var lh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftHand"))
+	var gun: Transform3D = h.rifle.global_transform
+	var want_r: Transform3D = gun * (grip.source.socket as Transform3D).affine_inverse()
+	var want_l: Transform3D = want_r * (grip.left_grip() as Transform3D)
+	_last_hands = Vector2(rh.origin.distance_to(want_r.origin), lh.origin.distance_to(want_l.origin) * grip.left_ik_weight()) * 100.0
+
+
+func _process(_d: float) -> void:
+	if _step == "" or h == null:
+		return
+	var e: Array = _hands.get(_step, [0.0, 0.0, 0.0, 0.0, 0.0])
+	e[0] += 1.0
+	e[1] += _last_hands.x
+	e[2] = maxf(e[2], _last_hands.x)
+	e[3] += _last_hands.y
+	e[4] = maxf(e[4], _last_hands.y)
+	_hands[_step] = e
