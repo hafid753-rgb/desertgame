@@ -278,7 +278,17 @@ montages. Bone names match case-insensitively; a past bug dropped
    - Sprint: AGLS has no sprint matching database; its sprint is the ALS
      sprint clip, which the man keeps.
 2. **Rifle carry and aim** are the layering port only, and none of its
-   details are verified against AGLS's AnimBP:
+   details are verified against AGLS's AnimBP.
+   - Fixed 2026-12-10, the "stabilized gimbal" look: aimed hand targets were
+     all in component space, so the gun stood still (0.1 cm bob) while the
+     chest bobbed 2.7 cm. Now the orientation stays in component space (ALS
+     mesh-space arms) and the position rides the chest (`_want`). The probe
+     prints `GUN` lines (chest bob vs gun bob per step).
+   - Still: unaimed, the right hand is IK'd to a chest-relative target from
+     a static AK pose frame, so the locomotion's arm sway (Layering_Arm_*_Add)
+     never reaches the gun. ALS leaves the right arm to the layered FK and
+     IKs only the left hand to the gun.
+   Unverified:
    - the frame map;
    - which base pose is used;
    - the arm local-space/body-space switch;

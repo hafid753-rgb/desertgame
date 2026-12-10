@@ -491,7 +491,13 @@ func _want(uc: Transform3D, comp: Transform3D, tg: Dictionary, side: String, k: 
 	chest.origin *= k
 	var a := uc * chest
 	var c: Transform3D = tg[side + "c"]
-	var b := Transform3D(comp.basis * c.basis, comp * (c.origin * _comp_scale))
+	# Aiming (ALS's mesh-space arms, Layering_Arm_*_LS 0): the hand's
+	# ORIENTATION stays in component space (the gun points steadily), but its
+	# POSITION rides the chest, as an arm hanging from a bobbing shoulder
+	# does. All in component space, the gun stood still while the body
+	# bobbed around it (a gimbal).
+	var uc_clip := (c * (tg[side] as Transform3D).affine_inverse()).origin
+	var b := Transform3D(comp.basis * c.basis, uc.origin + comp.basis * ((c.origin - uc_clip) * _comp_scale))
 	return a.interpolate_with(b, smoothstep(0.0, 1.0, aiming))
 
 

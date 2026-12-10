@@ -14,6 +14,9 @@ var sum_us := 0
 var n_search := 0
 ## user arg trace=a-b: every frame between a and b seconds
 var _trace := Vector2(INF, INF)
+## rifle vs chest motion per scripted step: [n, sum, sumsq] of heights
+var _gun := {}
+var _step := ""
 const SCRIPT := [
 	[1.5, Vector2.ZERO, false, "idle"],
 	[2.5, Vector2(0, 1), false, "start + run forward"],
@@ -49,12 +52,18 @@ func _ready() -> void:
 	var total := 0.0
 	for step in SCRIPT:
 		print("--- ", step[3])
+		_step = step[3]
 		h.ctl["move"] = step[1]
 		h.ctl["aim"] = step[2]
 		var end := total + float(step[0])
 		while t < end:
 			await get_tree().physics_frame
 		total = end
+	for k in _gun:
+		var g: Dictionary = _gun[k]
+		var n: float = g["n"]
+		var sd := func(a: String) -> float: return sqrt(maxf(g[a + "2"] / n - pow(g[a] / n, 2), 0.0)) * 100.0
+		print("GUN %-24s chest bob %4.1f cm  gun bob %4.1f cm  gun-vs-chest %4.1f cm  gun yaw vs hips %4.1f deg" % [k, sd.call("c"), sd.call("g"), sd.call("r"), sd.call("y") / 100.0])
 	print("searches %d, mean %d us, worst %d us" % [n_search, sum_us / maxi(n_search, 1), worst_us])
 	get_tree().quit()
 
@@ -72,6 +81,20 @@ func _physics_process(delta: float) -> void:
 		sum_us += mm.debug_us
 		worst_us = maxi(worst_us, mm.debug_us)
 		mm.debug_us = 0
+	if _step != "" and h.rifle:
+		var sk: Skeleton3D = h.model.skel
+		var uc := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("UpperChest"))
+		var hips := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Hips"))
+		var gun: Transform3D = h.rifle.global_transform
+		var vals := {"c": uc.origin.y - h.global_position.y, "g": gun.origin.y - h.global_position.y,
+			"r": (uc.affine_inverse() * gun.origin).y,
+			"y": rad_to_deg(angle_difference(hips.basis.get_euler().y, gun.basis.get_euler().y)) * 100.0}
+		var g: Dictionary = _gun.get(_step, {"n": 0.0, "c": 0.0, "c2": 0.0, "g": 0.0, "g2": 0.0, "r": 0.0, "r2": 0.0, "y": 0.0, "y2": 0.0})
+		g["n"] += 1.0
+		for k in vals:
+			g[k] += vals[k]
+			g[k + "2"] += vals[k] * vals[k]
+		_gun[_step] = g
 	if t >= _trace.x and t <= _trace.y:
 		print("   %5.2f %-10s %-34s t=%.2f yaw_off=%4.0f cap=%4.0f vis=%4.0f v=%.2f" % [t, mm.group, mm.clip.trim_prefix("MM_Neutral_"), mm.time,
 			rad_to_deg(mm.yaw_offset), rad_to_deg(h.rotation.y), rad_to_deg(h.rotation.y + mm.yaw_offset), Vector2(h.velocity.x, h.velocity.z).length()])
