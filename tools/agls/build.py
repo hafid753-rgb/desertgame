@@ -1,7 +1,7 @@
 """Rebuild game/art/third_party/agls/ from a checkout of AGLS (Jakub W's
 Adventure Game Locomotion System, UE 5.7/5.8) with its Git LFS files pulled.
 
-    python3 tools/agls/build.py /path/to/AGLS
+    python3 tools/agls/build.py /path/to/AGLS [set ...]
 
 Reads the Unreal editor assets directly (no Unreal needed): animations from
 their FK Control Rig channels, the AK-47 from its editor LOD model and its
@@ -47,6 +47,15 @@ SETS = {
         + pick('MannequinSkeleton/AnimationExamples/AimOffsets/*.uasset'),
     'agls_react': pick('Animations/Hit_Reaction/**/*.uasset') + pick('Animations/Death/**/*.uasset')
         + pick('AnimsMM/Rolls/*.uasset') + pick('AnimsMM/NormalIdle/*.uasset'),
+    # Dynamic ledge climbing (DLC_V3_Climbing's sequences; its blendspaces are
+    # rebuilt in GDScript from these) and the ground/jump/fall-to-ledge entries
+    'agls_climb': [p for p in pick('Animations/Climbing_System/Climbing_V3/**/*.uasset',
+            exclude=('_Montage', '_M.uasset', 'Blend', 'Zipline', 'NarrowFloor', 'Stride', 'Velocity_Offset', 'Pistol1H'))]
+        + pick('AnimsMM/Traversal/LedgeHold/MM_Climb_*.uasset'),
+    # Traversal actions (Cpp_TraversalActionComponent): hurdle, vault, mantle, climb
+    'agls_traversal': pick('AnimsMM/Traversal/MM_*.uasset') + pick('AnimsMM/Traversal/Climb/MM_*.uasset')
+        + pick('Animations/Climbing_System/Vault/ALSv2_*.uasset')
+        + pick('MannequinSkeleton/AnimationExamples/Actions/*Mantle*.uasset'),
 }
 
 
@@ -78,9 +87,14 @@ def sockets():
 
 
 if __name__ == '__main__':
+    only = sys.argv[2:]          # optional: just these sets
     for name, lst in SETS.items():
+        if only and name not in only:
+            continue
         rep = export(os.path.join(OUT, name + '.glb'), SK, lst)
         print(name, sum(1 for r in rep if 'frames' in r[1]), 'clips')
+    if only:
+        sys.exit(0)
     P = ROOT + '/Content/AdvancedLocomotionV4/Props'
     print('ak47', export_mesh(os.path.join(OUT, 'ak47.glb'), P + '/Meshes/Rifle/AK-47.uasset', P + '/Materials/Rifles/M_Rifle_VertexColor_AK47.uasset'))
     json.dump(sockets(), open(os.path.join(OUT, 'sockets.json'), 'w'), indent=1)

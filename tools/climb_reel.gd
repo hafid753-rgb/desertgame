@@ -1,0 +1,132 @@
+extends Node
+## A reel of AGLS climbing, traversal and rolls in the arena (Movie Maker):
+##   godot --path . --resolution 1280x720 --fixed-fps 30 --write-movie /tmp/climb.avi res://tools/climb_reel.tscn
+var s: Node
+var h: ShooterHero
+
+
+func _ready() -> void:
+	s = (load("res://game/shooter/shooter.tscn") as PackedScene).instantiate()
+	add_child(s)
+	while s.get("ready_for_play") != true:
+		await get_tree().process_frame
+	h = s.hero
+	h.autopilot = true
+	for r in s.raiders:
+		r.set_physics_process(false)
+		r.visible = false
+	await _run()
+	get_tree().quit()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _secs(t: float) -> void:
+	await _frames(int(t * Engine.physics_ticks_per_second))
+
+
+func _press(k: String) -> void:
+	h.ctl[k] = true
+	await _frames(2)
+	h.ctl[k] = false
+	await _frames(1)
+
+
+func _wait(cond: Callable, max_s := 8.0) -> void:
+	var n := int(max_s * Engine.physics_ticks_per_second)
+	for i in n:
+		if cond.call():
+			return
+		await _frames(1)
+
+
+## A cut: the hero put at (dx, dz) facing yaw, the camera a quarter turn round.
+func _shot(dx: float, dz: float, yaw: float, cam_turn := 0.55) -> void:
+	var c: Vector3 = s.ksar_center
+	h.climbing.let_go()
+	h.climbing.no_grab_until = 0
+	h.state = "MOVE"
+	h.velocity = Vector3.ZERO
+	h.ctl["move"] = Vector2.ZERO
+	h.global_position = s._ground(Vector3(c.x + dx, 0, c.z + dz)) + Vector3.UP * 0.05
+	h.rotation.y = yaw
+	h._face_yaw = yaw
+	s.cam.target = h.model
+	s.cam.yaw = yaw + cam_turn
+	s.cam.pitch = -0.05
+	await _frames(6)
+
+
+func _run() -> void:
+	var w: Array = s.CLIMB_WALL
+	var t: Array = s.CLIMB_TOWER
+	var face_z: float = w[1] - w[4] * 0.5
+	# 1) run at the 3 m wall, grab, shimmy round its corner, climb up
+	await _shot(w[0] - 1.0, face_z - 3.2, PI)
+	h.ctl["move"] = Vector2(0, 1)
+	await _secs(0.62)
+	h.ctl["move"] = Vector2.ZERO
+	await _press("jump")
+	await _wait(func(): return h.climbing.state == "HANG")
+	await _secs(0.8)
+	h.ctl["move"] = Vector2(1, 0)
+	await _wait(func(): return h.climbing.last.begins_with("CMC_Climb_Corner"), 10.0)
+	await _wait(func(): return h.climbing.state == "HANG")
+	h.ctl["move"] = Vector2.ZERO
+	await _secs(0.6)
+	h.ctl["move"] = Vector2(0, 1)
+	await _press("jump")
+	await _wait(func(): return h.state == "MOVE")
+	h.ctl["move"] = Vector2.ZERO
+	await _secs(0.8)
+	# 2) the tower: its stone ledge, a jump up to the top, over onto it
+	await _shot(t[0] - 0.4, t[1] - t[2] * 0.5 - 3.0, PI, 0.6)
+	h.ctl["move"] = Vector2(0, 1)
+	await _secs(0.5)
+	h.ctl["move"] = Vector2.ZERO
+	await _secs(0.15)
+	await _press("jump")
+	await _wait(func(): return h.climbing.state == "HANG")
+	await _secs(0.6)
+	h.ctl["move"] = Vector2(0, 1)
+	await _press("jump")
+	await _wait(func(): return h.climbing.state == "HANG" and h.climbing.last.contains("_U"))
+	await _secs(0.5)
+	await _press("jump")
+	await _wait(func(): return h.state == "MOVE")
+	h.ctl["move"] = Vector2.ZERO
+	await _secs(1.0)
+	# 3) a mantle onto a camp wall on the run
+	await _shot(-2, -38.6, PI, 0.9)
+	h.ctl["move"] = Vector2(0, 1)
+	await _secs(0.35)
+	await _press("jump")
+	await _wait(func(): return h.state == "MOVE")
+	h.ctl["move"] = Vector2.ZERO
+	await _secs(0.7)
+	# 4) rolls: forward, then a side roll with the rifle up
+	await _shot(-6, -48, PI, 1.2)
+	h.ctl["move"] = Vector2(0, 1)
+	await _secs(0.6)
+	h.ctl["move"] = Vector2.ZERO
+	h.ctl["roll"] = Vector2(0, 1)
+	await _frames(2)
+	h.ctl["roll"] = Vector2.ZERO
+	await _wait(func(): return h.state == "MOVE")
+	await _secs(0.4)
+	s.cam.yaw = h.rotation.y + 0.25
+	h.ctl["aim"] = true
+	await _secs(0.6)
+	h.ctl["roll"] = Vector2(1, 0)
+	await _frames(2)
+	h.ctl["roll"] = Vector2.ZERO
+	await _wait(func(): return h.state == "MOVE")
+	await _secs(0.5)
+	h.ctl["fire"] = true
+	await _secs(0.5)
+	h.ctl["fire"] = false
+	h.ctl["aim"] = false
+	await _secs(0.4)

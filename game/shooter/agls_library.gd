@@ -11,6 +11,8 @@ const SETS := {
 	"agls_cover": "res://game/art/third_party/agls/agls_cover.glb",
 	"agls_rifle": "res://game/art/third_party/agls/agls_rifle.glb",
 	"agls_react": "res://game/art/third_party/agls/agls_react.glb",
+	"agls_climb": "res://game/art/third_party/agls/agls_climb.glb",
+	"agls_traversal": "res://game/art/third_party/agls/agls_traversal.glb",
 }
 static var _libs := {}
 

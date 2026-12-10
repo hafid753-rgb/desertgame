@@ -14,3 +14,4 @@ tools/blender/__pycache__/
 # AGLS content (paid Patreon / ALS): rebuilt locally by tools/agls/build.py, never committed
 game/art/third_party/agls/*
 !game/art/third_party/agls/CREDITS.md
+tools/agls/__pycache__/

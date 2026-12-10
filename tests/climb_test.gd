@@ -1,0 +1,208 @@
+extends Node3D
+## AGLS climbing, traversal and rolls on the shooter hero (headless):
+##   godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn
+## A course of plain boxes: a 3 m wall (grab, hang, shimmy, corner, climb up,
+## drop back to its ledge), a 4.2 m wall with a 2.6 m stone strip (jump up a
+## ledge), a thin 1 m wall (hurdle), a deep 1 m block (mantle), a 1.9 m block.
+
+var passed := 0
+var failed := 0
+var hero: ShooterHero
+var cam: ShooterCamera
+
+
+func _check(what: String, ok: bool, info := "") -> void:
+	if ok:
+		passed += 1
+		print("PASS ", what, ("  (" + info + ")") if info != "" else "")
+	else:
+		failed += 1
+		print("FAIL ", what, ("  (" + info + ")") if info != "" else "")
+
+
+func _box(pos: Vector3, size: Vector3) -> void:
+	var b := StaticBody3D.new()
+	b.collision_layer = 1
+	var c := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = size
+	c.shape = s
+	b.add_child(c)
+	b.position = pos
+	add_child(b)
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _press(key: String, frames := 1) -> void:
+	hero.ctl[key] = true
+	await _frames(frames)
+	hero.ctl[key] = false
+	await _frames(1)
+
+
+func _until(cond: Callable, max_frames := 200) -> bool:
+	for i in max_frames:
+		if cond.call():
+			return true
+		await get_tree().physics_frame
+	return false
+
+
+func _place(p: Vector3, yaw: float) -> void:
+	hero.climbing.let_go()
+	hero.climbing.no_grab_until = 0
+	hero.state = "MOVE"
+	hero.velocity = Vector3.ZERO
+	hero.global_position = p
+	hero.rotation.y = yaw
+	hero._face_yaw = yaw
+	cam.yaw = yaw
+	hero.ctl["move"] = Vector2.ZERO
+	await _frames(4)
+
+
+func _ready() -> void:
+	get_tree().create_timer(240.0).timeout.connect(func(): print("TIMEOUT"); get_tree().quit(1))
+	_box(Vector3(0, -0.5, 0), Vector3(80, 1, 80))                  # floor, top y=0
+	_box(Vector3(0, 1.5, -10.5), Vector3(6, 3, 1))                # A: face z=-10, top 3, x -3..3
+	_box(Vector3(12, 2.1, -10.5), Vector3(4, 4.2, 1))             # B: face z=-10, top 4.2
+	_box(Vector3(12, 2.55, -9.88), Vector3(3, 0.1, 0.24))         # B's strip: top 2.6, face z=-9.76
+	_box(Vector3(-12, 0.5, -10.2), Vector3(3, 1.0, 0.4))          # thin 1 m wall
+	_box(Vector3(-20, 0.5, -11), Vector3(3, 1.0, 2.0))            # deep 1 m block
+	_box(Vector3(-28, 0.95, -11), Vector3(3, 1.9, 2.0))           # 1.9 m block
+	hero = ShooterHero.new()
+	hero.autopilot = true
+	add_child(hero)
+	cam = ShooterCamera.new()
+	cam.target = hero.model
+	add_child(cam)
+	hero.cam = cam
+	cam.exclude = [hero.get_rid()]
+	await _frames(10)
+
+	# --- traversal: the obstacle ahead measured as AGLS does --------------------------
+	await _place(Vector3(-12, 0, -8.6), 0.0)
+	var r := hero.traversal.check(Vector3.FORWARD)
+	_check("thin 1 m wall: a hurdle", r["valid"] and r["action"] == AglsTraversal.HURDLE,
+		"h %.2f depth %.2f back %s floor %s act %d" % [r.get("height", 0), r.get("depth", 0), r.get("has_back"), r.get("has_floor"), r.get("action", -1)])
+	await _place(Vector3(-20, 0, -8.6), 0.0)
+	r = hero.traversal.check(Vector3.FORWARD)
+	_check("deep 1 m block: a mantle", r["valid"] and r["action"] == AglsTraversal.MANTLE,
+		"h %.2f depth %.2f act %d" % [r.get("height", 0), r.get("depth", 0), r.get("action", -1)])
+	hero.ctl["move"] = Vector2(0, 1)
+	await _press("jump")
+	_check("Space mantles onto it", hero.state == "CLIMB", hero.climbing.last)
+	var ok := await _until(func(): return hero.state == "MOVE", 150)
+	_check("on top of the 1 m block", ok and absf(hero.global_position.y - 1.0) < 0.12 and hero.global_position.z < -10.0,
+		str(hero.global_position))
+	hero.ctl["move"] = Vector2.ZERO
+	await _place(Vector3(-28, 0, -8.7), 0.0)
+	hero.ctl["move"] = Vector2(0, 1)
+	await _press("jump")
+	ok = await _until(func(): return hero.state == "MOVE", 200)
+	_check("mantles the 1.9 m block", ok and absf(hero.global_position.y - 1.9) < 0.12, hero.climbing.last + " " + str(hero.global_position))
+	hero.ctl["move"] = Vector2.ZERO
+	await _place(Vector3(-12, 0, -8.8), 0.0)
+	hero.ctl["move"] = Vector2(0, 1)
+	await _press("jump")
+	ok = await _until(func(): return hero.state == "MOVE", 150)
+	_check("hurdles the thin wall to the far side", ok and hero.global_position.z < -10.5 and hero.global_position.y < 0.2, str(hero.global_position))
+	hero.ctl["move"] = Vector2.ZERO
+
+	# --- ledge climbing -------------------------------------------------------------------
+	await _place(Vector3(0, 0, -9.3), 0.0)
+	await _press("jump")
+	_check("Space at the 3 m wall: grabs its ledge", hero.state == "CLIMB" and hero.climbing.last.begins_with("MM_Climb_FromGroundToLedge"), hero.climbing.last)
+	ok = await _until(func(): return hero.climbing.state == "HANG", 120)
+	var hp := hero.global_position
+	_check("hangs from it (feet 1.5 m under the ledge, 0.3 m off the face)", ok and absf(hp.y - 1.5) < 0.05 and absf(hp.z - (-9.7)) < 0.05,
+		str(hp) + " free=" + str(hero.climbing.free_hang))
+	_check("braced: the wall is under his feet", not hero.climbing.free_hang)
+	await _frames(15)
+	_check("the hands meet the ledge", absf(hero.climbing.hand_fit) < 0.4, "fit %.2f" % hero.climbing.hand_fit)
+	hero.ctl["move"] = Vector2(1, 0)
+	await _frames(45)
+	var moved := hero.global_position.x - hp.x
+	_check("shimmies right along it", moved > 0.4 and hero.climbing.state == "HANG" and hero.climbing.moving == 1, "%.2f m" % moved)
+	ok = await _until(func(): return hero.climbing.state == "ACTION" and hero.climbing.last.begins_with("CMC_Climb_Corner"), 200)
+	_check("turns the corner at the end", ok, hero.climbing.last)
+	ok = await _until(func(): return hero.climbing.state == "HANG", 120)
+	var f := -hero.global_basis.z
+	_check("hangs on the wall's end face, turned 90 degrees", ok and f.dot(Vector3.LEFT) > 0.9 and hero.global_position.x > 3.0,
+		"fwd " + str(f.snapped(Vector3.ONE * 0.01)) + " at " + str(hero.global_position.snapped(Vector3.ONE * 0.01)))
+	hero.ctl["move"] = Vector2.ZERO
+	await _frames(4)
+	hero.ctl["move"] = Vector2(0, 1)
+	await _press("jump")
+	_check("Space + W climbs up", hero.climbing.last.begins_with("CMC_Climb_To_Standing"), hero.climbing.last)
+	ok = await _until(func(): return hero.state == "MOVE", 150)
+	_check("stands on the top", ok and absf(hero.global_position.y - 3.0) < 0.1, str(hero.global_position))
+	hero.ctl["move"] = Vector2.ZERO
+	# back off the edge onto the ledge
+	await _place(Vector3(0, 3.0, -10.25), PI)
+	await _press("drop")
+	_check("Left Alt at the edge: drops to hang from it", hero.state == "CLIMB" and hero.climbing.last == "CMC_Climb_Drop_To_Ledge_01", hero.climbing.last)
+	ok = await _until(func(): return hero.climbing.state == "HANG", 120)
+	_check("hangs below the edge, facing the wall", ok and absf(hero.global_position.y - 1.5) < 0.06 and (-hero.global_basis.z).dot(Vector3.FORWARD) > 0.95,
+		str(hero.global_position))
+	await _press("drop")
+	ok = await _until(func(): return hero.is_on_floor() and hero.state == "MOVE", 90)
+	_check("lets go and lands", ok and hero.global_position.y < 0.1)
+
+	# --- jumps between ledges ---------------------------------------------------------------
+	await _place(Vector3(12, 0, -9.1), 0.0)
+	await _press("jump")
+	ok = await _until(func(): return hero.climbing.state == "HANG", 150)
+	var y0 := hero.global_position.y
+	_check("grabs the strip at 2.6 m", ok and absf(y0 - 1.1) < 0.06, str(hero.global_position))
+	hero.ctl["move"] = Vector2(0, 1)
+	await _press("jump")
+	_check("Space + W: jumps up to the ledge above", hero.climbing.state == "ACTION" and hero.climbing.last.contains("_U"), hero.climbing.last)
+	ok = await _until(func(): return hero.climbing.state == "HANG", 120)
+	_check("hangs from the top at 4.2 m", ok and absf(hero.global_position.y - 2.7) < 0.06, str(hero.global_position))
+	hero.ctl["move"] = Vector2(0, -1)
+	await _press("jump")
+	ok = await _until(func(): return hero.climbing.state == "HANG" and hero.global_position.y < 2.0, 150)
+	_check("Space + S: back down to the strip", ok, hero.climbing.last + " " + str(hero.global_position))
+	hero.ctl["move"] = Vector2.ZERO
+
+	# --- in the air: catch a ledge ---------------------------------------------------------
+	await _place(Vector3(0, 0, -8.2), 0.0)
+	hero.ctl["move"] = Vector2(0, 1)
+	hero.velocity = Vector3(0, 6.5, -3.2)
+	await _frames(2)
+	ok = await _until(func(): return hero.state == "CLIMB", 60)
+	_check("a jump at the wall catches its ledge in the air", ok and hero.climbing.last.begins_with("CMC_Climb_Transition_Fall_To_Climb"), hero.climbing.last)
+	await _until(func(): return hero.climbing.state == "HANG", 90)
+	hero.ctl["move"] = Vector2.ZERO
+	await _press("drop")
+	await _until(func(): return hero.is_on_floor(), 90)
+
+	# --- rolls --------------------------------------------------------------------------------
+	await _place(Vector3(0, 0, 10), 0.0)
+	hero.ctl["roll"] = Vector2(0, 1)
+	await _frames(1)
+	hero.ctl["roll"] = Vector2.ZERO
+	_check("double-tap: a roll", hero.state == "ROLL" and hero.climbing.last == "MM_Neutral_Roll_Run_F", hero.climbing.last)
+	var p0 := hero.global_position
+	ok = await _until(func(): return hero.state == "MOVE", 90)
+	var dist := Vector2(hero.global_position.x - p0.x, hero.global_position.z - p0.z).length()
+	_check("rolls forward 2 to 5 m and gets up", ok and dist > 2.0 and dist < 5.0 and (hero.global_position - p0).dot(Vector3.FORWARD) > 1.5, "%.2f m" % dist)
+	await _place(Vector3(0, 0, 10), 0.0)
+	hero.ctl["aim"] = true
+	await _frames(8)
+	hero.ctl["roll"] = Vector2(1, 0)
+	await _frames(1)
+	hero.ctl["roll"] = Vector2.ZERO
+	_check("aiming, a sideways tap rolls right still facing ahead", hero.climbing.last == "MM_Neutral_Roll_Run_RL", hero.climbing.last)
+	p0 = hero.global_position
+	await _until(func(): return hero.state == "MOVE", 90)
+	_check("and moves him to the right", hero.global_position.x - p0.x > 1.5 and absf(hero.rotation.y) < 0.05, str(hero.global_position - p0))
+	hero.ctl["aim"] = false
+
+	print("climb: %d passed, %d failed" % [passed, failed])
+	get_tree().quit(0 if failed == 0 else 1)

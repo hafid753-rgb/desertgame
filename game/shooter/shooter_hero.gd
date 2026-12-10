@@ -44,11 +44,13 @@ var rifle: Rifle
 var layer: AglsRifleLayer
 var hands: AglsRifleLayer
 var cover: AglsCover
+var climbing: AglsClimbing
+var traversal: AglsTraversal
 
 var ctl := {"move": Vector2.ZERO, "look": Vector2.ZERO, "aim": false, "fire": false, "cover": false,
 	"reload": false, "sprint": false, "swap": false}
 var autopilot := false
-var state := "MOVE"           # MOVE, COVER, DEAD
+var state := "MOVE"           # MOVE, COVER, CLIMB (ledges, traversal), ROLL, DEAD
 var health := 100.0
 var ammo := Rifle.MAG_SIZE
 var reserve := 150
@@ -73,6 +75,10 @@ var _prev := {}
 var _away_t := 0.0
 var _face_yaw := 0.0
 var _reload_time := 3.0
+var _roll := {}
+var _taps := {}               # key -> last press time (double-tap rolls)
+var _roll_windows := {}
+var _air_t := 0.0
 
 
 func _ready() -> void:
@@ -106,6 +112,8 @@ func _ready() -> void:
 	if model.anim.has_animation(RELOAD_CLIP):
 		_reload_time = model.anim.get_animation(RELOAD_CLIP).length
 	cover = AglsCover.new(self, RADIUS, HALF_HEIGHT)
+	climbing = AglsClimbing.new(self, model)
+	traversal = AglsTraversal.new(self, RADIUS, HALF_HEIGHT)
 	_face_yaw = rotation.y
 	if cam:
 		cam.exclude = [get_rid()]
@@ -141,7 +149,21 @@ func _read_input() -> void:
 	ctl["move"] = mv.limit_length(1.0)
 	ctl["aim"] = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 	ctl["fire"] = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	ctl["cover"] = Input.is_key_pressed(KEY_SPACE)
+	# AGLS's keys: Space jumps / climbs / vaults, Left Alt (stance) lets go of a
+	# ledge or drops onto one, E (interact) takes cover; a double-tap rolls
+	ctl["cover"] = Input.is_key_pressed(KEY_E)
+	ctl["jump"] = Input.is_key_pressed(KEY_SPACE)
+	ctl["drop"] = Input.is_key_pressed(KEY_ALT)
+	var now := Time.get_ticks_msec() / 1000.0
+	ctl["roll"] = Vector2.ZERO
+	for k in [[KEY_W, Vector2(0, 1)], [KEY_S, Vector2(0, -1)], [KEY_A, Vector2(-1, 0)], [KEY_D, Vector2(1, 0)]]:
+		var down := Input.is_key_pressed(k[0])
+		var was: bool = _taps.get(str(k[0]) + "_down", false)
+		if down and not was:
+			if now - float(_taps.get(k[0], -9.0)) < 0.28:
+				ctl["roll"] = k[1]
+			_taps[k[0]] = now
+		_taps[str(k[0]) + "_down"] = down
 	ctl["reload"] = Input.is_key_pressed(KEY_R)
 	ctl["sprint"] = Input.is_key_pressed(KEY_SHIFT)
 	ctl["swap"] = Input.is_key_pressed(KEY_TAB)
@@ -177,19 +199,152 @@ func _physics_process(delta: float) -> void:
 	var want_aim := bool(ctl["aim"]) or bool(ctl["fire"])
 	aim_w = move_toward(aim_w, 1.0 if want_aim and _reload_t < 0.0 else 0.0, delta * (7.0 if want_aim else 5.0))
 	cam.aim_amount = smoothstep(0.0, 1.0, aim_w)
-	if _pressed("cover"):
+	if state in ["CLIMB", "ROLL"]:
+		aim_w = 0.0
+		cam.aim_amount = 0.0
+	if _pressed("cover") and state in ["MOVE", "COVER"]:
 		if state == "COVER":
 			_leave_cover()
 		else:
 			_try_cover()
+	if state == "MOVE":
+		var roll: Vector2 = ctl.get("roll", Vector2.ZERO)
+		if roll != Vector2.ZERO and is_on_floor():
+			_start_roll(roll)
+		elif _pressed("jump"):
+			_jump()
+		elif _pressed("drop") and is_on_floor() and climbing.try_drop_to_ledge():
+			state = "CLIMB"
+		elif not is_on_floor() and _air_t > 0.12 and climbing.try_grab_in_air(_cam_basis_move() if _cam_basis_move().length() > 0.3 else -global_basis.z):
+			state = "CLIMB"
 	match state:
 		"MOVE":
 			_move(delta)
 		"COVER":
 			_cover(delta)
-	_weapon(delta)
+		"CLIMB":
+			_climb(delta)
+		"ROLL":
+			_roll_tick(delta)
+	if state not in ["CLIMB", "ROLL"]:
+		_weapon(delta)
 	_animate(delta)
 	_prev = ctl.duplicate()
+
+
+## Space: an AGLS traversal action if the obstacle ahead fits one, else a
+## ledge to jump up and hang from, else a plain jump.
+func _jump() -> void:
+	if not is_on_floor():
+		return
+	var dir := _cam_basis_move()
+	if dir.length() < 0.3:
+		dir = -global_basis.z
+	var r := traversal.check(dir)
+	if r["valid"] and int(r.get("action", 0)) != 0:
+		var p := traversal.plan(r)
+		if not p.is_empty():
+			rotation.y = atan2(-(r["into"] as Vector3).x, -(r["into"] as Vector3).z)
+			climbing._start(p["clip"], p["to"], "")
+			state = "CLIMB"
+			return
+	var keep := rotation.y
+	rotation.y = atan2(-dir.x, -dir.z)
+	if climbing.try_grab_from_ground():
+		state = "CLIMB"
+		return
+	rotation.y = keep
+	velocity.y = 4.8
+
+
+func _climb(delta: float) -> void:
+	var mv: Vector2 = ctl["move"]
+	climbing.tick(delta, Vector2(mv.y, mv.x), _pressed("jump"), _pressed("drop"), cam.flat_forward())
+	if not climbing.active():
+		state = "MOVE"
+		_face_yaw = rotation.y
+		velocity = Vector3(velocity.x, 0.0, velocity.z)
+
+
+## The roll's own window of a GASP roll clip: where the hips drop (the clips
+## carry a run in and out for motion matching).
+func _roll_window(clip: String) -> Vector2:
+	if _roll_windows.has(clip):
+		return _roll_windows[clip]
+	var a := model.anim.get_animation(clip)
+	var hip := -1
+	for i in a.get_track_count():
+		if a.track_get_type(i) == Animation.TYPE_POSITION_3D and str(a.track_get_path(i).get_concatenated_subnames()) == "Hips":
+			hip = i
+	var w := Vector2(0.0, a.length)
+	if hip >= 0:
+		var top := a.position_track_interpolate(hip, 0.0).y
+		var t0 := -1.0
+		var t1 := -1.0
+		var t := 0.0
+		while t <= a.length:
+			if a.position_track_interpolate(hip, t).y < top * 0.7:
+				if t0 < 0.0:
+					t0 = t
+				t1 = t
+			t += 1.0 / 30.0
+		if t0 >= 0.0:
+			w = Vector2(maxf(0.0, t0 - 0.25), minf(a.length, t1 + 0.3))
+	_roll_windows[clip] = w
+	return w
+
+
+## A double-tap: AGLS's GASP rolls. Aiming, he rolls that way still facing
+## the aim (the directional clip); otherwise he turns and rolls forward.
+func _start_roll(input: Vector2) -> void:
+	var f := cam.flat_forward()
+	var r := f.cross(Vector3.UP)
+	var world := (f * input.y + r * input.x).normalized()
+	var clip := "agls_react/MM_Neutral_Roll_Run_F"
+	if aim_w > 0.15 or bool(ctl["aim"]):
+		var local := global_basis.inverse() * world
+		var ang := rad_to_deg(atan2(local.x, -local.z))      # 0 ahead, +90 right
+		if absf(ang) < 25.0:
+			clip = "agls_react/MM_Neutral_Roll_Run_F"
+		elif ang >= 25.0 and ang < 70.0:
+			clip = "agls_react/MM_Neutral_Roll_Run_FR"
+		elif ang <= -25.0 and ang > -70.0:
+			clip = "agls_react/MM_Neutral_Roll_Run_FL"
+		elif ang >= 70.0 and ang < 135.0:
+			clip = "agls_react/MM_Neutral_Roll_Run_RL"
+		elif ang <= -70.0 and ang > -135.0:
+			clip = "agls_react/MM_Neutral_Roll_Run_LL"
+		else:
+			clip = "agls_react/MM_Neutral_Roll_Run_B"
+	else:
+		rotation.y = atan2(-world.x, -world.z)
+		_face_yaw = rotation.y
+	if model.anim.get_animation(clip) == null:
+		return
+	var w := _roll_window(clip)
+	_roll = {"clip": clip, "t": w.x, "end": w.y}
+	climbing.last = clip.get_file()
+	state = "ROLL"
+
+
+func _roll_tick(delta: float) -> void:
+	var t0: float = _roll["t"]
+	var t1 := minf(t0 + delta, float(_roll["end"]))
+	var d := climbing.root_at(_roll["clip"], t1) - climbing.root_at(_roll["clip"], t0)
+	var world := global_basis * d
+	velocity.x = world.x / maxf(delta, 0.001)
+	velocity.z = world.z / maxf(delta, 0.001)
+	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
+	move_and_slide()
+	_roll["t"] = t1
+	model.clip_override = _roll["clip"]
+	model.clip_time = t1
+	if t1 >= float(_roll["end"]) - 0.0001:
+		state = "MOVE"
+		model.clip_override = ""
+		model.clip_time = -1.0
+		var keep := Vector2(velocity.x, velocity.z).normalized() * minf(Vector2(velocity.x, velocity.z).length(), RUN)
+		velocity = Vector3(keep.x, 0.0, keep.y)
 
 
 func _cam_basis_move() -> Vector3:
@@ -207,7 +362,12 @@ func _move(delta: float) -> void:
 	var acc := 14.0 if dir.length() > 0.1 else 18.0
 	velocity.x = move_toward(velocity.x, want.x, acc * delta)
 	velocity.z = move_toward(velocity.z, want.z, acc * delta)
-	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
+	if is_on_floor() and velocity.y <= 0.0:
+		velocity.y = 0.0
+		_air_t = 0.0
+	else:
+		velocity.y -= GRAVITY * delta
+		_air_t += delta
 	move_and_slide()
 	var face := Vector3.ZERO
 	if aim_w > 0.15:
@@ -424,10 +584,12 @@ func _cover_clip() -> String:
 
 func _animate(delta: float) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length()
-	if not dead:
+	var acting := state in ["CLIMB", "ROLL"]
+	if not dead and not acting:
 		model.clip_override = _cover_clip()
+		model.clip_time = -1.0
 	var info := {
-		"state": "MOVE",
+		"state": "CLIMB" if acting else ("AIR" if not is_on_floor() and _air_t > 0.15 and state == "MOVE" else "MOVE"),
 		"move": speed / RUN,
 		"vel": velocity,
 		"sprinting": bool(ctl["sprint"]) and aim_w < 0.2 and speed > RUN,
@@ -446,8 +608,24 @@ func _animate(delta: float) -> void:
 	cam.crouch_amount = _crouch
 	# the step out past a high wall's end (the capsule stays in cover)
 	var along := AglsCover.right_of(AglsCover.normal_to_vector(cover_normal)) if cover_normal != Vector3.ZERO else Vector3.ZERO
-	model.position = global_basis.inverse() * (along * _peek * 0.65)
-	var on := not dead
+	model.position = global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta)
+	var on := not dead and not acting
 	layer.active = on
 	hands.active = on
-	rifle.visible = on
+	rifle.visible = not dead
+	if acting:
+		_sling_rifle()
+
+
+## Climbing and rolling: the AK slung across his back (muzzle up over the
+## right shoulder; the takouba's hilt is over the left).
+func _sling_rifle() -> void:
+	var sk := model.skel
+	var chest := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("UpperChest"))
+	var b := global_basis
+	var back := b.z
+	var z := (b.y * 0.85 + b.x * 0.5).normalized()
+	var y := back
+	var x := y.cross(z).normalized()
+	y = z.cross(x).normalized()
+	rifle.global_transform = Transform3D(Basis(x, y, z), chest.origin + back * 0.2 - z * 0.05)

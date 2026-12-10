@@ -20,6 +20,8 @@ var ksar_center := Vector3.ZERO
 var demo: ShooterDemo
 var ready_for_play := false
 var realistic := true
+var climb_wall_top := 0.0
+var climb_tower_top := 0.0
 var ground_mat: Material
 
 
@@ -185,6 +187,7 @@ func _build_ksar() -> void:
 	world._ksar_from(k0)
 	world._citadel(Vector3(ksar_center.x, 0.0, ksar_center.z + 44.0))
 	_build_camp()
+	_build_climb()
 	if realistic:
 		PbrMaterials.apply_late(world._mats, world)
 	world._commit()
@@ -218,6 +221,30 @@ func _build_camp() -> void:
 		var g := terrain.height(p.x, p.z)
 		var up: float = 0.8 if cr.size() > 2 else 0.0
 		world._box("wood", Vector3(p.x, g + 0.38 + up, p.z), Vector3(0.8, 0.8, 0.8), world._rng.randf_range(-0.3, 0.3), Color(0.5, 0.33, 0.18), "rock", g)
+
+
+## Somewhere to climb, east of the start (clear of the camp and the fight):
+## a 3 m mud wall (hang, shimmy, corners, climb up) and a 4.2 m watchtower with
+## a stone ledge at 2.6 m (jump between ledges). The journey's own mud-plaster
+## box: square, so the plaster's edge is the collision's edge the hands hold.
+const CLIMB_WALL := [14.0, -46.0, 6.0, 3.0, 1.0]       # dx, dz, length, height, thickness
+const CLIMB_TOWER := [22.0, -46.0, 2.5, 4.2, 2.6]      # dx, dz, side, height, ledge height
+
+
+func _build_climb() -> void:
+	var c := ksar_center
+	var w := CLIMB_WALL
+	var wp := Vector3(c.x + w[0], 0.0, c.z + w[1])
+	var g := minf(terrain.height(wp.x - w[2] * 0.5, wp.z), terrain.height(wp.x + w[2] * 0.5, wp.z))
+	climb_wall_top = g + w[3]
+	world._box("mud", Vector3(wp.x, g + (w[3] - 0.4) * 0.5, wp.z), Vector3(w[2], w[3] + 0.4, w[4]), 0.0, Color(0.97, 0.93, 0.88), "rock", g - 0.4)
+	var t := CLIMB_TOWER
+	var tp := Vector3(c.x + t[0], 0.0, c.z + t[1])
+	var tg := terrain.height(tp.x, tp.z - t[2] * 0.5)
+	world._box("mud", Vector3(tp.x, tg + (t[3] - 0.4) * 0.5, tp.z), Vector3(t[2], t[3] + 0.4, t[2]), 0.0, Color(0.95, 0.9, 0.84), "rock", tg - 0.4)
+	# the stone ledge: a flat lintel stone along the north face
+	world._box("masonry", Vector3(tp.x, tg + t[4] - 0.05, tp.z - t[2] * 0.5 - 0.12), Vector3(t[2] - 0.3, 0.1, 0.24), 0.0, Color.WHITE, "rock")
+	climb_tower_top = tg + t[3]
 
 
 ## JourneyTerrain.build, limited to the arena: 1 m chunks near the ksar,

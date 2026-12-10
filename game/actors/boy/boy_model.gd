@@ -127,6 +127,9 @@ var orient: BoyOrientWarp
 ## Play this clip ("library/name") instead of the state's own (reels and
 ## cutscenes); the state still drives the body layers.
 var clip_override := ""
+## With clip_override: >= 0 holds the clip at this time (scrubbed by the
+## caller, e.g. AGLS climbing actions synced to the capsule); < 0 plays it.
+var clip_time := -1.0
 var clip_speed_scale := 1.0
 var _foot_l: Node3D
 var _foot_r: Node3D
@@ -715,7 +718,10 @@ func animate(delta: float, info: Dictionary) -> void:
 		gait_dir = 0
 	if clip_override != "":
 		# a clip played directly (reels, cutscenes): the body layers still run
-		_play(clip_override, 0.2, clip_speed_scale)
+		if clip_time >= 0.0:
+			_scrub(clip_override, clip_time, 0.1)
+		else:
+			_play(clip_override, 0.2, clip_speed_scale)
 	elif surfing:
 		# a crouched stance: the soft-landing pose held at its deepest point
 		_scrub("LandSoft", 0.3 * anim.get_animation("LandSoft").length)
