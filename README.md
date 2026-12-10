@@ -13,6 +13,7 @@ and rest until dawn. Godot 4.7.2.
 | **The latest game** | `main`. Pull request #1 (everything after v3.5.4: the rebuilt boy, combat, body systems) was merged on 2026-12-01. |
 | New work | arrives on a branch and a pull request, then merges into `main`. |
 | Android build | `releases/hafid-the-room-3.5.4.apk` (old). CI builds a fresh APK for every push: GitHub, *Actions*, latest run, *Artifacts*. |
+| **Shooter proof of concept** | `res://game/shooter/shooter.tscn`: a third-person cover shooter in the journey's desert. See [docs/SHOOTER.md](docs/SHOOTER.md). |
 | Videos | `media/videos/`. Only a few older clips are tracked; new reels are made locally and sent separately. |
 
 Your three repositories:

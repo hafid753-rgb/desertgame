@@ -1,0 +1,86 @@
+"""Rebuild game/art/third_party/agls/ from a checkout of AGLS (Jakub W's
+Adventure Game Locomotion System, UE 5.7/5.8) with its Git LFS files pulled.
+
+    python3 tools/agls/build.py /path/to/AGLS
+
+Reads the Unreal editor assets directly (no Unreal needed): animations from
+their FK Control Rig channels, the AK-47 from its editor LOD model and its
+AGLS material's colour masks, the skeleton's sockets. Writes agls_cover.glb,
+agls_rifle.glb, agls_react.glb, ak47.glb and sockets.json. The .glb.import
+files (BoneMap to the humanoid profile) are kept as they are.
+"""
+import glob, json, os, struct, sys
+import numpy as np
+from to_gltf import export, pos, quat, scl, mat
+from mesh_to_gltf import export as export_mesh
+from upkg import Package, Reader, read_tags, read_skeleton, euler_to_quat
+
+ROOT = sys.argv[1]
+A = ROOT + '/Content/AdvancedLocomotionV4/CharacterAssets'
+OUT = os.path.join(os.path.dirname(__file__), '../../game/art/third_party/agls')
+SK = A + '/MannequinSkeleton/ALS_Mannequin_Skeleton.uasset'
+
+
+def pick(pattern, names=None, exclude=('_Montage', '_M.uasset')):
+    out = []
+    for p in sorted(glob.glob(A + '/' + pattern, recursive=True)):
+        b = os.path.basename(p)
+        if any(e in b for e in exclude):
+            continue
+        if names and not any(n in b for n in names):
+            continue
+        out.append(p)
+    return out
+
+
+SETS = {
+    'agls_cover': pick('AnimsMM/Cover/*.uasset', ['Crouch_Idle_L_Loop', 'Crouch_Idle_R_Loop', 'Crouch_Walk_L_Loop', 'Crouch_Walk_R_Loop',
+        'Crouch_Walk_Start', 'Crouch_Walk_Stop_L_Lfoot', 'Crouch_Walk_Stop_R_Rfoot', 'Stand_Idle_L_Loop', 'Stand_Idle_R_Loop',
+        'Stand_Walk_Loop', 'Aiming_Stand_L_Rifle', 'Aiming_Stand_R_Rifle', 'Cover_AimingPoses_Rifle', 'To_Aim_Transition',
+        'Peek_Left_Add', 'Peek_Right_Add', 'Crouch_to_Stand_Idle', 'Stand_to_Crouch_Idle', 'LeaveCover_L_01', 'LeaveCover_R_01']),
+    'agls_rifle': pick('MannequinSkeleton/AnimationExamples/Overlay/Rifles/*.uasset', ['ALS_Props_Rifle_Poses', 'ALS_Props_Rifle_Aim_Sweep',
+        'ALS_Props_Rifle_Run_F_Arms', 'ALS_Props_Rifle_Sprint_F_Arms', 'ALS_Props_Rifle_Cover_Idle_Additive', 'ALS_Props_Rifle_AK-47_Poses',
+        'ALS_Props_Rifle_ForwardHandsOffset'])
+        + pick('Animations/Guns/Rifles/AK-47/*.uasset') + pick('Animations/Guns/Rifles/*.uasset')
+        + pick('Animations/Guns/Overlay/*.uasset', ['Equip_Rifle_Stand', 'Equip_Rifle_Crouch', 'UnEquipRifle_Stand'])
+        + pick('Animations/Guns/EquipUnequip/*.uasset', ['Equip_Rifle_HandR_Stand', 'UnEquipRifle_HandR_Stand', 'UnEquipRifle_HandR_Crouch'])
+        + pick('MannequinSkeleton/AnimationExamples/AimOffsets/*.uasset'),
+    'agls_react': pick('Animations/Hit_Reaction/**/*.uasset') + pick('Animations/Death/**/*.uasset')
+        + pick('AnimsMM/Rolls/*.uasset') + pick('AnimsMM/NormalIdle/*.uasset'),
+}
+
+
+def sockets():
+    bones = read_skeleton(SK)
+    byname = {b['name'].lower(): i for i, b in enumerate(bones)}
+    glob_m = []
+    for b in bones:
+        m = mat(pos(b['pos']), quat(b['rot']), scl(b['scale']))
+        glob_m.append(m if b['parent'] < 0 else glob_m[b['parent']] @ m)
+    p = Package(SK)
+    out = {}
+    for e in p.exports:
+        if p.class_name(e) != 'SkeletalMeshSocket':
+            continue
+        r = Reader(p.d, e['offset'])
+        v = {'RelativeLocation': (0, 0, 0), 'RelativeRotation': (0, 0, 0)}
+        for t in read_tags(p, r, e['offset'] + e['size']):
+            if t['name'] in ('SocketName', 'BoneName'):
+                v[t['name']] = p.fname(Reader(p.d, t['start']))
+            elif t['name'] in ('RelativeLocation', 'RelativeRotation'):
+                v[t['name']] = struct.unpack_from('<3d', p.d, t['start'])
+        pitch, yaw, roll = v['RelativeRotation']   # FRotator: Pitch, Yaw, Roll
+        local = mat(pos(v['RelativeLocation']), quat(euler_to_quat(roll, pitch, yaw)), [1, 1, 1])
+        bi = byname[v['BoneName'].lower()]
+        out[v['SocketName']] = {'bone': bones[bi]['name'], 'global': (glob_m[bi] @ local).reshape(16).tolist(),
+                                'bone_global': glob_m[bi].reshape(16).tolist()}
+    return out
+
+
+if __name__ == '__main__':
+    for name, lst in SETS.items():
+        rep = export(os.path.join(OUT, name + '.glb'), SK, lst)
+        print(name, sum(1 for r in rep if 'frames' in r[1]), 'clips')
+    P = ROOT + '/Content/AdvancedLocomotionV4/Props'
+    print('ak47', export_mesh(os.path.join(OUT, 'ak47.glb'), P + '/Meshes/Rifle/AK-47.uasset', P + '/Materials/Rifles/M_Rifle_VertexColor_AK47.uasset'))
+    json.dump(sockets(), open(os.path.join(OUT, 'sockets.json'), 'w'), indent=1)

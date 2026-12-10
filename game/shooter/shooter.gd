@@ -1,0 +1,270 @@
+extends "res://game/journey/journey.gd"
+## Shooter proof of concept: a third-person cover shooter in the empty ksar.
+## The desert is the journey's: the baked dunes and the sand shader, the sky,
+## day/night, the haze and the mud-brick ruins (JourneyWorld). Only the
+## terrain near the ksar gets the 1 m mesh (the journey's full sand sea needs
+## more memory than a test machine has).
+##
+## Command-line (after --): demo (scripted run for reels and tests),
+## time=<0..1>, enemies=<n>, seed=<n>, painted (the owner's painted
+## materials instead of the photoscanned CC0 ones, see PbrMaterials).
+
+const ARENA_R := 170.0
+
+var hero: ShooterHero
+var cam: ShooterCamera
+var shud: ShooterHud
+var raiders: Array[Raider] = []
+var covers: CoverPoints
+var ksar_center := Vector3.ZERO
+var demo: ShooterDemo
+var ready_for_play := false
+var realistic := true
+var ground_mat: Material
+
+
+func _ready() -> void:
+	var args := _args()
+	var t0 := Time.get_ticks_msec()
+	realistic = not args.has("painted")
+	_build_environment()
+	terrain = JourneyTerrain.new()
+	add_child(terrain)
+	sand_mat = _sand_material()
+	ground_mat = PbrMaterials.sand() if realistic else sand_mat
+	_build_local_terrain()
+	print("[shooter] terrain %d ms" % (Time.get_ticks_msec() - t0))
+	world = JourneyWorld.new()
+	add_child(world)
+	world.plan(terrain)
+	_build_ksar()
+	_far_dunes()
+	if realistic:
+		# the horizon ring too (last node _far_dunes added)
+		(get_child(get_child_count() - 1) as MeshInstance3D).material_override = ground_mat
+	print("[shooter] ksar %d ms" % (Time.get_ticks_msec() - t0))
+	if realistic:
+		_sky3d(float(args.get("time", "0.36")))
+	else:
+		day_night = DayNight.new()
+		add_child(day_night)
+		day_night.day_seconds = 100000.0
+		day_night.time = float(args.get("time", "0.36"))
+		day_night.setup(sun, env, sky_mat)
+		var clouds := PaintClouds.new()
+		clouds.sun = sun
+		clouds.sky = sky_mat
+		add_child(clouds)
+	# cover points along every wall (AI); the hero finds walls by tracing
+	covers = CoverPoints.new()
+	covers.terrain_height = terrain.height
+	add_child(covers)
+
+	hero = ShooterHero.new()
+	hero.autopilot = args.has("demo") or args.has("auto")
+	# north of the ksar, facing south: the ruins ahead, the fortress beyond
+	hero.position = _ground(ksar_center + Vector3(3, 0, -52)) + Vector3.UP * 0.2
+	hero.rotation.y = PI
+	add_child(hero)
+	cam = ShooterCamera.new()
+	cam.target = hero.model
+	cam.yaw = PI
+	add_child(cam)
+	cam.camera.far = 2600.0
+	hero.cam = cam
+	cam.exclude = [hero.get_rid()]
+
+	var n := int(args.get("enemies", "7"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(args.get("seed", "7"))
+	# the raiders hold the camp, between its walls and the ksar's north wall
+	var spots := [Vector3(-11, 0, -20.2), Vector3(-1, 0, -20.0), Vector3(9, 0, -20.4), Vector3(16.5, 0, -20.6), Vector3(4, 0, -19.8), Vector3(-17, 0, -21), Vector3(19.5, 0, -25.0), Vector3(-6, 0, -19.6)]
+	for i in n:
+		var r := Raider.new()
+		var s: Vector3 = spots[i % spots.size()] + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1))
+		r.position = _ground(ksar_center + s) + Vector3.UP * 0.2
+		r.target = hero
+		r.covers = covers
+		r.seed_value = rng.randi()
+		add_child(r)
+		raiders.append(r)
+	hero.enemies = raiders
+
+	print("[shooter] actors %d ms" % (Time.get_ticks_msec() - t0))
+	shud = ShooterHud.new()
+	shud.hero = hero
+	shud.main = self
+	add_child(shud)
+
+	# the walls' collision is in the physics space after one physics frame
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	covers.scan(world.get_children(), ksar_center, 48.0)
+	print("[shooter] covers %d points, %d ms" % [covers.points.size(), Time.get_ticks_msec() - t0])
+	ready_for_play = true
+	if args.has("demo"):
+		demo = ShooterDemo.new()
+		demo.main = self
+		add_child(demo)
+
+
+func _ground(p: Vector3) -> Vector3:
+	return Vector3(p.x, terrain.height(p.x, p.z), p.z)
+
+
+func alive_raiders() -> int:
+	var c := 0
+	for r in raiders:
+		if is_instance_valid(r) and not r.dead:
+			c += 1
+	return c
+
+
+## Sky3D (TokisanGames, MIT, addons/sky_3d): atmospheric-scattering sky,
+## sun and moon at the real solar position over the Adrar, and its volumetric
+## cumulus, in place of the painted sky, DayNight and PaintClouds. The
+## journey's Environment (dust haze, volumetric fog, SSAO, SSIL) is kept; only
+## its sky and sun are handed to Sky3D. Time frozen at `t` of the day.
+func _sky3d(t: float) -> void:
+	for c in get_children():
+		if c is WorldEnvironment:
+			remove_child(c)
+			c.free()
+	var shadow := sun
+	var s := Sky3D.new()
+	s.name = "Sky3D"
+	add_child(s)
+	env.sky = s.environment.sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 0.75
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_white = 6.0
+	env.fog_light_color = Color(0.86, 0.74, 0.6)
+	env.fog_sun_scatter = 0.3
+	s.environment = env
+	s.fog_enabled = false
+	s.game_time_enabled = false
+	s.editor_time_enabled = false
+	s.tod.latitude = deg_to_rad(20.5)
+	s.tod.longitude = deg_to_rad(-11.6)
+	s.tod.utc = 0.0
+	s.tod.month = 3
+	s.tod.day = 15
+	s.current_time = t * 24.0
+	# Sahel dry-season sky: dusty (more turbidity and Mie haze), sparse cumulus
+	s.sky.atm_turbidity = 0.008
+	s.sky.atm_mie = 0.085
+	s.sky.atm_horizon_light_tint = Color(0.95, 0.78, 0.6)
+	s.sky.cumulus_coverage = 0.3
+	s.sky.cirrus_coverage = 0.35
+	s.camera_exposure = 0.8
+	# hard desert sun over a soft sky fill
+	s.sun_energy = 3.2
+	env.ambient_light_sky_contribution = 0.55
+	env.adjustment_saturation = 1.08
+	sun = s.sun
+	sun.shadow_enabled = true
+	sun.shadow_blur = shadow.shadow_blur
+	sun.light_angular_distance = shadow.light_angular_distance
+	sun.directional_shadow_mode = shadow.directional_shadow_mode
+	sun.directional_shadow_max_distance = shadow.directional_shadow_max_distance
+	shadow.free()
+
+
+## The ruins only: the abandoned ksar (houses, walls, dry well) and the
+## fortress on its mesa behind it, from the journey's own builders.
+func _build_ksar() -> void:
+	var k0: Dictionary = terrain.layout["ksars"][0]
+	ksar_center = Vector3(float(k0["center"][0]), float(k0["ground"]), float(k0["center"][1]))
+	world.terrain = terrain
+	world._rng.seed = 1979
+	world._materials()
+	if realistic:
+		PbrMaterials.apply_to_world(world._mats)
+	world._ksar_from(k0)
+	world._citadel(Vector3(ksar_center.x, 0.0, ksar_center.z + 44.0))
+	_build_camp()
+	if realistic:
+		PbrMaterials.apply_late(world._mats, world)
+	world._commit()
+
+
+## The raiders' camp on the open sand north of the ksar: broken mud-brick
+## walls (chest-high, the cover lines) and stacks of crates, built with the
+## journey's own mud-brick block so they match the ruins.
+const CAMP_WALLS := [
+	# dx, dz, length, height, yaw  (relative to the ksar centre; north is -z)
+	[-2.0, -34.5, 4.2, 1.1, 0.0], [10.5, -34.0, 3.8, 1.12, 0.08], [-13.0, -33.0, 3.2, 1.2, -0.15],
+	[4.0, -28.0, 3.4, 1.15, -0.05], [-9.0, -27.5, 3.0, 1.18, 0.1], [15.5, -28.5, 2.6, 1.6, 0.3],
+	[-12.0, -22.5, 4.2, 1.15, 0.0], [-1.5, -22.3, 4.4, 1.2, 0.04], [9.5, -22.6, 4.2, 1.1, -0.06],
+]
+const CAMP_CRATES := [[17.0, -22.8], [18.1, -22.5], [17.5, -22.7, 1], [-6.5, -30.5], [-6.0, -31.4], [21.0, -27.0]]
+
+
+func _build_camp() -> void:
+	var c := ksar_center
+	for w in CAMP_WALLS:
+		var p := Vector3(c.x + w[0], 0.0, c.z + w[1])
+		var g := terrain.height(p.x, p.z)
+		world._mud_block(Vector3(p.x, g, p.z), Vector3(w[2], w[3], 0.8), w[4], g, Color(0.98, 0.94, 0.9), 0.22, "rock", 0.45, "mud", 0.0)
+		# fallen bricks at its foot
+		for k in 3:
+			var o := Vector3(world._rng.randf_range(-1, 1) * w[2] * 0.5, 0, world._rng.randf_range(-1.2, 1.2))
+			var q := p + Basis(Vector3.UP, w[4]) * o
+			world._box("mud", Vector3(q.x, terrain.height(q.x, q.z) + 0.1, q.z), Vector3(0.45, 0.22, 0.3), world._rng.randf() * PI, Color(0.95, 0.9, 0.86))
+	for cr in CAMP_CRATES:
+		var p := Vector3(c.x + cr[0], 0.0, c.z + cr[1])
+		var g := terrain.height(p.x, p.z)
+		var up: float = 0.8 if cr.size() > 2 else 0.0
+		world._box("wood", Vector3(p.x, g + 0.38 + up, p.z), Vector3(0.8, 0.8, 0.8), world._rng.randf_range(-0.3, 0.3), Color(0.5, 0.33, 0.18), "rock", g)
+
+
+## JourneyTerrain.build, limited to the arena: 1 m chunks near the ksar,
+## 4 m chunks out to the haze, the heightmap collision whole (cheap).
+func _build_local_terrain() -> void:
+	var t := terrain
+	var c := Vector3(-36, 0, 175)
+	var root := Node3D.new()
+	root.name = "Dunes"
+	t.add_child(root)
+	t.mesh_root = root
+	var normals := t._normals()
+	var chunks := int(ceil(float(t.n - 1) / JourneyTerrain.CHUNK))
+	for cj in chunks:
+		for ci in chunks:
+			var i0 := ci * JourneyTerrain.CHUNK
+			var j0 := cj * JourneyTerrain.CHUNK
+			var centre := Vector3(-t.half + (i0 + JourneyTerrain.CHUNK * 0.5) * t.cell, 0, -t.half + (j0 + JourneyTerrain.CHUNK * 0.5) * t.cell)
+			var d := Vector2(centre.x - c.x, centre.z - c.z).length()
+			if d > 520.0:
+				continue
+			var mi := MeshInstance3D.new()
+			mi.mesh = t._chunk_mesh(i0, j0, 1 if d < ARENA_R else 4, normals)
+			mi.material_override = ground_mat
+			root.add_child(mi)
+	sand_mat.set_shader_parameter("terrain_span", 0.0)
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.add_to_group("sand")
+	var shape := CollisionShape3D.new()
+	var hm := HeightMapShape3D.new()
+	hm.map_width = t.n
+	hm.map_depth = t.n
+	hm.map_data = t.heights
+	shape.shape = hm
+	shape.scale = Vector3(t.cell, 1.0, t.cell)
+	body.add_child(shape)
+	t.add_child(body)
+	t.collision_body = body
+	var img := Image.create_from_data(t.n, t.n, false, Image.FORMAT_RF, t.heights.to_byte_array())
+	t.height_texture = ImageTexture.create_from_image(img)
+	RenderingServer.global_shader_parameter_set("terrain_height", t.height_texture)
+	RenderingServer.global_shader_parameter_set("terrain_rect", Vector4(-t.half, -t.half, t.size, float(t.n)))
+
+
+func _process(_delta: float) -> void:
+	if cam == null:
+		return
+	if day_night:
+		day_night.follow(cam.camera)

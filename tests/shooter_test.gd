@@ -1,0 +1,219 @@
+extends Node
+## Shooter proof-of-concept checks (headless):
+##   godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn
+## Arena and cover generation, the rifle stance (muzzle on the aim, hands on
+## the gun), taking cover (snap, gap, low/high, wall ends), exposure behind a
+## low wall, damage rules, the raiders' cover AI, and the scripted fight.
+
+var passed := 0
+var failed := 0
+var s: Node
+
+
+func _check(label: String, ok: bool, detail: String = "") -> void:
+	if ok:
+		passed += 1
+		print("PASS ", label, ("  (" + detail + ")") if detail != "" else "")
+	else:
+		failed += 1
+		print("FAIL ", label, ("  (" + detail + ")") if detail != "" else "")
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().physics_frame
+
+
+func _ready() -> void:
+	s = (load("res://game/shooter/shooter.tscn") as PackedScene).instantiate()
+	add_child(s)
+	var waited := 0
+	while s.get("ready_for_play") != true:
+		await get_tree().process_frame
+		waited += 1
+		if waited > 600:
+			print("FAIL the arena never became ready")
+			get_tree().quit(1)
+			return
+	await _frames(5)
+	_arena()
+	await _stance()
+	await _cover()
+	await _damage()
+	await _ai()
+	s.queue_free()
+	await _frames(3)
+	await _demo()
+	print("\nshooter: %d passed, %d failed" % [passed, failed])
+	get_tree().quit(0 if failed == 0 else 1)
+
+
+func _arena() -> void:
+	var pts: Array = s.covers.points
+	_check("cover points generated along the walls", pts.size() > 120, "%d" % pts.size())
+	var low := 0
+	var high := 0
+	var camp := 0
+	for p in pts:
+		if s.covers.is_low(p):
+			low += 1
+		else:
+			high += 1
+		var d: Vector3 = p["pos"] - s.ksar_center
+		if d.z < -20.0:
+			camp += 1
+	_check("both low and high cover exist", low > 10 and high > 10, "low %d high %d" % [low, high])
+	_check("the camp walls give cover", camp >= 20, "%d" % camp)
+	var bad := 0
+	for p in pts:
+		var gy: float = s.terrain.height(p["pos"].x, p["pos"].z)
+		if absf(p["pos"].y - gy) > 0.05:
+			bad += 1
+	_check("cover points sit on the sand", bad == 0, "%d off" % bad)
+
+
+func _stance() -> void:
+	var h: ShooterHero = s.hero
+	for r in s.raiders:
+		r.set_physics_process(false)
+	h.autopilot = true
+	h.ctl["aim"] = true
+	await _frames(40)
+	var aim: Vector3 = s.cam.aim_point
+	var mz := h.rifle.muzzle.global_position
+	var fwd := h.rifle.forward()
+	var ang := rad_to_deg(fwd.angle_to((aim - mz).normalized()))
+	# AGLS's aim-sweep frame holds the barrel a little low and right of the
+	# line; rounds go from the muzzle to the crosshair regardless
+	_check("shouldered (AGLS aim sweep): the muzzle points near the crosshair", ang < 20.0, "%.2f deg" % ang)
+	var sk := h.model.skel
+	var rh := h.hands.solved_hand   # the pose inside the modifier pass
+	var on_socket := (h.rifle.global_transform.origin - rh).length()
+	_check("the AK sits on AGLS's hand_RifleSocket", absf(on_socket - h.hands.socket.origin.length()) < 0.03, "%.3f m" % on_socket)
+	# the left wrist on the weapon: near its bore line, ahead of the grip
+	var o := h.rifle.global_position
+	var ax := h.rifle.forward()
+	var lw := h.hands.solved_left - o
+	var along := lw.dot(ax)
+	var off := (lw - ax * along).length()
+	_check("left hand on the weapon (ALS hand IK on ik_hand_l)", off < 0.15 and along > -0.05 and along < 0.55, "%.2f m off the bore, %.2f m ahead" % [off, along])
+	var sweep := remap(clampf(h.layer.aiming_angle().y, -90, 90), -90, 90, 1, 0)
+	_check("aim sweep time from the pitch (AGLS UpdateAimingValues)", sweep > 0.0 and sweep < 1.0, "%.2f" % sweep)
+	h.ctl["aim"] = false
+	await _frames(30)
+	var aim2: Vector3 = s.cam.aim_point
+	var off_line := rad_to_deg(h.rifle.forward().angle_to((aim2 - h.rifle.muzzle.global_position).normalized()))
+	_check("ready (AGLS rifle pose): the gun comes off the line", off_line > 20.0, "%.1f deg off the crosshair" % off_line)
+
+
+func _cover() -> void:
+	var h: ShooterHero = s.hero
+	# the first camp wall, from its north side
+	var w: Array = s.CAMP_WALLS[0]
+	var wall: Vector3 = s.ksar_center + Vector3(w[0], 0, w[1])
+	h.global_position = Vector3(wall.x, s.terrain.height(wall.x, wall.z - 0.8) + 0.1, wall.z - 0.8)
+	h.velocity = Vector3.ZERO
+	s.cam.yaw = PI
+	await _frames(10)
+	h.ctl["move"] = Vector2(0, 1)
+	h.ctl["cover"] = true
+	await _frames(2)
+	h.ctl["cover"] = false
+	h.ctl["move"] = Vector2.ZERO
+	await _frames(30)
+	_check("takes cover at the wall", h.state == "COVER", h.state)
+	_check("a chest-high wall reads as low cover", h.cover_low)
+	var gap := (wall.z - 0.4) - h.global_position.z
+	_check("held against the wall at the capsule radius (AGLS MoveCharToWall)", absf(gap - ShooterHero.RADIUS) < 0.12, "%.2f m" % gap)
+	var facing := (-h.global_basis.z).dot(Vector3(0, 0, 1))
+	_check("faces the wall", facing > 0.9, "%.2f" % facing)
+	await _frames(30)
+	_check("crouched behind it (AGLS cover clip)", h._crouch > 0.5 and h.model.clip_override.begins_with("agls_cover/MM_Cover_Crouch"), h.model.clip_override)
+	var spot := h.global_position + Vector3(0, 0, 14)
+	spot.y = s.terrain.height(spot.x, spot.z)
+	_check("hidden from the far side while crouched", not h.is_exposed_to(spot + Vector3.UP * 1.5))
+	h.ctl["aim"] = true
+	await _frames(30)
+	_check("pops up to aim over it", h.is_exposed_to(spot + Vector3.UP * 1.5) and h._crouch < 0.5)
+	h.ctl["aim"] = false
+	# slide along to the wall's end: it stops there, still in cover
+	h.ctl["move"] = Vector2(1, 0)
+	await _frames(150)
+	h.ctl["move"] = Vector2.ZERO
+	await _frames(5)
+	var off := absf(h.global_position.x - wall.x)
+	_check("stops at the wall's end (AGLS CheckCanStartMove)", h.state == "COVER" and off < float(w[2]) * 0.5 + 0.25, "edge %d, %.2f m from centre" % [h.cover_edge, off])
+	# pushing away from the wall leaves cover
+	h.ctl["move"] = Vector2(0, -1)
+	await _frames(20)
+	h.ctl["move"] = Vector2.ZERO
+	_check("pulling away leaves cover", h.state == "MOVE", h.state)
+
+
+func _damage() -> void:
+	var r: Raider = s.raiders[0]
+	var from := r.global_position + Vector3(0, 1.3, -10)
+	r.take_hit(ShooterHero.DAMAGE, from, r.global_position + Vector3.UP, Vector3.BACK)
+	_check("a hit plays an AGLS hit reaction", r._react_clip.begins_with("agls_react/AGLS_HitReaction"), r._react_clip)
+	r.take_hit(ShooterHero.DAMAGE, from, r.global_position + Vector3.UP, Vector3.BACK)
+	_check("two body hits do not kill", not r.dead, "%.0f hp" % r.health)
+	r.take_hit(ShooterHero.DAMAGE, from, r.global_position + Vector3.UP, Vector3.BACK)
+	_check("the third does", r.dead)
+	var r2: Raider = s.raiders[1]
+	r2.take_hit(ShooterHero.HEAD_DAMAGE, from, r2.global_position + Vector3.UP * 1.6, Vector3.BACK, true)
+	_check("a headshot kills, with AGLS's head death", r2.dead and r2._death_clip == Raider.HEAD_DEATH)
+	await _frames(2)
+	_check("dead raiders stop bullets no more", r.collision_layer == 0 and r2.collision_layer == 0)
+
+
+func _ai() -> void:
+	var h: ShooterHero = s.hero
+	h.global_position = s.ksar_center + Vector3(3, 0, -36)
+	h.global_position.y = s.terrain.height(h.global_position.x, h.global_position.z) + 0.1
+	var alive: Array = []
+	for r in s.raiders:
+		if not r.dead:
+			r.set_physics_process(true)
+			alive.append(r)
+	alive[0].alert()
+	alive[0]._alert_all()
+	await _frames(30 * 9)
+	var in_cover := 0
+	var claimed := {}
+	var dup := false
+	for r in alive:
+		if r.reached_cover:
+			in_cover += 1
+		if not r.cover.is_empty():
+			var key := str(r.cover["pos"])
+			if claimed.has(key):
+				dup = true
+			claimed[key] = true
+	_check("raiders reach cover within 9 s", in_cover >= alive.size() - 1, "%d of %d" % [in_cover, alive.size()])
+	_check("no two raiders share a cover point", not dup)
+	var protected := 0
+	for r in alive:
+		if r.state in ["COVER", "PEEK"] and r._cover_protects():
+			protected += 1
+	_check("their covers protect them from the hero", protected >= 3, "%d" % protected)
+
+
+func _demo() -> void:
+	var d := (load("res://game/shooter/shooter.tscn") as PackedScene).instantiate()
+	# the demo flag comes from the command line; set it up by hand here
+	add_child(d)
+	while d.get("ready_for_play") != true:
+		await get_tree().process_frame
+	d.hero.autopilot = true
+	var demo := ShooterDemo.new()
+	demo.main = d
+	d.add_child(demo)
+	var t := 0
+	# past the demo's own 95 s timeout, in physics frames (60 Hz, not 30)
+	while not demo.finished and t < Engine.physics_ticks_per_second * 100:
+		await get_tree().physics_frame
+		t += 1
+	var sm: Dictionary = demo.summary
+	_check("the scripted fight clears the camp", sm.get("result", "") == "cleared", JSON.stringify(sm))
+	_check("from cover (two walls)", int(sm.get("covers", 0)) >= 2)
+	_check("the boy survives it", float(sm.get("health", 0)) > 0.0)

@@ -1,0 +1,105 @@
+class_name ShooterHud
+extends CanvasLayer
+## Crosshair (opens with the spread), hit marker (red on a kill), ammo and
+## reserve, a red edge when hurt, raiders left, a line of text for events.
+
+var hero: ShooterHero
+var main: Node
+var _canvas: Control
+var _marker := 0.0
+var _marker_kill := false
+var _hurt := 0.0
+var _msg := ""
+var _msg_t := 0.0
+var _msg_col := Color.WHITE
+var _font: Font
+
+
+func _ready() -> void:
+	_canvas = Control.new()
+	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.draw.connect(_draw_hud)
+	add_child(_canvas)
+	_font = ThemeDB.fallback_font
+	hero.shot.connect(func(hit: bool, killed: bool, head: bool) -> void:
+		if hit:
+			_marker = 0.22
+			_marker_kill = killed
+		if killed:
+			announce("HEADSHOT" if head else "RAIDER DOWN", Color(1.0, 0.82, 0.55)))
+	hero.hurt.connect(func(_a: float) -> void: _hurt = minf(1.0, _hurt + 0.35))
+	hero.died.connect(func() -> void: announce("YOU DIED", Color(0.9, 0.25, 0.2), 99.0))
+
+
+func announce(text: String, col: Color = Color.WHITE, secs: float = 1.8) -> void:
+	_msg = text
+	_msg_t = secs
+	_msg_col = col
+
+
+func _process(delta: float) -> void:
+	_marker = maxf(0.0, _marker - delta)
+	_hurt = maxf(0.0, _hurt - delta * 0.8)
+	_msg_t = maxf(0.0, _msg_t - delta)
+	_canvas.queue_redraw()
+
+
+func _draw_hud() -> void:
+	var c := _canvas
+	var sz := c.size
+	var mid := sz * 0.5
+	# hurt: red at the edges
+	var hp := 1.0 - hero.health / 100.0
+	var red := clampf(maxf(_hurt, hp * 0.6), 0.0, 1.0)
+	if red > 0.02:
+		for i in 6:
+			var w := 18.0 + i * 16.0
+			var a := red * 0.13 * (1.0 - i / 6.0)
+			var col := Color(0.6, 0.02, 0.0, a)
+			c.draw_rect(Rect2(0, 0, sz.x, w), col)
+			c.draw_rect(Rect2(0, sz.y - w, sz.x, w), col)
+			c.draw_rect(Rect2(0, 0, w, sz.y), col)
+			c.draw_rect(Rect2(sz.x - w, 0, w, sz.y), col)
+	if not hero.dead:
+		# crosshair
+		var aim := hero.aim_w
+		var gap := lerpf(22.0, 7.0, aim) + hero._spread * 14.0
+		var ln := 8.0
+		var cc := Color(1, 1, 1, lerpf(0.45, 0.95, aim))
+		var sh := Color(0, 0, 0, 0.5 * cc.a)
+		for d in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			c.draw_line(mid + d * gap + Vector2(1, 1), mid + d * (gap + ln) + Vector2(1, 1), sh, 2.0)
+			c.draw_line(mid + d * gap, mid + d * (gap + ln), cc, 2.0)
+		c.draw_circle(mid, 1.6, cc)
+		if _marker > 0.0:
+			var mc := Color(0.95, 0.2, 0.15) if _marker_kill else Color(1, 1, 1)
+			mc.a = clampf(_marker / 0.22, 0.0, 1.0)
+			var r0 := 9.0
+			var r1 := 17.0
+			for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+				var n := (d as Vector2).normalized()
+				c.draw_line(mid + n * r0, mid + n * r1, mc, 2.5)
+	# ammo, bottom right
+	var ammo_txt := "%d" % hero.ammo
+	var res_txt := "/ %d" % hero.reserve
+	var base := Vector2(sz.x - 60, sz.y - 44)
+	c.draw_string(_font, base + Vector2(-110, 0), ammo_txt, HORIZONTAL_ALIGNMENT_RIGHT, 90, 40, Color(1, 0.96, 0.9))
+	c.draw_string(_font, base + Vector2(-14, 0), res_txt, HORIZONTAL_ALIGNMENT_LEFT, 90, 20, Color(0.85, 0.8, 0.74, 0.85))
+	if hero._reload_t >= 0.0:
+		c.draw_string(_font, base + Vector2(-150, -44), "RELOADING", HORIZONTAL_ALIGNMENT_RIGHT, 200, 16, Color(1, 0.85, 0.55))
+	# health bar, bottom left
+	var hb := Rect2(40, sz.y - 54, 220, 10)
+	c.draw_rect(hb.grow(2), Color(0, 0, 0, 0.45))
+	c.draw_rect(Rect2(hb.position, Vector2(hb.size.x * clampf(hero.health / 100.0, 0, 1), hb.size.y)), Color(0.95, 0.9, 0.82))
+	if hero.state == "COVER":
+		c.draw_string(_font, Vector2(40, sz.y - 66), "IN COVER" + (" · LOW" if hero.cover_low else " · HIGH"), HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.9, 0.86, 0.8, 0.8))
+	# raiders left, top
+	if main and main.has_method("alive_raiders"):
+		var left: int = main.alive_raiders()
+		c.draw_string(_font, Vector2(0, 46), "RAIDERS  %d" % left, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 18, Color(1, 0.95, 0.88, 0.85))
+	if _msg_t > 0.0:
+		var a := clampf(_msg_t * 3.0, 0.0, 1.0)
+		var col := Color(_msg_col, a)
+		c.draw_string(_font, Vector2(2, mid.y + 92), _msg, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 30, Color(0, 0, 0, a * 0.5))
+		c.draw_string(_font, Vector2(0, mid.y + 90), _msg, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 30, col)

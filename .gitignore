@@ -10,3 +10,7 @@ tools/garment/*.blend1
 tools/garment/__pycache__/
 tools/__pycache__/
 tools/blender/__pycache__/
+
+# AGLS content (paid Patreon / ALS): rebuilt locally by tools/agls/build.py, never committed
+game/art/third_party/agls/*
+!game/art/third_party/agls/CREDITS.md
