@@ -72,12 +72,22 @@ then run `tools/vitruvian/build_man.py` (numpy, scipy, opencv, OpenEXR) and
 ```
 godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 30/30
 godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn     # 27/27
-godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 301 cm with matching (268 with -- mm=off)
+godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 290 cm with matching (268 with -- mm=off)
 godot --headless --path . --fixed-fps 30 res://tools/loco_probe.tscn     # every motion-matching pick, logged
 ```
 
 Videos/stills need a display (xvfb-run), Movie Maker at about 0.6 fps:
 `tools/climb_reel.tscn` (video), `tools/climb_probe.tscn` (stills to /tmp).
+
+## AGLS study (2026-12-10)
+
+What AGLS's AnimBP, rifle overlay and IK layer actually do (decoded node
+settings) is in AGENT_HANDOFF.md §4b. Applied:
+- the rifle's running/sprinting arm cycles, synced to the feet;
+- the secondary (breathing) motion;
+- Orientation Warping with AGLS's settings;
+- foot locking from the clips' foot-speed curves;
+- AGLS's motion-matching constants.
 
 ## Owner's latest ask (2026-12-10)
 

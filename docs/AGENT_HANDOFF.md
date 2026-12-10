@@ -162,19 +162,26 @@ code drive it unchanged.
 - Offset Root Bone, both halves:
   - Rotation: the visual root keeps its yaw while the capsule turns, the
     clip's root rotation turns it, and it springs back to the capsule
-    (half-life 0.15 s, cap 135 deg). Applied as `AglsMan.rotation.y`.
+    (half-life 0.1 s, AGLS; cap 135 deg). Applied as `AglsMan.rotation.y`.
+    On a ~180 deg reversal the hero's capsule turns the way the playing
+    clip turns (`upcoming_yaw`), else the body ended 90 deg off.
   - Translation: the clip's root motion moves the body, springing back to
-    the capsule (half-life 0.2 s, cap 0.45 m; 0.15 m while aiming).
+    the capsule (half-life 0.3 s moving / 0.1 s stopped, AGLS; cap 0.45 m,
+    0.15 m while aiming).
     `_clamp_offset` stops it a body's width short of walls (it went into
     the cover wall and lost the scripted fight). It's exposed as `mm_offset`,
     and the owner adds it to model.position: the man must not write its own
     position, because climbing reads `model.position` back (that broke the
     hang IK: 440 frames in walls).
 - Play rate: loops, gait transitions and pivots play at capsule speed /
-  the clip's root speed at that moment, clamped to 0.8-1.2.
+  the clip's root speed at that moment, clamped to 0.85-1.15 (AGLS).
+- Orientation Warping (`AglsOrientationWarp`, right after BoyInertia):
+  AGLS's settings (§4b). The model feeds it the clip's root direction
+  against the capsule's velocity; `-- warp=off` disables it.
 - Foot locking: while matching, `BoyFootPlant.contact_curve` comes from the
-  clip's own `contact_l/contact_r` curves instead of foot height. The height
-  test locked a foot for single frames during starts (the 57 cm pop).
+  clip's FootSpeed_L/R curves (planted under 60 cm/s, released over 90:
+  AGLS FootPlacement's threshold), else from foot height. (A first version
+  used contact_l/r, which are 0 in the loops: locking was off there.)
 - Debug: `tools/loco_probe.tscn -- trace=a-b` (per frame), `-- explain`
   (best candidates per clip, trajectory and pose costs apart).
   `anim_audit -- mm=off` audits without matching; `-- mmpos=off` audits
@@ -262,10 +269,73 @@ channels become anim curves. `to_gltf.py` writes the `.glb` plus
 montages. Bone names match case-insensitively; a past bug dropped
 `UpperArm_L`-style tracks and left 48 clips in T-pose.
 
+## 4b. What AGLS actually does (study, 2026-12-10)
+
+Read straight out of the AGLS assets with `tools/agls/upkg.py` (node
+properties decoded from the AnimGraphNode exports; a helper like
+`scratch/nodes.py` is a dozen lines over `read_tags`). Use this before
+guessing.
+
+**Where the logic is.**
+- `Plugins/HelpfulFunctions/.../AGLS_AI_AnimInstanceBase.cpp` is the
+  player AnimBP's logic rewritten in C++ for the AI. It's the most
+  readable source for overlay poses, layering, foot IK, root offset,
+  motion-matching blend/interrupt, steering, orientation-warping input.
+- `CharacterAssets/MannequinSkeleton/AGLS_PlayerAnimBP.uasset` (main
+  graph), `SeparatedGraphs/States/ALS_OverlayState_Rifle.uasset` (rifle
+  overlay), `SeparatedGraphs/SkeletalControl/AGLS_PlayerDefaultIK_Layer.uasset`
+  (hands/feet IK).
+- `Blueprints/WeaponsSystem/GunsDefinition/RifleDefinition_AK47.uasset`
+  (per-gun data: OverlayPosesPart01 = ALS_Props_Rifle_AK-47_Poses).
+
+**Locomotion (player AnimBP).**
+- MotionMatching node: HermiteCubic blend, PlayRate 0.85-1.15.
+  Blend time 0.45 s (AI core Get_MMBlendTime). Interrupt only on
+  moving/state/gait/stance change.
+- OffsetRootBone: RotationHalfLife 0.1. Translation: interpolate,
+  half-life 0.3 moving / 0.1 stopped (AI core).
+- OrientationWarping: Graph mode, MaxRootMotionDeltaToCompensate 60 deg,
+  LocomotionAngleDeltaThreshold 135, RotationInterpSpeed 8, spine
+  bones spine_01..03. Input: lerp(last velocity, near-future velocity)
+  by angular speed. Clips carry an Enable_OrientationWarping curve (1).
+- Steering (x3), StrideWarping (x2, marked experimental), DeadBlending
+  (ExtrapolationHalfLife 0.5), FootPlacement (plant speed threshold
+  20-60 cm/s, unplant radius 20-40 cm, PivotAroundBall/LockRotation).
+- Foot curves in the MM clips: FootSpeed_L/R (cm/s; some clips name
+  them footspeed_l/r) are reliable. contact_l/r are not (all 0 in the
+  loops, all 1 in some stops). FootLock_L/R are 0.
+
+**Rifle (overlay + IK layer).**
+- Poses: the gun's OverlayPosesPart01 (AK: ALS_Props_Rifle_AK-47_Poses).
+  Frames: 0 relaxed, 2 ready, 4 aim (Enable_SpineRotation=1), 6/7/8
+  crouched, 11 one-handed (Enable_HandIK_L=0).
+  Layering_Arm_R_Add 0.4 (AK) / 0.5 (generic): the right arm keeps
+  40-50 % of the locomotion's arm motion. Layering_Arm_*_LS 0 when
+  aiming (mesh-space arms).
+- Moving: ALS_Props_Rifle_Run_F_Arms (0.8 s) / Sprint_F_Arms (0.6 s) are
+  played in the Locomotion sync group (AlwaysFollower). They are
+  AAT_RotationOffsetMeshSpace additives (ref frame 0) with Left/Right
+  sync markers (run 0.036/0.433, sprint 0.054/0.354). ik_hand_gun moves
+  ~10 cm (run) / ~31 cm (sprint) through the cycle.
+- ALS_N_SecondaryMotion (2.6 s, local-space additive, SecondaryMotion
+  group), alphas 0.22-0.5. Breathing and shoulder sway: clavicles and
+  upper arms up to 12 deg, spine_02 7, head 6.
+- IK layer: CopyBone ik_hand_gun -> VB RHS_ik_hand_gun / VB LHS_ik_hand_gun
+  (curve Set_VB_ToSource). TwoBoneIK hand_l -> VB RHS_ik_hand_l and
+  hand_r -> VB LHS_ik_hand_r (bone space, rotation from effector, alphas
+  SetAlphaHandIK_L/R). So in AGLS the gun rides the right hand, and each
+  hand holds the other's relative placement from the pose. A FABRIK
+  spine_01 -> hand_l ("Retargeting to UE5, better hands position").
+- The owner asked for the stock anchored on the chest with the front
+  steered by the hands (2026-12-10). That's what `_shouldered` does: the
+  AGLS motion above (arm cycles, arm sway) drives the front, and the
+  stock stays on the chest.
+
 ## 5. What is still bad (be honest with the owner about these)
 
 1. **Locomotion: motion matching is in (§4a), tuned once against the audit.**
-   anim_audit (`mm=off` -> on): body-sum 268.8 -> 301.3 cm.
+   anim_audit (`mm=off` -> on): body-sum 268.8 -> 290.2 cm (2026-12-10,
+   after §4b's changes; run segment 19.5 -> 14.7, better than the loops).
    - Better with matching: cover in/out (pop 15.6 -> 2.3), aim in/out slide
      (14.2 -> 1.3).
    - Worse: run start pop (19.5 -> 29.1: real start clips instead of a loop),
@@ -295,6 +365,13 @@ montages. Bone names match case-insensitively; a past bug dropped
      - Result: wrists on the gun 0.0 cm in every probe step (probe `HANDS`
        lines). Before, the gun hung off the right hand and swung with it.
      - The demo fight clears in 20.6 s, 26 shots (was 37.6 s, 46 shots).
+   - Gun motion (2026-12-10, from §4b): running/sprinting, AGLS's
+     Run_F_Arms / Sprint_F_Arms cycle moves the gun's front (`_arm_motion`,
+     phase snapped to the feet at each plant by the sync markers: foot
+     speed < 60 cm/s marks a plant). Walking, the right arm's overlay sway
+     (`_walk_sway`, around its 0.45 s average). ALS_N_SecondaryMotion at
+     0.35 over the torso (`_secondary`). The right hand lets go of the gun
+     by the sling weight (it used to be yanked to the back on every roll).
    - `chest_straighten` (6 deg over Spine/Chest/UpperChest, HANDS phase): the
      owner asked for a straighter chest. Not aiming, the gun keeps AGLS's
      angle (the ready test needs > 20 deg off the line; it's 20.6).
@@ -365,6 +442,7 @@ The commits on `shooter-realism`, newest first:
 
 | Commit | What it did |
 | --- | --- |
+| 345a7a2 | AGLS study applied: rifle arm cycles + secondary motion, orientation warping, foot-speed locking, AGLS MM constants |
 | (this) | Motion matching tuning: real facing goal, simulated trajectory, Offset Root Bone translation (wall-clamped), clip contact curves for foot locking, raider goals |
 | 4f683b1 | AGLS motion matching port; build scripts write the BoneMap imports |
 | 47de4da | AGLS layering port |
