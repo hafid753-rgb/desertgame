@@ -15,7 +15,11 @@ things stand and what to do next.
   drop to ledge, let go), traversal (hurdle, vault, mantle) and rolls,
   ported from AGLS's C++/Blueprint logic (`game/shooter/agls_*.gd`).
 - Transitions polished: pose pops measured by `tools/anim_audit.tscn`,
-  566 cm -> 265 cm summed over 15 transitions.
+  566 cm -> 256 cm summed over 15 transitions.
+- AGLS extractor fix (ea8d82e): clips keying UpperArm_L/Thigh_R/Pelvis/Head
+  lost those tracks (case-sensitive match), so 48 clips (climb-up, vaults,
+  2 m mantle, hit reactions, injured set) had T-pose arms and legs. Rebuild
+  the AGLS assets with `tools/agls/build.py` to get the fix.
 
 Controls: WASD move, Shift sprint, mouse look, RMB aim, LMB fire, R reload, E cover,
 Space jump/climb/vault, Left Alt drop/let go, double-tap a direction to roll.
@@ -33,12 +37,12 @@ godot --headless --path . --import
 
 Without them the shooter scene has no rifle, cover or climbing clips.
 
-## Checks (all passing at 28c5377)
+## Checks (all passing at ea8d82e)
 
 ```
 godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 29/29
 godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn     # 27/27
-godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 265 cm
+godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 256 cm
 ```
 
 Videos/stills need a display (xvfb-run), Movie Maker at about 0.6 fps:
