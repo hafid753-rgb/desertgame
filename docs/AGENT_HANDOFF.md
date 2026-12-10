@@ -269,6 +269,25 @@ channels become anim curves. `to_gltf.py` writes the `.glb` plus
 montages. Bone names match case-insensitively; a past bug dropped
 `UpperArm_L`-style tracks and left 48 clips in T-pose.
 
+## 4a-bis. Rewrite spec (study, 2026-12-10, supersedes parts of 4b)
+
+**Read `docs/AGLS_GODOT_REWRITE_SPEC.md` first.** The owner wants AGLS rewritten
+for Godot (university project). That doc holds:
+- the full study: C++ plugin source, decoded chooser tables, Blueprint bytecode
+  via `tools/agls/study/kismet.py`, schemas, presets, curves;
+- the ranked list of mistakes in the current port;
+- a UE→Godot mapping;
+- a phased build plan.
+
+Key corrections to 4b and to the port:
+- the player preset is **Relaxed** (run 375 cm/s on the RelaxedRun databases);
+- database selection is **AllResults** (union of matching rows);
+- root rotation offset is **Accumulate + Steering**, and translation radius is **0**;
+- MM blend time is **0.5 s** (player);
+- the CMC friction model must be replicated.
+
+Study tools live in `tools/agls/study/`.
+
 ## 4b. What AGLS actually does (study, 2026-12-10)
 
 Read straight out of the AGLS assets with `tools/agls/upkg.py` (node
