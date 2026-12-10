@@ -204,11 +204,16 @@ func update_per_frame(old: Dictionary, axis: Vector2, input_lock := false, slope
 ## none means a free hang (overhang, a cliff edge's lip).
 func braced(cap: Transform3D) -> bool:
 	var into := -cap.basis.z
-	for side: float in [-0.12, 0.12]:
+	# feet on the wall if two of three traces (left, middle, right) find it:
+	# round an outer corner the hang sits ~10 cm past the edge, so one side
+	# misses, and requiring both made him free-hang there (dangling legs and
+	# the leg-swinging free-hang climb-up on a plain wall)
+	var hits := 0
+	for side: float in [-0.12, 0.0, 0.12]:
 		var p := cap.origin + Vector3.DOWN * 0.55 + AglsTrace.right_of(into) * side
-		if not tr.line(p, p + into * (CAP_RADIUS + 0.35))["hit"]:
-			return false
-	return true
+		if tr.line(p, p + into * (CAP_RADIUS + 0.35))["hit"]:
+			hits += 1
+	return hits >= 2
 
 
 # --- moves along the wall ----------------------------------------------------------
