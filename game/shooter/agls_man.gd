@@ -44,6 +44,10 @@ var contact: AglsContactIK
 ## AGLS motion matching (starts, stops, pivots, turns in place, loops) for
 ## standing idle/walk/run; null if agls_mm isn't built.
 var mm: AglsMotionMatching
+## The body's lead/lag on the capsule from the clip's root motion (parent
+## space). The owner adds it to model.position (ShooterHero, Raider); the
+## model doesn't write its own position, because climbing reads it back.
+var mm_offset := Vector3.ZERO
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
 var _running := false
 var _cur_dir := ""
@@ -67,8 +71,11 @@ func build(_data: Dictionary = {}) -> void:
 		if anim.has_animation(n):
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	_measure()
-	if AglsMotionMatching.available() and anim.has_animation_library("agls_mm"):
+	if AglsMotionMatching.available() and anim.has_animation_library("agls_mm") \
+			and not OS.get_cmdline_user_args().has("mm=off"):
 		mm = AglsMotionMatching.new()
+		if OS.get_cmdline_user_args().has("mmpos=off"):
+			mm.pos_max = 0.0
 		var d := AglsMotionMatching.db()
 		for n in d["clips"]:
 			var a := anim.get_animation(AglsMotionMatching.anim_key(n))
@@ -198,11 +205,15 @@ func animate(delta: float, info: Dictionary) -> void:
 		else:
 			_locomote(speed, sprinting, vel)
 	if mm and not anim_name.begins_with(AglsMotionMatching.LIB):
+		if _plant:
+			_plant.contact_curve = [-1.0, -1.0]
 		mm.clip = ""
 		mm.group = ""
 		mm.yaw_offset *= exp(-8.0 * delta)
+		mm.pos_offset *= exp(-8.0 * delta)
 	if mm:
 		rotation.y = mm.yaw_offset
+		mm_offset = (get_parent() as Node3D).global_basis.inverse() * mm.pos_offset if get_parent() is Node3D else Vector3.ZERO
 	var grounded := foot_plant and state == "MOVE" and clip_override == ""
 	if _plant:
 		if _plant.active and not grounded:
@@ -228,30 +239,67 @@ func _matched(delta: float, info: Dictionary) -> void:
 	var vel: Vector3 = info.get("vel", Vector3.ZERO)
 	var want: Vector3 = info.get("want_vel", vel)
 	var want_yaw: float = info.get("want_yaw", body.basis.get_euler().y)
+	var entering := not anim_name.begins_with(AglsMotionMatching.LIB)
+	mm.accel = float(info.get("accel", 0.0))
 	var r := mm.update(delta, body, vel, want, want_yaw, bool(info.get("aiming", false)))
+	_clamp_offset(body, bool(info.get("aiming", false)))
 	var name_: String = r["clip"]
 	if not anim.has_animation(name_):
 		return
 	var rate := 1.0
-	if mm.group.ends_with("_loop"):
-		var nat := AglsMotionMatching.clip_speed(mm.clip)
-		if nat > 0.3:
+	# moving clips play at the rate that matches the capsule's speed (the
+	# clip's own root speed at this moment; 0.8-1.2, AGLS's play rate range)
+	if mm.group.ends_with("_loop") or mm.group.ends_with("_gait") or mm.group.ends_with("_pivot"):
+		var nat := mm.local_speed()
+		if nat > 1.0:
 			rate = clampf(Vector2(vel.x, vel.z).length() / nat, 0.8, 1.2)
 	if r["jump"] or anim_name != name_:
 		anim_name = name_
 		anim.play(name_, 0.0)
 		anim.seek(float(r["time"]), true)
 		if inertia and use_inertia:
-			inertia.transition(0.1)
+			# a switch inside the matcher is quick; coming in from another
+			# state (cover, a roll, a landing) settles a little longer
+			inertia.transition(0.18 if entering else 0.1)
 	elif not anim.is_playing():
 		# a one-shot ran out (a stop): hold its last frame
 		anim.play(name_, 0.0)
 		anim.seek(anim.get_animation(name_).length, true)
 		rate = 0.0
 	anim.speed_scale = rate
+	mm.rate = rate
+	# AGLS's own foot contacts drive the foot locking (not the foot's height)
+	if _plant:
+		var fr := anim.current_animation_position * 30.0
+		var ck := AglsMotionMatching.LIB + mm.clip      # curves keep the full name
+		for i in 2:
+			var cn: String = ["contact_l", "contact_r"][i]
+			_plant.contact_curve[i] = AglsLibrary.curve_at(ck, cn, fr) if AglsLibrary.curves(ck).has(cn) else -1.0
 	# the matcher keeps its own clock in step with the player's
 	mm.time = anim.current_animation_position
 	_cur_dir = ""
+
+
+## The body may lead or trail the capsule (the clip's root motion), but not
+## into a wall: a ray from the capsule along the offset stops it a body's
+## width short. Aiming keeps it close, so the rifle is where the aim is.
+func _clamp_offset(body: Transform3D, aiming: bool) -> void:
+	var off := mm.pos_offset
+	var cap := 0.15 if aiming else AglsMotionMatching.POS_MAX
+	off = off.limit_length(cap)
+	var n := off.length()
+	if n > 0.01:
+		var from := body.origin + Vector3.UP * 1.0
+		var q := PhysicsRayQueryParameters3D.create(from, from + off / n * (n + 0.35))
+		q.collision_mask = 1
+		var par := get_parent()
+		if par is CollisionObject3D:
+			q.exclude = [(par as CollisionObject3D).get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			var room := maxf(0.0, from.distance_to(hit["position"]) - 0.35)
+			off = off.limit_length(room)
+	mm.pos_offset = off
 
 
 ## Walk/run/sprint: the AGLS loop nearest the travel direction (with

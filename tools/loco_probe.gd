@@ -12,6 +12,8 @@ var last := ""
 var worst_us := 0
 var sum_us := 0
 var n_search := 0
+## user arg trace=a-b: every frame between a and b seconds
+var _trace := Vector2(INF, INF)
 const SCRIPT := [
 	[1.5, Vector2.ZERO, false, "idle"],
 	[2.5, Vector2(0, 1), false, "start + run forward"],
@@ -27,6 +29,10 @@ const SCRIPT := [
 
 
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("trace="):
+			var p := a.trim_prefix("trace=").split("-")
+			_trace = Vector2(float(p[0]), float(p[1]))
 	s = (load("res://game/shooter/shooter.tscn") as PackedScene).instantiate()
 	add_child(s)
 	while s.get("ready_for_play") != true:
@@ -60,11 +66,15 @@ func _physics_process(delta: float) -> void:
 	var mm: AglsMotionMatching = h.model.mm
 	if mm == null:
 		return
+	mm.debug_explain = OS.get_cmdline_user_args().has("explain")
 	if mm.debug_us > 0:
 		n_search += 1
 		sum_us += mm.debug_us
 		worst_us = maxi(worst_us, mm.debug_us)
 		mm.debug_us = 0
+	if t >= _trace.x and t <= _trace.y:
+		print("   %5.2f %-10s %-34s t=%.2f yaw_off=%4.0f cap=%4.0f vis=%4.0f v=%.2f" % [t, mm.group, mm.clip.trim_prefix("MM_Neutral_"), mm.time,
+			rad_to_deg(mm.yaw_offset), rad_to_deg(h.rotation.y), rad_to_deg(h.rotation.y + mm.yaw_offset), Vector2(h.velocity.x, h.velocity.z).length()])
 	var key := mm.group + " " + mm.clip
 	if key != last:
 		last = key

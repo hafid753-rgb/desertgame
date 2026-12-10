@@ -31,8 +31,10 @@ const CONTINUE_BIAS := 0.85    # the current clip wins unless clearly worse
 const MIN_LEFT := 0.25         # s left in a one-shot clip to start in it
 const PRED_HALFLIFE := 0.27    # trajectory prediction (velocity)
 const FACE_HALFLIFE := 0.2     # trajectory prediction (facing)
-const ROOT_HALFLIFE := 0.25    # Offset Root Bone: rotation back to the capsule
+const ROOT_HALFLIFE := 0.15    # Offset Root Bone: rotation back to the capsule
 const ROOT_MAX := deg_to_rad(135.0)
+const POS_HALFLIFE := 0.2      # Offset Root Bone: translation back to the capsule
+const POS_MAX := 0.45          # m: furthest the body may lead or trail the capsule
 const RUN_AT := 2.6            # m/s: run databases above this desired speed
 const RUN_HYST := 0.3
 
@@ -42,13 +44,22 @@ var group := ""                 # database group playing
 var clip := ""                  # clip playing (library-less name)
 var time := 0.0                 # its time
 var yaw_offset := 0.0           # visual root yaw relative to the capsule (rad)
+var pos_offset := Vector3.ZERO  # visual root position relative to the capsule (world, m)
+var rate := 1.0                 # the player's speed scale (set by the model)
+var pos_max := POS_MAX
+## The owner's acceleration toward the desired velocity (m/s^2). Set: the
+## trajectory is predicted by simulating it, as UE's CharacterTrajectory
+## simulates the movement component; 0: Holden's spring instead.
+var accel := 0.0
 var running := false
 var debug_cost := 0.0
 var debug_us := 0             # last search's time (microseconds)
+var debug_explain := false    # print the best candidates on a database change
 var _since := INF
 var _hist: Array = []           # [{t, pos(world), yaw}] of the visual root
 var _clock := 0.0
 var _cap_yaw := NAN            # capsule yaw last frame
+var _cap_pos := Vector3.INF     # capsule position last frame
 var _gait_t := INF             # s since the gait changed
 
 
@@ -73,7 +84,8 @@ static func db() -> Dictionary:
 				"feat": f, "root": PackedFloat32Array(c["root"])}
 		var weights := {}
 		for s in j["schemas"]:
-			weights[s] = _weights(j["schemas"][s], chans, nf)
+			var sc: Dictionary = j["schemas"][s]
+			weights[s] = _weights(sc, chans, nf)
 		_db = {"nf": nf, "fps": float(j["fps"]), "scale": scale, "clips": clips, "groups": j["groups"],
 			"group_schema": j["group_schema"], "weights": weights}
 	return _db
@@ -90,10 +102,11 @@ static func _weights(s: Dictionary, chans: Dictionary, nf: int) -> PackedFloat32
 		var sw: float = (float(tw[k]) if k < tw.size() else 0.0) * traj
 		for d in 4:
 			w[k * 4 + d] = sw
+	var pose_k: float = s.get("pose_k", 1.0)
 	for d in chans["foot_pos"]:
-		w[int(d)] = 1.0
+		w[int(d)] = 1.0 * pose_k
 	for d in chans["foot_vel"]:
-		w[int(d)] = 0.3
+		w[int(d)] = 0.3 * pose_k
 	for d in chans["heading"]:
 		w[int(d)] = float(s["heading"])
 	return w
@@ -111,6 +124,16 @@ static func clip_speed(n: String) -> float:
 			s += Vector2(r[i], r[i + 1]).length()
 		c["speed"] = s / maxf(float(c["length"]), 0.01)
 	return c["speed"]
+
+
+## The playing clip's root speed around its current time (m/s).
+func local_speed() -> float:
+	if clip == "":
+		return 0.0
+	var c: Dictionary = db()["clips"][clip]
+	var m := _root_motion(c, maxf(time - 0.1, 0.0), minf(time + 0.1, float(c["length"])))
+	var span := minf(time + 0.1, float(c["length"])) - maxf(time - 0.1, 0.0)
+	return Vector2(m.x, m.y).length() / maxf(span, 0.01)
 
 
 static func available() -> bool:
@@ -141,32 +164,40 @@ func update(dt: float, body: Transform3D, vel: Vector3, want_vel: Vector3, want_
 	# turns (the clip's root rotation turns it instead)
 	if clip != "" and not is_nan(_cap_yaw):
 		yaw_offset -= angle_difference(_cap_yaw, cap_yaw)
+		var moved := body.origin - _cap_pos
+		moved.y = 0.0
+		if moved.length() < 1.0:     # not a teleport
+			pos_offset -= moved
 	_cap_yaw = cap_yaw
+	_cap_pos = body.origin
 	var vis_yaw := cap_yaw + yaw_offset
-	var vis := Transform3D(Basis(Vector3.UP, vis_yaw), body.origin)
-	_hist.append({"t": _clock, "pos": body.origin, "yaw": vis_yaw})
+	var vis := Transform3D(Basis(Vector3.UP, vis_yaw), body.origin + pos_offset)
+	_hist.append({"t": _clock, "pos": vis.origin, "yaw": vis_yaw})
 	while _hist.size() > 2 and _clock - float(_hist[1]["t"]) > 0.2:
 		_hist.pop_front()
 	# advance the clip and carry its root rotation
 	var jump := false
 	if clip != "":
 		var c: Dictionary = d["clips"][clip]
-		var t1 := time + dt
+		var t1 := time + dt * rate
 		var ended := false
+		if not c["loop"] and t1 >= float(c["length"]):
+			t1 = float(c["length"])
+			ended = true
+		var rm := _root_motion(c, time, t1)
+		# the clip's root translation, in the visual root's frame, moves the body
+		pos_offset += Basis(Vector3.UP, cap_yaw + yaw_offset) * Vector3(rm.x, 0.0, rm.y)
+		yaw_offset += rm.z
 		if c["loop"]:
-			yaw_offset += _root_yaw(c, time, t1)
 			t1 = fposmod(t1, float(c["length"]))
-		else:
-			if t1 >= float(c["length"]):
-				t1 = float(c["length"])
-				ended = true
-			yaw_offset += _root_yaw(c, time, t1)
 		time = t1
 		if ended:
 			_since = INF
 	# Offset Root Bone: back toward the capsule, capped
 	yaw_offset = clampf(wrapf(yaw_offset, -PI, PI), -ROOT_MAX, ROOT_MAX)
 	yaw_offset *= exp(-0.69314718 / ROOT_HALFLIFE * dt)
+	pos_offset.y = 0.0
+	pos_offset = pos_offset.limit_length(pos_max) * exp(-0.69314718 / POS_HALFLIFE * dt)
 	# which databases (AGLS's predicates)
 	var speed := Vector2(vel.x, vel.z).length()
 	var want := Vector2(want_vel.x, want_vel.z).length()
@@ -205,11 +236,14 @@ func update(dt: float, body: Transform3D, vel: Vector3, want_vel: Vector3, want_
 	var moving_now := want >= 0.1
 	var was_moving := not (group in ["idle", "turn"] or group.ends_with("_stop"))
 	var changed := not groups.has(group) and not (moving_now and was_moving)
-	if clip == "" or changed or _since >= SEARCH_EVERY:
+	# a stop or a turn in place plays out while nothing is asked of him
+	var settling := (group.ends_with("_stop") or group == "turn") and want < 0.1 and clip != "" \
+		and time < float(d["clips"][clip]["length"]) - 0.15
+	if clip == "" or (not settling and (changed or _since >= SEARCH_EVERY)):
 		_since = 0.0
 		var t0 := Time.get_ticks_usec()
 		var q := _query(d, vis, vel, want_vel, want_yaw)
-		var best := _search(d, groups, q, changed)
+		var best := _search(d, groups, q, changed, aiming)
 		debug_us = Time.get_ticks_usec() - t0
 		if best["clip"] != "" and (best["clip"] != clip or absf(float(best["time"]) - time) > 0.2):
 			clip = best["clip"]
@@ -221,23 +255,28 @@ func update(dt: float, body: Transform3D, vel: Vector3, want_vel: Vector3, want_
 	return {"clip": anim_key(clip), "time": time, "jump": jump}
 
 
-## The clip's root yaw from t0 to t1 (per-frame deltas, summed).
-func _root_yaw(c: Dictionary, t0: float, t1: float) -> float:
+## The clip's root motion from t0 to t1 (per-frame deltas summed, frame
+## fractions interpolated; a loop wraps): x, z (body-local m), yaw (rad).
+func _root_motion(c: Dictionary, t0: float, t1: float) -> Vector3:
 	var fps: float = db()["fps"]
-	var r: PackedFloat32Array = c["root"]
 	var n: int = c["frames"]
+	if bool(c["loop"]) and t1 > float(c["length"]):
+		var L: float = c["length"]
+		return _root_motion(c, t0, L) + _root_motion(c, 0.0, t1 - L)
+	var r: PackedFloat32Array = c["root"]
 	var a := clampf(t0 * fps, 0.0, n - 1.0)
 	var b := clampf(t1 * fps, 0.0, n - 1.0)
-	var s := 0.0
-	var i := int(floor(a)) + 1
+	var out := Vector3.ZERO
 	var fi := a
+	var i := int(floor(a)) + 1
 	while i <= int(floor(b)):
-		s += r[i * 3 + 2] * (i - fi)
+		out += Vector3(r[i * 3], r[i * 3 + 1], r[i * 3 + 2]) * (i - fi)
 		fi = i
 		i += 1
-	if int(floor(b)) + 1 < n:
-		s += r[(int(floor(b)) + 1) * 3 + 2] * (b - fi)
-	return s
+	if int(floor(b)) + 1 < n and b > fi:
+		var j := int(floor(b)) + 1
+		out += Vector3(r[j * 3], r[j * 3 + 1], r[j * 3 + 2]) * (b - fi)
+	return out
 
 
 ## The query: trajectory predicted from the capsule, pose from the frame
@@ -276,10 +315,24 @@ func _query(d: Dictionary, vis: Transform3D, vel: Vector3, want_vel: Vector3, wa
 	return q
 
 
+## Position offset after t: the owner's own movement (velocity moved toward
+## the goal at `accel`) when known, else Holden's spring.
+func _predict(v: Vector3, v_goal: Vector3, t: float) -> Vector3:
+	if accel <= 0.0:
+		return _predict_spring(v, v_goal, t)
+	var dv := v_goal - v
+	var reach := dv.length() / accel          # time to reach the goal velocity
+	if reach < 1e-4:
+		return v_goal * t
+	var a := dv / reach                        # acceleration vector
+	var t1 := minf(t, reach)
+	return v * t1 + a * (0.5 * t1 * t1) + v_goal * maxf(t - reach, 0.0)
+
+
 ## Holden's spring_character_predict: position offset after t for a
 ## velocity springing critically damped from v to v_goal (zero initial
 ## acceleration): v(t) = v_goal + (j0 + j0 y t) e^-yt, j0 = v - v_goal.
-func _predict(v: Vector3, v_goal: Vector3, t: float) -> Vector3:
+func _predict_spring(v: Vector3, v_goal: Vector3, t: float) -> Vector3:
 	var y := 2.0 * 0.69314718 / PRED_HALFLIFE
 	var j0 := v - v_goal
 	var eyt := exp(-y * t)
@@ -295,7 +348,9 @@ func _past(t: float) -> Dictionary:
 	return best
 
 
-func _search(d: Dictionary, groups: Array, q: PackedFloat32Array, changed: bool) -> Dictionary:
+## aiming: AGLS's Aiming rotation mode keeps the body on the aim, so the
+## clips that turn the whole body (reface starts, turns) are left out.
+func _search(d: Dictionary, groups: Array, q: PackedFloat32Array, changed: bool, aiming := false) -> Dictionary:
 	var nf: int = d["nf"]
 	var fps: float = d["fps"]
 	var best := {"clip": "", "time": 0.0, "group": "", "cost": INF}
@@ -313,6 +368,8 @@ func _search(d: Dictionary, groups: Array, q: PackedFloat32Array, changed: bool)
 		var w: PackedFloat32Array = d["weights"][d["group_schema"].get(g, "default")]
 		var one_shot_ok := g.ends_with("_stop") or g == "turn" or g == "idle"
 		for n: String in d["groups"].get(g, []):
+			if aiming and (n.contains("Reface") or n.contains("_Turn_")) and g != "turn":
+				continue
 			var c: Dictionary = d["clips"][n]
 			var f: PackedFloat32Array = c["feat"]
 			var frames: int = c["frames"]
@@ -336,6 +393,8 @@ func _search(d: Dictionary, groups: Array, q: PackedFloat32Array, changed: bool)
 						if cost2 < best["cost"]:
 							best = {"clip": n, "time": fr2 / fps, "group": g, "cost": cost2}
 	debug_cost = best["cost"]
+	if debug_explain and changed:
+		_explain(d, groups, q, aiming)
 	return best
 
 
@@ -352,3 +411,34 @@ static func _cost(f: PackedFloat32Array, o: int, q: PackedFloat32Array, w: Packe
 		var e := f[o + i] - q[i]
 		s += w[i] * e * e
 	return s
+
+
+## Debug: the best frame of each clip in the groups, trajectory and pose
+## costs apart.
+func _explain(d: Dictionary, groups: Array, q: PackedFloat32Array, aiming: bool) -> void:
+	var nf: int = d["nf"]
+	var rows := []
+	for g: String in groups:
+		var w: PackedFloat32Array = d["weights"][d["group_schema"].get(g, "default")]
+		for n: String in d["groups"].get(g, []):
+			var c: Dictionary = d["clips"][n]
+			var f: PackedFloat32Array = c["feat"]
+			var bt := INF
+			var row := []
+			for fr in int(c["frames"]):
+				var tc := 0.0
+				var pc := 0.0
+				for i in nf:
+					var e := f[fr * nf + i] - q[i]
+					if i < 20:
+						tc += w[i] * e * e
+					else:
+						pc += w[i] * e * e
+				if tc + pc < bt:
+					bt = tc + pc
+					row = [bt, tc, pc, n, fr / 30.0]
+			rows.append(row)
+	rows.sort_custom(func(a, b): return a[0] < b[0])
+	print("  explain ", groups, " current ", clip, " @", snappedf(time, 0.01))
+	for r in rows.slice(0, 6):
+		print("    %7.2f traj %7.2f pose %7.2f  %s @%.2f" % r)

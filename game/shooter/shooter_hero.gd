@@ -77,6 +77,7 @@ var _face_yaw := 0.0
 ## What the controls ask for (AGLS motion matching's trajectory goal).
 var _want_vel := Vector3.ZERO
 var _want_yaw := 0.0
+var _accel := 14.0
 var _reload_time := 3.0
 var _roll := {}
 var _taps := {}               # key -> last press time (double-tap rolls)
@@ -373,9 +374,10 @@ func _move(delta: float) -> void:
 	var speed := lerpf(SPRINT if sprint else RUN, WALK_AIM, aim_w)
 	var want := dir * speed
 	_want_vel = want
-	if dir.length() > 0.1 and aim_w <= 0.15:
+	if dir.length() > 0.1 and aim_w <= 0.15 and not bool(ctl["aim"]):
 		_want_yaw = atan2(-dir.x, -dir.z)
 	var acc := 14.0 if dir.length() > 0.1 else 18.0
+	_accel = acc
 	velocity.x = move_toward(velocity.x, want.x, acc * delta)
 	velocity.z = move_toward(velocity.z, want.z, acc * delta)
 	if is_on_floor() and velocity.y <= 0.0:
@@ -392,7 +394,8 @@ func _move(delta: float) -> void:
 		face = Vector3(velocity.x, 0, velocity.z).normalized()
 	if face != Vector3.ZERO:
 		var y := atan2(-face.x, -face.z)
-		_want_yaw = y
+		if aim_w > 0.15 or dir.length() <= 0.1:
+			_want_yaw = y       # aiming: the camera; coasting: the way he goes
 		_face_yaw = lerp_angle(_face_yaw, y, 1.0 - exp(-(16.0 if aim_w > 0.15 else 10.0) * delta))
 	rotation.y = _face_yaw
 	_crouch = move_toward(_crouch, 0.0, delta * 3.0)
@@ -613,7 +616,8 @@ func _animate(delta: float) -> void:
 		"look_at": cam.aim_point,
 		"want_vel": _want_vel if state == "MOVE" else velocity,
 		"want_yaw": _want_yaw if _want_vel.length() > 0.1 or aim_w > 0.15 else _face_yaw,
-		"aiming": aim_w > 0.15,
+		"aiming": aim_w > 0.15 or bool(ctl["aim"]),
+		"accel": _accel,
 	}
 	model.look_target = cam.aim_point
 	model.animate(delta, info)
@@ -630,7 +634,7 @@ func _animate(delta: float) -> void:
 	cam.crouch_amount = _crouch
 	# the step out past a high wall's end (the capsule stays in cover)
 	var along := AglsCover.right_of(AglsCover.normal_to_vector(cover_normal)) if cover_normal != Vector3.ZERO else Vector3.ZERO
-	model.position = global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta) + Vector3.FORWARD * climbing.hand_fit_fwd
+	model.position = model.mm_offset + global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta) + Vector3.FORWARD * climbing.hand_fit_fwd
 	# a move fades the rifle layers out (and the rifle onto the back) and back
 	# in after; the grounded leg layers return more slowly, so the feet
 	# settle onto the sand instead of snapping to it

@@ -145,16 +145,40 @@ code drive it unchanged.
   continuing pose, bias 0.85); a stop keeps its gait; gait-transition clips
   only within 0.5 s of a gait change.
 - Search every 0.1 s, every other frame then the best's neighbours, with
-  early exit. About 2 ms mean, 12 ms worst per search (`tools/loco_probe`).
-- Trajectory prediction: Holden's critically damped spring
-  (`_predict`); the hero passes `want_vel` / `want_yaw` / `aiming` in its
-  animate info. Raiders pass only `vel`, so they never take stop clips.
-- Root yaw: AGLS Offset Root Bone style. The visual root keeps its yaw while
-  the capsule turns, the clip's root rotation turns it, and it springs back
-  to the capsule (half-life 0.25 s, cap 135 deg); applied as `AglsMan.rotation.y`.
-- Root translation is not used: the capsule moves the man, and loops play at
-  speed/clip-speed clamped to 0.8-1.2 (the hero runs 4.2 m/s, AGLS run
-  loops 5 m/s).
+  early exit. About 2 ms mean, 17 ms worst per search (`tools/loco_probe`).
+  A stop or turn in place plays out (no search) until the player moves again.
+- Aiming leaves out the clips that turn the whole body (`Reface`, `_Turn_`).
+- Trajectory prediction: the owner's own movement simulated (velocity moved
+  to `want_vel` at `accel`, as UE's CharacterTrajectory simulates the CMC).
+  The hero and raiders pass `want_vel`, `want_yaw`, `aiming` and `accel` in
+  their animate info. Holden's spring is the fallback (`accel` 0). AGLS's
+  stop clips run at 5 m/s, then brake to 0 in ~0.3 s (about 17 m/s^2), which
+  matches the hero's 18 m/s^2 braking; the spring predicted a 1.6 m glide
+  and picked stops out of step with the feet.
+- `_want_yaw`: the hero's desired facing is the input direction (aiming: the
+  camera). It used to be overwritten with the current velocity, which kept
+  the 180 deg reversal on a no-turn strafe pivot (Pivot_F_B) instead of
+  Run_Turn_180.
+- Offset Root Bone, both halves:
+  - Rotation: the visual root keeps its yaw while the capsule turns, the
+    clip's root rotation turns it, and it springs back to the capsule
+    (half-life 0.15 s, cap 135 deg). Applied as `AglsMan.rotation.y`.
+  - Translation: the clip's root motion moves the body, springing back to
+    the capsule (half-life 0.2 s, cap 0.45 m; 0.15 m while aiming).
+    `_clamp_offset` stops it a body's width short of walls (it went into
+    the cover wall and lost the scripted fight). It's exposed as `mm_offset`,
+    and the owner adds it to model.position: the man must not write its own
+    position, because climbing reads `model.position` back (that broke the
+    hang IK: 440 frames in walls).
+- Play rate: loops, gait transitions and pivots play at capsule speed /
+  the clip's root speed at that moment, clamped to 0.8-1.2.
+- Foot locking: while matching, `BoyFootPlant.contact_curve` comes from the
+  clip's own `contact_l/contact_r` curves instead of foot height. The height
+  test locked a foot for single frames during starts (the 57 cm pop).
+- Debug: `tools/loco_probe.tscn -- trace=a-b` (per frame), `-- explain`
+  (best candidates per clip, trajectory and pose costs apart).
+  `anim_audit -- mm=off` audits without matching; `-- mmpos=off` audits
+  without the translation offset.
 - Godot strips a trailing `_Loop` from imported clip names:
   `AglsMotionMatching.anim_key()`.
 - `tools/loco_probe.tscn` drives the hero through idle, start, run, 90 deg,
@@ -240,13 +264,19 @@ montages. Bone names match case-insensitively; a past bug dropped
 
 ## 5. What is still bad (be honest with the owner about these)
 
-1. **Locomotion: motion matching is in (§4a), and not yet tuned by eye.**
-   - The 180 deg exit costs are high (a poor match right after the pivot).
-   - Aimed starts sometimes pick a reface (body-turning) start.
+1. **Locomotion: motion matching is in (§4a), tuned once against the audit.**
+   anim_audit (`mm=off` -> on): body-sum 268.8 -> 301.3 cm.
+   - Better with matching: cover in/out (pop 15.6 -> 2.3), aim in/out slide
+     (14.2 -> 1.3).
+   - Worse: run start pop (19.5 -> 29.1: real start clips instead of a loop),
+     aimed side roll (22.3 -> 38.7: the roll ends into a sideways stop), and
+     the mantle exit (slide 11 -> 46; mostly the stop clip's last step, whose
+     lifted foot stays inside the audit's 1.2 cm "touching" band).
+   - The aimed start's first 0.3 s picks a run start and a jog-to-walk
+     transition (cost ~165) while `aim_w` ramps the speed down.
    - "Tap back then settle" doesn't produce a turn in place.
-   - Sprint isn't matched.
-   - Raiders don't get stops.
-   - The anim_audit numbers weren't re-run after the port.
+   - Sprint: AGLS has no sprint matching database; its sprint is the ALS
+     sprint clip, which the man keeps.
 2. **Rifle carry and aim** are the layering port only, and none of its
    details are verified against AGLS's AnimBP:
    - the frame map;
@@ -273,10 +303,10 @@ montages. Bone names match case-insensitively; a past bug dropped
 
 ## 6. Next steps, in order
 
-1. **(Done 2026-12-10, §4a) Port AGLS motion matching.** Next for it: watch
-   the loco reel with the owner; tune `CONTINUE_BIAS`, the pivot tolerance and
-   the root spring; add the Spins/Lands DBs and a sprint DB; pass the raiders'
-   nav goal as `want_vel`; re-run anim_audit. The original plan:
+1. **(Done 2026-12-10, §4a) Port AGLS motion matching.** Next for it: the
+   side-roll exit and mantle exit (§5.1); the Spins and Lands databases; the
+   trajectory sample flags in `ALS_PSS_*` (assumed position + facing). The
+   original plan:
    - Source: `Plugins/IWALS_AbilitySystem/.../AGLS_Player_AnimInstanceCore.{h,cpp}`,
      with `GenerateTrajectory`, `UpdateMotionMatching` and
      `Get_TrajectoryFacingDelta`, plus `GetIsStarting`, `GetIsStoping`,
@@ -315,7 +345,8 @@ The commits on `shooter-realism`, newest first:
 
 | Commit | What it did |
 | --- | --- |
-| (this) | AGLS motion matching port; build scripts write the BoneMap imports |
+| (this) | Motion matching tuning: real facing goal, simulated trajectory, Offset Root Bone translation (wall-clamped), clip contact curves for foot locking, raider goals |
+| 4f683b1 | AGLS motion matching port; build scripts write the BoneMap imports |
 | 47de4da | AGLS layering port |
 | 079c197 | Handoff update |
 | 3152535 | AK grip and shouldered aim; that aim was removed again in 47de4da |

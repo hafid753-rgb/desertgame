@@ -39,6 +39,10 @@ var targets: Array[Node3D] = []     # [left foot, right foot] IK targets
 var poles: Array[Node3D] = []       # [left knee, right knee] IK poles
 ## Pin feet while they are planted (off in rolls, jumps and surfing).
 var lock_feet := true
+## The clip's own foot contact (0..1) when it carries one (AGLS clips:
+## contact_l / contact_r curves), set by the model each frame; -1: decide
+## from the foot's height instead.
+var contact_curve := [-1.0, -1.0]
 ## Stand tall (deg): the knee bend wanted on the weight-bearing leg; 0 = the
 ## clip's own stance (fights keep their crouch). Set per state by BoyModel.
 var upright_knee := 0.0
@@ -154,6 +158,8 @@ func _process_modification_with_delta(delta: float) -> void:
 			if _c_lock[i] and not _reachable(sk, i, Vector3(_c_point[i].x, root_y + ANKLE_H + _off[i], _c_point[i].z)):
 				_over[i] = true
 			var in_contact: bool = heights[i] < (CONTACT_OFF if _c_state[i] else CONTACT_ON)
+			if contact_curve[i] >= 0.0:
+				in_contact = contact_curve[i] > 0.5
 			p = _contact_update(i, p, in_contact, delta, speed)
 		elif _c_init:
 			reset_contacts()

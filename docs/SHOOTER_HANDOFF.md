@@ -72,7 +72,8 @@ then run `tools/vitruvian/build_man.py` (numpy, scipy, opencv, OpenEXR) and
 ```
 godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 30/30
 godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn     # 27/27
-godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 268 cm + contact figures (shooter_test 30/30)
+godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 301 cm with matching (268 with -- mm=off)
+godot --headless --path . --fixed-fps 30 res://tools/loco_probe.tscn     # every motion-matching pick, logged
 ```
 
 Videos/stills need a display (xvfb-run), Movie Maker at about 0.6 fps:
@@ -83,8 +84,9 @@ Videos/stills need a display (xvfb-run), Movie Maker at about 0.6 fps:
 "Still weird and clunky: study how AGLS does it and replicate it" for the AK
 hold, walking and running, climbing and vaulting, and transitions. Done: the
 AK hold, through the layering port. Next, in this order:
-1. Motion matching: **done** (first pass). Next: tune it against the reel,
-   add spins/lands/sprint, give the raiders their goal velocity.
+1. Motion matching: **done and tuned once** (AGENT_HANDOFF §4a, §5.1 for
+   the audit before/after). Next: the side-roll and mantle exits, spins and
+   lands databases.
 2. BasePose_N / BasePose_CLF weighting, so the overlay's legs can stay on
    while moving. They are off while moving now (legs_weight in
    AglsRifleLayer), because the legs went into a lunge.

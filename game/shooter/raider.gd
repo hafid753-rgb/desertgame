@@ -17,6 +17,9 @@ var target: ShooterHero
 var covers: CoverPoints
 var seed_value := 0
 var model: BoyModel
+## Where the AI wants to go and face (motion matching's trajectory goal).
+var _want_vel := Vector3.ZERO
+var _want_yaw := 0.0
 var rifle: Rifle
 var layer: AglsRifleLayer
 var hands: AglsRifleLayer
@@ -81,6 +84,7 @@ func _ready() -> void:
 	hands = l[1]
 	model.finish_stack()
 	_face_yaw = _rng.randf() * TAU
+	_want_yaw = _face_yaw
 	rotation.y = _face_yaw
 	_wait = _rng.randf_range(0.2, 0.9)
 
@@ -175,6 +179,7 @@ func _physics_process(delta: float) -> void:
 						_fire()
 				if _t > 3.0:
 					_pick_cover()
+	_want_vel = Vector3(move.x, 0, move.z)
 	velocity.x = move_toward(velocity.x, move.x, 16.0 * delta)
 	velocity.z = move_toward(velocity.z, move.z, 16.0 * delta)
 	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
@@ -188,6 +193,7 @@ func _physics_process(delta: float) -> void:
 	elif alerted and not dead:
 		face = Vector3(to_hero.x, 0, to_hero.z).normalized()
 	if face != Vector3.ZERO:
+		_want_yaw = atan2(-face.x, -face.z)
 		_face_yaw = lerp_angle(_face_yaw, atan2(-face.x, -face.z), 1.0 - exp(-9.0 * delta))
 	rotation.y = _face_yaw
 	_aim = move_toward(_aim, 1.0 if want_aim else 0.0, delta * 4.0)
@@ -330,7 +336,9 @@ func _animate(delta: float) -> void:
 	var aim_at := target.global_position + Vector3.UP * 1.2 if alerted else global_position - global_basis.z * 10.0 + Vector3.UP * 1.2
 	_aim_point = aim_at if _aim_point == Vector3.INF else _aim_point.lerp(aim_at, 1.0 - exp(-8.0 * delta))
 	model.look_target = _aim_point
-	model.animate(delta, {"state": "MOVE", "move": speed / RUN, "vel": velocity, "sprinting": false, "look_at": _aim_point})
+	model.animate(delta, {"state": "MOVE", "move": speed / RUN, "vel": velocity, "sprinting": false, "look_at": _aim_point,
+		"want_vel": _want_vel, "want_yaw": _want_yaw, "aiming": _aim > 0.15, "accel": 16.0})
+	model.position = (model as AglsMan).mm_offset if model is AglsMan else Vector3.ZERO
 	model.contact_frame(self, {}, false)
 	if dead:
 		return

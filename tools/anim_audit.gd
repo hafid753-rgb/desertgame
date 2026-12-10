@@ -130,8 +130,9 @@ func _commit() -> void:
 		if pl and pl.targets.size() == 2:
 			var tl: Vector3 = inv * (pl.targets[0] as Node3D).global_position
 			print("   ap %s @%.2f blend? %s | stride %.2f dir %s vel %s | plant act %s lock %s h_l %.2f off_l %.2f raise %.2f pelvis %.2f tgtL %s over %s fade %.2f" % [hero.model.anim.current_animation, hero.model.anim.current_animation_position, hero.model.anim.get_playing_speed(), pl.stride, pl.stride_dir.snapped(Vector3.ONE * 0.01), Vector2(hero.velocity.x, hero.velocity.z).snapped(Vector2.ONE * 0.01), pl.active, pl.debug.get("lock_l"), pl.debug.get("h_l", 0.0), pl.debug.get("off_l", 0.0), pl.debug.get("raise", 0.0), pl.debug.get("pelvis", 0.0), tl.snapped(Vector3.ONE * 0.01), pl._over, hero._fade_ground.weight])
-		print("V f%d %s rf %s rh %s inert %.3f t %.3f" % [frame, label, rf.snapped(Vector3.ONE * 0.01), rh.snapped(Vector3.ONE * 0.01),
-			hero.model.inertia.debug_offset, float(hero._roll.get("t", -1.0)) if hero.state == "ROLL" else -1.0])
+		print("V f%d %s rf %s rh %s inert %.3f t %.3f model %s yaw %.0f" % [frame, label, rf.snapped(Vector3.ONE * 0.01), rh.snapped(Vector3.ONE * 0.01),
+			hero.model.inertia.debug_offset, float(hero._roll.get("t", -1.0)) if hero.state == "ROLL" else -1.0,
+			hero.model.position.snapped(Vector3.ONE * 0.01), rad_to_deg(hero.model.rotation.y)])
 
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
@@ -174,7 +175,7 @@ func _contact(pd: Dictionary, label: String) -> void:
 			if pv.is_empty() or not pv[1]:
 				pv = [p, true, 0]
 			pv[2] = int(pv[2]) + 1
-			if OS.get_cmdline_user_args().has("slidedbg") and seg.begins_with("aim in"):
+			if OS.get_cmdline_user_args().has("slidedbg=" + seg.get_slice(" ", 0)):
 				print("SL f%d %s %s n%d hero %s vel %s" % [frame, f, p.snapped(Vector3.ONE * 0.01), int(pv[2]), hero.global_position.snapped(Vector3.ONE * 0.01), hero.velocity.snapped(Vector3.ONE * 0.01)])
 			if int(pv[2]) >= 4:
 				var start: Vector3 = pv[0]
