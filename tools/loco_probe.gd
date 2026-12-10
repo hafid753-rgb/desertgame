@@ -112,6 +112,10 @@ func _physics_process(delta: float) -> void:
 			g[k] += vals[k]
 			g[k + "2"] += vals[k] * vals[k]
 		_gun[_step] = g
+	if _step.begins_with("aimed") and h.rifle and int(t * 30) % 10 == 0:
+		var ap: Vector3 = s.cam.aim_point
+		var la = h.model.skel.get_node_or_null("RifleGrip")
+		print("AIM %s t=%.2f barrel-vs-aim %.1f deg  aim_w %.2f grip.aiming %.2f  aim_point %s" % [_step, t, rad_to_deg(h.rifle.forward().angle_to(ap - h.rifle.muzzle.global_position)), h.aim_w, la.aiming if la else -1.0, (h.global_transform.affine_inverse() * ap).snapped(Vector3.ONE * 0.1)])
 	if t >= _trace.x and t <= _trace.y:
 		print("   %5.2f %-10s %-34s t=%.2f yaw_off=%4.0f cap=%4.0f vis=%4.0f v=%.2f" % [t, mm.group, mm.clip.trim_prefix("MM_Neutral_"), mm.time,
 			rad_to_deg(mm.yaw_offset), rad_to_deg(h.rotation.y), rad_to_deg(h.rotation.y + mm.yaw_offset), Vector2(h.velocity.x, h.velocity.z).length()])
