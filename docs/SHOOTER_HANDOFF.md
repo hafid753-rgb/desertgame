@@ -1,5 +1,7 @@
 # Shooter PoC — handoff (2026-12-10, updated)
 
+**Agents continuing this work: read [AGENT_HANDOFF.md](AGENT_HANDOFF.md) first.**
+
 Branch: `shooter-realism` on hafid753-rgb/desertgame. Engine: Godot 4.7.2.
 Details of every system (and the full controls) are in [SHOOTER.md](SHOOTER.md); this page is where
 things stand and what to do next.
