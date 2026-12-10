@@ -30,13 +30,14 @@ static func _base(tile_m: float, tint: Color, vertex_tint: bool) -> StandardMate
 
 static func sand() -> StandardMaterial3D:
 	# grey-beige beach sand warmed to the Sahara's orange
-	var m := _base(4.0, Color(1.42, 1.0, 0.7), false)
+	# stretched and flattened: wind-smoothed Saharan sand, not a pitted beach
+	var m := _base(10.0, Color(1.42, 1.0, 0.7), false)
 	m.albedo_texture = _tex("aerial_beach_01_diff_2k.jpg")
 	m.roughness_texture = _tex("aerial_beach_01_rough_2k.jpg")
 	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GRAYSCALE
 	m.normal_enabled = true
 	m.normal_texture = _tex("aerial_beach_01_nor_gl_2k.png")
-	m.normal_scale = 0.8
+	m.normal_scale = 0.25
 	# beach sand is damp and glossy; dry Saharan sand barely reflects
 	m.metallic_specular = 0.25
 	return m
