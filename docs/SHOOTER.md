@@ -198,6 +198,34 @@ Each correction is faded in and out, but switching them on and off still
 raises the audit's pose-pop sum: 229 cm → 258 cm. The largest single spike is
 22 cm, on a hand during the drop to a ledge.
 
+## Holding the AK
+
+`AglsRifleLayer` runs in three phases. OVERLAY applies the rifle poses and
+HANDS applies ALS's hand IK. GRIP comes last, after inertialization, so no
+layer after it can move a hand off the gun:
+
+- **Firing hand:** the AK rides the final right hand on AGLS's
+  `hand_RifleSocket`: high on the pistol grip, index finger by the trigger.
+- **Support hand:** goes exactly where AGLS holds it on the AK. AGLS's
+  `RifleDefinition_AK47` assigns its own `ALS_Props_Rifle_AK-47_Poses`, and
+  that clip is now the overlay. Its left-wrist-to-gun transform puts the
+  hand on the handguard; the generic rifle poses held it 20 cm further back,
+  on the magazine well. Its fingers come from the same clip.
+- **Aiming (shouldered):**
+  - The butt plate sits in the right shoulder pocket, just inside the
+    shoulder joint.
+  - The bore points from there at the crosshair, rifle upright.
+  - The torso blades 32 deg toward the firing side so the support shoulder
+    comes forward, while the neck and head turn back to the target.
+  - The cheek drops onto the stock (14 deg).
+  - The support hand slides back along the handguard only if the arm can't
+    otherwise reach.
+- Relaxed and ready keep AGLS's own carry.
+
+Checked by shooter_test, all of them measured while aiming: AK on the
+socket, butt within 9 cm of the shoulder joint, support wrist within 1 cm of
+its AK grip. Close-up stills: `res://tools/grip_probe.tscn`.
+
 ## Known gaps
 
 - The base locomotion plays AGLS's motion-matching loops by direction and

@@ -90,6 +90,9 @@ func build(_data: Dictionary = {}) -> void:
 ## Puts the IK correction layer back at the end of the stack (after the
 ## owner's own layers: rifle, post-inertia).
 func finish_stack() -> void:
+	for c in skel.get_children():
+		if c is AglsRifleLayer and (c as AglsRifleLayer).phase == AglsRifleLayer.Phase.GRIP:
+			skel.move_child(c, -1)
 	skel.move_child(contact, -1)
 
 

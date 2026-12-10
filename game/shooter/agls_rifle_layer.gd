@@ -18,9 +18,17 @@ extends SkeletonModifier3D
 ## and both arms are solved onto them. The weapon rides AGLS's
 ## hand_RifleSocket on the solved right hand.
 
-enum Phase { OVERLAY, HANDS }
+## GRIP (after every other pose layer, inertialization included): the
+## weapon rides the final right hand, and the left hand is put exactly on the
+## AK's handguard where AGLS's AK-47 poses hold it (the grip relative to the
+## gun, from ALS_Props_Rifle_AK-47_Poses: the overlay AGLS assigns the AK in
+## RifleDefinition_AK47), so no later layer can move a hand off the gun.
+enum Phase { OVERLAY, HANDS, GRIP }
 
-const POSES := "agls_rifle/ALS_Props_Rifle_Poses"
+## AGLS's AK-47 overlay poses (RifleDefinition_AK47 -> OverlayPosesPart01):
+## the generic rifle poses hold the support hand ~20 cm further back, on an
+## M4-length handguard (on the AK that is the magazine well).
+const POSES := "agls_rifle/ALS_Props_Rifle_AK-47_Poses"
 const SWEEP := "agls_rifle/ALS_Props_Rifle_Aim_Sweep"
 const SWEEP_C := "agls_rifle/ALS_Props_Rifle_Aim_Sweep_Crouched"
 const F_RELAXED := 0.0
@@ -102,8 +110,10 @@ func _process_modification_with_delta(_dt: float) -> void:
 		return
 	if phase == Phase.OVERLAY:
 		_overlay(sk)
-	else:
+	elif phase == Phase.HANDS:
 		_hands(sk)
+	else:
+		_grip(sk)
 
 
 func _fwd() -> Vector3:
@@ -206,6 +216,106 @@ func _hands(sk: Skeleton3D) -> void:
 		var lg := (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).basis.get_rotation_quaternion()
 		_set_global_basis(sk, _ids["LeftHand"], Basis(lg.slerp(want_l.basis.get_rotation_quaternion(), left_ik)))
 	solved_left = (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).origin
+
+
+## The support hand on the gun: AGLS's AK-47 ready pose, left wrist relative
+## to the right (the gun rides the right hand), in the profile's hand axes.
+## Unscaled: the gun is its real size whatever the arms.
+var _left_grip := Transform3D.IDENTITY
+var _left_grip_ok := false
+func left_grip() -> Transform3D:
+	if not _left_grip_ok:
+		var t := _ik_of(POSES, F_READY / FPS)
+		_left_grip = (t["rc"] as Transform3D).orthonormalized().affine_inverse() * (t["lc"] as Transform3D).orthonormalized()
+		_left_grip_ok = true
+	return _left_grip
+
+
+## How an AK is held, aimed: the butt plate in the right shoulder pocket
+## (just inside the shoulder joint), the bore on the line to the target, the
+## rifle upright; the firing hand high on the pistol grip (AGLS's
+## hand_RifleSocket, inverted); the support hand on the handguard where
+## AGLS's AK poses put it, slid back toward the receiver only as far as the
+## arm needs to reach it. Relaxed and ready keep AGLS's own carry.
+const BUTT := Vector3(0.0, 0.037, -0.307)    # butt plate centre, rifle space
+const POCKET_IN := 0.05                      # m inside the shoulder joint
+const POCKET_FWD := 0.02
+const POCKET_DOWN := 0.03
+const GUARD_SLIDE := 0.16                    # m the support hand may slide back
+## A shouldered rifle blades the torso: the trunk turns toward the firing
+## side so the support shoulder comes forward to the handguard; the neck and
+## head turn back so the eyes stay on the target (over the sights).
+const BLADE := deg_to_rad(32.0)
+const CHEEK := deg_to_rad(14.0)
+const BLADE_SPLIT := {"Spine": 0.3, "Chest": 0.35, "UpperChest": 0.35}
+
+
+func _grip(sk: Skeleton3D) -> void:
+	if rifle == null or source == null or not source.active:
+		return
+	var g := sk.global_transform
+	var inv := g.affine_inverse()
+	var fwd := _fwd()
+	var side := fwd.cross(Vector3.UP)             # the body's right
+	var hand := (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
+	var gun := hand * source.socket
+	var aim_w := smoothstep(0.0, 1.0, source.aiming)
+	if aim_w > 0.001:
+		for b in BLADE_SPLIT:
+			_rotate_global(sk, _ids[b], Vector3.UP, -BLADE * aim_w * float(BLADE_SPLIT[b]))
+		_rotate_global(sk, _ids["Neck"], Vector3.UP, BLADE * aim_w * 0.55)
+		_rotate_global(sk, _ids["Head"], Vector3.UP, BLADE * aim_w * 0.45)
+		# cheek down onto the stock: the eye comes over the sights
+		_rotate_global(sk, _ids["Neck"], side, -CHEEK * 0.4 * aim_w)
+		_rotate_global(sk, _ids["Head"], side, -CHEEK * 0.6 * aim_w)
+		var rsh := (g * sk.get_bone_global_pose(_ids["RightUpperArm"])).origin
+		var pocket := rsh - side * POCKET_IN + fwd * POCKET_FWD + Vector3.DOWN * POCKET_DOWN
+		var d := gun.basis.z.normalized()
+		if source.aim_point != Vector3.INF:
+			d = (source.aim_point - pocket).normalized()
+		var x := Vector3.UP.cross(d).normalized()
+		var shouldered := Basis(x, d.cross(x).normalized(), d)
+		var aimed := Transform3D(shouldered, pocket - shouldered * BUTT)
+		gun = gun.interpolate_with(aimed, aim_w)
+		# the firing hand to the grip of the shouldered rifle
+		var want_r := gun * source.socket.affine_inverse()
+		BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * want_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.3))
+		_set_global_basis(sk, _ids["RightHand"], want_r.basis)
+		hand = (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
+		gun = hand * source.socket
+	solved_hand = hand.origin
+	butt = gun * BUTT
+	var away := source.rifle_to_w
+	rifle.global_transform = gun.interpolate_with(source.rifle_to, away) if away > 0.0 else gun
+	var w := source.left_ik * (1.0 - away)
+	if w <= 0.001:
+		return
+	var want := hand * left_grip()
+	var lh := (g * sk.get_bone_global_pose(_ids["LeftHand"])).origin
+	var lsh := (g * sk.get_bone_global_pose(_ids["LeftUpperArm"])).origin
+	# along the handguard toward the receiver until the arm reaches
+	var reach := (g * sk.get_bone_global_pose(_ids["LeftLowerArm"])).origin.distance_to(lsh) \
+		+ (g * sk.get_bone_global_pose(_ids["LeftHand"])).origin.distance_to((g * sk.get_bone_global_pose(_ids["LeftLowerArm"])).origin)
+	var back := -gun.basis.z.normalized()
+	var over := lsh.distance_to(want.origin) - reach * 0.97
+	if over > 0.0:
+		var t := 0.0
+		for i in 8:
+			t += GUARD_SLIDE / 8.0
+			if lsh.distance_to(want.origin + back * t) <= reach * 0.97:
+				break
+		want.origin += back * t
+	BoyLimbIK._solve(sk, _ids["LeftUpperArm"], _ids["LeftLowerArm"], _ids["LeftHand"], inv * lh.lerp(want.origin, w), inv * (lsh + Vector3.DOWN * 0.5 - side * 0.2))
+	var lg := (g * sk.get_bone_global_pose(_ids["LeftHand"])).basis.get_rotation_quaternion()
+	_set_global_basis(sk, _ids["LeftHand"], Basis(lg.slerp(want.basis.get_rotation_quaternion(), w)))
+	solved_left = (g * sk.get_bone_global_pose(_ids["LeftHand"])).origin
+	grip_error = solved_left.distance_to(want.origin)
+	grip_reach = lsh.distance_to(want.origin) / reach
+
+
+var butt := Vector3.ZERO     # the butt plate after the grip (tests)
+var grip_error := 0.0     # the left wrist's distance from its grip (tests)
+var grip_reach := 0.0
 
 
 func _set_global_basis(sk: Skeleton3D, id: int, b: Basis) -> void:
@@ -383,6 +493,13 @@ static func equip(model: BoyModel, weapon: Node3D) -> Array:
 			plant_i = c.get_index()
 	model.skel.move_child(overlay, plant_i)
 	model.skel.move_child(hands, model.skel.get_child_count() - 2)
+	var grip := AglsRifleLayer.new()
+	grip.name = "RifleGrip"
+	grip.phase = Phase.GRIP
+	grip.model = model
+	grip.rifle = weapon
+	grip.source = hands
+	model.skel.add_child(grip)
 	return [overlay, hands]
 
 

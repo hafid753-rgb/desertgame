@@ -87,13 +87,17 @@ func _stance() -> void:
 	# line; rounds go from the muzzle to the crosshair regardless
 	_check("shouldered (AGLS aim sweep): the muzzle points near the crosshair", ang < 20.0, "%.2f deg" % ang)
 	var sk := h.model.skel
-	var rh := h.hands.solved_hand   # the pose inside the modifier pass
+	var grip = sk.get_node("RifleGrip")   # the last rifle layer (AglsRifleLayer GRIP)
+	var rh: Vector3 = grip.solved_hand   # the pose inside the modifier pass
 	var on_socket := (h.rifle.global_transform.origin - rh).length()
 	_check("the AK sits on AGLS's hand_RifleSocket", absf(on_socket - h.hands.socket.origin.length()) < 0.03, "%.3f m" % on_socket)
+	var rsh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightUpperArm")).origin
+	_check("aimed, the butt is in the right shoulder pocket", (grip.butt as Vector3).distance_to(rsh) < 0.09, "%.3f m from the shoulder joint" % (grip.butt as Vector3).distance_to(rsh))
+	_check("the support hand is on AGLS's AK grip (handguard)", grip.grip_error < 0.01, "%.3f m off" % grip.grip_error)
 	# the left wrist on the weapon: near its bore line, ahead of the grip
 	var o := h.rifle.global_position
 	var ax := h.rifle.forward()
-	var lw := h.hands.solved_left - o
+	var lw: Vector3 = grip.solved_left - o
 	var along := lw.dot(ax)
 	var off := (lw - ax * along).length()
 	_check("left hand on the weapon (ALS hand IK on ik_hand_l)", off < 0.15 and along > -0.05 and along < 0.55, "%.2f m off the bore, %.2f m ahead" % [off, along])
