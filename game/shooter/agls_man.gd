@@ -250,6 +250,9 @@ func _matched(delta: float, info: Dictionary) -> void:
 	var want_yaw: float = info.get("want_yaw", body.basis.get_euler().y)
 	var entering := not anim_name.begins_with(AglsMotionMatching.LIB)
 	mm.accel = float(info.get("accel", 0.0))
+	mm.sim_params = info.get("move_params", {})
+	mm.sim_input = info.get("move_input", Vector3.ZERO)
+	mm.gait_state = int(info.get("gait", -1))
 	var r := mm.update(delta, body, vel, want, want_yaw, bool(info.get("aiming", false)))
 	_clamp_offset(body, bool(info.get("aiming", false)))
 	var name_: String = r["clip"]
@@ -305,6 +308,23 @@ func _matched(delta: float, info: Dictionary) -> void:
 	# the matcher keeps its own clock in step with the player's
 	mm.time = anim.current_animation_position
 	_cur_dir = ""
+
+
+## AGLS anim curves that feed the movement component (spec 4.1):
+## Modify_Deceleration (cm/s^2) and Modify_GroundFriction, from the playing
+## matched clip. Names are case-insensitive, as UE curve names.
+func curve_mods() -> Dictionary:
+	if not mm or mm.clip == "":
+		return {}
+	var ck := AglsMotionMatching.LIB + mm.clip
+	var cv := AglsLibrary.curves(ck)
+	var out := {}
+	var fr := anim.current_animation_position * 30.0
+	for key in cv:
+		var lk := str(key).to_lower()
+		if lk == "modify_deceleration" or lk == "modify_groundfriction":
+			out[lk] = AglsLibrary.curve_at(ck, key, fr)
+	return out
 
 
 ## The body may lead or trail the capsule (the clip's root motion), but not

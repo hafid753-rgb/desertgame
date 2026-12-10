@@ -74,6 +74,7 @@ cd /path/AGLS && git lfs pull --include="Content/AdvancedLocomotionV4/CharacterA
 | --- | --- |
 | `godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn` | 27/27 now |
 | `godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn` | 30/30 now |
+| `godot --headless --path . --script res://tools/agls_movement_test.gd` | AGLS movement model vs closed-form UE equations, 28/28 |
 | `godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn` | per transition: pose pops (`body-sum`), foot slide per stance, sole under ground, hand-to-ledge gap, limbs in walls. Args: `off=<ClassName>` disables one modifier (A/B tests), `verbose=<segment first word>` |
 | `godot --path . --resolution 1280x720 res://tools/man_probe.tscn` | stills to `/tmp/m_*.jpg`: face, idle, walk, run, sprint, strafe, back-pedal |
 | `res://tools/grip_probe.tscn` | close-ups of the hands on the AK to `/tmp/g_*.jpg`; prints `GRIPERR` |
@@ -287,6 +288,66 @@ Key corrections to 4b and to the port:
 - the CMC friction model must be replicated.
 
 Study tools live in `tools/agls/study/`.
+
+**Rewrite progress (spec §6).**
+
+*Phase 1, data: done 2026-12-10.*
+- Command: `python3 tools/agls/mm_data.py /path/AGLS` (about 2.5 min), then `--import`.
+- Inputs: all of `AnimsMM/` LFS-pulled, including RelaxedRun/Walk, InAir,
+  OnStairs, Crouch and Crawling.
+- Writes to gitignored `game/art/third_party/agls/mm/`:
+  - `chooser.json`: 22 tables; every row's cells, AllResults.
+  - `databases.json`: 124 databases with schema, tags, biases, normalization
+    set and entries.
+  - `schemas.json`: 14 schemas as sub-channels with offset, dims, weight and
+    normalization key.
+  - `features.bin` + `index.json`: 168k rows, already scaled by
+    √weight / deviation, so cost = Σ(q − row)² + biases. Deviation is per
+    (norm set, schema, sub-channel or NormalizationGroup).
+  - `curves.json`: lower-case curve names.
+- Also writes `agls_mmdb_<family>.glb` (14 sets, 1,079 clips). The `ik_*` bone
+  tracks survive the BoneMap retarget.
+- Feature space: Godot body space of the clip root, metres, −Z forward.
+  Velocities are central differences over ±1/60 s. Bone velocities are
+  character space (root motion removed).
+- Check: loop speeds read from the features equal the preset speeds exactly
+  (walk 2.0/1.8/1.5, RelaxedRun 3.75, Run 5.0/3.5/3.0).
+- Not yet used at runtime: the old `agls_mm_index.json` matcher still drives
+  the animation until phase 4.
+
+*Phase 2, movement: done 2026-12-10.*
+- `game/agls/movement/agls_movement.gd` (`AglsMovement`) is a 1:1 port of:
+  - MovementParamsControlComponent: gait, smoothed gait map, dynamic sprint,
+    strafe speed map, orientation intent, direction state;
+  - UE CMC `CalcVelocity` / `ApplyVelocityBraking` (friction turn,
+    friction × 2 + constant braking, substeps, 10 cm/s snap,
+    MinAnalogWalkSpeed 25);
+  - orient-to-movement (constant RotationRate);
+  - the BP grounded rotation: rate curve pairs by acceleration / aim yaw rate,
+    looking/aiming two-stage interp, `LimitRotation(−100, 100, 20)`,
+    `RotationAmount` turn in place.
+- Test: `godot --headless --path . --script res://tools/agls_movement_test.gd`.
+  28 checks pass against closed-form UE equations: run start 0.63 s, stop
+  0.27 s / 0.37 m, 180° reversal 0.88 s, preset speeds, rotation rates,
+  direction states.
+- Wired into the hero (velocity and rotation) and the raiders (velocity only;
+  their rotation waits for the AGLS AI port).
+- The old matcher now predicts with `AglsMovement.step` (`sim_params`) and
+  takes the movement gait (`gait_state`).
+- **Temporary, not AGLS:** `turn_hint` in `update_rotation`, the
+  capsule-turns-with-the-clip hack near 180°. Remove it in phase 5
+  (Accumulate + Steering).
+- Gameplay change: AGLS speeds are run 3.75 (was 4.2), sprint 5.0 (was 6.2),
+  and the aimed run is 3.6 m/s (was a 2.1 walk).
+- Audit after phase 2:
+  - body-sum 304.6 (290.2 before). The run baseline is 20 vs 15, because the
+    old matcher still plays 2.0/5.0 m/s clips for a 3.75 m/s run; phase 4's
+    RelaxedRun databases fix that.
+  - Mantle 36 → 17, let-go 18 → 13.
+  - shooter 30/30, climb 27/27.
+
+*Next: phase 3* (trajectory + predicates, spec 4.4–4.5), then phase 4
+(chooser + matcher on the `mm/` data).
 
 ## 4b. What AGLS actually does (study, 2026-12-10)
 

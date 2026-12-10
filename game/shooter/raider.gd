@@ -9,7 +9,7 @@ extends CharacterBody3D
 
 signal killed_by_hero(r: Raider)
 
-const RUN := 3.8
+const RUN := 3.75   # AGLS MovementPreset_Relaxed run
 const GRAVITY := 18.0
 const ALERT_RANGE := 30.0
 
@@ -20,6 +20,8 @@ var model: BoyModel
 ## Where the AI wants to go and face (motion matching's trajectory goal).
 var _want_vel := Vector3.ZERO
 var _want_yaw := 0.0
+var movement := AglsMovement.new()
+var _move_input := Vector3.ZERO
 var rifle: Rifle
 var layer: AglsRifleLayer
 var hands: AglsRifleLayer
@@ -180,8 +182,17 @@ func _physics_process(delta: float) -> void:
 				if _t > 3.0:
 					_pick_cover()
 	_want_vel = Vector3(move.x, 0, move.z)
-	velocity.x = move_toward(velocity.x, move.x, 16.0 * delta)
-	velocity.z = move_toward(velocity.z, move.z, 16.0 * delta)
+	# AGLS movement component + CMC (spec 4.1); the AI's wanted speed becomes
+	# the analog input against the preset's run speed
+	movement.desired_gait = AglsMovement.Gait.RUN
+	movement.rotation_mode = AglsMovement.Mode.AIMING if want_aim else AglsMovement.Mode.VELOCITY
+	var run_sp := AglsMovement.strafe_speed(AglsMovement.PRESET_RELAXED["stand"][movement.rotation_mode]["run"], _face_yaw, velocity)
+	_move_input = _want_vel / maxf(run_sp, 0.01)
+	_move_input = _move_input.limit_length(1.0)
+	movement.tick(delta, velocity, _move_input, _face_yaw, _face_yaw, is_on_floor())
+	var hv := movement.calc_velocity(velocity, _move_input, delta)
+	velocity.x = hv.x
+	velocity.z = hv.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
 	move_and_slide()
 	# facing: the way he runs, else the hero
@@ -337,7 +348,8 @@ func _animate(delta: float) -> void:
 	_aim_point = aim_at if _aim_point == Vector3.INF else _aim_point.lerp(aim_at, 1.0 - exp(-8.0 * delta))
 	model.look_target = _aim_point
 	model.animate(delta, {"state": "MOVE", "move": speed / RUN, "vel": velocity, "sprinting": false, "look_at": _aim_point,
-		"want_vel": _want_vel, "want_yaw": _want_yaw, "aiming": _aim > 0.15, "accel": 16.0})
+		"want_vel": _want_vel, "want_yaw": _want_yaw, "aiming": _aim > 0.15, "accel": movement.max_accel,
+		"move_params": movement.params(), "gait": movement.gait, "move_input": _move_input})
 	model.position = (model as AglsMan).mm_offset if model is AglsMan else Vector3.ZERO
 	model.contact_frame(self, {}, false)
 	if dead:

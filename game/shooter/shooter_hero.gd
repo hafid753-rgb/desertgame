@@ -15,9 +15,8 @@ signal shot(hit: bool, killed: bool, headshot: bool)
 signal hurt(amount: float)
 signal died
 
-const RUN := 4.2
-const WALK_AIM := 2.1
-const SPRINT := 6.2
+const RUN := 3.75     # AGLS MovementPreset_Relaxed run (fwd)
+const SPRINT := 5.0   # AGLS sprint (fwd)
 const COVER_SPEED_LOW := 1.3
 const COVER_SPEED_HIGH := 1.7
 const GRAVITY := 18.0
@@ -78,6 +77,7 @@ var _face_yaw := 0.0
 var _want_vel := Vector3.ZERO
 var _want_yaw := 0.0
 var _accel := 14.0
+var movement := AglsMovement.new()
 var _reload_time := 3.0
 var _roll := {}
 var _taps := {}               # key -> last press time (double-tap rolls)
@@ -369,17 +369,21 @@ func _cam_basis_move() -> Vector3:
 
 
 func _move(delta: float) -> void:
-	var dir := _cam_basis_move()
-	var sprint := bool(ctl["sprint"]) and aim_w < 0.2 and dir.length() > 0.5
-	var speed := lerpf(SPRINT if sprint else RUN, WALK_AIM, aim_w)
-	var want := dir * speed
-	_want_vel = want
-	if dir.length() > 0.1 and aim_w <= 0.15 and not bool(ctl["aim"]):
-		_want_yaw = atan2(-dir.x, -dir.z)
-	var acc := 14.0 if dir.length() > 0.1 else 18.0
-	_accel = acc
-	velocity.x = move_toward(velocity.x, want.x, acc * delta)
-	velocity.z = move_toward(velocity.z, want.z, acc * delta)
+	var dir := _cam_basis_move().limit_length(1.0)
+	var aiming := aim_w > 0.15 or bool(ctl["aim"])
+	var cam_yaw := AglsMovement.yaw_of(cam.flat_forward())
+	movement.rotation_mode = AglsMovement.Mode.AIMING if aiming else AglsMovement.Mode.VELOCITY
+	movement.desired_gait = AglsMovement.Gait.SPRINT if bool(ctl["sprint"]) else AglsMovement.Gait.RUN
+	var am := model as AglsMan
+	var mods := am.curve_mods() if am else {}
+	# AGLS: MovementParamsControl tick, then the CMC (spec 4.1)
+	movement.tick(delta, velocity, dir, _face_yaw, cam_yaw, is_on_floor(), mods)
+	var hv := movement.calc_velocity(velocity, dir, delta)
+	velocity.x = hv.x
+	velocity.z = hv.z
+	_want_vel = dir * movement.max_speed
+	_want_yaw = cam_yaw if aiming else (AglsMovement.yaw_of(dir) if dir.length() > 0.1 else _face_yaw)
+	_accel = movement.max_accel
 	if is_on_floor() and velocity.y <= 0.0:
 		velocity.y = 0.0
 		_air_t = 0.0
@@ -387,24 +391,11 @@ func _move(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 		_air_t += delta
 	move_and_slide()
-	var face := Vector3.ZERO
-	if aim_w > 0.15:
-		face = cam.flat_forward()
-	elif Vector2(velocity.x, velocity.z).length() > 0.4:
-		face = Vector3(velocity.x, 0, velocity.z).normalized()
-	if face != Vector3.ZERO:
-		var y := atan2(-face.x, -face.z)
-		if aim_w > 0.15 or dir.length() <= 0.1:
-			_want_yaw = y       # aiming: the camera; coasting: the way he goes
-		# a reversal (~180 deg) could turn either way: the capsule turns the
-		# way the playing animation turns (AGLS's capsule follows the clip)
-		var d := angle_difference(_face_yaw, y)
-		var am := model as AglsMan
-		if absf(d) > deg_to_rad(150.0) and am and am.mm:
-			var up := am.mm.upcoming_yaw(0.6)
-			if absf(up) > 0.3 and signf(up) != signf(d):
-				d -= signf(d) * TAU
-		_face_yaw += d * (1.0 - exp(-(16.0 if aim_w > 0.15 else 10.0) * delta))
+	# AGLS grounded rotation (spec 4.2)
+	var mesh_yaw := _face_yaw + (am.mm.yaw_offset if am and am.mm else 0.0)
+	var hint := am.mm.upcoming_yaw(0.6) if am and am.mm else 0.0
+	_face_yaw = movement.update_rotation(delta, _face_yaw, velocity, dir, cam_yaw,
+			Vector2(velocity.x, velocity.z).length() > 0.01, mesh_yaw, 0.0, 0.0, hint)
 	rotation.y = _face_yaw
 	_crouch = move_toward(_crouch, 0.0, delta * 3.0)
 	_peek = move_toward(_peek, 0.0, delta * 3.0)
@@ -626,6 +617,8 @@ func _animate(delta: float) -> void:
 		"want_yaw": _want_yaw if _want_vel.length() > 0.1 or aim_w > 0.15 else _face_yaw,
 		"aiming": aim_w > 0.15 or bool(ctl["aim"]),
 		"accel": _accel,
+		"move_params": movement.params() if state == "MOVE" else {},
+		"gait": movement.gait if state == "MOVE" else -1, "move_input": _cam_basis_move().limit_length(1.0) if state == "MOVE" else Vector3.ZERO,
 	}
 	model.look_target = cam.aim_point
 	model.animate(delta, info)

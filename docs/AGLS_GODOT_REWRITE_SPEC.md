@@ -426,12 +426,12 @@ tools/agls/
 Data lives in gitignored folders (AGLS assets are never committed).
 
 ## 6. Build order and acceptance (one phase per session, verified by video + probe numbers)
-1. **Data pipeline:**
+1. **Data pipeline** (done 2026-12-10, `tools/agls/mm_data.py`):
    - clip export with curves and ik bones;
    - chooser, schema and database export;
    - pull the missing LFS animations (RelaxedRun, RelaxedWalk, Jumps, InAir, Crouch).
    - Accept when: feature vectors of 5 known frames match a reference within tolerance; curves present.
-2. **Movement + rotation:**
+2. **Movement + rotation** (done 2026-12-10, `game/agls/movement/agls_movement.gd`, test `tools/agls_movement_test.gd`):
    - CMC port and Relaxed preset.
    - Accept when: start, stop and 180° tests give velocity curves equal to the analytic CMC
      integration; turn rates match §4.2.

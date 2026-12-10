@@ -54,6 +54,14 @@ var pos_max := POS_MAX
 ## trajectory is predicted by simulating it, as UE's CharacterTrajectory
 ## simulates the movement component; 0: Holden's spring instead.
 var accel := 0.0
+## When set (AglsMovement.params() + the input vector), the prediction runs
+## the movement model itself in 1/30 s steps, as AGLS's
+## UpdatePrediction_SimulateCharacterMovement does; `accel` is then unused.
+var sim_params := {}
+var sim_input := Vector3.ZERO
+## The movement component's actual gait (AglsMovement.Gait) when known: AGLS's
+## gait is a state (Run stays Run at idle), not read off the speed. -1: by speed.
+var gait_state := -1
 var running := false
 var debug_cost := 0.0
 var debug_us := 0             # last search's time (microseconds)
@@ -231,6 +239,8 @@ func update(dt: float, body: Transform3D, vel: Vector3, want_vel: Vector3, want_
 	var was_running := running
 	if want < 0.1 and group.ends_with("_stop"):
 		running = group.begins_with("run")      # a stop keeps its gait
+	elif gait_state >= 0:
+		running = gait_state != AglsMovement.Gait.WALK
 	else:
 		running = gs > RUN_AT + (-RUN_HYST if running else RUN_HYST)
 	_gait_t = 0.0 if running != was_running else _gait_t + dt
@@ -343,6 +353,17 @@ func _query(d: Dictionary, vis: Transform3D, vel: Vector3, want_vel: Vector3, wa
 ## Position offset after t: the owner's own movement (velocity moved toward
 ## the goal at `accel`) when known, else Holden's spring.
 func _predict(v: Vector3, v_goal: Vector3, t: float) -> Vector3:
+	if not sim_params.is_empty():
+		var p := Vector3.ZERO
+		var vv := Vector3(v.x, 0.0, v.z)
+		var left := t
+		while left > 1e-5:
+			var h := minf(1.0 / 30.0, left)
+			var nv := AglsMovement.step(vv, sim_input, h, sim_params)
+			p += (vv + nv) * 0.5 * h
+			vv = nv
+			left -= h
+		return p
 	if accel <= 0.0:
 		return _predict_spring(v, v_goal, t)
 	var dv := v_goal - v

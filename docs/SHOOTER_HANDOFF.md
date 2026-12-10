@@ -89,6 +89,14 @@ settings) is in AGENT_HANDOFF.md §4b. Applied:
 - foot locking from the clips' foot-speed curves;
 - AGLS's motion-matching constants.
 
+## AGLS rewrite for Godot (university project, 2026-12-10)
+
+The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a-bis.
+- Phase 1 (data) is done.
+- Phase 2 (movement) is done. The hero now moves and turns with AGLS's movement
+  component and UE's CMC equations: run 3.75, sprint 5.0, aimed run 3.6 m/s.
+- Next is phase 3 (trajectory and predicates).
+
 ## Owner's latest ask (2026-12-10)
 
 "Still weird and clunky: study how AGLS does it and replicate it" for the AK
