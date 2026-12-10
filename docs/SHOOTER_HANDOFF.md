@@ -16,6 +16,10 @@ things stand and what to do next.
   feet on the ground with no sliding (stance changes become small steps),
   hands on the ledge edge while hanging, braced feet set on the wall, limbs
   pushed out of walls. Figures are in SHOOTER.md.
+- AK held from AGLS's AK-47 data: support hand on the handguard (AGLS's AK
+  poses), and a final grip pass after inertialization. When aiming, the butt
+  sits in the shoulder pocket, the torso is bladed and the cheek rests on
+  the stock. See "Holding the AK" in SHOOTER.md.
 - Realistic look by default: Sky3D sky, PBR sand (Poly Haven), PBR
   cloth/skin on the characters (`game/shooter/character_realism.gd`).
 - AGLS ledge climbing (grab, hang, shimmy, corners, jump up/back, climb up,
@@ -52,12 +56,12 @@ To rebuild him, clone ibrews/VitruvianGodot and Upliner/CharMorph-Vitruvian,
 then run `tools/vitruvian/build_man.py` (numpy, scipy, opencv, OpenEXR) and
 `tools/vitruvian/build_hair.py` (needs `pip install bpy`).
 
-## Checks (all passing at ea8d82e)
+## Checks (all passing at 3152535)
 
 ```
-godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 29/29
+godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 31/31
 godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn     # 27/27
-godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 258 cm + contact figures
+godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 268 cm + contact figures
 ```
 
 Videos/stills need a display (xvfb-run), Movie Maker at about 0.6 fps:
