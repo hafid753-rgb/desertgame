@@ -45,7 +45,10 @@ SETS = {
         + pick('Animations/Guns/Rifles/AK-47/*.uasset') + pick('Animations/Guns/Rifles/*.uasset')
         + pick('Animations/Guns/Overlay/*.uasset', ['Equip_Rifle_Stand', 'Equip_Rifle_Crouch', 'UnEquipRifle_Stand'])
         + pick('Animations/Guns/EquipUnequip/*.uasset', ['Equip_Rifle_HandR_Stand', 'UnEquipRifle_HandR_Stand', 'UnEquipRifle_HandR_Crouch'])
-        + pick('MannequinSkeleton/AnimationExamples/AimOffsets/*.uasset'),
+        + pick('MannequinSkeleton/AnimationExamples/AimOffsets/*.uasset')
+        # AGLS's rifle overlay also plays ALS_N_SecondaryMotion (breathing,
+        # shoulder sway: a local-space additive)
+        + pick('MannequinSkeleton/AnimationExamples/Overlay/Shared/ALS_N_SecondaryMotion.uasset'),
     'agls_react': pick('Animations/Hit_Reaction/**/*.uasset') + pick('Animations/Death/**/*.uasset')
         + pick('AnimsMM/Rolls/*.uasset') + pick('AnimsMM/NormalIdle/*.uasset'),
     # Dynamic ledge climbing (DLC_V3_Climbing's sequences; its blendspaces are

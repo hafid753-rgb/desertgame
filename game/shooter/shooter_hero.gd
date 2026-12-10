@@ -396,7 +396,15 @@ func _move(delta: float) -> void:
 		var y := atan2(-face.x, -face.z)
 		if aim_w > 0.15 or dir.length() <= 0.1:
 			_want_yaw = y       # aiming: the camera; coasting: the way he goes
-		_face_yaw = lerp_angle(_face_yaw, y, 1.0 - exp(-(16.0 if aim_w > 0.15 else 10.0) * delta))
+		# a reversal (~180 deg) could turn either way: the capsule turns the
+		# way the playing animation turns (AGLS's capsule follows the clip)
+		var d := angle_difference(_face_yaw, y)
+		var am := model as AglsMan
+		if absf(d) > deg_to_rad(150.0) and am and am.mm:
+			var up := am.mm.upcoming_yaw(0.6)
+			if absf(up) > 0.3 and signf(up) != signf(d):
+				d -= signf(d) * TAU
+		_face_yaw += d * (1.0 - exp(-(16.0 if aim_w > 0.15 else 10.0) * delta))
 	rotation.y = _face_yaw
 	_crouch = move_toward(_crouch, 0.0, delta * 3.0)
 	_peek = move_toward(_peek, 0.0, delta * 3.0)

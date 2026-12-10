@@ -31,9 +31,12 @@ const CONTINUE_BIAS := 0.85    # the current clip wins unless clearly worse
 const MIN_LEFT := 0.25         # s left in a one-shot clip to start in it
 const PRED_HALFLIFE := 0.27    # trajectory prediction (velocity)
 const FACE_HALFLIFE := 0.2     # trajectory prediction (facing)
-const ROOT_HALFLIFE := 0.15    # Offset Root Bone: rotation back to the capsule
+const ROOT_HALFLIFE := 0.1     # Offset Root Bone: rotation back to the capsule (AGLS RotationHalfLife)
 const ROOT_MAX := deg_to_rad(135.0)
-const POS_HALFLIFE := 0.2      # Offset Root Bone: translation back to the capsule
+## Offset Root Bone translation half-life: AGLS GetOffsetRootTranslationHalfLife
+## (0.3 s moving, 0.1 s stopped)
+const POS_HALFLIFE := 0.3
+const POS_HALFLIFE_STOPPED := 0.1
 const POS_MAX := 0.45          # m: furthest the body may lead or trail the capsule
 const RUN_AT := 2.6            # m/s: run databases above this desired speed
 const RUN_HYST := 0.3
@@ -126,6 +129,27 @@ static func clip_speed(n: String) -> float:
 	return c["speed"]
 
 
+## How far the playing clip's root turns over the next `ahead` seconds
+## (rad, + left): the capsule turns the same way on a reversal.
+func upcoming_yaw(ahead: float) -> float:
+	if clip == "":
+		return 0.0
+	var c: Dictionary = db()["clips"][clip]
+	return _root_motion(c, time, minf(time + ahead, float(c["length"]))).z
+
+
+## The playing clip's root velocity around its current time (body-local
+## x, z; m/s).
+func local_velocity() -> Vector2:
+	if clip == "":
+		return Vector2.ZERO
+	var c: Dictionary = db()["clips"][clip]
+	var t0 := maxf(time - 0.1, 0.0)
+	var t1 := minf(time + 0.1, float(c["length"]))
+	var m := _root_motion(c, t0, t1)
+	return Vector2(m.x, m.y) / maxf(t1 - t0, 0.01)
+
+
 ## The playing clip's root speed around its current time (m/s).
 func local_speed() -> float:
 	if clip == "":
@@ -197,7 +221,8 @@ func update(dt: float, body: Transform3D, vel: Vector3, want_vel: Vector3, want_
 	yaw_offset = clampf(wrapf(yaw_offset, -PI, PI), -ROOT_MAX, ROOT_MAX)
 	yaw_offset *= exp(-0.69314718 / ROOT_HALFLIFE * dt)
 	pos_offset.y = 0.0
-	pos_offset = pos_offset.limit_length(pos_max) * exp(-0.69314718 / POS_HALFLIFE * dt)
+	var ph := POS_HALFLIFE if Vector2(want_vel.x, want_vel.z).length() >= 0.1 else POS_HALFLIFE_STOPPED
+	pos_offset = pos_offset.limit_length(pos_max) * exp(-0.69314718 / ph * dt)
 	# which databases (AGLS's predicates)
 	var speed := Vector2(vel.x, vel.z).length()
 	var want := Vector2(want_vel.x, want_vel.z).length()

@@ -71,13 +71,35 @@ var spine_weight := 1.0     # 0 in cover: the cover clip keeps the trunk
 var legs_weight := 1.0
 ## Degrees the chest leans back from AGLS's ready pose (the owner's ask).
 var chest_straighten := 6.0
-## The left hand where the animation put it, before IK (HANDS phase).
-var anim_left := Vector3.INF
+## The right hand where the overlay put it (chest space, before IK): its
+## locomotion sway (Layering_Arm_R_Add) moves the gun's front (HANDS records).
+var anim_right := Vector3.INF
 ## The stock's end in the rifle's frame (+Z muzzle, +Y up): it sits on the
 ## chest (AGLS's pose decides where), the front follows the hands.
 const BUTT := Vector3(0.0, 0.02, -0.30)
-## How much the animated left hand steers the barrel when not aiming.
-const FRONT_SWAY := 0.6
+## AGLS's rifle overlay (ALS_OverlayState_Rifle) layers these arm cycles
+## over the pose while running / sprinting: mesh-space rotation additives
+## (reference: their frame 0), synced to the locomotion by their Left /
+## Right markers. [length, Left marker, Right marker] in seconds.
+const RUN_ARMS := "agls_rifle/ALS_Props_Rifle_Run_F_Arms"
+const SPRINT_ARMS := "agls_rifle/ALS_Props_Rifle_Sprint_F_Arms"
+const ARM_CYCLES := {RUN_ARMS: [0.8, 0.0356, 0.4332], SPRINT_ARMS: [0.6, 0.0538, 0.354]}
+## ALS_N_SecondaryMotion: breathing and shoulder sway (local additive, 2.6 s)
+const SECONDARY := "agls_rifle/ALS_N_SecondaryMotion"
+const SECONDARY_BONES: Array[String] = ["Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder", "RightShoulder"]
+const SECONDARY_ALPHA := 0.35
+## How much of the right arm's walking sway (the overlay's 0.4 x arm
+## additive) reaches the gun's front.
+const WALK_SWAY := 1.0
+var _cycles := {}             # clip -> Array[Transform3D]: hand(t) * hand(0)^-1, chest space, 30 fps
+var _arm_phase := 0.0         # normalized, synced to the feet
+var _arm_rate := 1.25
+var _was_contact := [false, false]
+var _last_step := -1.0
+var _clock := 0.0
+var _sway_avg := Vector3.INF
+var _secondary_t := 0.0
+var _dt := 0.0
 var action := ""            # an AGLS clip over the upper body (reload, recoil)
 var action_t := 0.0
 var action_w := 0.0
@@ -130,7 +152,8 @@ func _sample(clip: String, bone: String, t: float):
 	return a.rotation_track_interpolate(tm[bone], clampf(t, 0.0, a.length))
 
 
-func _process_modification_with_delta(_dt: float) -> void:
+func _process_modification_with_delta(delta: float) -> void:
+	_dt = delta
 	var sk := get_skeleton()
 	if sk == null or model == null or _ids.is_empty():
 		return
@@ -401,9 +424,12 @@ func _hands(sk: Skeleton3D) -> void:
 		var right := _fwd().cross(Vector3.UP).normalized()
 		for b in ["Spine", "Chest", "UpperChest"]:
 			_rotate_global(sk, _ids[b], right, deg_to_rad(chest_straighten) / 3.0)
-	# the left hand where the animation (the overlay with the locomotion's
-	# arm additive) has it, before any IK: it steers the gun's front
-	anim_left = (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).origin
+	# AGLS's secondary motion (breathing, shoulder sway) over the torso
+	_secondary(sk)
+	# the right hand where the overlay (with the locomotion's arm additive)
+	# has it, chest space, before any IK: its sway moves the gun's front
+	var uc0 := (sk.global_transform * sk.get_bone_global_pose(_ids["UpperChest"])).orthonormalized()
+	anim_right = uc0.affine_inverse() * (sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])).origin
 	# AGLS's IK retargeter puts the hands where the source mannequin's are
 	# (Retarget_Hand_X_BlendToSource): the clip's ik_hand_r / ik_hand_l
 	# relative to UpperChest, scaled to his arms; the weapon rides the right.
@@ -484,12 +510,17 @@ func _grip(sk: Skeleton3D) -> void:
 			gun.origin += (lsh0 - lt).normalized() * (dd - reach_l)
 	# the right hand onto the gun's grip; if the arm can't reach it, the gun
 	# comes to the hand instead (the hands never leave the gun)
+	# While the rifle goes to (or comes from) the sling (climbing, rolling),
+	# the hand lets go of it by the same weight: the gun travels on its own.
+	var hold := 1.0 - away
 	var want_r := gun * source.socket.affine_inverse()
+	var fk_r := (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
 	var rsh := (g * sk.get_bone_global_pose(_ids["RightUpperArm"])).origin
-	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * want_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
-	_set_global_basis(sk, _ids["RightHand"], want_r.basis)
+	if hold > 0.001:
+		BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * fk_r.origin.lerp(want_r.origin, hold), inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
+		_set_global_basis(sk, _ids["RightHand"], Basis(fk_r.basis.get_rotation_quaternion().slerp(want_r.basis.get_rotation_quaternion(), hold)))
 	var hand := (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
-	gun.origin += hand.origin - want_r.origin
+	gun.origin += (hand.origin - want_r.origin) * hold * hold
 	rifle.global_transform = gun
 	solved_hand = hand.origin
 	# Enable_HandIK_L: the overlay pose's own say whether the left hand is on
@@ -534,15 +565,14 @@ func _shouldered(sk: Skeleton3D, _fwd_v: Vector3, _side: Vector3) -> Transform3D
 	var gun_c := r * source.socket                 # the pose's gun, chest space
 	var gun := uc * gun_c
 	var butt := uc * (gun_c * BUTT)
-	var front_pose := uc * l.origin                # the pose's support hand
-	# the front: toward where the animation has the support hand (sway), or
-	# along the aim
-	var to_pose := front_pose - butt
-	var to_want := to_pose
-	if source.anim_left != Vector3.INF:
-		to_want = to_pose.lerp(source.anim_left - butt, FRONT_SWAY)
-	var rot := _arc(to_pose, to_want)
 	var aim_w := smoothstep(0.0, 1.0, aiming)
+	# the front: where the hands carry it. Running / sprinting, AGLS's arm
+	# cycles (synced to the feet); walking, the right arm's sway; the stock
+	# stays on the chest.
+	var moved := _arm_motion(sk, aim_w) * gun_c
+	var front_pose := uc * (gun_c * Rifle.GUARD)
+	var front_new := uc * (moved * Rifle.GUARD) + uc.basis * _walk_sway(aim_w)
+	var rot := _arc(front_pose - butt, front_new - butt)
 	if aim_w > 0.001 and source.aim_point != Vector3.INF:
 		var aim_rot := _arc(gun.basis.z, source.aim_point - butt)
 		rot = rot.slerp(aim_rot, aim_w)
@@ -553,6 +583,102 @@ func _shouldered(sk: Skeleton3D, _fwd_v: Vector3, _side: Vector3) -> Transform3D
 		rot = Quaternion(right, -deg_to_rad(source.chest_straighten) * (1.0 - aim_w)) * rot
 	var b := Basis(rot) * gun.basis
 	return Transform3D(b, butt - b * BUTT)
+
+
+## The arm cycle's motion of the gun (chest space) for this frame: Run_F_Arms
+## / Sprint_F_Arms by speed, none while aiming, phase from the feet.
+func _arm_motion(sk: Skeleton3D, aim_w: float) -> Transform3D:
+	var body := model.get_parent() as CharacterBody3D
+	var speed := Vector2(body.velocity.x, body.velocity.z).length() if body else 0.0
+	_advance_arm_phase(speed)
+	var run_w := smoothstep(2.4, 3.6, speed) * (1.0 - aim_w)
+	var sprint_w := smoothstep(4.8, 5.8, speed) * (1.0 - aim_w)
+	if run_w <= 0.001:
+		return Transform3D.IDENTITY
+	var k := source._arm_scale(sk)
+	var run := _cycle_at(RUN_ARMS, _arm_phase, k)
+	if sprint_w > 0.001:
+		run = run.interpolate_with(_cycle_at(SPRINT_ARMS, _arm_phase, k), sprint_w)
+	return Transform3D.IDENTITY.interpolate_with(run, run_w)
+
+
+## hand(t) * hand(0)^-1 in chest space for an arm cycle at a normalized
+## phase (the additive's motion of the hand, so of the gun), arm-scaled.
+func _cycle_at(clip: String, phase: float, k: float) -> Transform3D:
+	if not _cycles.has(clip):
+		var len_: float = ARM_CYCLES[clip][0]
+		var n := int(round(len_ * FPS)) + 1
+		var arr: Array[Transform3D] = []
+		var h0: Transform3D = _ik_of(clip, 0.0)["r"]
+		for f in n:
+			var h: Transform3D = _ik_of(clip, f / FPS)["r"]
+			arr.append(h * h0.affine_inverse())
+		_cycles[clip] = arr
+	var frames: Array = _cycles[clip]
+	var x := fposmod(phase, 1.0) * (frames.size() - 1)
+	var i := int(floor(x))
+	var a: Transform3D = frames[i]
+	var b: Transform3D = frames[mini(i + 1, frames.size() - 1)]
+	var t := a.interpolate_with(b, x - i)
+	t.origin *= k
+	return t
+
+
+## The arm cycle's phase, kept in step with the feet the way UE's sync
+## markers do: a foot's contact (the clip's contact curve) puts the phase at
+## that foot's marker; between steps it runs at the measured step rate.
+func _advance_arm_phase(speed: float) -> void:
+	_clock += _dt
+	var plant = model.get("_plant")
+	var markers: Array = ARM_CYCLES[RUN_ARMS]
+	var stepped := false
+	if plant:
+		var cc: Array = plant.contact_curve
+		for i in 2:
+			var on := float(cc[i]) > 0.5
+			if on and not _was_contact[i] and float(cc[i]) >= 0.0:
+				var target: float = float(markers[1 + i]) / float(markers[0])
+				var step := _clock - _last_step
+				if _last_step > 0.0 and step > 0.15 and step < 1.0:
+					_arm_rate = 0.5 / step
+				_last_step = _clock
+				_arm_phase += wrapf(target - _arm_phase, -0.5, 0.5) * 0.7
+				stepped = true
+			_was_contact[i] = on
+	if not stepped and _clock - _last_step > 1.0:
+		_arm_rate = speed / 4.2 / float(markers[0])
+	_arm_phase = fposmod(_arm_phase + _dt * _arm_rate, 1.0)
+
+
+## The right hand's sway from the locomotion (the overlay's arm additive),
+## chest space: its motion around its own recent average.
+func _walk_sway(aim_w: float) -> Vector3:
+	if source.anim_right == Vector3.INF:
+		return Vector3.ZERO
+	if _sway_avg == Vector3.INF:
+		_sway_avg = source.anim_right
+	_sway_avg = _sway_avg.lerp(source.anim_right, 1.0 - exp(-_dt / 0.45))
+	var body := model.get_parent() as CharacterBody3D
+	var speed := Vector2(body.velocity.x, body.velocity.z).length() if body else 0.0
+	var w := WALK_SWAY * (1.0 - smoothstep(2.4, 3.6, speed) * (1.0 - aim_w)) * (1.0 - 0.6 * aim_w)
+	return (source.anim_right - _sway_avg) * w
+
+
+## ALS_N_SecondaryMotion over the torso: a local-space additive (each bone's
+## rotation relative to the clip's first frame), free-running.
+func _secondary(sk: Skeleton3D) -> void:
+	var a := _anim(SECONDARY)
+	if a == null:
+		return
+	_secondary_t = fposmod(_secondary_t + _dt, a.length)
+	for b in SECONDARY_BONES:
+		var q0 = _sample(SECONDARY, b, 0.0)
+		var q1 = _sample(SECONDARY, b, _secondary_t)
+		if q0 == null or q1 == null:
+			continue
+		var d := ((q0 as Quaternion).inverse() * (q1 as Quaternion)).normalized()
+		var id: int = _ids[b]
+		sk.set_bone_pose_rotation(id, (sk.get_bone_pose_rotation(id) * Quaternion.IDENTITY.slerp(d, SECONDARY_ALPHA)).normalized())
 
 
 ## The shortest rotation taking direction a to direction b.

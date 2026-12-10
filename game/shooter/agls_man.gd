@@ -48,6 +48,8 @@ var mm: AglsMotionMatching
 ## space). The owner adds it to model.position (ShooterHero, Raider); the
 ## model doesn't write its own position, because climbing reads it back.
 var mm_offset := Vector3.ZERO
+## UE Orientation Warping (AGLS's settings): the legs onto the travel line.
+var warp: AglsOrientationWarp
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
 var _running := false
 var _cur_dir := ""
@@ -98,6 +100,11 @@ func build(_data: Dictionary = {}) -> void:
 	inertia = BoyInertia.new()
 	skel.add_child(inertia)
 	skel.move_child(inertia, 0)
+	if not OS.get_cmdline_user_args().has("warp=off"):
+		warp = AglsOrientationWarp.new()
+		warp.name = "OrientationWarp"
+		skel.add_child(warp)
+		skel.move_child(warp, 1)
 	contact = AglsContactIK.new()
 	contact.name = "ContactIK"
 	skel.add_child(contact)
@@ -204,6 +211,8 @@ func animate(delta: float, info: Dictionary) -> void:
 			_cur_dir = ""
 		else:
 			_locomote(speed, sprinting, vel)
+	if warp and (mm == null or not anim_name.begins_with(AglsMotionMatching.LIB)):
+		warp.target = 0.0
 	if mm and not anim_name.begins_with(AglsMotionMatching.LIB):
 		if _plant:
 			_plant.contact_curve = [-1.0, -1.0]
@@ -252,7 +261,7 @@ func _matched(delta: float, info: Dictionary) -> void:
 	if mm.group.ends_with("_loop") or mm.group.ends_with("_gait") or mm.group.ends_with("_pivot"):
 		var nat := mm.local_speed()
 		if nat > 1.0:
-			rate = clampf(Vector2(vel.x, vel.z).length() / nat, 0.8, 1.2)
+			rate = clampf(Vector2(vel.x, vel.z).length() / nat, 0.85, 1.15)
 	if r["jump"] or anim_name != name_:
 		anim_name = name_
 		anim.play(name_, 0.0)
@@ -268,13 +277,31 @@ func _matched(delta: float, info: Dictionary) -> void:
 		rate = 0.0
 	anim.speed_scale = rate
 	mm.rate = rate
-	# AGLS's own foot contacts drive the foot locking (not the foot's height)
+	# Orientation Warping: the clip's own direction against where he goes
+	# (AGLS GetOrientationForWarping), in the model's frame
+	if warp:
+		var mv := global_basis.inverse() * Vector3(vel.x, 0.0, vel.z)
+		var cv := mm.local_velocity()
+		var moving := not (mm.group in ["idle", "turn"])
+		warp.target = AglsOrientationWarp.angle_for(Vector3(cv.x, 0.0, cv.y), mv) if moving else 0.0
+	# AGLS's own foot speed drives the foot locking (as its FootPlacement node:
+	# planted under 60 cm/s), not the foot's height. The clips' contact_l/r
+	# curves are not usable (all 0 in the loops, all 1 in some stops).
 	if _plant:
 		var fr := anim.current_animation_position * 30.0
 		var ck := AglsMotionMatching.LIB + mm.clip      # curves keep the full name
+		var cv := AglsLibrary.curves(ck)
 		for i in 2:
-			var cn: String = ["contact_l", "contact_r"][i]
-			_plant.contact_curve[i] = AglsLibrary.curve_at(ck, cn, fr) if AglsLibrary.curves(ck).has(cn) else -1.0
+			var cn := ""
+			for name_try in [["FootSpeed_L", "footspeed_l"], ["FootSpeed_R", "footspeed_r"]][i]:
+				if cv.has(name_try):
+					cn = name_try
+			if cn == "":
+				_plant.contact_curve[i] = -1.0
+				continue
+			var fs := AglsLibrary.curve_at(ck, cn, fr)
+			var was: bool = float(_plant.contact_curve[i]) > 0.5
+			_plant.contact_curve[i] = 1.0 if fs < (90.0 if was else 60.0) else 0.0
 	# the matcher keeps its own clock in step with the player's
 	mm.time = anim.current_animation_position
 	_cur_dir = ""
