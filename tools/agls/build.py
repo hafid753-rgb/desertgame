@@ -6,14 +6,15 @@ Adventure Game Locomotion System, UE 5.7/5.8) with its Git LFS files pulled.
 Reads the Unreal editor assets directly (no Unreal needed): animations from
 their FK Control Rig channels, the AK-47 from its editor LOD model and its
 AGLS material's colour masks, the skeleton's sockets. Writes agls_cover.glb,
-agls_rifle.glb, agls_react.glb, ak47.glb and sockets.json. The .glb.import
-files (BoneMap to the humanoid profile) are kept as they are.
+agls_rifle.glb, agls_react.glb, ak47.glb and sockets.json, and each set's
+.glb.import with the BoneMap to the humanoid profile (godot_import.py).
 """
 import glob, json, os, struct, sys
 import numpy as np
 from to_gltf import export, pos, quat, scl, mat
 from mesh_to_gltf import export as export_mesh
 from upkg import Package, Reader, read_tags, read_skeleton, euler_to_quat
+from godot_import import write_import
 
 ROOT = sys.argv[1]
 A = ROOT + '/Content/AdvancedLocomotionV4/CharacterAssets'
@@ -100,6 +101,7 @@ if __name__ == '__main__':
         if only and name not in only:
             continue
         rep = export(os.path.join(OUT, name + '.glb'), SK, lst)
+        write_import(os.path.join(OUT, name + '.glb'))
         print(name, sum(1 for r in rep if 'frames' in r[1]), 'clips')
     if only:
         sys.exit(0)

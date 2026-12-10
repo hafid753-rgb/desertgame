@@ -74,6 +74,9 @@ var _since_hurt := 99.0
 var _prev := {}
 var _away_t := 0.0
 var _face_yaw := 0.0
+## What the controls ask for (AGLS motion matching's trajectory goal).
+var _want_vel := Vector3.ZERO
+var _want_yaw := 0.0
 var _reload_time := 3.0
 var _roll := {}
 var _taps := {}               # key -> last press time (double-tap rolls)
@@ -369,6 +372,9 @@ func _move(delta: float) -> void:
 	var sprint := bool(ctl["sprint"]) and aim_w < 0.2 and dir.length() > 0.5
 	var speed := lerpf(SPRINT if sprint else RUN, WALK_AIM, aim_w)
 	var want := dir * speed
+	_want_vel = want
+	if dir.length() > 0.1 and aim_w <= 0.15:
+		_want_yaw = atan2(-dir.x, -dir.z)
 	var acc := 14.0 if dir.length() > 0.1 else 18.0
 	velocity.x = move_toward(velocity.x, want.x, acc * delta)
 	velocity.z = move_toward(velocity.z, want.z, acc * delta)
@@ -386,6 +392,7 @@ func _move(delta: float) -> void:
 		face = Vector3(velocity.x, 0, velocity.z).normalized()
 	if face != Vector3.ZERO:
 		var y := atan2(-face.x, -face.z)
+		_want_yaw = y
 		_face_yaw = lerp_angle(_face_yaw, y, 1.0 - exp(-(16.0 if aim_w > 0.15 else 10.0) * delta))
 	rotation.y = _face_yaw
 	_crouch = move_toward(_crouch, 0.0, delta * 3.0)
@@ -604,6 +611,9 @@ func _animate(delta: float) -> void:
 		"vel": velocity,
 		"sprinting": bool(ctl["sprint"]) and aim_w < 0.2 and speed > RUN,
 		"look_at": cam.aim_point,
+		"want_vel": _want_vel if state == "MOVE" else velocity,
+		"want_yaw": _want_yaw if _want_vel.length() > 0.1 or aim_w > 0.15 else _face_yaw,
+		"aiming": aim_w > 0.15,
 	}
 	model.look_target = cam.aim_point
 	model.animate(delta, info)

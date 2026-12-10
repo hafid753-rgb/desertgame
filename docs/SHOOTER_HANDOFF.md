@@ -11,6 +11,10 @@ things stand and what to do next.
 - Third-person cover shooter on the Hafid desert: a Mauritanian man in a
   T-shirt (AglsMan: CC0 Vitruvian body morphed with CharMorph's CC0 morphs)
   with AGLS's AK-47; 7 raiders (the same man, dark clothes) with cover AI.
+- **Walk, run and idle are AGLS motion matching** (2026-12-10): AGLS's own
+  player databases (starts, loops, stops, pivots, turns, gait transitions)
+  and its schema features, searched in GDScript (`AglsMotionMatching`).
+  See AGENT_HANDOFF.md §4a; `tools/loco_probe.tscn` shows it.
 - AGLS animation only: walk, run, idle, sprint, jumps, falls and landings
   come from the new `agls_loco` set; cover, rifle, climbing, traversal,
   rolls, reactions and deaths come from the other AGLS sets.
@@ -47,8 +51,11 @@ The AGLS assets are Jakub W's (Patreon; used with his permission) and are
 ```
 git clone https://github.com/hafid753-rgb/AGLS && (cd AGLS && git lfs pull)
 python3 tools/agls/build.py /path/to/AGLS
+python3 tools/agls/mm_build.py /path/to/AGLS     # motion matching set + index
 godot --headless --path . --import
 ```
+Both scripts also write the sets' `.glb.import` files with the BoneMap
+(gitignored with the sets; without them nothing is retargeted).
 
 Without them the shooter scene has no rifle, cover or climbing clips.
 The `agls_loco` set needs these files pulled from LFS as well:
@@ -60,7 +67,7 @@ To rebuild him, clone ibrews/VitruvianGodot and Upliner/CharMorph-Vitruvian,
 then run `tools/vitruvian/build_man.py` (numpy, scipy, opencv, OpenEXR) and
 `tools/vitruvian/build_hair.py` (needs `pip install bpy`).
 
-## Checks (all passing at 3152535)
+## Checks (all passing with motion matching, 2026-12-10)
 
 ```
 godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 30/30
@@ -76,10 +83,8 @@ Videos/stills need a display (xvfb-run), Movie Maker at about 0.6 fps:
 "Still weird and clunky: study how AGLS does it and replicate it" for the AK
 hold, walking and running, climbing and vaulting, and transitions. Done: the
 AK hold, through the layering port. Next, in this order:
-1. Motion matching. Port AGLS_Player_AnimInstanceCore's trajectory and
-   UpdateMotionMatching (Plugins/IWALS_AbilitySystem). Build a small pose
-   search in GDScript over the NormalWalk / NormalRun / NormalIdle start,
-   stop, pivot and loop clips (pull them from LFS first).
+1. Motion matching: **done** (first pass). Next: tune it against the reel,
+   add spins/lands/sprint, give the raiders their goal velocity.
 2. BasePose_N / BasePose_CLF weighting, so the overlay's legs can stay on
    while moving. They are off while moving now (legs_weight in
    AglsRifleLayer), because the legs went into a lunge.

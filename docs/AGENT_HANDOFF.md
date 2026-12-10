@@ -36,7 +36,8 @@ git clone https://github.com/hafid753-rgb/desertgame && cd desertgame && git che
 git clone https://github.com/hafid753-rgb/AGLS /path/AGLS
 cd /path/AGLS && git lfs pull --include="Content/AdvancedLocomotionV4/CharacterAssets/**/<folders you need>"
 ```
-- Godot 4.7.2 (it was at `/opt/godot/godot` here).
+- Godot 4.7.2 (it was at `/opt/godot/godot` here). GitHub release downloads
+  work from the sandbox: `Godot_v4.7.2-stable_linux.x86_64.zip`.
 - Headless runs need `--fixed-fps 30`. Run `--import` after adding a
   `class_name` script or new assets. Renders need a display
   (`xvfb-run -a -s "-screen 0 1280x720x24"`), and Movie Maker manages about
@@ -48,6 +49,17 @@ cd /path/AGLS && git lfs pull --include="Content/AdvancedLocomotionV4/CharacterA
   agls_cover, agls_rifle, agls_react, agls_climb, agls_traversal and
   agls_loco. Files LFS hasn't pulled yet fail with "not a package". Pull them
   first; the sets' folders are in `tools/agls/build.py`.
+- Motion matching set: `python3 tools/agls/mm_build.py /path/AGLS` writes
+  `agls_mm.glb` (417 clips, ~100 MB) and `agls_mm_index.json`. LFS folders
+  needed: `AnimsMM/Normal{Idle,Walk,Run,Jog,Turns}`,
+  `MannequinSkeleton/MatchingData`, `Data/PoseSearch` (schemas).
+- **The sets' `.glb.import` files carry the BoneMap and are gitignored with
+  the sets.** Both build scripts now write them (`tools/agls/godot_import.py`,
+  copied from UAL2's mannequin map). Without it nothing is retargeted
+  (no `GeneralSkeleton`), and the rifle layer floods the log with
+  `p_bone = -1` errors (a 21 GB log once).
+- Pipe test output through `grep -v "couldn't resolve track"`: those warnings
+  are per frame.
 - The man's assets are committed (CC0/MIT). To rebuild them, clone
   `ibrews/VitruvianGodot` and `Upliner/CharMorph-Vitruvian` (1.2 GB), then run
   `tools/vitruvian/build_man.py` (needs numpy, scipy, opencv and the
@@ -100,7 +112,12 @@ code drive it unchanged.
 - **Rig and parts.** The body is `game/art/third_party/vitruvian/man_body.glb`,
   retargeted to the humanoid profile via the BoneMap in its `.import`. The
   head and hair ride the Head bone using the skin's bind pose.
-- **Locomotion (`_locomote`).** Picks the AGLS motion-matching loop
+- **Locomotion: AGLS motion matching (`AglsMotionMatching`,
+  `game/shooter/agls_motion_matching.gd`, driven by `AglsMan._matched`).**
+  Standing idle, walk and run. Details in §4a. `_locomote` (below) is now
+  only the fallback when `agls_mm` isn't built, and sprint still uses
+  `ALS_N_Sprint_F`.
+- **Old locomotion (`_locomote`).** Picks the AGLS motion-matching loop
   (`agls_loco/MM_Neutral_{Walk,Run}_Loop_{F,FL,FR,LL,RR,B,BL,BR}`) nearest the
   travel direction, with hysteresis. Each loop's direction and speed are
   measured from its root track, and the loop plays at the rate that matches
@@ -108,9 +125,41 @@ code drive it unchanged.
 - **Other states.** Idle is `MM_Neutral_Stand_Idle_Loop`. Sprint is
   `ALS_N_Sprint_F`. Jump, fall and land are `ALS_N_Jump*`, `FallLoop` and
   `Land_*`. Clip changes are smoothed with `inertia.transition()`.
-- **This is the weakest part, and it's not AGLS.** AGLS uses motion matching
-  (see §6.1). There are no starts, stops, pivots or turns in place, so
-  direction changes pop and slide.
+
+**§4a Motion matching (the port, 2026-12-10).**
+
+- Databases: the ones the AGLS player collects (`PSAMC_PlayerLocomotion` ->
+  `PSDC_Player_Standing_NormalWalk/_NormalRun`, `NoMovement/`), read from
+  each `PSD_*`'s imports by `tools/agls/mm_build.py`, grouped: idle, turn,
+  {walk,run}_{start,loop,stop,pivot,gait}. Spins, lands and
+  from-traversal DBs are not used yet.
+- Features: AGLS's schemas decoded from `Data/PoseSearch/ALS_PSS_*`:
+  trajectory at -0.05/0/0.35/0.7/1.0 s (position + facing), foot_l rel.
+  foot_r, both feet's velocity (w 0.3), pelvis heading (w 0.1; Stop 0.3).
+  Stop schema weights the trajectory 5x. Normalized per channel over all
+  DBs. The trajectory sample *flags* weren't decoded (assumed position +
+  facing).
+- Database choice: `AGLS_Player_AnimInstanceCore`'s predicates and
+  thresholds (GetIsStarting/Stoping/Pivoting, turn in place >= 50 deg).
+  A playing start/pivot may continue after its predicate lets go (UE's
+  continuing pose, bias 0.85); a stop keeps its gait; gait-transition clips
+  only within 0.5 s of a gait change.
+- Search every 0.1 s, every other frame then the best's neighbours, with
+  early exit. About 2 ms mean, 12 ms worst per search (`tools/loco_probe`).
+- Trajectory prediction: Holden's critically damped spring
+  (`_predict`); the hero passes `want_vel` / `want_yaw` / `aiming` in its
+  animate info. Raiders pass only `vel`, so they never take stop clips.
+- Root yaw: AGLS Offset Root Bone style. The visual root keeps its yaw while
+  the capsule turns, the clip's root rotation turns it, and it springs back
+  to the capsule (half-life 0.25 s, cap 135 deg); applied as `AglsMan.rotation.y`.
+- Root translation is not used: the capsule moves the man, and loops play at
+  speed/clip-speed clamped to 0.8-1.2 (the hero runs 4.2 m/s, AGLS run
+  loops 5 m/s).
+- Godot strips a trailing `_Loop` from imported clip names:
+  `AglsMotionMatching.anim_key()`.
+- `tools/loco_probe.tscn` drives the hero through idle, start, run, 90 deg,
+  180 deg, stop, turn, aimed strafe and stop, and logs every pick; with
+  `--write-movie` it renders the video.
 
 **Modifier stack on `skel` (order matters).** The final order is set in
 `ShooterHero._ready`: rifle equip, then PostInertia, then
@@ -191,10 +240,13 @@ montages. Bone names match case-insensitively; a past bug dropped
 
 ## 5. What is still bad (be honest with the owner about these)
 
-1. **Locomotion feels mechanical.** Loops snap between eight directions with
-   a 0.22 s cross-fade. There are no start, stop or pivot clips and no turn
-   in place, and the direction change isn't foot-synced. This is the biggest
-   gap against AGLS.
+1. **Locomotion: motion matching is in (§4a), and not yet tuned by eye.**
+   - The 180 deg exit costs are high (a poor match right after the pivot).
+   - Aimed starts sometimes pick a reface (body-turning) start.
+   - "Tap back then settle" doesn't produce a turn in place.
+   - Sprint isn't matched.
+   - Raiders don't get stops.
+   - The anim_audit numbers weren't re-run after the port.
 2. **Rifle carry and aim** are the layering port only, and none of its
    details are verified against AGLS's AnimBP:
    - the frame map;
@@ -221,7 +273,10 @@ montages. Bone names match case-insensitively; a past bug dropped
 
 ## 6. Next steps, in order
 
-1. **Port AGLS motion matching.** This is the core of "walk and run feel".
+1. **(Done 2026-12-10, §4a) Port AGLS motion matching.** Next for it: watch
+   the loco reel with the owner; tune `CONTINUE_BIAS`, the pivot tolerance and
+   the root spring; add the Spins/Lands DBs and a sprint DB; pass the raiders'
+   nav goal as `want_vel`; re-run anim_audit. The original plan:
    - Source: `Plugins/IWALS_AbilitySystem/.../AGLS_Player_AnimInstanceCore.{h,cpp}`,
      with `GenerateTrajectory`, `UpdateMotionMatching` and
      `Get_TrajectoryFacingDelta`, plus `GetIsStarting`, `GetIsStoping`,
@@ -260,6 +315,7 @@ The commits on `shooter-realism`, newest first:
 
 | Commit | What it did |
 | --- | --- |
+| (this) | AGLS motion matching port; build scripts write the BoneMap imports |
 | 47de4da | AGLS layering port |
 | 079c197 | Handoff update |
 | 3152535 | AK grip and shouldered aim; that aim was removed again in 47de4da |

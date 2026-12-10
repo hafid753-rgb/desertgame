@@ -41,6 +41,9 @@ var pants_color := Color(0.16, 0.15, 0.14)
 var head_rig: Node3D
 ## The IK correction layer (AglsContactIK): kept the last modifier.
 var contact: AglsContactIK
+## AGLS motion matching (starts, stops, pivots, turns in place, loops) for
+## standing idle/walk/run; null if agls_mm isn't built.
+var mm: AglsMotionMatching
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
 var _running := false
 var _cur_dir := ""
@@ -64,6 +67,13 @@ func build(_data: Dictionary = {}) -> void:
 		if anim.has_animation(n):
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	_measure()
+	if AglsMotionMatching.available() and anim.has_animation_library("agls_mm"):
+		mm = AglsMotionMatching.new()
+		var d := AglsMotionMatching.db()
+		for n in d["clips"]:
+			var a := anim.get_animation(AglsMotionMatching.anim_key(n))
+			if a:
+				a.loop_mode = Animation.LOOP_LINEAR if d["clips"][n]["loop"] else Animation.LOOP_NONE
 	_dress()
 	_build_head()
 	hand_r = _attach("RightHand")
@@ -180,11 +190,19 @@ func animate(delta: float, info: Dictionary) -> void:
 		_land_t = maxf(0.0, _land_t - delta)
 		if _land_t > 0.0 and move < 0.5:
 			_play(_land_clip, 0.05)
+		elif mm and not (sprinting and speed > SPRINT_SPEED * 0.85):
+			_matched(delta, info)
 		elif speed < 0.25:
 			_play(IDLE, 0.3)
 			_cur_dir = ""
 		else:
 			_locomote(speed, sprinting, vel)
+	if mm and not anim_name.begins_with(AglsMotionMatching.LIB):
+		mm.clip = ""
+		mm.group = ""
+		mm.yaw_offset *= exp(-8.0 * delta)
+	if mm:
+		rotation.y = mm.yaw_offset
 	var grounded := foot_plant and state == "MOVE" and clip_override == ""
 	if _plant:
 		if _plant.active and not grounded:
@@ -199,6 +217,41 @@ func animate(delta: float, info: Dictionary) -> void:
 	_flash = maxf(0.0, _flash - delta * 6.0)
 	for m in _flash_mats:
 		m.emission = _flash_color * _flash * 0.6
+
+
+## Standing idle/walk/run by AGLS motion matching: the matcher picks the
+## database (AGLS's predicates) and the best frame; a new clip or a jump in
+## time is inertialized. Loops play at the rate that matches the capsule's
+## speed (0.8-1.2, as AGLS's play rate range); everything else at 1.
+func _matched(delta: float, info: Dictionary) -> void:
+	var body := (get_parent() as Node3D).global_transform if get_parent() is Node3D else global_transform
+	var vel: Vector3 = info.get("vel", Vector3.ZERO)
+	var want: Vector3 = info.get("want_vel", vel)
+	var want_yaw: float = info.get("want_yaw", body.basis.get_euler().y)
+	var r := mm.update(delta, body, vel, want, want_yaw, bool(info.get("aiming", false)))
+	var name_: String = r["clip"]
+	if not anim.has_animation(name_):
+		return
+	var rate := 1.0
+	if mm.group.ends_with("_loop"):
+		var nat := AglsMotionMatching.clip_speed(mm.clip)
+		if nat > 0.3:
+			rate = clampf(Vector2(vel.x, vel.z).length() / nat, 0.8, 1.2)
+	if r["jump"] or anim_name != name_:
+		anim_name = name_
+		anim.play(name_, 0.0)
+		anim.seek(float(r["time"]), true)
+		if inertia and use_inertia:
+			inertia.transition(0.1)
+	elif not anim.is_playing():
+		# a one-shot ran out (a stop): hold its last frame
+		anim.play(name_, 0.0)
+		anim.seek(anim.get_animation(name_).length, true)
+		rate = 0.0
+	anim.speed_scale = rate
+	# the matcher keeps its own clock in step with the player's
+	mm.time = anim.current_animation_position
+	_cur_dir = ""
 
 
 ## Walk/run/sprint: the AGLS loop nearest the travel direction (with
