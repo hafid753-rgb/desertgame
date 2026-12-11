@@ -388,7 +388,12 @@ Study tools live in `tools/agls/study/`.
 **Locomotion numbers (loco_probe, planted-foot slide, final pose):**
 old matcher 284 cm (before-IK pose), phase 4 194 cm, phase 5 109 cm
 (before IK 254 cm). Biggest left: start 29, aimed strafe 16, stop 18,
-tap back 18. anim_audit body-sum 255.5 (304.6 after phase 2). shooter 30/30,
+tap back 18. **The metric's floor is 9-17 cm per clip** (`tools/agls_slide_floor.gd`:
+each clip played with the body moved by its own root motion, measured the
+same way — the FootSpeed < 60 cm/s flag includes heel roll and lift-off), so
+per-step values near 15-20 cm are not matching errors. Real excess at the
+start: about 6 cm. Offset-root translation radius is 0 in the player AnimBP
+(`MaxOffsetRootBoneTranslation` saved as 0 over the C++ 20; only read). anim_audit body-sum 255.5 (304.6 after phase 2). shooter 30/30,
 climb 27/27.
 
 *Next:* the owner confirms walking/running from the video; then phase 6
