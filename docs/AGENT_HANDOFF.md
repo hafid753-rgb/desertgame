@@ -397,8 +397,31 @@ start: about 6 cm. Offset-root translation radius is 0 in the player AnimBP
 climb 27/27.
 
 **Owner confirmed walking/running 2026-12-11: "about 95% right", minor
-things left (not listed yet).** *Next:* phase 6 (layering + rifle overlay +
-hand IK).
+things left (not listed yet).**
+
+*Phase 6, layering + rifle overlay + hand IK: done 2026-12-11.*
+- Rifle overlay state machine in `shooter_hero.gd` (`_rifle_overlay_state`),
+  decoded from `ALS_OverlayState_Rifle`: Relaxed -> Aiming (rotation mode
+  Aiming); Aiming -> Ready; Ready -> Relaxed after 3 s once Enable_Transition
+  is 1 or speed > 10 cm/s, or at once when sprinting / in air. 0.2 s blends.
+  The old "lunge" was Ready (knees bent ~30° from ALS_N_Pose) held while
+  moving.
+- `AglsRifleLayer`: both arm passes blend in mesh space (the C++ passes
+  UseMeshSpaceRotation for the MS and LS masks alike).
+- Gun hold = AGLS's rig, owner's choice: the gun on the final right hand's
+  hand_RifleSocket, the left hand IK'd onto the gun; the chest anchor and the
+  6° chest straighten are gone. The right-hand target carries the layered
+  hand's locomotion sway (AGLS retargets onto the layered source pose).
+- **Temporary, not AGLS:** `legs_weight` fades the overlay's legs out with
+  speed (aim stance knees ~35° from N; without FootPlacement's pelvis offset
+  the planted feet slide). Remove in phase 7.
+- Probe: hands on the gun (left off ≤ 10 cm briefly in the stop); slide 144 cm
+  — the extra over phase 5 is the overlay stance changing under planted feet
+  (relaxed -> aim at the strafe start 53 cm, ready -> relaxed while stopped
+  27 cm). AGLS covers both with its transition anims and FootPlacement.
+
+*Next:* phase 7 (FootPlacement with pelvis offset, LegIK, slope warping;
+then remove `legs_weight`; the rifle's ToAiming transition anims).
 
 ## 4b. What AGLS actually does (study, 2026-12-10)
 
