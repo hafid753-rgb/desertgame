@@ -444,10 +444,43 @@ Data lives in gitignored folders (AGLS assets are never committed).
 7. **IK layer:** foot placement, leg IK, slope warping.
 8. Later phases: traversal, cover, climbing, crouch/crawl, AI, using §4.14 sources.
 
-## 7. Engine-side unknowns to verify (not in AGLS files)
-- UE defaults: `FPoseSearchTrajectoryData` fields; MotionMatching node fields other than those
-  listed; `FAnimNode_OffsetRootBone` defaults; Steering node `ProceduralTargetTime` maths;
-  OrientationWarping `DistributedBoneOrientationAlpha`.
+## 7. Engine references (checked against UE docs 2026-12-11) and remaining unknowns
+AnimBP node overrides decoded with `anim_nodes.py` (everything else is engine default):
+- MotionMatching: HermiteCubic, PlayRate 0.85–1.15, filter notifies, MaxBlendInTimeToOverride 0.03,
+  PlayerDepthBlendInTimeMultiplier 1.1; BlendTime comes from the `Get_MMBlendTime` binding.
+  **Not overridden:** PoseJumpThresholdTime, PoseReselectHistory, SearchThrottleTime, MaxActiveBlends.
+- OffsetRootBone: `RotationHalfLife 0.1`. Steering_0: `DisableSteeringBelowSpeed −1`.
+  Steering_2: below 10 cm/s off, scale 0.3–1.7. Both have a bool alpha blended over 0.1 s, linear.
+
+UE documentation semantics (Pose Search / Animation Warping API pages, UE 5.3+ Python API):
+- `SearchThrottleTime`: the minimum time between searches. The locomotion default searches on
+  every update.
+- `PoseJumpThresholdTime`: never jump to poses of the same segment within this time of the
+  continuing pose.
+- `PoseReselectHistory`: a pose picked within this many seconds can't be picked again, across all
+  segments. The debugging page says it is on in the default configuration. Port value 0.3 s
+  (engine header default, from memory; the docs give no number).
+- `PlayRate` range: compensates for speed differences between the movement model and the clip.
+- Trajectory: samples are in SkeletalMeshComponent space.
+- Blend stack: MaxActiveBlends > 0 enables it. Overflow is accumulated into a stored pose.
+- Steering: (1) scales the clip's root-motion rotation within `AnimatedTargetTime` so the clip
+  reaches `TargetOrientation`, clamped to [Min, Max]ScaleRatio; (2) any remaining error is added
+  as a spring correction that converges in roughly `ProceduralTargetTime`. Below
+  `DisableSteeringBelowSpeed` it is fully off.
+- StrideWarping: `StrideScale = LocomotionSpeed / RootMotionSpeed`; skipped below the minimum
+  root-motion speed (starts/stops).
+- OrientationWarping: it twists the spine and rotates the IK feet toward the locomotion direction,
+  with the split set by `DistributedBoneOrientationAlpha`. Above the angle threshold, the
+  direction is inverted (back-pedal instead of a 180° warp).
+- Holden, "Code vs Data Driven Displacement": the simulation object (capsule) is authoritative
+  and the character is pulled toward it. AGLS does exactly this: translation radius 0 (the mesh is
+  locked to the capsule position); rotation accumulates from the animation and is steered back.
+
+Still unknown:
+- `FPoseSearchTrajectoryData` defaults.
+- Steering spring constant (the port uses a critically damped spring with half-life
+  ProceduralTargetTime/2).
+- `DistributedBoneOrientationAlpha` default (port: 0.5).
 - The `FastRootAndIK` blend profile weights live in the skeleton asset (decodable).
 - AnimGraph pin wiring (exact node order) is not decoded. The order in §2 is inferred.
 - Character focusing: which property-access bindings feed `GetTrajectoryInFacingProperties`.
