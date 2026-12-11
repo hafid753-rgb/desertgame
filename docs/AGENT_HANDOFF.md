@@ -396,8 +396,9 @@ start: about 6 cm. Offset-root translation radius is 0 in the player AnimBP
 (`MaxOffsetRootBoneTranslation` saved as 0 over the C++ 20; only read). anim_audit body-sum 255.5 (304.6 after phase 2). shooter 30/30,
 climb 27/27.
 
-*Next:* the owner confirms walking/running from the video; then phase 6
-(layering + rifle overlay + hand IK).
+**Owner confirmed walking/running 2026-12-11: "about 95% right", minor
+things left (not listed yet).** *Next:* phase 6 (layering + rifle overlay +
+hand IK).
 
 ## 4b. What AGLS actually does (study, 2026-12-10)
 

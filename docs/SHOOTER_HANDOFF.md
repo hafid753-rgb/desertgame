@@ -99,8 +99,8 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   AGLS's motion matching end to end — trajectory, predicates, database
   chooser, UE pose search, blend stack, offset root, steering, orientation
   warping. Planted-foot slide on the scripted run: 284 cm (old) -> 109 cm.
-- Waiting on the owner's confirmation of walking/running (video
-  `AGLS_locomotion_phase5.mp4`) before phase 6 (rifle layering).
+- Owner confirmed walking/running (2026-12-11, "about 95% right"). Next:
+  phase 6 (rifle layering).
 
 ## Owner's latest ask (2026-12-10)
 
