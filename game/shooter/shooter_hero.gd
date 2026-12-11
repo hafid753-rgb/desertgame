@@ -78,6 +78,15 @@ var _want_vel := Vector3.ZERO
 var _want_yaw := 0.0
 var _accel := 14.0
 var movement := AglsMovement.new()
+## AGLS rifle overlay state machine (ALS_OverlayState_Rifle transitions):
+## Relaxed -> Aiming when the rotation mode is Aiming; Aiming -> Ready when it
+## isn't; Ready -> Relaxed after 3 s once Enable_Transition is 1 (standing) or
+## speed > 10 cm/s, or at once when sprinting or in the air.
+enum RifleState { RELAXED, READY, AIMING }
+const RIFLE_STATE_BLEND := 0.2      # UE state machine default crossfade
+var _rifle_state := RifleState.RELAXED
+var _rifle_state_t := 0.0
+var _rifle_state_init := false
 var _reload_time := 3.0
 var _roll := {}
 var _taps := {}               # key -> last press time (double-tap rolls)
@@ -362,6 +371,33 @@ func _roll_tick(delta: float) -> void:
 		velocity = Vector3(keep.x, 0.0, keep.y)
 
 
+func _rifle_overlay_state(delta: float, speed: float, info: Dictionary) -> void:
+	_rifle_state_t += delta
+	var aiming_mode := movement.rotation_mode == AglsMovement.Mode.AIMING
+	var next := _rifle_state
+	match _rifle_state:
+		RifleState.RELAXED:
+			if aiming_mode:
+				next = RifleState.AIMING
+		RifleState.AIMING:
+			if not aiming_mode:
+				next = RifleState.READY
+		RifleState.READY:
+			var am := model as AglsMan
+			var enable_transition := 1.0
+			if am and am.stack and am.stack.active:
+				enable_transition = am.stack.curve("enable_transition")
+			if aiming_mode:
+				next = RifleState.AIMING
+			elif info.get("sprinting", false) or info.get("state", "MOVE") == "AIR":
+				next = RifleState.RELAXED
+			elif _rifle_state_t > 3.0 and (enable_transition >= 0.999 or speed > 0.1):
+				next = RifleState.RELAXED
+	if next != _rifle_state:
+		_rifle_state = next
+		_rifle_state_t = 0.0
+
+
 func _cam_basis_move() -> Vector3:
 	var mv: Vector2 = ctl["move"]
 	var f := cam.flat_forward()
@@ -633,8 +669,16 @@ func _animate(delta: float) -> void:
 	var aim_now := smoothstep(0.0, 1.0, aim_w)
 	layer.aim_point = cam.aim_point
 	layer.aiming = aim_now
-	layer.ready_amount = 1.0
+	_rifle_overlay_state(delta, speed, info)
+	if not _rifle_state_init:
+		_rifle_state_init = true      # spawn in Relaxed, no blend from Ready
+		layer.ready_amount = 0.0
+	layer.ready_amount = move_toward(layer.ready_amount, 1.0 if _rifle_state == RifleState.READY else 0.0, delta / RIFLE_STATE_BLEND)
 	layer.crouched = 0.0
+	# AGLS keeps the overlay's legs (Layering_Legs 1) and its FootPlacement
+	# (pelvis offset) holds the planted feet under them. TEMPORARY, not AGLS,
+	# until that FootPlacement is ported (spec phase 7): the overlay's legs
+	# fade out while moving, or the aim stance's bent knees slide the feet.
 	layer.legs_weight = move_toward(layer.legs_weight, 1.0 - smoothstep(0.2, 1.2, speed), delta * 3.0)
 	# in cover the AGLS cover clip keeps the trunk; aiming takes it back
 	layer.spine_weight = lerpf(0.0, 1.0, aim_now) if state == "COVER" else 1.0

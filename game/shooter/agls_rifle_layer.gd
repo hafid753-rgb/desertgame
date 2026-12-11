@@ -70,7 +70,7 @@ var spine_weight := 1.0     # 0 in cover: the cover clip keeps the trunk
 ## ALS_N_Pose doubled the crouch into a lunge. 1 standing .. 0 moving.
 var legs_weight := 1.0
 ## Degrees the chest leans back from AGLS's ready pose (the owner's ask).
-var chest_straighten := 6.0
+var chest_straighten := 0.0   # AGLS's lean as authored (owner, 2026-12-11)
 ## The right hand where the overlay put it (chest space, before IK): its
 ## locomotion sway (Layering_Arm_R_Add) moves the gun's front (HANDS records).
 var anim_right := Vector3.INF
@@ -340,19 +340,14 @@ func _overlay(sk: Skeleton3D) -> void:
 		var rl := {}
 		for n in _ids:
 			rl[n] = (brot[n] as Quaternion).slerp(xl[n], blend_a)
-		var arm_ls: float = 0.0
-		if bones[0] == "LeftShoulder":
-			arm_ls = cur["Layering_Arm_L_LS"]
-		elif bones[0] == "RightShoulder":
-			arm_ls = cur["Layering_Arm_R_LS"]
 		var rg := _globals(sk, rl)
 		for n in bones:
 			if not _ids.has(n):
 				continue
-			if ms or arm_ls < 0.5:
-				region_g[n] = rg[n]
-			else:
-				region_l[n] = rl[n]
+			# JWAN_LayerBlendingLogic blends both arm passes (the MS mask by
+			# 1 - floor(Arm_LS), the LS mask by Arm_LS) with mesh-space
+			# rotation: the "LS" is the additive's space, not the blend's
+			region_g[n] = rg[n]
 		if bones == PELVIS:
 			var oh: Vector3 = ov["hips"]
 			var x := oh + (bhips - (neu["hips"] as Vector3))
@@ -444,6 +439,14 @@ func _hands(sk: Skeleton3D) -> void:
 	var inv := sk.global_transform.affine_inverse()
 	var comp := _component(sk)
 	var want_r := _want(uc, comp, tg, "r", k)
+	# AGLS retargets the hands onto the source mannequin's *layered* pose, so
+	# the locomotion's arm additive (Layering_Arm_R_Add) still moves the hand
+	# and the gun it holds: add the layered hand's motion around its recent
+	# average (the static pose frame alone made the gun a gimbal)
+	if _sway_avg == Vector3.INF:
+		_sway_avg = anim_right
+	_sway_avg = _sway_avg.lerp(anim_right, 1.0 - exp(-_dt / 0.45))
+	want_r.origin += uc.basis * ((anim_right - _sway_avg) * WALK_SWAY * (1.0 - 0.6 * aiming))
 	var rw := float(_layer.get("Retarget_Hand_R_BlendToSource", 1.0)) if _layer.has("Retarget_Hand_R_BlendToSource") else 1.0
 	var rsh := (sk.global_transform * sk.get_bone_global_pose(_ids["RightUpperArm"])).origin
 	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * want_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
@@ -493,34 +496,13 @@ func _grip(sk: Skeleton3D) -> void:
 	var fwd := _fwd()
 	var side := fwd.cross(Vector3.UP)             # the body's right
 	var away := source.rifle_to_w
-	var gun := _shouldered(sk, fwd, side)
+	# AGLS's rig (owner's choice 2026-12-11): the gun rides the final right
+	# hand's hand_RifleSocket; the left hand is IK'd onto the gun
+	# (VB LHS_ik_hand_gun: the left grip relative to the gun)
+	var hand := (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
+	var gun := hand * source.socket
 	if away > 0.0:
 		gun = gun.interpolate_with(source.rifle_to, away)
-	# the support hand must reach the handguard: if the gun's front is past
-	# the left arm's reach (aiming far out), the gun comes back toward that
-	# shoulder by the excess
-	if float(source._layer.get("Enable_HandIK_L", 1.0)) * source.left_ik > 0.001:
-		var lsh0 := (g * sk.get_bone_global_pose(_ids["LeftUpperArm"])).origin
-		var lel := (g * sk.get_bone_global_pose(_ids["LeftLowerArm"])).origin
-		var lwr := (g * sk.get_bone_global_pose(_ids["LeftHand"])).origin
-		var reach_l := (lsh0.distance_to(lel) + lel.distance_to(lwr)) * 0.97
-		var lt := (gun * source.socket.affine_inverse() * left_grip()).origin
-		var dd := lt.distance_to(lsh0)
-		if dd > reach_l:
-			gun.origin += (lsh0 - lt).normalized() * (dd - reach_l)
-	# the right hand onto the gun's grip; if the arm can't reach it, the gun
-	# comes to the hand instead (the hands never leave the gun)
-	# While the rifle goes to (or comes from) the sling (climbing, rolling),
-	# the hand lets go of it by the same weight: the gun travels on its own.
-	var hold := 1.0 - away
-	var want_r := gun * source.socket.affine_inverse()
-	var fk_r := (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
-	var rsh := (g * sk.get_bone_global_pose(_ids["RightUpperArm"])).origin
-	if hold > 0.001:
-		BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * fk_r.origin.lerp(want_r.origin, hold), inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
-		_set_global_basis(sk, _ids["RightHand"], Basis(fk_r.basis.get_rotation_quaternion().slerp(want_r.basis.get_rotation_quaternion(), hold)))
-	var hand := (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
-	gun.origin += (hand.origin - want_r.origin) * hold * hold
 	rifle.global_transform = gun
 	solved_hand = hand.origin
 	# Enable_HandIK_L: the overlay pose's own say whether the left hand is on
@@ -547,59 +529,6 @@ func _grip(sk: Skeleton3D) -> void:
 
 var grip_error := 0.0     # the left wrist's distance from its grip (tests)
 var _grip_w := 0.0
-
-
-## The gun from the chest out, the way a rifle is held: the stock's end on
-## the chest where AGLS's pose blend puts it (relative to UpperChest, scaled
-## to his arms), the front toward the animated support hand (not aiming) or
-## the aim point (aiming), roll from the pose. The hands are then solved
-## onto it.
-func _shouldered(sk: Skeleton3D, _fwd_v: Vector3, _side: Vector3) -> Transform3D:
-	var uc := (sk.global_transform * sk.get_bone_global_pose(_ids["UpperChest"])).orthonormalized()
-	var tg := source.ik_targets()
-	var k := source._arm_scale(sk)
-	var r: Transform3D = tg["r"]
-	r.origin *= k
-	var l: Transform3D = tg["l"]
-	l.origin *= k
-	var gun_c := r * source.socket                 # the pose's gun, chest space
-	var gun := uc * gun_c
-	var butt := uc * (gun_c * BUTT)
-	var aim_w := smoothstep(0.0, 1.0, aiming)
-	# the front: where the hands carry it. Running / sprinting, AGLS's arm
-	# cycles (synced to the feet); walking, the right arm's sway; the stock
-	# stays on the chest.
-	var moved := _arm_motion(sk, aim_w) * gun_c
-	var front_pose := uc * (gun_c * Rifle.GUARD)
-	var front_new := uc * (moved * Rifle.GUARD) + uc.basis * _walk_sway(aim_w)
-	var rot := _arc(front_pose - butt, front_new - butt)
-	if aim_w > 0.001 and source.aim_point != Vector3.INF:
-		var aim_rot := _arc(gun.basis.z, source.aim_point - butt)
-		rot = rot.slerp(aim_rot, aim_w)
-	# the straighter chest would tip the lowered gun up with it: not aiming,
-	# the gun keeps AGLS's angle
-	if source.chest_straighten != 0.0:
-		var right := _fwd().cross(Vector3.UP).normalized()
-		rot = Quaternion(right, -deg_to_rad(source.chest_straighten) * (1.0 - aim_w)) * rot
-	var b := Basis(rot) * gun.basis
-	return Transform3D(b, butt - b * BUTT)
-
-
-## The arm cycle's motion of the gun (chest space) for this frame: Run_F_Arms
-## / Sprint_F_Arms by speed, none while aiming, phase from the feet.
-func _arm_motion(sk: Skeleton3D, aim_w: float) -> Transform3D:
-	var body := model.get_parent() as CharacterBody3D
-	var speed := Vector2(body.velocity.x, body.velocity.z).length() if body else 0.0
-	_advance_arm_phase(speed)
-	var run_w := smoothstep(2.4, 3.6, speed) * (1.0 - aim_w)
-	var sprint_w := smoothstep(4.8, 5.8, speed) * (1.0 - aim_w)
-	if run_w <= 0.001:
-		return Transform3D.IDENTITY
-	var k := source._arm_scale(sk)
-	var run := _cycle_at(RUN_ARMS, _arm_phase, k)
-	if sprint_w > 0.001:
-		run = run.interpolate_with(_cycle_at(SPRINT_ARMS, _arm_phase, k), sprint_w)
-	return Transform3D.IDENTITY.interpolate_with(run, run_w)
 
 
 ## hand(t) * hand(0)^-1 in chest space for an arm cycle at a normalized
