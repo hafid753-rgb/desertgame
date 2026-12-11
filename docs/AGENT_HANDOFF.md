@@ -75,6 +75,9 @@ cd /path/AGLS && git lfs pull --include="Content/AdvancedLocomotionV4/CharacterA
 | `godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn` | 27/27 now |
 | `godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn` | 30/30 now |
 | `godot --headless --path . --script res://tools/agls_movement_test.gd` | AGLS movement model vs closed-form UE equations, 28/28 |
+| `godot --headless --path . --script res://tools/agls_trajectory_test.gd` | AGLS trajectory + predicates on the real movement model, 25/25 |
+| `godot --headless --path . --script res://tools/agls_features_test.gd` | a database frame posed on the man gives back its exported feature row (trajectory exact, pose within retarget noise) |
+| `godot --headless --path . --fixed-fps 30 res://tools/loco_probe.tscn` | scripted locomotion: every database/clip pick, predicates, search time, planted-foot slide from the final pose and before IK. Args `trace=a-b`, `steps=0,1`, `slidelog` |
 | `godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn` | per transition: pose pops (`body-sum`), foot slide per stance, sole under ground, hand-to-ledge gap, limbs in walls. Args: `off=<ClassName>` disables one modifier (A/B tests), `verbose=<segment first word>` |
 | `godot --path . --resolution 1280x720 res://tools/man_probe.tscn` | stills to `/tmp/m_*.jpg`: face, idle, walk, run, sprint, strafe, back-pedal |
 | `res://tools/grip_probe.tscn` | close-ups of the hands on the AK to `/tmp/g_*.jpg`; prints `GRIPERR` |
@@ -302,8 +305,12 @@ Study tools live in `tools/agls/study/`.
   - `schemas.json`: 14 schemas as sub-channels with offset, dims, weight and
     normalization key.
   - `features.bin` + `index.json`: 168k rows, already scaled by
-    √weight / deviation, so cost = Σ(q − row)² + biases. Deviation is per
-    (norm set, schema, sub-channel or NormalizationGroup).
+    √weight / deviation, so cost = Σ(q − row)² + biases. Deviations are UE's
+    NormalizationSet: per channel across every schema of the set
+    (CanBeNormalizedWith: same class, cardinality and group or settings).
+  - `pca.bin` + `runtime.json` (`python3 tools/agls/mm_runtime.py /path/AGLS`,
+    1 s): 4-component PCA per database (UE's default PCAKDTree search), clip
+    -> glb family, UE pelvis rest axes.
   - `curves.json`: lower-case curve names.
 - Also writes `agls_mmdb_<family>.glb` (14 sets, 1,079 clips). The `ik_*` bone
   tracks survive the BoneMap retarget.
@@ -334,9 +341,7 @@ Study tools live in `tools/agls/study/`.
   their rotation waits for the AGLS AI port).
 - The old matcher now predicts with `AglsMovement.step` (`sim_params`) and
   takes the movement gait (`gait_state`).
-- **Temporary, not AGLS:** `turn_hint` in `update_rotation`, the
-  capsule-turns-with-the-clip hack near 180°. Remove it in phase 5
-  (Accumulate + Steering).
+- (`turn_hint`, the temporary 180° hack, was removed in phase 5.)
 - Gameplay change: AGLS speeds are run 3.75 (was 4.2), sprint 5.0 (was 6.2),
   and the aimed run is 3.6 m/s (was a 2.1 walk).
 - Audit after phase 2:
@@ -346,8 +351,48 @@ Study tools live in `tools/agls/study/`.
   - Mantle 36 → 17, let-go 18 → 13.
   - shooter 30/30, climb 27/27.
 
-*Next: phase 3* (trajectory + predicates, spec 4.4–4.5), then phase 4
-(chooser + matcher on the `mm/` data).
+*Phase 3, trajectory + predicates: done 2026-12-11.*
+- `game/agls/anim/agls_trajectory.gd` (`AglsTrajectory`): the C++ generator
+  (30-frame history, 25 x 0.05 s CMC ground prediction, 10-sample facing lerp
+  from the capsule yaw), derived values and every BP/C++ predicate.
+- Test `tools/agls_trajectory_test.gd`, 25/25.
+
+*Phase 4, chooser + matcher + blend stack: done 2026-12-11.*
+- `agls_mm_data.gd` (loads `mm/`), `agls_chooser.gd` (AllResults),
+  `agls_motion_matcher.gd` (UE UpdateMotionMatchingState),
+  `agls_blend_stack.gd` (SkeletonModifier3D, first in the stack),
+  `agls_pose_history.gd`, `agls_anim_core.gd` (the AnimBP's MM path).
+- Engine behaviour that mattered (each confirmed in UE docs):
+  - pose channels use `InputQueryPose = UseContinuingPose` (the continuing
+    pose's own row) — without it the blended pose made the matcher churn
+    every 2-3 frames;
+  - search mode PCAKDTree: 4 components, 200 neighbours, re-ranked by the
+    full cost; about 1.2 ms per search, 4 ms worst;
+  - normalization across schemas (see phase 1) — per-schema deviations made
+    idle cost 2800 against 33 for a start, so idle never won.
+- The hero sets `AglsMan.mm_v2 = true`; raiders keep the old matcher until
+  the AI port. `-- mm2=off` falls back to the old matcher.
+- Godot strips a trailing `_Loop` from imported names: `AglsBlendStack.anim_of`.
+
+*Phase 5, offset root + steering + warping: done 2026-12-11.*
+- `agls_offset_root.gd`: OffsetRootBone rotation Accumulate (radius 0) and
+  both Steering nodes, all values from the AnimBP class defaults and
+  bindings (spec §4.7, §7). `AglsMan` turns the model by the offset.
+- Orientation warping (existing `AglsOrientationWarp`) now gets AGLS's alpha
+  (`Enable_OrientationWarping` of the playing clip).
+- Not ported: stride warping (needs IK foot targets; AGLS clamps its scale
+  to ≤ 1); the foot plant covers planted feet.
+- A target about 180° away is ambiguous for steering; it takes the way the
+  playing clip turns (UE settles it by float rounding).
+
+**Locomotion numbers (loco_probe, planted-foot slide, final pose):**
+old matcher 284 cm (before-IK pose), phase 4 194 cm, phase 5 109 cm
+(before IK 254 cm). Biggest left: start 29, aimed strafe 16, stop 18,
+tap back 18. anim_audit body-sum 255.5 (304.6 after phase 2). shooter 30/30,
+climb 27/27.
+
+*Next:* the owner confirms walking/running from the video; then phase 6
+(layering + rifle overlay + hand IK).
 
 ## 4b. What AGLS actually does (study, 2026-12-10)
 

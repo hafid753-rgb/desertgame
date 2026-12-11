@@ -435,11 +435,11 @@ Data lives in gitignored folders (AGLS assets are never committed).
    - CMC port and Relaxed preset.
    - Accept when: start, stop and 180° tests give velocity curves equal to the analytic CMC
      integration; turn rates match §4.2.
-3. **Trajectory + predicates:** accept when the probe logs IsStarting/IsPivoting/… on the same
-   frames as the formulas on recorded input.
-4. **Chooser + MM + blend stack.** Accept when: walk/run/sprint starts, loops, stops, pivots and spins
-   are chosen from the right databases. Measure foot slide, pick churn and video.
-5. **Steering + offset root + orientation/stride warping.**
+3. **Trajectory + predicates** (done 2026-12-11, `game/agls/anim/agls_trajectory.gd`, test
+   `tools/agls_trajectory_test.gd` 25/25).
+4. **Chooser + MM + blend stack** (done 2026-12-11, `game/agls/anim/`): starts, loops, turns, stops,
+   pivots, idle chosen from the right databases (`tools/loco_probe.tscn`); no churn.
+5. **Steering + offset root + orientation warping** (done 2026-12-11; stride warping not ported).
 6. **Layering + rifle overlay + VB hand IK** (decide with the owner about the chest anchor vs AGLS's right-hand rig).
 7. **IK layer:** foot placement, leg IK, slope warping.
 8. Later phases: traversal, cover, climbing, crouch/crawl, AI, using §4.14 sources.
@@ -476,11 +476,27 @@ UE documentation semantics (Pose Search / Animation Warping API pages, UE 5.3+ P
   and the character is pulled toward it. AGLS does exactly this: translation radius 0 (the mesh is
   locked to the capsule position); rotation accumulates from the animation and is steered back.
 
+More engine behaviour confirmed in the docs and used by the port:
+- `EInputQueryPose::UseContinuingPose` is the default for pose channels: the query reuses the
+  continuing pose's database features when its schema matches (AGLS doesn't override it).
+- NormalizationSet: channels are normalized together across the set's databases when
+  `CanBeNormalizedWith` holds (same class and cardinality, same NormalizationGroup or settings).
+- Database `PoseSearchMode` isn't set in AGLS: engine default PCAKDTree.
+
+Values read from the AnimBP class defaults (`class_defaults.py`):
+- Locomotion Steering: AnimatedTargetTime 2, RootMotionThreshold 1, DisableSteeringBelowSpeed 10,
+  DisableAdditiveBelowSpeed −1, scale 0.3–1.7, alpha bool 0.1 s linear.
+- Turn-in-place Steering: AnimatedTargetTime 5, ProceduralTargetTime 0.2, scale 0.5–1.5, never off.
+- OrientationWarping: DistributedBoneOrientationAlpha 0.5, MaxCorrectionDegrees 180,
+  MaxRootMotionDeltaToCompensateDegrees 60, CounterCompensateInterpSpeed 45,
+  MinRootMotionSpeedThreshold 10.
+- StrideWarping: scale clamp 0–1, interp 8 up / 10 down, MinRootMotionSpeedThreshold 10;
+  `CanUseStrideWarpingInBlendStack` true.
+- OffsetRootBone: MaxTranslationError/MaxRotationError −1, no velocity clamps.
+
 Still unknown:
 - `FPoseSearchTrajectoryData` defaults.
-- Steering spring constant (the port uses a critically damped spring with half-life
-  ProceduralTargetTime/2).
-- `DistributedBoneOrientationAlpha` default (port: 0.5).
+- Steering's additive formula (port: remaining error x dt / ProceduralTargetTime).
 - The `FastRootAndIK` blend profile weights live in the skeleton asset (decodable).
 - AnimGraph pin wiring (exact node order) is not decoded. The order in §2 is inferred.
 - Character focusing: which property-access bindings feed `GetTrajectoryInFacingProperties`.

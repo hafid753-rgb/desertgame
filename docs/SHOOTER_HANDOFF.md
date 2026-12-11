@@ -95,7 +95,12 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
 - Phase 1 (data) is done.
 - Phase 2 (movement) is done. The hero now moves and turns with AGLS's movement
   component and UE's CMC equations: run 3.75, sprint 5.0, aimed run 3.6 m/s.
-- Next is phase 3 (trajectory and predicates).
+- Phases 3-5 are done (2026-12-11): the hero's walking and running are now
+  AGLS's motion matching end to end — trajectory, predicates, database
+  chooser, UE pose search, blend stack, offset root, steering, orientation
+  warping. Planted-foot slide on the scripted run: 284 cm (old) -> 109 cm.
+- Waiting on the owner's confirmation of walking/running (video
+  `AGLS_locomotion_phase5.mp4`) before phase 6 (rifle layering).
 
 ## Owner's latest ask (2026-12-10)
 
