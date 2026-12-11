@@ -96,6 +96,51 @@ func root_delta(nm: String, f: int) -> Vector3:
 	return Vector3(float(r[i]), float(r[i + 1]), float(r[i + 2]))
 
 
+var _cum_yaw := {}       # clip -> PackedFloat32Array cumulative root yaw per frame
+
+
+## Root yaw of a clip at time t relative to frame 0 (rad, Godot sign);
+## loops keep turning by the loop's total per period, one-shots clamp.
+func root_yaw_at(nm: String, t: float) -> float:
+	if not _cum_yaw.has(nm):
+		var c: Dictionary = index["clips"].get(nm, {})
+		var r: Array = c.get("root", [])
+		var n := int(c.get("frames", 0))
+		var cy := PackedFloat32Array()
+		cy.resize(maxi(n, 1))
+		for f in range(1, n):
+			cy[f] = cy[f - 1] + float(r[f * 3 + 2])
+		_cum_yaw[nm] = cy
+	var cy2: PackedFloat32Array = _cum_yaw[nm]
+	var n2 := cy2.size()
+	if n2 < 2:
+		return 0.0
+	var f := t * 30.0
+	var base := 0.0
+	if bool(index["clips"][nm].get("loop", false)):
+		var per := float(n2 - 1)
+		var k := floorf(f / per)
+		base = k * cy2[n2 - 1]
+		f -= k * per
+	f = clampf(f, 0.0, n2 - 1.0)
+	var i := mini(int(f), n2 - 2)
+	return base + lerpf(cy2[i], cy2[i + 1], f - i)
+
+
+## Root velocity of a clip at time t (body space of its root, m/s).
+func root_velocity(nm: String, t: float) -> Vector3:
+	var c: Dictionary = index["clips"].get(nm, {})
+	var n := int(c.get("frames", 0))
+	if n < 2:
+		return Vector3.ZERO
+	var f := t * 30.0
+	if bool(c.get("loop", false)):
+		f = fposmod(f, float(n - 1))
+	var i := clampi(int(round(f)), 1, n - 1)
+	var d := root_delta(nm, i)
+	return Vector3(d.x, 0.0, d.y) * 30.0
+
+
 ## Anim curve of a clip at a time (30 fps, linear), 0 if absent. Lowercase names.
 func curve(nm: String, cname: String, t: float) -> float:
 	if not _curves_loaded:

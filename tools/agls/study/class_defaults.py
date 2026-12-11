@@ -3,7 +3,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 import sys,json
- import chooser as C
+import chooser as C
 from upkg import Package, Reader, read_tags
 from softpaths import softpaths
 p=Package(sys.argv[1]); C.SP.extend(softpaths(p))

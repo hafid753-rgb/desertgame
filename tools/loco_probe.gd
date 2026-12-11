@@ -161,11 +161,11 @@ func _probe_v2(core: AglsAnimCore) -> void:
 	for k in [["is_starting", "S"], ["is_stopping", "T"], ["is_pivoting", "P"], ["is_pivoting_small_delta", "p"], ["should_spin", "N"], ["should_turn_in_place", "I"], ["is_circling", "C"]]:
 		flags += k[1] if p.get(k[0], false) else "."
 	if t >= _trace.x and t <= _trace.y:
-		print("   %5.2f %-42s t=%.2f r=%.2f cost=%.2f v=%.2f %s turn=%4.0f ffd=%4.0f blends=%d dbs=%s" % [t, String(r["clip"]).trim_prefix("MM_"), float(r["time"]), float(r["rate"]), float(r["cost"]), v, flags, float(p["turn_angle"]), float(p["future_facing_delta"]), core.stack.players.size(), str(core.dbs).replace("PSD_Dense_Stand_", "")])
+		print("   %5.2f %-42s t=%.2f r=%.2f cost=%.2f v=%.2f %s turn=%4.0f ffd=%4.0f blends=%d off=%.0f err=%.0f warp10=%.0f wa=%.2f cv=%.2f dbs=%s" % [t, String(r["clip"]).trim_prefix("MM_"), float(r["time"]), float(r["rate"]), float(r["cost"]), v, flags, float(p["turn_angle"]), float(p["future_facing_delta"]), core.stack.players.size(), rad_to_deg(h.model.rotation.y), rad_to_deg(core.offset.last_err), rad_to_deg(h.model.warp.target if h.model.warp else 0.0) * 10.0, h.model.warp.angle if h.model.warp else 0.0, core.stack.root_velocity.length(), str(core.dbs).replace("PSD_Dense_Stand_", "")])
 	var key := String(r["db"]) + " " + String(r["clip"])
 	if key != last and r["jump"]:
 		last = key
-		print("%5.2f %-34s %-40s t=%.2f cost=%.2f v=%.2f %s n=%d %dus" % [t, String(r["db"]).trim_prefix("PSD_Dense_Stand_"), String(r["clip"]).trim_prefix("MM_"), float(r["time"]), float(r["cost"]), v, flags, core.matcher.searched, core.search_us])
+		print("%5.2f %-34s %-40s t=%.2f cost=%.2f v=%.2f %s n=%d %dus off=%.0f" % [t, String(r["db"]).trim_prefix("PSD_Dense_Stand_"), String(r["clip"]).trim_prefix("MM_"), float(r["time"]), float(r["cost"]), v, flags, core.matcher.searched, core.search_us, rad_to_deg(h.model.rotation.y)])
 
 
 ## Planted-foot slide from the final pose (read in skeleton_updated: after
@@ -181,6 +181,9 @@ func _measure_slide() -> void:
 				if _plant_at[i] == Vector3.INF:
 					_plant_at[i] = f
 				var d := Vector2(f.x - _plant_at[i].x, f.z - _plant_at[i].z).length() * 100.0
+				if d > 20.0 and d > _slide.get(_step, 0.0) and OS.get_cmdline_user_args().has("slidelog"):
+					var c2: AglsAnimCore = h.model.get("core")
+					print("   SLIDE+ %.2f foot %d %.1f cm clip %s v=%.2f players %d off=%.0f" % [t, i, d, c2.stack.top_clip() if c2 else "", Vector2(h.velocity.x, h.velocity.z).length(), c2.stack.players.size() if c2 else 0, rad_to_deg(h.model.rotation.y)])
 				_slide[_step] = maxf(_slide.get(_step, 0.0), d)
 			else:
 				_plant_at[i] = Vector3.INF

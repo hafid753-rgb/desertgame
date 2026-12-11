@@ -19,6 +19,8 @@ var chooser: AglsChooser
 var matcher: AglsMotionMatcher
 var stack: AglsBlendStack
 var history := AglsPoseHistory.new()
+var offset := AglsOffsetRoot.new()
+var mesh_yaw := NAN                       # offset-root (visual) yaw, world
 # AnimBP state
 var gait := 1
 var gait_last_frame := 1
@@ -48,6 +50,8 @@ static func available() -> bool:
 
 func reset() -> void:
 	matcher.reset()
+	offset = AglsOffsetRoot.new()
+	mesh_yaw = NAN
 	traj = AglsTrajectory.new()
 	history.reset()
 	if stack:
@@ -59,6 +63,9 @@ func reset() -> void:
 ## direction (AglsMovement.Dir), grounded, gamepad.
 func update(dt: float, s: Dictionary) -> Dictionary:
 	var t0 := Time.get_ticks_usec()
+	if is_nan(mesh_yaw):
+		mesh_yaw = float(s["capsule_yaw"])
+	s["mesh_yaw"] = mesh_yaw
 	var input: Vector3 = s["input"]
 	var vel: Vector3 = s["vel"]
 	var speed_cm := Vector2(vel.x, vel.z).length() * 100.0
@@ -115,6 +122,20 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 		if stack.top_clip() == matcher.clip:
 			matcher.time = stack.top_time()
 	db_tags = data.tags(String(r["db"]))
+	# OffsetRootBone (Accumulate) + Steering (spec §4.7)
+	if stack and not stack.players.is_empty():
+		var top := stack.top_clip()
+		var tt := stack.top_time()
+		var stt := clampf(data.curve(top, "steeringtargettime", tt), 0.0, 1.0)
+		var aiming := int(s.get("rotation_mode", 0)) == AglsMovement.Mode.AIMING
+		mesh_yaw = offset.update(dt, float(s["capsule_yaw"]), stack.root_dyaw, {
+			"target": traj.yaw_at(lerpf(0.6, 1.2, stt)),
+			"anim_turn": data.root_yaw_at(top, tt + AglsOffsetRoot.LOCO["animated"]) - data.root_yaw_at(top, tt),
+			"tip_anim_turn": data.root_yaw_at(top, tt + AglsOffsetRoot.TIP["animated"]) - data.root_yaw_at(top, tt),
+			"root_speed": stack.root_velocity.length(),
+			"proc_time": lerpf(0.3, 0.6, stt) * (0.5 if aiming else 1.0),
+			"loco_on": pred["is_moving"],
+			"tip_on": db_tags.has("TurnInPlace") and absf(data.curve(top, "rotationamount", tt)) > 2.0})
 	last = r
 	search_us = Time.get_ticks_usec() - t0
 	return r

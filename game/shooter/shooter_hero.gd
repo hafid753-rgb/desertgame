@@ -393,10 +393,13 @@ func _move(delta: float) -> void:
 		_air_t += delta
 	move_and_slide()
 	# AGLS grounded rotation (spec 4.2)
-	var mesh_yaw := _face_yaw + (am.mm.yaw_offset if am and am.mm else 0.0)
-	var hint := am.mm.upcoming_yaw(0.6) if am and am.mm else 0.0
+	var mesh_yaw := _face_yaw
+	if am and am.core and not is_nan(am.core.mesh_yaw):
+		mesh_yaw = am.core.mesh_yaw
+	elif am and am.mm:
+		mesh_yaw = _face_yaw + am.mm.yaw_offset
 	_face_yaw = movement.update_rotation(delta, _face_yaw, velocity, dir, cam_yaw,
-			Vector2(velocity.x, velocity.z).length() > 0.01, mesh_yaw, 0.0, 0.0, hint)
+			Vector2(velocity.x, velocity.z).length() > 0.01, mesh_yaw)
 	rotation.y = _face_yaw
 	_crouch = move_toward(_crouch, 0.0, delta * 3.0)
 	_peek = move_toward(_peek, 0.0, delta * 3.0)

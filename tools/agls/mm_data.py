@@ -152,14 +152,15 @@ def export_schema(name):
             org = (d.get('OriginBone') or {}).get('BoneName', 'root')
             add(kind='bone_pos', bone=bone.lower(), origin=org.lower(), t=d.get('SampleTimeOffset', 0.0),
                 strip=str(d.get('ComponentStripping', 'None')).split('::')[-1], dims=3,
-                weight=d.get('Weight', 1.0), norm=d.get('NormalizationGroup') or 'pos_' + ename)
+                weight=d.get('Weight', 1.0), norm=d.get('NormalizationGroup') or 'pos_' + ename,
+                group=d.get('NormalizationGroup') or None)
         elif cls == 'PoseSearchFeatureChannel_Velocity':
             bone = d['Bone']['BoneName'] if isinstance(d.get('Bone'), dict) else d.get('Bone')
             org = (d.get('OriginBone') or {}).get('BoneName', 'root')
             st = str(d.get('ComponentStripping', 'None')).split('::')[-1]
             add(kind='bone_vel', bone=bone.lower(), origin=org.lower(), t=d.get('SampleTimeOffset', 0.0), strip=st,
                 dims={'None': 3, 'StripZ': 2, 'StripXY': 1}[st], weight=d.get('Weight', 1.0),
-                norm=d.get('NormalizationGroup') or 'vel_' + ename)
+                norm=d.get('NormalizationGroup') or 'vel_' + ename, group=d.get('NormalizationGroup') or None)
         elif cls == 'PoseSearchFeatureChannel_Heading':
             bone = d['Bone']['BoneName'] if isinstance(d.get('Bone'), dict) else d.get('Bone')
             st = str(d.get('ComponentStripping', 'None')).split('::')[-1]
@@ -416,25 +417,38 @@ def main():
             ent.append({'anim': e['anim'], 'frames': c.n, 'disable_reselection': e['disable_reselection']})
         meta[dn] = ent
 
-    # deviations per (norm set, schema, norm key), as UE's NormalizationSet
-    groups = {}
+    # deviations as UE's NormalizationSet: every database of a set is
+    # normalized together, channel by channel, across schemas — two channels
+    # share a deviation when CanBeNormalizedWith holds: same class and
+    # cardinality and the same NormalizationGroup, or else the same settings
+    # (bone, origin, sample time, stripping/flags; weight excluded).
+    def norm_key(ns, sc):
+        cls = {'traj_pos': 'Position', 'bone_pos': 'Position', 'traj_vel': 'Velocity', 'bone_vel': 'Velocity',
+               'traj_veldir': 'VelocityDir', 'traj_facing': 'Heading', 'heading': 'Heading',
+               'bone_rot': 'PoseRot', 'curve': 'Curve'}[sc['kind']]
+        if sc.get('group'):
+            return (ns, cls, sc['dims'], 'group', sc['group'])
+        return (ns, cls, sc['dims'], sc['kind'].startswith('traj_'), sc.get('bone', 'root'), sc.get('origin', 'root'),
+                round(float(sc.get('t', 0.0)), 4), sc.get('strip', ''), sc.get('xy', ''), sc.get('axis', ''), sc.get('curve', ''))
+    cols = {}            # key -> list of column blocks (n x dims)
     for dn in dbnames:
-        groups.setdefault((dbs[dn]['norm_set'], dbs[dn]['schema']), []).append(dn)
-    dev = {}
-    for (ns, sn), members in groups.items():
-        sch = schemas[sn]
-        allf = np.concatenate([raw_by_key[(dn, e['anim'])] for dn in members for e in meta[dn]]) if any(meta[dn] for dn in members) else None
-        if allf is None:
+        d = dbs[dn]; sch = schemas[d['schema']]
+        if not meta[dn]:
             continue
-        keys = {}
+        F = np.concatenate([raw_by_key[(dn, e['anim'])] for e in meta[dn]])
         for sc in sch['subchannels']:
-            keys.setdefault(sc['norm'], []).extend(range(sc['offset'], sc['offset'] + sc['dims']))
-        dv = {}
-        for k, ids in keys.items():
-            dv[k] = float(np.sqrt(np.mean(np.var(allf[:, ids], axis=0)))) or 1.0
-            if dv[k] < 1e-4:
-                dv[k] = 1.0
-        dev['%s|%s' % (ns, sn)] = dv
+            cols.setdefault(norm_key(d['norm_set'], sc), []).append(F[:, sc['offset']:sc['offset'] + sc['dims']])
+    keydev = {}
+    for k, blocks in cols.items():
+        A = np.concatenate(blocks)
+        v = float(np.sqrt(np.mean(np.var(A, axis=0))))
+        keydev[k] = v if v >= 1e-4 else 1.0
+    dev = {}
+    for dn in dbnames:
+        d = dbs[dn]; sch = schemas[d['schema']]
+        dv = dev.setdefault('%s|%s' % (d['norm_set'], d['schema']), {})
+        for sc in sch['subchannels']:
+            dv[sc['norm']] = keydev.get(norm_key(d['norm_set'], sc), 1.0)
 
     # normalised + weighted rows
     index = {'fps': FPS, 'dbs': {}, 'clips': {}, 'deviations': dev}

@@ -32,6 +32,9 @@ var _tracks := {}              # Animation -> PackedInt32Array [pos, rot] per bo
 var history: AglsPoseHistory
 var to_body := Transform3D.IDENTITY
 var _pending_dt := 0.0
+## This frame's blended root motion: yaw (rad) and root velocity (m/s, body).
+var root_dyaw := 0.0
+var root_velocity := Vector3.ZERO
 
 
 static func family_of(clip: String) -> String:
@@ -55,7 +58,8 @@ static func preload_family(fam: String) -> void:
 static func anim_of(clip: String) -> Animation:
 	if not _anims.has(clip):
 		preload_family(family_of(clip))
-	return _anims.get(clip)
+	# Godot's importer strips a trailing "_Loop" from clip names
+	return _anims.get(clip, _anims.get(clip.trim_suffix("_Loop")))
 
 
 static func hermite(x: float) -> float:
@@ -66,6 +70,7 @@ static func hermite(x: float) -> float:
 func push(clip: String, time: float, blend_time: float) -> void:
 	var a := anim_of(clip)
 	if a == null:
+		push_warning("AglsBlendStack: no clip " + clip)
 		return
 	var c := AglsMMData.get_data().clip(clip)
 	var p := {"clip": clip, "time": time, "rate": 1.0, "total": maxf(blend_time, 1e-4), "t": 0.0,
@@ -100,7 +105,15 @@ func advance(dt: float, rate := 1.0) -> void:
 	if players.is_empty():
 		return
 	players[0]["rate"] = rate
+	var d := AglsMMData.get_data()
+	var dyaws := PackedFloat32Array()
+	var vels: Array[Vector3] = []
 	for p in players:
+		var t0 := float(p["time"])
+		var adv := dt * float(p["rate"])
+		var t1 := t0 + adv if p["loop"] else minf(t0 + adv, float(p["length"]))
+		dyaws.append(d.root_yaw_at(String(p["clip"]), t1) - d.root_yaw_at(String(p["clip"]), t0))
+		vels.append(d.root_velocity(String(p["clip"]), t1) * float(p["rate"]))
 		var nt := float(p["time"]) + dt * float(p["rate"])
 		if p["loop"] and float(p["length"]) > 0.0:
 			nt = fposmod(nt, float(p["length"]))
@@ -109,6 +122,11 @@ func advance(dt: float, rate := 1.0) -> void:
 		p["time"] = nt
 		p["t"] = float(p["t"]) + dt
 	_weights()
+	root_dyaw = 0.0
+	root_velocity = Vector3.ZERO
+	for i in players.size():
+		root_dyaw += float(players[i]["w"]) * dyaws[i]
+		root_velocity += float(players[i]["w"]) * vels[i]
 
 
 func _weights() -> void:

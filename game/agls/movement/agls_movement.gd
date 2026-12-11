@@ -366,7 +366,7 @@ func calc_rotation_rate(has_input: bool, crawling := false) -> float:
 ##   rotation_amount: anim curve RotationAmount (idle turn in place, looking)
 ##   yaw_offset:      anim curve YawOffset (deg)
 func update_rotation(dt: float, yaw: float, vel: Vector3, input: Vector3, control_yaw: float,
-		is_moving: bool, mesh_yaw := NAN, rotation_amount := 0.0, yaw_offset := 0.0, turn_hint := 0.0) -> float:
+		is_moving: bool, mesh_yaw := NAN, rotation_amount := 0.0, yaw_offset := 0.0) -> float:
 	var has_input := input.length() > 0.0
 	rotation_rate = calc_rotation_rate(Vector3(input.x, 0, input.z).length() > 0.1)
 	var speed := Vector2(vel.x, vel.z).length()
@@ -380,11 +380,6 @@ func update_rotation(dt: float, yaw: float, vel: Vector3, input: Vector3, contro
 				if Vector2(input.x, input.z).length_squared() > 1e-8:
 					var want := yaw_of(input)
 					var d := angle_difference(yaw, want)
-					# TEMPORARY (until spec phase 5, OffsetRootBone Accumulate +
-					# Steering absorb it): near a 180 the capsule turns the way the
-					# playing clip turns. Not AGLS.
-					if absf(d) > deg_to_rad(150.0) and absf(turn_hint) > 0.3 and signf(turn_hint) != signf(d):
-						d -= signf(d) * TAU
 					var stepr := deg_to_rad(rotation_rate) * dt
 					yaw += clampf(d, -stepr, stepr)
 				return wrapf(yaw, -PI, PI)

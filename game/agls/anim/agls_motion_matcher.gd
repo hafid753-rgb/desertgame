@@ -101,6 +101,8 @@ func update(dt: float, dbs: Array, interrupt_on_db_change: bool, ctx: Dictionary
 		best_db = db
 		best_row = row
 	var cont_cost := best_cost
+	if debug_explain and best_db != "":
+		print("        cont %s cost %.2f %s" % [clip, cont_cost, explain(best_db, best_row, ctx)])
 	dbg_cont_cost = cont_cost
 	dbg_cont_row = best_row
 	var cont_db := best_db
@@ -113,6 +115,8 @@ func update(dt: float, dbs: Array, interrupt_on_db_change: bool, ctx: Dictionary
 			continue
 		var q := _query(dn, ctx)
 		var r := _search_db(dn, q)
+		if debug_explain and int(r[1]) >= 0:
+			print("        db %s best r%d cost %.2f %s" % [String(dn).trim_prefix("PSD_Dense_Stand_"), int(r[1]), float(r[0]), explain(dn, int(r[1]), ctx)])
 		if r[0] < best_cost:
 			best_cost = r[0]
 			best_db = dn

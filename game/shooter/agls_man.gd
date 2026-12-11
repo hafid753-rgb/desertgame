@@ -242,7 +242,7 @@ func animate(delta: float, info: Dictionary) -> void:
 	if core and anim_name != V2 and stack.active:
 		stack.active = false
 		core.reset()
-	if warp and (mm == null or not anim_name.begins_with(AglsMotionMatching.LIB)):
+	if warp and anim_name != V2 and (mm == null or not anim_name.begins_with(AglsMotionMatching.LIB)):
 		warp.target = 0.0
 	if mm and not anim_name.begins_with(AglsMotionMatching.LIB):
 		if _plant:
@@ -357,14 +357,27 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 			inertia.transition(0.18)
 	core.update(delta, {"pos": body.origin, "vel": info.get("vel", Vector3.ZERO),
 		"input": info.get("move_input", Vector3.ZERO), "params": info.get("move_params", {}),
-		"max_accel": float(info.get("accel", 0.0)), "capsule_yaw": cap_yaw, "mesh_yaw": cap_yaw,
+		"max_accel": float(info.get("accel", 0.0)), "capsule_yaw": cap_yaw,
 		"control_yaw": float(info.get("cam_yaw", cap_yaw)), "rotation_mode": int(info.get("rotation_mode", 0)),
 		"gait": int(info.get("gait", 1)), "direction": int(info.get("direction", 0)), "grounded": true,
 		"aim_yaw_rate": float(info.get("aim_yaw_rate", 0.0))})
-	rotation.y = 0.0
+	# OffsetRootBone: the visual root's yaw against the capsule (translation
+	# radius 0: no positional offset)
+	rotation.y = angle_difference(cap_yaw, core.mesh_yaw)
 	mm_offset = Vector3.ZERO
+	# OrientationWarping (Graph mode): the clip's root direction onto the
+	# locomotion direction (LastNonZeroVelocity), alpha from the playing clip's
+	# Enable_OrientationWarping curve; under 10 cm/s of root motion it rests
 	if warp:
-		warp.target = 0.0
+		var top := stack.top_clip()
+		var alpha := AglsMMData.get_data().curve(top, "enable_orientationwarping", stack.top_time()) if top != "" else 0.0
+		var clip_v := stack.root_velocity
+		var move_v := Basis(Vector3.UP, core.mesh_yaw).inverse() * core.traj.last_non_zero_velocity
+		var a := 0.0
+		if clip_v.length() > 0.1 and move_v.length() > 0.1:
+			a = clip_v.signed_angle_to(move_v, Vector3.UP)
+			a = 0.0 if absf(a) > AglsOrientationWarp.THRESHOLD else clampf(a, -AglsOrientationWarp.MAX_ANGLE, AglsOrientationWarp.MAX_ANGLE)
+		warp.target = a * clampf(alpha, 0.0, 1.0)
 	# foot locking from AGLS's FootSpeed curves (planted under 60 cm/s)
 	if _plant:
 		for i in 2:
