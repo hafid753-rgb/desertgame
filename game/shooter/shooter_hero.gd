@@ -111,6 +111,7 @@ func _ready() -> void:
 	add_child(col)
 	# a Mauritanian man in a T-shirt, AGLS animation only (AglsMan)
 	model = AglsMan.new()
+	(model as AglsMan).mm_v2 = true
 	add_child(model)
 	model.build()
 	rifle = Rifle.new()
@@ -619,6 +620,9 @@ func _animate(delta: float) -> void:
 		"accel": _accel,
 		"move_params": movement.params() if state == "MOVE" else {},
 		"gait": movement.gait if state == "MOVE" else -1, "move_input": _cam_basis_move().limit_length(1.0) if state == "MOVE" else Vector3.ZERO,
+		"capsule_yaw": _face_yaw, "cam_yaw": AglsMovement.yaw_of(cam.flat_forward()),
+		"rotation_mode": movement.rotation_mode, "direction": movement.direction,
+		"aim_yaw_rate": movement.aim_yaw_rate,
 	}
 	model.look_target = cam.aim_point
 	model.animate(delta, info)

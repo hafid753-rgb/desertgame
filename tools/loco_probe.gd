@@ -22,6 +22,8 @@ var _step := ""
 var _hands := {}
 var _last_hands := Vector2.ZERO
 var _slide := {}               # step -> max planted-foot slide (cm)
+var _raw_slide := {}           # same on the blend stack's output, before IK
+var _raw_at := [Vector3.INF, Vector3.INF]
 var _plant_at := [Vector3.INF, Vector3.INF]
 var _warp := {}                # step -> [n, sum |angle|, max |angle|] (deg)
 const SCRIPT := [
@@ -84,8 +86,13 @@ func _ready() -> void:
 	for k in _hands:
 		var e: Array = _hands[k]
 		print("HANDS %-24s right wrist off gun: mean %4.1f max %4.1f cm   left: mean %4.1f max %4.1f cm" % [k, e[1] / e[0], e[2], e[3] / e[0], e[4]])
+	var tot := 0.0
+	var tot_raw := 0.0
 	for k in _slide:
-		print("SLIDE %-24s max planted-foot slide %4.1f cm" % [k, _slide[k]])
+		print("SLIDE %-24s max planted-foot slide %4.1f cm   (matching output, before IK: %4.1f cm)" % [k, _slide[k], _raw_slide.get(k, -1.0)])
+		tot += _slide[k]
+		tot_raw += _raw_slide.get(k, 0.0)
+	print("SLIDE total %.1f cm (before IK %.1f cm)" % [tot, tot_raw])
 	for k in _warp:
 		var wa: Array = _warp[k]
 		print("WARP %-24s mean %4.1f deg  max %4.1f deg" % [k, wa[1] / wa[0], wa[2]])
@@ -97,6 +104,10 @@ func _physics_process(delta: float) -> void:
 	if h == null:
 		return
 	t += delta
+	var core: AglsAnimCore = h.model.get("core")
+	if core:
+		_probe_v2(core)
+		return
 	var mm: AglsMotionMatching = h.model.mm
 	if mm == null:
 		return
@@ -135,11 +146,68 @@ func _physics_process(delta: float) -> void:
 
 
 
+func _probe_v2(core: AglsAnimCore) -> void:
+	core.matcher.debug_explain = t >= _trace.x and t <= _trace.y
+	if core.last.is_empty():
+		return
+	if h.model.anim_name == AglsMan.V2:
+		n_search += 1
+		sum_us += core.search_us
+		worst_us = maxi(worst_us, core.search_us)
+	var r: Dictionary = core.last
+	var v := Vector2(h.velocity.x, h.velocity.z).length()
+	var p: Dictionary = core.pred
+	var flags := ""
+	for k in [["is_starting", "S"], ["is_stopping", "T"], ["is_pivoting", "P"], ["is_pivoting_small_delta", "p"], ["should_spin", "N"], ["should_turn_in_place", "I"], ["is_circling", "C"]]:
+		flags += k[1] if p.get(k[0], false) else "."
+	if t >= _trace.x and t <= _trace.y:
+		print("   %5.2f %-42s t=%.2f r=%.2f cost=%.2f v=%.2f %s turn=%4.0f ffd=%4.0f blends=%d dbs=%s" % [t, String(r["clip"]).trim_prefix("MM_"), float(r["time"]), float(r["rate"]), float(r["cost"]), v, flags, float(p["turn_angle"]), float(p["future_facing_delta"]), core.stack.players.size(), str(core.dbs).replace("PSD_Dense_Stand_", "")])
+	var key := String(r["db"]) + " " + String(r["clip"])
+	if key != last and r["jump"]:
+		last = key
+		print("%5.2f %-34s %-40s t=%.2f cost=%.2f v=%.2f %s n=%d %dus" % [t, String(r["db"]).trim_prefix("PSD_Dense_Stand_"), String(r["clip"]).trim_prefix("MM_"), float(r["time"]), float(r["cost"]), v, flags, core.matcher.searched, core.search_us])
+
+
+## Planted-foot slide from the final pose (read in skeleton_updated: after
+## the modifiers; outside it Godot has restored the pre-modifier pose).
+func _measure_slide() -> void:
+	# planted-foot slide: a foot the clip says is in contact should not move
+	var pl = h.model.get("_plant")
+	if pl:
+		var sk: Skeleton3D = h.model.skel
+		for i in 2:
+			var f := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftFoot", "RightFoot"][i])).origin
+			if float(pl.contact_curve[i]) > 0.5:
+				if _plant_at[i] == Vector3.INF:
+					_plant_at[i] = f
+				var d := Vector2(f.x - _plant_at[i].x, f.z - _plant_at[i].z).length() * 100.0
+				_slide[_step] = maxf(_slide.get(_step, 0.0), d)
+			else:
+				_plant_at[i] = Vector3.INF
+	var core: AglsAnimCore = h.model.get("core")
+	if pl and core and h.model.anim_name == AglsMan.V2:
+		var ps: Dictionary = core.history.pose.get("pos", {})
+		for i in 2:
+			var key: String = ["foot_l", "foot_r"][i]
+			if not ps.has(key):
+				continue
+			var f: Vector3 = h.model.global_transform * Vector3(ps[key])
+			if float(pl.contact_curve[i]) > 0.5:
+				if _raw_at[i] == Vector3.INF:
+					_raw_at[i] = f
+				_raw_slide[_step] = maxf(_raw_slide.get(_step, 0.0), Vector2(f.x - _raw_at[i].x, f.z - _raw_at[i].z).length() * 100.0)
+			else:
+				_raw_at[i] = Vector3.INF
+
+
 ## Where the wrists are against the gun, from the final pose: the right
 ## should sit at the socket (rifle = hand * socket), the left at the grip
 ## (left = right * left_grip). Keeps the frame's last reading.
 func _on_pose() -> void:
-	if _step == "" or h == null or h.rifle == null:
+	if _step == "" or h == null:
+		return
+	_measure_slide()
+	if h.rifle == null:
 		return
 	var sk: Skeleton3D = h.model.skel
 	var grip = sk.get_node_or_null("RifleGrip")
@@ -156,19 +224,6 @@ func _on_pose() -> void:
 func _process(_d: float) -> void:
 	if _step == "" or h == null:
 		return
-	# planted-foot slide: a foot the clip says is in contact should not move
-	var pl = h.model.get("_plant")
-	if pl:
-		var sk: Skeleton3D = h.model.skel
-		for i in 2:
-			var f := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftFoot", "RightFoot"][i])).origin
-			if float(pl.contact_curve[i]) > 0.5:
-				if _plant_at[i] == Vector3.INF:
-					_plant_at[i] = f
-				var d := Vector2(f.x - _plant_at[i].x, f.z - _plant_at[i].z).length() * 100.0
-				_slide[_step] = maxf(_slide.get(_step, 0.0), d)
-			else:
-				_plant_at[i] = Vector3.INF
 	var wp = h.model.get("warp")
 	if wp:
 		var wa: Array = _warp.get(_step, [0.0, 0.0, 0.0])

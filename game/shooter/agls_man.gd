@@ -50,6 +50,13 @@ var mm: AglsMotionMatching
 var mm_offset := Vector3.ZERO
 ## UE Orientation Warping (AGLS's settings): the legs onto the travel line.
 var warp: AglsOrientationWarp
+## AGLS rewrite (spec phase 4): chooser + UE motion matching + blend stack
+## for grounded locomotion. Set before build(); the old matcher (mm) is then
+## not built.
+var mm_v2 := false
+var core: AglsAnimCore
+var stack: AglsBlendStack
+const V2 := "<agls_mm_v2>"
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
 var _running := false
 var _cur_dir := ""
@@ -73,7 +80,11 @@ func build(_data: Dictionary = {}) -> void:
 		if anim.has_animation(n):
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
 	_measure()
-	if AglsMotionMatching.available() and anim.has_animation_library("agls_mm") \
+	if mm_v2 and AglsAnimCore.available() and not OS.get_cmdline_user_args().has("mm2=off"):
+		core = AglsAnimCore.new()
+		for fam in ["normalidle", "relaxedrun", "normalrun", "normalwalk", "normalturns"]:
+			AglsBlendStack.preload_family(fam)
+	elif AglsMotionMatching.available() and anim.has_animation_library("agls_mm") \
 			and not OS.get_cmdline_user_args().has("mm=off"):
 		mm = AglsMotionMatching.new()
 		if OS.get_cmdline_user_args().has("mmpos=off"):
@@ -100,6 +111,21 @@ func build(_data: Dictionary = {}) -> void:
 	inertia = BoyInertia.new()
 	skel.add_child(inertia)
 	skel.move_child(inertia, 0)
+	if core:
+		# the blend stack writes the base pose first; everything else layers on it
+		stack = AglsBlendStack.new()
+		stack.name = "AglsBlendStack"
+		stack.active = false
+		skel.add_child(stack)
+		skel.move_child(stack, 0)
+		var tb := Transform3D.IDENTITY
+		var nd: Node = skel
+		while nd != self:
+			tb = (nd as Node3D).transform * tb
+			nd = nd.get_parent()
+		stack.to_body = tb
+		stack.history = core.history
+		core.stack = stack
 	if not OS.get_cmdline_user_args().has("warp=off"):
 		warp = AglsOrientationWarp.new()
 		warp.name = "OrientationWarp"
@@ -204,6 +230,8 @@ func animate(delta: float, info: Dictionary) -> void:
 		_land_t = maxf(0.0, _land_t - delta)
 		if _land_t > 0.0 and move < 0.5:
 			_play(_land_clip, 0.05)
+		elif core:
+			_matched_v2(delta, info)
 		elif mm and not (sprinting and speed > SPRINT_SPEED * 0.85):
 			_matched(delta, info)
 		elif speed < 0.25:
@@ -211,6 +239,9 @@ func animate(delta: float, info: Dictionary) -> void:
 			_cur_dir = ""
 		else:
 			_locomote(speed, sprinting, vel)
+	if core and anim_name != V2 and stack.active:
+		stack.active = false
+		core.reset()
 	if warp and (mm == null or not anim_name.begins_with(AglsMotionMatching.LIB)):
 		warp.target = 0.0
 	if mm and not anim_name.begins_with(AglsMotionMatching.LIB):
@@ -310,10 +341,45 @@ func _matched(delta: float, info: Dictionary) -> void:
 	_cur_dir = ""
 
 
+## Grounded locomotion by the AGLS rewrite (spec phase 4): AglsAnimCore runs
+## the AnimBP's trajectory, predicates, chooser and motion matching; the blend
+## stack (first skeleton modifier) writes the pose. The capsule drives the
+## root (offset root and steering come in phase 5).
+func _matched_v2(delta: float, info: Dictionary) -> void:
+	var body := (get_parent() as Node3D).global_transform if get_parent() is Node3D else global_transform
+	var cap_yaw: float = info.get("capsule_yaw", body.basis.get_euler().y)
+	if anim_name != V2:
+		core.reset()
+		anim_name = V2
+		anim.pause()
+		stack.active = true
+		if inertia and use_inertia:
+			inertia.transition(0.18)
+	core.update(delta, {"pos": body.origin, "vel": info.get("vel", Vector3.ZERO),
+		"input": info.get("move_input", Vector3.ZERO), "params": info.get("move_params", {}),
+		"max_accel": float(info.get("accel", 0.0)), "capsule_yaw": cap_yaw, "mesh_yaw": cap_yaw,
+		"control_yaw": float(info.get("cam_yaw", cap_yaw)), "rotation_mode": int(info.get("rotation_mode", 0)),
+		"gait": int(info.get("gait", 1)), "direction": int(info.get("direction", 0)), "grounded": true,
+		"aim_yaw_rate": float(info.get("aim_yaw_rate", 0.0))})
+	rotation.y = 0.0
+	mm_offset = Vector3.ZERO
+	if warp:
+		warp.target = 0.0
+	# foot locking from AGLS's FootSpeed curves (planted under 60 cm/s)
+	if _plant:
+		for i in 2:
+			var fs := stack.curve(["footspeed_l", "footspeed_r"][i])
+			var was: bool = float(_plant.contact_curve[i]) > 0.5
+			_plant.contact_curve[i] = 1.0 if fs < (90.0 if was else 60.0) else 0.0
+
+
 ## AGLS anim curves that feed the movement component (spec 4.1):
 ## Modify_Deceleration (cm/s^2) and Modify_GroundFriction, from the playing
 ## matched clip. Names are case-insensitive, as UE curve names.
 func curve_mods() -> Dictionary:
+	if core and stack and stack.active and not stack.players.is_empty():
+		return {"modify_deceleration": stack.curve("modify_deceleration"),
+			"modify_groundfriction": stack.curve("modify_groundfriction")}
 	if not mm or mm.clip == "":
 		return {}
 	var ck := AglsMotionMatching.LIB + mm.clip
