@@ -54,7 +54,7 @@ source, the chooser tables and the Blueprint bytecode. That corrects several of 
 6. **Cost model wrong.** AGLS: features normalised over one shared set (`ALS_PSN_NormalizeAll`),
    plus additive **per-database** `BaseCostBias` and `ContinuingPoseCostBias` (§4.6).
    The port uses a single 0.85 continue multiplier.
-7. **Blending wrong.** AGLS: blend stack, HermiteCubic, 0.5 s (player), blend profile `FastRootAndIK`, (FootPlacement done 2026-12-12, `agls_foot_placement.gd`)
+7. **Blending wrong.** AGLS: blend stack, HermiteCubic, 0.5 s (player), blend profile `FastRootAndIK`,
    interrupt only on state changes (§4.7). The port uses 0.1–0.18 s inertialization.
 8. **Rifle built by hand instead of ALS layering.** AGLS composes `Overlay + (Base − BasePose)`
    per body region: spine/head/legs/pelvis in mesh space, arms in local or mesh space by curve,
@@ -441,7 +441,7 @@ Data lives in gitignored folders (AGLS assets are never committed).
    pivots, idle chosen from the right databases (`tools/loco_probe.tscn`); no churn.
 5. **Steering + offset root + orientation warping** (done 2026-12-11; stride warping not ported).
 6. **Layering + rifle overlay + VB hand IK** (done 2026-12-11; owner chose AGLS's right-hand rig).
-7. **IK layer:** foot placement, leg IK, slope warping.
+7. **IK layer:** foot placement, leg IK, slope warping (FootPlacement done 2026-12-12, `agls_foot_placement.gd`; LegIK and SlopeWarping not yet).
 8. Later phases: traversal, cover, climbing, crouch/crawl, AI, using §4.14 sources.
 
 ## 7. Engine references (checked against UE docs 2026-12-11) and remaining unknowns
