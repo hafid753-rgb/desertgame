@@ -25,6 +25,16 @@ const DAMAGE := 34.0
 const HEAD_DAMAGE := 100.0
 const RADIUS := 0.3
 const HALF_HEIGHT := 0.85
+## AGLS stance (ALS_Base_CharacterBP): CMC CrouchedHalfHeight 60 cm (UE's
+## Crouch: the capsule shrinks at once); the crawl capsule eases to 40 cm
+## (Crawl-DoEveryFrame: FInterpTo, speed 4).
+const CROUCH_HALF := 0.60
+const CRAWL_HALF := 0.40
+const CRAWL_CAPSULE_INTERP := 4.0
+## IMC_GDCMotionMatching: Left Alt is IA_Crouch with InputTriggerTap
+## (released within 0.4 s) and IA_Crawling with InputTriggerHold (0.5 s, once).
+const STANCE_TAP := 0.4
+const CRAWL_HOLD := 0.5
 const LOW_WALL := 1.35
 const RELOAD_CLIP := "agls_rifle/ALSP2_Reloading_Rifle_AK47"
 const RECOIL_CLIP := "agls_rifle/ALS_Props_Rifle_AK-47_ShotRecoil_Normal"
@@ -66,6 +76,16 @@ var _cover_wall := {}
 var _cover_moving := false
 var _peek := 0.0
 var _crouch := 0.0            # 0..1 crouched (cover); the camera drops with it
+var crouched := false         # Stance Crouching (CMC crouch)
+var crawling := false         # MovementState Crawl
+var _alt_t := -1.0            # how long Left Alt has been held (-1 up)
+var _alt_used := false        # this press already did something
+var _half := HALF_HEIGHT      # the capsule's half height now
+var _half_target := HALF_HEIGHT
+var _cap: CapsuleShape3D
+var _col: CollisionShape3D
+var _last_vel_yaw := 0.0      # LastVelocityRotation (yaw)
+var _crawl_cam := 0.0
 var _fire_cd := 0.0
 var _reload_t := -1.0
 var _spread := 0.0
@@ -90,7 +110,6 @@ var _rifle_state_init := false
 var _reload_time := 3.0
 var _roll := {}
 var _taps := {}               # key -> last press time (double-tap rolls)
-var _roll_windows := {}
 var _air_t := 0.0
 var _act_w := 0.0             # 0 normal, 1 climbing / rolling: the rifle layers fade by it
 var _ground_w := 1.0          # the leg layers ease back in after a move
@@ -118,6 +137,8 @@ func _ready() -> void:
 	col.shape = cap
 	col.position.y = HALF_HEIGHT
 	add_child(col)
+	_cap = cap
+	_col = col
 	# a Mauritanian man in a T-shirt, AGLS animation only (AglsMan)
 	model = AglsMan.new()
 	(model as AglsMan).mm_v2 = true
@@ -226,19 +247,24 @@ func _physics_process(delta: float) -> void:
 	if state in ["CLIMB", "ROLL"]:
 		aim_w = 0.0
 		cam.aim_amount = 0.0
-	if _pressed("cover") and state in ["MOVE", "COVER"]:
+	if _pressed("cover") and state in ["MOVE", "COVER"] and not crawling and (not crouched or _try_uncrouch()):
 		if state == "COVER":
 			_leave_cover()
 		else:
 			_try_cover()
 	if state == "MOVE":
 		var roll: Vector2 = ctl.get("roll", Vector2.ZERO)
-		if roll != Vector2.ZERO and is_on_floor():
+		if _stance_input(delta):
+			pass
+		elif crawling:
+			pass                  # no roll, jump or ledges from the crawl
+		elif roll != Vector2.ZERO and is_on_floor() and (not crouched or _try_uncrouch()):
 			_start_roll(roll)
 		elif _pressed("jump"):
-			_jump()
-		elif _pressed("drop") and is_on_floor() and climbing.try_drop_to_ledge():
-			state = "CLIMB"
+			if crouched:
+				_try_uncrouch()   # ALS JumpAction: crouching, the jump stands him up
+			else:
+				_jump()
 		elif not is_on_floor() and _air_t > 0.12 and climbing.try_grab_in_air(_cam_basis_move() if _cam_basis_move().length() > 0.3 else -global_basis.z):
 			state = "CLIMB"
 	match state:
@@ -254,6 +280,129 @@ func _physics_process(delta: float) -> void:
 		_weapon(delta)
 	_animate(delta)
 	_prev = ctl.duplicate()
+
+
+## Left Alt (AGLS IMC_GDCMotionMatching): a press at a ledge's edge drops
+## onto it (as before); a tap (released within 0.4 s) is IA_Crouch: stand
+## <-> crouch, or out of the crawl; a 0.5 s hold is IA_Crawling: into the
+## crawl, or out of it. Returns true when the press did something this frame.
+func _stance_input(delta: float) -> bool:
+	var down := bool(ctl.get("drop", false))
+	var did := false
+	if down and _alt_t < 0.0:
+		_alt_t = 0.0
+		_alt_used = false
+		if not crawling and is_on_floor() and climbing.try_drop_to_ledge():
+			state = "CLIMB"
+			_alt_used = true
+			return true
+	elif down:
+		_alt_t += delta
+		if _alt_t >= CRAWL_HOLD and not _alt_used:
+			_alt_used = true
+			did = _end_crawl() if crawling else _start_crawl()
+	elif _alt_t >= 0.0:
+		if not _alt_used and _alt_t < STANCE_TAP:
+			if crawling:
+				did = _end_crawl()
+			elif crouched:
+				did = _try_uncrouch()
+			else:
+				did = _crouch_down()
+		_alt_t = -1.0
+	return did
+
+
+## Crouch (CMC Crouch): the capsule shrinks to CrouchedHalfHeight at once.
+func _crouch_down() -> bool:
+	if not is_on_floor():
+		return false
+	crouched = true
+	movement.stance = AglsMovement.Stance.CROUCH
+	_set_half(CROUCH_HALF, true)
+	return true
+
+
+## UnCrouch (CMC): only where the standing capsule fits.
+func _try_uncrouch() -> bool:
+	if not crouched:
+		return true
+	if not _capsule_fits(RADIUS, HALF_HEIGHT, 0.0):
+		return false
+	crouched = false
+	movement.stance = AglsMovement.Stance.STAND
+	_set_half(HALF_HEIGHT, true)
+	return true
+
+
+## BPI_Crawl -> CheckCanCrawl: on the ground (the blocking-tag checks of
+## AGLS have no counterpart here). MovementState Crawl swaps in the crawl
+## preset; the capsule eases down to 40 cm.
+func _start_crawl() -> bool:
+	if not is_on_floor() or state != "MOVE":
+		return false
+	crawling = true
+	movement.set_crawling(true)
+	movement.target_yaw = _face_yaw
+	_half_target = CRAWL_HALF
+	return true
+
+
+## BPI_UnCrawl -> CheckCanEndCrawl: a capsule trace at the floor, the
+## standing size first (DefCapsuleSize x 0.85, centre half height + 12 cm
+## up), then the crouched one (radius, CrouchedHalfHeight + 15 cm, x 0.85);
+## if either is clear the crawl ends in Crouching (Stance = Crouching,
+## MovementState Grounded: AGLS's get-up clips are crawl -> crouch); if
+## neither is, he stays down.
+func _end_crawl() -> bool:
+	if not _capsule_fits(RADIUS * 0.85, HALF_HEIGHT * 0.85, HALF_HEIGHT + 0.12 - HALF_HEIGHT * 0.85) \
+			and not _capsule_fits(RADIUS * 0.85, (CROUCH_HALF + 0.15) * 0.85, CROUCH_HALF + 0.12 - (CROUCH_HALF + 0.15) * 0.85):
+		return false
+	_leave_crawl(AglsMovement.Stance.CROUCH)
+	return true
+
+
+func _leave_crawl(stance: int) -> void:
+	crawling = false
+	movement.set_crawling(false)
+	crouched = stance == AglsMovement.Stance.CROUCH
+	movement.stance = stance
+	_half_target = CROUCH_HALF if crouched else HALF_HEIGHT
+
+
+## Whether a capsule (radius, half height) standing `lift` above the floor
+## at his feet is clear of the world.
+func _capsule_fits(radius: float, half: float, lift: float) -> bool:
+	var sh := CapsuleShape3D.new()
+	sh.radius = radius
+	sh.height = maxf(half * 2.0, radius * 2.0)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = sh
+	q.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * (half + lift + 0.02))
+	q.collision_mask = collision_mask
+	q.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
+func _set_half(h: float, now: bool) -> void:
+	_half_target = h
+	if now:
+		_half = h
+		_cap.height = h * 2.0
+		_col.position.y = h
+
+
+## The capsule follows its target: the crawl's FInterpTo (speed 4) both
+## ways; crouching is immediate (set by _set_half). Airborne, the crawl ends
+## (DoOnCrawlingPostCMC: CheckCanCrawl fails -> MovementState Grounded).
+func _stance_tick(delta: float) -> void:
+	if crawling and not is_on_floor() and _air_t > 0.15:
+		_leave_crawl(AglsMovement.Stance.STAND)
+	if not is_equal_approx(_half, _half_target):
+		var d := _half_target - _half
+		_half = _half_target if absf(d) < 0.002 else _half + d * clampf(delta * CRAWL_CAPSULE_INTERP, 0.0, 1.0)
+		_cap.height = maxf(_half * 2.0, RADIUS * 2.0)
+		_col.position.y = _half
 
 
 ## Space: an AGLS traversal action if the obstacle ahead fits one, else a
@@ -292,61 +441,89 @@ func _climb(delta: float) -> void:
 
 ## The roll's own window of a GASP roll clip: where the hips drop (the clips
 ## carry a run in and out for motion matching).
-func _roll_window(clip: String) -> Vector2:
-	if _roll_windows.has(clip):
-		return _roll_windows[clip]
-	var a := model.anim.get_animation(clip)
-	var hip := -1
-	for i in a.get_track_count():
-		if a.track_get_type(i) == Animation.TYPE_POSITION_3D and str(a.track_get_path(i).get_concatenated_subnames()) == "Hips":
-			hip = i
-	var w := Vector2(0.0, a.length)
-	if hip >= 0:
-		var top := a.position_track_interpolate(hip, 0.0).y
-		var t0 := -1.0
-		var t1 := -1.0
-		var t := 0.0
-		while t <= a.length:
-			if a.position_track_interpolate(hip, t).y < top * 0.7:
-				if t0 < 0.0:
-					t0 = t
-				t1 = t
-			t += 1.0 / 30.0
-		if t0 >= 0.0:
-			w = Vector2(maxf(0.0, t0 - 0.25), minf(a.length, t1 + 0.3))
-	_roll_windows[clip] = w
-	return w
+## AGLS roll (ALS_AnimMan_CharacterBP.GetRollAnimation ->
+## AGLS_Player_RollMontagesResult -> ALS_Base_CharacterBP.TryPlayRollMontage).
+## GetRollAnimation: in the Velocity rotation mode DirectionState stays F;
+## Looking / Aiming match the move axes (Forward, Right; no rotation) to
+## these vectors with tolerance 0.2 (UE Vector Equals).
+const ROLL_DB := "PSD_Dense_Rolls"
+const ROLL_DIRS := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(1, -1), Vector2(0, 1),
+	Vector2(0, -1), Vector2(-1, 0), Vector2(-1, 1), Vector2(-1, -1)]
+## DirectionState per vector: F F FR FL R L B BR BL. (AGLS's BL vector is a
+## copy of BR, (-1, 1), so back-left would fall through to F: corrected.)
+const ROLL_STATE := [0, 0, 1, 2, 3, 4, 5, 6, 7]
+## AGLS_Player_RollMontagesResult: DirectionDiagonal -> montages (row masks
+## 1 2 4 8 16 16 224).
+const ROLL_CHOOSER := {0: ["MMAM_Neutral_Roll_Run_F"], 1: ["MMAM_Neutral_Roll_Run_FR"],
+	2: ["MMAM_Neutral_Roll_Run_FL"], 3: ["MMAM_Neutral_Roll_Run_RL"],
+	4: ["MMAM_Neutral_Roll_Run_LL", "MMAM_Neutral_Roll_Run_LR"],
+	5: ["MMAM_Neutral_Roll_Run_B"], 6: ["MMAM_Neutral_Roll_Run_B"], 7: ["MMAM_Neutral_Roll_Run_B"]}
 
 
-## A double-tap: AGLS's GASP rolls. Aiming, he rolls that way still facing
-## the aim (the directional clip); otherwise he turns and rolls forward.
-func _start_roll(input: Vector2) -> void:
-	var f := cam.flat_forward()
-	var r := f.cross(Vector3.UP)
-	var world := (f * input.y + r * input.x).normalized()
-	var clip := "agls_react/MM_Neutral_Roll_Run_F"
-	if aim_w > 0.15 or bool(ctl["aim"]):
-		var local := global_basis.inverse() * world
-		var ang := rad_to_deg(atan2(local.x, -local.z))      # 0 ahead, +90 right
-		if absf(ang) < 25.0:
-			clip = "agls_react/MM_Neutral_Roll_Run_F"
-		elif ang >= 25.0 and ang < 70.0:
-			clip = "agls_react/MM_Neutral_Roll_Run_FR"
-		elif ang <= -25.0 and ang > -70.0:
-			clip = "agls_react/MM_Neutral_Roll_Run_FL"
-		elif ang >= 70.0 and ang < 135.0:
-			clip = "agls_react/MM_Neutral_Roll_Run_RL"
-		elif ang <= -70.0 and ang > -135.0:
-			clip = "agls_react/MM_Neutral_Roll_Run_LL"
-		else:
-			clip = "agls_react/MM_Neutral_Roll_Run_B"
-	else:
-		rotation.y = atan2(-world.x, -world.z)
-		_face_yaw = rotation.y
+func _roll_direction_state(axes: Vector2) -> int:
+	if movement.rotation_mode == AglsMovement.Mode.VELOCITY:
+		return 0
+	for i in ROLL_DIRS.size():
+		var d: Vector2 = ROLL_DIRS[i]
+		if absf(axes.x - d.x) <= 0.2 and absf(axes.y - d.y) <= 0.2:
+			return ROLL_STATE[i]
+	return 0
+
+
+## A double-tap. The montages for the direction are motion matched against
+## the pose history inside their PoseSearchBranchIn windows (start clip and
+## time); the roll then plays from there with root motion, its
+## RootMotionModifier_SkewWarp (rotation only, RollWarping window) turning
+## him so the clip's travel (root 0.1 -> 0.3 s) lines up with the input
+## (camera-relative; none: the camera's forward); it hands back to
+## locomotion at its BP_NotifyState_MontageBlendOut (0.25 s blend).
+func _start_roll(_input: Vector2) -> void:
+	var mv: Vector2 = ctl["move"]
+	if mv.length() < 0.1:
+		mv = _input           # the tapped key (held, it is the move input too)
+	# Move_Forward / Move_Right axes as UE's keyboard 2D axis gives them
+	var axes := Vector2(mv.y, mv.x)
+	var m := maxf(absf(axes.x), absf(axes.y))
+	if m > 1e-3:
+		axes /= m
+	var data := AglsMMData.get_data()
+	var montages: Array = ROLL_CHOOSER[_roll_direction_state(axes)]
+	var windows := {}
+	var info := {}
+	for mn in montages:
+		var mi := data.montage(mn)
+		if mi.is_empty():
+			continue
+		var bi: Array = mi["windows"].get("AnimNotifyState_PoseSearchBranchIn", [0.0, 0.0])
+		windows[String(mi["sequence"])] = Vector2(bi[0], bi[1])
+		info[String(mi["sequence"])] = mi
+	if windows.is_empty():
+		return
+	var seq := String(windows.keys()[0])
+	var t0: float = (windows[seq] as Vector2).x
+	var am := model as AglsMan
+	if am and am.core and not am.core.last.is_empty() and am.core.traj.times.size() >= 2 \
+			and not am.core.history.pose.is_empty():
+		var c := am.core
+		var r := c.matcher.branch_in(ROLL_DB, windows, {"traj": c.traj, "pose": c.history.pose,
+			"mesh_yaw": c.mesh_yaw if not is_nan(c.mesh_yaw) else _face_yaw, "origin": c.traj.position_at(0.0)})
+		if not r.is_empty():
+			seq = String(r["clip"])
+			t0 = float(r["time"])
+	var clip := "agls_react/" + seq
 	if model.anim.get_animation(clip) == null:
 		return
-	var w := _roll_window(clip)
-	_roll = {"clip": clip, "t": w.x, "end": w.y}
+	var mi: Dictionary = info[seq]
+	# the warp target: InputsValue (Forward, Right) by the control yaw
+	var cf := cam.flat_forward()
+	var cr := cf.cross(Vector3.UP)
+	var want := (cf * axes.x + cr * axes.y) if axes.length() > 1e-3 else cf
+	var travel := climbing.root_at(clip, 0.3) - climbing.root_at(clip, 0.1)
+	var target := AglsMovement.yaw_of(want) - AglsMovement.yaw_of(travel)
+	var warp: Array = mi["windows"].get("AnimNotifyState_MotionWarping", [0.0, 0.0])
+	var bo: Array = mi["windows"].get("BP_NotifyState_MontageBlendOut_C", [mi["length"], mi["length"]])
+	_roll = {"clip": clip, "seq": seq, "t": t0, "end": float(bo[0]), "warp_end": float(warp[1]),
+		"target": target, "blend_out": float(mi.get("blend_out_time", 0.25))}
 	climbing.last = clip.get_file()
 	state = "ROLL"
 
@@ -354,6 +531,18 @@ func _start_roll(input: Vector2) -> void:
 func _roll_tick(delta: float) -> void:
 	var t0: float = _roll["t"]
 	var t1 := minf(t0 + delta, float(_roll["end"]))
+	# SkewWarp, rotation only: what is left of the turn to the target is
+	# spread over what is left of the window, on top of the clip's own turn
+	var data := AglsMMData.get_data()
+	var seq := String(_roll["seq"])
+	var anim_turn := data.root_yaw_at(seq, t1) - data.root_yaw_at(seq, t0)
+	var we: float = _roll["warp_end"]
+	if t0 < we:
+		var left := data.root_yaw_at(seq, we) - data.root_yaw_at(seq, t0)
+		var err := angle_difference(_face_yaw + anim_turn + left, float(_roll["target"]))
+		_face_yaw += err * clampf((t1 - t0) / maxf(we - t0, 1e-4), 0.0, 1.0)
+	_face_yaw = wrapf(_face_yaw + anim_turn, -PI, PI)
+	rotation.y = _face_yaw
 	var d := climbing.root_at(_roll["clip"], t1) - climbing.root_at(_roll["clip"], t0)
 	var world := global_basis * d
 	velocity.x = world.x / maxf(delta, 0.001)
@@ -367,6 +556,9 @@ func _roll_tick(delta: float) -> void:
 		state = "MOVE"
 		model.clip_override = ""
 		model.clip_time = -1.0
+		if model is AglsMan:
+			(model as AglsMan).next_blend = float(_roll["blend_out"])
+		movement.target_yaw = _face_yaw
 		var keep := Vector2(velocity.x, velocity.z).normalized() * minf(Vector2(velocity.x, velocity.z).length(), RUN)
 		velocity = Vector3(keep.x, 0.0, keep.y)
 
@@ -434,10 +626,18 @@ func _move(delta: float) -> void:
 		mesh_yaw = am.core.mesh_yaw
 	elif am and am.mm:
 		mesh_yaw = _face_yaw + am.mm.yaw_offset
-	_face_yaw = movement.update_rotation(delta, _face_yaw, velocity, dir, cam_yaw,
-			Vector2(velocity.x, velocity.z).length() > 0.01, mesh_yaw)
+	if Vector2(velocity.x, velocity.z).length() > 0.01:
+		_last_vel_yaw = AglsMovement.yaw_of(Vector3(velocity.x, 0.0, velocity.z))
+	if crawling:
+		var ra := am.stack.curve("rotationamount") if am and am.stack and am.stack.active else 0.0
+		_face_yaw = movement.update_crawl_rotation(delta, _face_yaw, velocity, dir, cam_yaw,
+				Vector2(velocity.x, velocity.z).length() > 0.01, _last_vel_yaw, mesh_yaw, ra)
+	else:
+		_face_yaw = movement.update_rotation(delta, _face_yaw, velocity, dir, cam_yaw,
+				Vector2(velocity.x, velocity.z).length() > 0.01, mesh_yaw)
 	rotation.y = _face_yaw
-	_crouch = move_toward(_crouch, 0.0, delta * 3.0)
+	_stance_tick(delta)
+	_crouch = move_toward(_crouch, 1.0 if crouched else 0.0, delta * 3.0)
 	_peek = move_toward(_peek, 0.0, delta * 3.0)
 
 
@@ -662,6 +862,7 @@ func _animate(delta: float) -> void:
 		"capsule_yaw": _face_yaw, "cam_yaw": AglsMovement.yaw_of(cam.flat_forward()),
 		"rotation_mode": movement.rotation_mode, "direction": movement.direction,
 		"aim_yaw_rate": movement.aim_yaw_rate,
+		"stance": 1 if crouched else 0, "movement_state": 5 if crawling else 1,
 	}
 	model.look_target = cam.aim_point
 	model.animate(delta, info)
@@ -674,14 +875,27 @@ func _animate(delta: float) -> void:
 		_rifle_state_init = true      # spawn in Relaxed, no blend from Ready
 		layer.ready_amount = 0.0
 	layer.ready_amount = move_toward(layer.ready_amount, 1.0 if _rifle_state == RifleState.READY else 0.0, delta / RIFLE_STATE_BLEND)
-	layer.crouched = 0.0
+	# the overlay's stance from the base clips' curves (GetBasePoseCLF: the
+	# BasePose_CLF curve, or the stance when no clip carries it); the crawl
+	# pose set by BasePose_Crawl; the layering base pose N -> CLF
+	var bp: Dictionary = (model as AglsMan).base_pose_curves() if model is AglsMan else {}
+	if state == "MOVE" and not bp.is_empty():
+		layer.crouched = clampf(float(bp["clf"]), 0.0, 1.0) if bp["clf_found"] else (1.0 if crouched else 0.0)
+		layer.crawl = clampf(float(bp["crawl"]), 0.0, 1.0)
+		layer.base_clf = clampf(float(bp["clf"]), 0.0, 1.0)
+	else:
+		layer.crouched = 0.0
+		layer.crawl = 0.0
+		layer.base_clf = 0.0
 	# AGLS keeps the overlay's legs (Layering_Legs 1); FootPlacement holds
 	# the planted feet under them (AglsFootPlacement)
 	layer.legs_weight = 1.0
 	# in cover the AGLS cover clip keeps the trunk; aiming takes it back
 	layer.spine_weight = lerpf(0.0, 1.0, aim_now) if state == "COVER" else 1.0
 	hands.left_ik = 0.0 if _reload_t >= 0.0 else 1.0
+	_crawl_cam = move_toward(_crawl_cam, 1.0 if crawling else 0.0, delta * 2.0)
 	cam.crouch_amount = _crouch
+	cam.crawl_amount = smoothstep(0.0, 1.0, _crawl_cam)
 	# the step out past a high wall's end (the capsule stays in cover)
 	var along := AglsCover.right_of(AglsCover.normal_to_vector(cover_normal)) if cover_normal != Vector3.ZERO else Vector3.ZERO
 	model.position = model.mm_offset + global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta) + Vector3.FORWARD * climbing.hand_fit_fwd
@@ -700,7 +914,7 @@ func _animate(delta: float) -> void:
 		_post_inertia.transition(0.12)
 	_was = now
 	_ground_w = 0.0 if acting or airborne else move_toward(_ground_w, 1.0, delta / 0.35)
-	_fade_ground.weight = smoothstep(0.0, 1.0, _ground_w)
+	_fade_ground.weight = smoothstep(0.0, 1.0, _ground_w) * ((model as AglsMan).ground_feet_alpha() if model is AglsMan else 1.0)
 	var on := not dead and _act_w < 0.999
 	layer.active = on
 	hands.active = on

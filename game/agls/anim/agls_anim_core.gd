@@ -3,8 +3,9 @@ extends RefCounted
 ## The AGLS player AnimBP's motion matching path (rewrite spec §4.4-4.8):
 ## essential values -> trajectory -> predicates -> database chooser ->
 ## motion matching (interrupt mode, blend time, play rate range) -> blend
-## stack. Grounded standing locomotion only for now (stance 0, no cover,
-## stairs, traversal or landings in the chooser context yet).
+## stack. Grounded locomotion: standing, crouching (stance 1) and crawling
+## (MovementState 5); no cover, stairs, traversal or landings in the chooser
+## context yet.
 ##
 ## Owner calls update() once per frame with the character state; the blend
 ## stack (a SkeletonModifier3D on the skeleton) writes the pose and records
@@ -31,6 +32,19 @@ var direction_recent := 0
 var direction_time := 0.0
 var db_tags: Array = []
 var just_landed := false
+# UpdateMainStates: stance and movement state (Grounded 1, Crawl 5)
+const STATE_GROUNDED := 1
+const STATE_CRAWL := 5
+const STANCE_TRANSITION_TIME := 0.2      # StanceTransitionTimer
+var stance := 0
+var prev_stance := 0
+var movement_state := STATE_GROUNDED
+var prev_movement_state := STATE_GROUNDED
+var last_movement_state := STATE_GROUNDED
+var stance_transition := false           # bStanceTransition
+var _stance_timer := -1.0
+var ground_state := 0                    # MovementGroundState (IsMovingC)
+var prev_ground_state := 0
 var pred := {}
 var dbs: Array = []
 var interrupt := false
@@ -72,6 +86,27 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 	# UpdateMainStates
 	prev_gait = gait
 	gait = int(s.get("gait", 1))
+	if prev_movement_state != movement_state:
+		last_movement_state = prev_movement_state
+	prev_movement_state = movement_state
+	movement_state = int(s.get("movement_state", STATE_GROUNDED))
+	prev_stance = stance
+	stance = int(s.get("stance", 0))
+	# bStanceTransition: set on a stance change, or on entering / leaving the
+	# crawl; while it is set and StanceTransitionTimer is not running, the
+	# timer starts (0.2 s, not looping); when it fires the flag clears
+	if _stance_timer >= 0.0:
+		_stance_timer -= dt
+		if _stance_timer < 0.0:
+			stance_transition = false
+	if stance != prev_stance:
+		stance_transition = true
+	var crawl_change := movement_state != prev_movement_state \
+			and (movement_state == STATE_CRAWL or prev_movement_state == STATE_CRAWL)
+	if crawl_change:
+		stance_transition = true
+	if stance_transition and _stance_timer < 0.0:
+		_stance_timer = STANCE_TRANSITION_TIME
 	# movement direction (BP: MovementDirection_Recent latches after RecentTimeLimit)
 	var collected := int(s.get("direction", 0))
 	if direction != direction_last_frame:
@@ -87,7 +122,7 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 		"control_yaw": s.get("control_yaw", s["capsule_yaw"]),
 		"orient_to_movement": int(s.get("rotation_mode", 0)) == AglsMovement.Mode.VELOCITY,
 		"params": s["params"], "analog": minf(input.length(), 1.0), "grounded": s.get("grounded", true),
-		"stance": 0, "gamepad": s.get("gamepad", false)}
+		"stance": stance, "crawling": movement_state == STATE_CRAWL, "gamepad": s.get("gamepad", false)}
 	traj.update(dt, ts)
 	var ps := ts.duplicate()
 	ps.merge({"gait": gait, "rotation_mode": s.get("rotation_mode", 0), "db_tags": db_tags,
@@ -96,11 +131,14 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 		"aim_yaw_rate": s.get("aim_yaw_rate", 0.0)})
 	pred = traj.predicates(ps)
 	# chooser (AllResults)
-	var ctx := {"MovementStateC": 1, "CurrentStance": 0, "bStartCovering": false,
+	prev_ground_state = ground_state
+	ground_state = 1 if bool(ps["is_moving_c"]) else 0
+	var ctx := {"MovementStateC": movement_state, "CurrentStance": stance, "bStartCovering": false,
+		"LastMovementStateC": last_movement_state, "EnableCrawlLayOnBack": false,
 		"GetIsMoving": pred["is_moving"], "CurrentGait": gait, "GetIsColliding": false,
 		"CapsuleCollidingC": false, "OnStairsC": false, "JustTraversed": false,
 		"SpeedC": speed_cm, "GetShouldTurnInPlace": pred["should_turn_in_place"],
-		"JustLanded_Light": just_landed, "JustLanded_Heavy": false, "bStanceTransition": false,
+		"JustLanded_Light": just_landed, "JustLanded_Heavy": false, "bStanceTransition": stance_transition,
 		"RunningDatabasesType": RUNNING_TYPE_RELAXED_RUN, "WalkingDatabasesType": 0, "SprintingDatabasesType": 0,
 		"MovementDirection": direction, "MovementDirection_Recent": direction_recent,
 		"GaitLastFrame": gait_last_frame, "GetIsStarting": pred["is_starting"],
@@ -109,8 +147,12 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 		"GetIsPivotingInCircleShape": pred["pivoting_in_circle"], "GetIsStoping": pred["is_stopping"],
 		"Traj_CirclingTime": pred["circling_time"], "IsWalkOnSlope": false, "IsEndingStairsWalk": false}
 	dbs = chooser.evaluate(ctx)
-	# Get_MMInterruptMode: InterruptOnDatabaseChange on a gait change unless stopping
-	interrupt = prev_gait != gait and not db_tags.has("Stops")
+	# Get_MMInterruptMode: InterruptOnDatabaseChange on entering / leaving the
+	# crawl, a stance change, MovementGroundState (IsMovingC) or MovementState
+	# changing, or a gait change unless stopping (stairs, capsule colliding and
+	# locomotion mode are constant here)
+	interrupt = crawl_change or stance != prev_stance or ground_state != prev_ground_state \
+			or movement_state != prev_movement_state or (prev_gait != gait and not db_tags.has("Stops"))
 	gait_last_frame = gait
 	var rate_range := Vector2(0.85, 1.0 if db_tags.has("TurnInPlace") else 1.15)
 	var r := matcher.update(dt, dbs, interrupt, {"traj": traj, "pose": history.pose,

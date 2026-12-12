@@ -38,6 +38,12 @@ const CORNER := {"outer_L": "CMC_Climb_Corner_Outer_L2", "outer_R": "CMC_Climb_C
 	"outer_L_FH": "CMC_Climb_Corner_Outer_L_FH", "outer_R_FH": "CMC_Climb_Corner_Outer_R_FH",
 	"inner_L": "CMC_Climb_Corner_Inner_L", "inner_R": "CMC_Climb_Corner_Inner_R"}
 const CENTER := 0.85              # the hero's capsule centre above his feet
+## BP_DynamicClimbingComponent_v2 timing [Asset]: each move plays its clip on
+## normalized time over SequencePlayTime (AnimNormalizedFrameTime), not at
+## the clip's own length. AllSequencesTimeMultiply 1.
+const JUMP_NEXT_LEDGE_TIME := 1.05     # ConstJumpNextLedgeTime
+const CORNER_TIME := 1.0               # CornerTimeDuration
+const DROP_TO_LEDGE_TIME := 1.0        # StartDropToLedge: AllSequencesTimeMultiply x 1
 
 var hero: CharacterBody3D
 var model: BoyModel
@@ -217,8 +223,14 @@ func try_drop_to_ledge() -> bool:
 	var l := ledges.check_drop_to_ledge()
 	if not l["valid"]:
 		return false
-	_start("CMC_Climb_Drop_To_Ledge_01", _hang_xform(l), "HANG", l)
+	_start("CMC_Climb_Drop_To_Ledge_01", _hang_xform(l), "HANG", l, _rate_for("CMC_Climb_Drop_To_Ledge_01", DROP_TO_LEDGE_TIME))
 	return true
+
+
+## The play rate that fits a clip into AGLS's SequencePlayTime.
+func _rate_for(clip: String, seq_time: float) -> float:
+	var a := model.anim.get_animation(LIB + clip)
+	return a.length / maxf(seq_time, 0.05) if a else 1.0
 
 
 func let_go() -> void:
@@ -267,7 +279,13 @@ func _jump_to(l: Dictionary) -> void:
 		if d < best_d:
 			best_d = d
 			best = c
-	_start(best, to, "HANG", l)
+	# StartJumpNextLedge: SequencePlayTime = ConstJumpNextLedgeTime x
+	# MapRangeClamped(JumpLength, 0.2, 1, 0.65, 1.15), JumpLength = the jump's
+	# extent across the wall (|lateral, vertical| cm / 10) mapped 0..12 -> 0..1
+	# (its JumpType x 0.9 is not reproduced: the case was not decoded)
+	var jl := clampf(Vector2(want.x, want.y).length() * 100.0 / 10.0 / 12.0, 0.0, 1.0)
+	var seq := JUMP_NEXT_LEDGE_TIME * remap(clampf(jl, 0.2, 1.0), 0.2, 1.0, 0.65, 1.15)
+	_start(best, to, "HANG", l, _rate_for(best, seq))
 
 
 func _climb_up() -> bool:
@@ -307,7 +325,13 @@ func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3)
 		if ax.x < 0.0 and ax.y == 0.0 and cam_fwd.dot(-hero.global_basis.z) < 0.22:
 			var jb := ledges.check_jump_back(Vector2(-1, 0), true)
 			if jb["valid"]:
-				_start("CMC_Leap_Back_01", _hang_xform(jb["ledge"]), "HANG", jb["ledge"])
+				# StartJumpBack: JumpAnimDuration x MapRangeClamped(distance / 10,
+				# 5, 18 -> 0.85, 1.03) x 0.92
+				var jto := _hang_xform(jb["ledge"])
+				var dist := Vector2(jto.origin.x - hero.global_position.x, jto.origin.z - hero.global_position.z).length() * 100.0
+				var la := model.anim.get_animation(LIB + "CMC_Leap_Back_01")
+				var jseq := (la.length if la else 1.0) * remap(clampf(dist / 10.0, 5.0, 18.0), 5.0, 18.0, 0.85, 1.03) * 0.92
+				_start("CMC_Leap_Back_01", jto, "HANG", jb["ledge"], _rate_for("CMC_Leap_Back_01", jseq))
 				return
 		if ax != Vector2.ZERO:
 			var l := _find_toward(Vector2(ax.y, ax.x))
@@ -345,7 +369,9 @@ func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3)
 			if c["corner"]:
 				var side := "L" if moving < 0 else "R"
 				var key := ("outer_" if c["outer"] else "inner_") + side + ("_FH" if free_hang and c["outer"] else "")
-				_start(CORNER[key], _hang_xform(c["ledge"]), "HANG", c["ledge"])
+				# StartCorner: CornerTimeDuration x (outer 1, inner 0.8..0.9 at random)
+				var cseq := CORNER_TIME * (1.0 if c["outer"] else randf_range(0.8, 0.9))
+				_start(CORNER[key], _hang_xform(c["ledge"]), "HANG", c["ledge"], _rate_for(CORNER[key], cseq))
 				return
 			moving = 0
 			shimmy_v = 0.0

@@ -12,6 +12,7 @@ var pitch := -0.12
 var aim_amount := 0.0
 var shoulder := 1.0    # +1 right, -1 left
 var crouch_amount := 0.0
+var crawl_amount := 0.0       # prone: the pivot drops further
 var aim_point := Vector3.ZERO
 var aim_collider: Object = null
 var _shoulder_s := 1.0
@@ -61,7 +62,7 @@ func _process(delta: float) -> void:
 		return
 	_shoulder_s = lerpf(_shoulder_s, shoulder, 1.0 - exp(-10.0 * delta))
 	var b := _basis()
-	var pivot := target.get_global_transform_interpolated().origin + Vector3.UP * lerpf(1.58, 1.05, crouch_amount)
+	var pivot := target.get_global_transform_interpolated().origin + Vector3.UP * lerpf(lerpf(1.58, 1.05, crouch_amount), 0.6, crawl_amount)
 	if _pivot_s == Vector3.INF:
 		_pivot_s = pivot
 	# a soft follow (no jitter from the foot planting), tighter when aiming

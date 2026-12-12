@@ -41,7 +41,7 @@ SETS = {
         'Peek_Left_Add', 'Peek_Right_Add', 'Crouch_to_Stand_Idle', 'Stand_to_Crouch_Idle', 'LeaveCover_L_01', 'LeaveCover_R_01']),
     'agls_rifle': pick('MannequinSkeleton/AnimationExamples/Overlay/Rifles/*.uasset', ['ALS_Props_Rifle_Poses', 'ALS_Props_Rifle_Aim_Sweep',
         'ALS_Props_Rifle_Run_F_Arms', 'ALS_Props_Rifle_Sprint_F_Arms', 'ALS_Props_Rifle_Cover_Idle_Additive', 'ALS_Props_Rifle_AK-47_Poses',
-        'ALS_Props_Rifle_ForwardHandsOffset'])
+        'ALS_Props_Rifle_ForwardHandsOffset', 'ALS_Crawl_Props_Rifle_AK-47_Poses', 'ALS_Crawl_Props_Rifle_Aim_Sweep'])
         + pick('Animations/Guns/Rifles/AK-47/*.uasset') + pick('Animations/Guns/Rifles/*.uasset')
         + pick('Animations/Guns/Overlay/*.uasset', ['Equip_Rifle_Stand', 'Equip_Rifle_Crouch', 'UnEquipRifle_Stand'])
         + pick('Animations/Guns/EquipUnequip/*.uasset', ['Equip_Rifle_HandR_Stand', 'UnEquipRifle_HandR_Stand', 'UnEquipRifle_HandR_Crouch'])

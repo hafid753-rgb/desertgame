@@ -162,6 +162,16 @@ func curve(cname: String) -> float:
 	return v
 
 
+## Whether any playing clip has the curve (UE GetCurveValueWithDefault's
+## found flag: a curve no input carries is absent, not 0).
+func curve_found(cname: String) -> bool:
+	var d := AglsMMData.get_data()
+	for p in players:
+		if float(p["w"]) > 0.0 and d.has_curve(String(p["clip"]), cname):
+			return true
+	return false
+
+
 func _track_map(a: Animation, sk: Skeleton3D) -> PackedInt32Array:
 	if _tracks.has(a):
 		return _tracks[a]

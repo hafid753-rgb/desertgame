@@ -198,10 +198,21 @@ def export_db(path):
         if cls != 'PoseSearchDatabase':
             continue
         entries = []
-        for a in d.get('DatabaseAnimationAssets') or []:
+        # UE 5.4+ DatabaseAnimationAssets[].AnimAsset; older assets only keep
+        # AnimationAssets[].Sequence (PSD_Crawl_Idle). Montages (MMAM_*) are
+        # searched as the sequence their one segment plays (MM_*).
+        for a in (d.get('DatabaseAnimationAssets') or d.get('AnimationAssets') or []):
             if not isinstance(a, dict):
                 continue
-            entries.append({'anim': strip(a.get('AnimAsset')), 'enabled': a.get('bEnabled', True),
+            nm = strip(a.get('AnimAsset') or a.get('Sequence'))
+            if isinstance(nm, str) and nm.startswith('MMAM_'):
+                MONTAGES.setdefault(nm, None)
+                nm = 'MM_' + nm[len('MMAM_'):]
+            # a PoseSearchBranchIn notify adds its own entry (BranchInId) next
+            # to the plain one: one row set per clip
+            if any(e['anim'] == nm for e in entries):
+                continue
+            entries.append({'anim': nm, 'enabled': a.get('bEnabled', True),
                             'disable_reselection': a.get('bDisableReselection', False),
                             'mirror': str(a.get('MirrorOption', 'UnmirroredOnly')).split('::')[-1]})
         return {'schema': strip(d.get('Schema')), 'tags': d.get('Tags') or [],
@@ -376,14 +387,50 @@ def is_loop(name):
 
 # ---------------------------------------------------------------- main
 
+EXTRA_DBS = ['PSD_Dense_Rolls']
+MONTAGES = {}      # montage name -> its windows (montage_info), filled by export_db
+
+
+def montage_info(path):
+    """An AnimMontage's sequence, length and notify windows (seconds):
+    PoseSearchBranchIn, MotionWarping (+ its RootMotionModifier settings),
+    BP_NotifyState_MontageBlendOut (+ BlendOutTime)."""
+    raw = decode(path)
+    out = {'windows': {}}
+    for name, (cls, d) in raw.items():
+        if cls == 'AnimMontage':
+            seg = d['SlotAnimTracks'][0]['AnimTrack']['AnimSegments'][0]
+            out['sequence'] = strip(seg['AnimReference'])
+            out['length'] = float(seg['CachedPlayLength'])
+            out['slot'] = d['SlotAnimTracks'][0]['SlotName']
+            for n in d.get('Notifies', []):
+                cls_n = strip(str(n.get('NotifyStateClass') or n.get('Notify') or ''))
+                end = float(n.get('EndLink', {}).get('LinkValue', 0.0))
+                dur = float(n.get('Duration', 0.0))
+                out['windows'][cls_n.rsplit('_', 1)[0]] = [end - dur, end]
+    for name, (cls, d) in raw.items():
+        if cls == 'BP_NotifyState_MontageBlendOut_C':
+            out['blend_out_time'] = float(d.get('BlendOutTime', 0.25))
+        if cls.startswith('RootMotionModifier'):
+            out['warp'] = {'modifier': cls, 'target': d.get('WarpTargetName'),
+                'translation': d.get('bWarpTranslation', True), 'rotation': d.get('bWarpRotation', True)}
+    return out
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     ch = export_chooser()
     json.dump(ch, open(OUT + '/chooser.json', 'w'), indent=1)
-    dbnames = sorted({r['db'] for t in ch['tables'].values() for r in t['rows'] if r and 'db' in r})
+    # + databases searched outside the locomotion chooser: the roll montages'
+    # branch-in (AnimNotifyState_PoseSearchBranchIn -> PSD_Dense_Rolls,
+    # TryPlayRollMontage's MotionMatch)
+    dbnames = sorted({r['db'] for t in ch['tables'].values() for r in t['rows'] if r and 'db' in r} | set(EXTRA_DBS))
     allp = find_dbs()
     dbs = {n: export_db(allp[n]) for n in dbnames}
     json.dump(dbs, open(OUT + '/databases.json', 'w'), indent=1)
+    mfiles = {os.path.basename(p)[:-7]: p for p in glob.glob(CA + '/AnimsMM/**/MMAM_*.uasset', recursive=True)}
+    json.dump({m: montage_info(mfiles[m]) for m in sorted(MONTAGES) if m in mfiles},
+              open(OUT + '/montages.json', 'w'), indent=1)
     schemas = {s: export_schema(s) for s in sorted({d['schema'] for d in dbs.values()})}
     json.dump(schemas, open(OUT + '/schemas.json', 'w'), indent=1)
     print(len(ch['tables']), 'tables', len(dbs), 'databases', len(schemas), 'schemas')

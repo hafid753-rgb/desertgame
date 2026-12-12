@@ -356,6 +356,11 @@ func _matched(delta: float, info: Dictionary) -> void:
 	_cur_dir = ""
 
 
+## The blend time of the next switch back to motion matching (a montage's
+## blend-out sets it, e.g. the rolls' BP_NotifyState_MontageBlendOut 0.25 s).
+var next_blend := 0.18
+
+
 ## Grounded locomotion by the AGLS rewrite (spec phase 4): AglsAnimCore runs
 ## the AnimBP's trajectory, predicates, chooser and motion matching; the blend
 ## stack (first skeleton modifier) writes the pose. The capsule drives the
@@ -369,13 +374,15 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 		anim.pause()
 		stack.active = true
 		if inertia and use_inertia:
-			inertia.transition(0.18)
+			inertia.transition(next_blend)
+		next_blend = 0.18
 	core.update(delta, {"pos": body.origin, "vel": info.get("vel", Vector3.ZERO),
 		"input": info.get("move_input", Vector3.ZERO), "params": info.get("move_params", {}),
 		"max_accel": float(info.get("accel", 0.0)), "capsule_yaw": cap_yaw,
 		"control_yaw": float(info.get("cam_yaw", cap_yaw)), "rotation_mode": int(info.get("rotation_mode", 0)),
 		"gait": int(info.get("gait", 1)), "direction": int(info.get("direction", 0)), "grounded": true,
-		"aim_yaw_rate": float(info.get("aim_yaw_rate", 0.0))})
+		"aim_yaw_rate": float(info.get("aim_yaw_rate", 0.0)),
+		"stance": int(info.get("stance", 0)), "movement_state": int(info.get("movement_state", 1))})
 	# OffsetRootBone: the visual root's yaw against the capsule (translation
 	# radius 0: no positional offset)
 	rotation.y = angle_difference(cap_yaw, core.mesh_yaw)
@@ -405,6 +412,28 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 			var fs := stack.curve(["footspeed_l", "footspeed_r"][i])
 			var was: bool = float(_plant.contact_curve[i]) > 0.5
 			_plant.contact_curve[i] = 1.0 if fs < (90.0 if was else 60.0) else 0.0
+
+
+## The base layer's pose curves the overlay and layering read (AGLS:
+## UpdateLayeringValues with MakeBasePoseAlphaFromState false, and the rifle
+## overlay's GetBasePoseCLF): BasePose_N / _CLF / _Crawl from the playing
+## matched clips; clf_found false when no clip carries BasePose_CLF.
+func base_pose_curves() -> Dictionary:
+	if core and stack and stack.active and not stack.players.is_empty():
+		return {"n": stack.curve("basepose_n"), "clf": stack.curve("basepose_clf"),
+			"crawl": stack.curve("basepose_crawl"), "clf_found": stack.curve_found("basepose_clf")}
+	return {"n": 1.0, "clf": 0.0, "crawl": 0.0, "clf_found": false}
+
+
+## GroundFootsAlpha (AGLS_PlayerDefaultIK_Layer): the grounded foot IK's
+## alpha (FootPlacement, LegIK, SlopeWarping, StrideWarping) =
+## Lerp(Clamp((1 - Disable_FootIK_L) + (1 - Disable_FootIK_R)), 0,
+## BasePose_Ladder + BasePose_Crawl): off while crawling.
+func ground_feet_alpha() -> float:
+	if not (core and stack and stack.active and not stack.players.is_empty()):
+		return 1.0
+	var a := clampf((1.0 - stack.curve("disable_footik_l")) + (1.0 - stack.curve("disable_footik_r")), 0.0, 1.0)
+	return lerpf(a, 0.0, clampf(stack.curve("basepose_ladder") + stack.curve("basepose_crawl"), 0.0, 1.0))
 
 
 ## AGLS anim curves that feed the movement component (spec 4.1):

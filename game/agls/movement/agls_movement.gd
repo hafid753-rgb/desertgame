@@ -48,6 +48,12 @@ const CURVE_CROUCH := {
 	"brake": [[0.0, 500.0], [1.0, 500.0], [2.0, 500.0], [3.0, 500.0]],
 	"friction": [[0.0, 4.0], [1.0, 4.0], [2.0, 4.0], [3.0, 4.0], [4.0, 4.0]],
 }
+# MovementCurve_Crawling [Asset]
+const CURVE_CRAWL := {
+	"accel": [[0.0, 500.0], [1.0, 500.0], [2.0, 500.0], [2.4, 400.0], [3.0, 400.0]],
+	"brake": [[0.0, 300.0], [1.0, 300.0], [2.0, 250.0], [3.0, 200.0]],
+	"friction": [[0.0, 5.0], [1.0, 5.0], [2.0, 4.0], [3.0, 3.0]],
+}
 # rotation rate (deg/s): keys 1,2 walk; 3,4 run; 5,6 sprint
 const ROT_RELAXED := [[0.0, 400.0], [1.0, 400.0], [2.0, 230.0], [3.0, 500.0], [4.0, 250.0], [5.0, 600.0], [6.0, 300.0]]
 const ROT_CROUCH := [[0.0, 400.0], [1.0, 400.0], [2.0, 150.0], [3.0, 400.0], [4.0, 150.0], [5.0, 400.0], [6.0, 150.0]]
@@ -78,7 +84,30 @@ const PRESET_RELAXED := {
 	"sprint_dir_always_forward": false,
 }
 
+# MovementPreset_Crawl [Asset]: set by UpdateMoveModelOnStateChanged when
+# MovementState becomes Crawl (SetNewMovementPreset, no transition); every
+# gait 75 cm/s, aiming 20; class defaults otherwise (no dynamic sprint,
+# CanSetSprintGaitWhenNoInputs false). RotationRate_Crawling is not read:
+# CalculateGroundedRotationRate returns 100 while crawling.
+const _CRAWL_SPEEDS := {"walk": [75.0, 75.0, 75.0], "run": [75.0, 75.0, 75.0], "sprint": [75.0, 75.0, 75.0]}
+const _CRAWL_AIM := {"walk": [20.0, 20.0, 20.0], "run": [20.0, 20.0, 20.0], "sprint": [20.0, 20.0, 20.0]}
+const PRESET_CRAWL := {
+	"stand": {Mode.VELOCITY: _CRAWL_SPEEDS, Mode.LOOKING: _CRAWL_SPEEDS, Mode.AIMING: _CRAWL_AIM,
+		"curve": CURVE_CRAWL, "rot": ROT_CROUCH},
+	"crouch": {Mode.VELOCITY: _CRAWL_SPEEDS, Mode.LOOKING: _CRAWL_SPEEDS, Mode.AIMING: _CRAWL_AIM,
+		"curve": CURVE_CRAWL, "rot": ROT_CROUCH},
+	"stairs": _CRAWL_SPEEDS,
+	"run_db": "Default", "sprint_db": "Default",
+	"can_sprint_no_input": false,
+	"dynamic_sprint": false,
+	"dyn_accel_range": [300.0, 500.0],
+	"dyn_friction_range": [0.0, 500.0],
+	"sprint_only_forward": false, "sprint_forward_threshold": 0.5,
+	"sprint_dir_always_forward": false,
+}
+
 var preset: Dictionary = PRESET_RELAXED
+var crawling := false                 # MovementState Crawl (5)
 var stance := Stance.STAND
 var rotation_mode := Mode.VELOCITY
 var desired_gait := Gait.RUN
@@ -341,6 +370,36 @@ static func _brake(v: Vector3, dt: float, fric: float, decel: float) -> Vector3:
 	if vs2 <= 1e-8 or (b != 0.0 and vs2 <= BRAKE_TO_STOP * BRAKE_TO_STOP):
 		return Vector3.ZERO
 	return v
+
+
+## MovementState Crawl on / off: UpdateMoveModelOnStateChanged swaps the
+## preset (MovementPreset_Crawl / the default) without a transition.
+func set_crawling(on: bool) -> void:
+	crawling = on
+	preset = PRESET_CRAWL if on else PRESET_RELAXED
+
+
+## UpdateCrawlRotation [BP]. Moving (CanUpdateMovingRotation(40)): the target
+## turns toward the last velocity yaw at the crawl rate (100 deg/s,
+## RInterpTo_Constant), the actor follows it (RInterpTo, speed 12). Still:
+## aiming keeps the body within 100 deg of the aim (LimitRotation(-100, 100,
+## 20)); otherwise the clip's RotationAmount turns him toward the camera
+## (SmoothCharacterRotation, speed MapRangeClamped(|amount|, 0, 15, 10, 50)).
+func update_crawl_rotation(dt: float, yaw: float, vel: Vector3, input: Vector3, control_yaw: float,
+		is_moving: bool, last_vel_yaw: float, mesh_yaw := NAN, rotation_amount := 0.0) -> float:
+	rotation_rate = calc_rotation_rate(true, true)
+	var speed := Vector2(vel.x, vel.z).length()
+	if is_moving or input.length() > 0.0 or speed > 0.40:
+		var d := angle_difference(target_yaw, last_vel_yaw)
+		var stepr := deg_to_rad(rotation_rate) * dt
+		target_yaw = wrapf(target_yaw + clampf(d, -stepr, stepr), -PI, PI)
+		return r_interp_to(yaw, target_yaw, dt, 12.0)
+	target_yaw = yaw
+	if rotation_mode == Mode.AIMING:
+		return _limit_rotation(dt, yaw, control_yaw, mesh_yaw if not is_nan(mesh_yaw) else yaw, -100.0, 100.0, 20.0)
+	if absf(rotation_amount) > 0.2:
+		return r_interp_to(yaw, control_yaw, dt, map_range_clamped(absf(rotation_amount), 0.0, 15.0, 10.0, 50.0))
+	return yaw
 
 
 ## CalculateGroundedRotationRate [BP] (deg/s).

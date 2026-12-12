@@ -31,6 +31,13 @@ enum Phase { OVERLAY, HANDS, GRIP }
 const POSES := "agls_rifle/ALS_Props_Rifle_AK-47_Poses"
 const SWEEP := "agls_rifle/ALS_Props_Rifle_Aim_Sweep"
 const SWEEP_C := "agls_rifle/ALS_Props_Rifle_Aim_Sweep_Crouched"
+## Crawling (RifleDefinition_AK47 -> OverlayPosesPart02, the rifle overlay's
+## RifleOverlayPosesCrawl, blended in by BasePose_Crawl), and its aim sweep.
+## Same frame layout as the standing set (Enable_SpineRotation marks aim
+## frames 4 / 5 / 8 in both): relaxed 0, ready 2, aim 4.
+const POSES_CRAWL := "agls_rifle/ALS_Crawl_Props_Rifle_AK-47_Poses"
+const SWEEP_CRAWL := "agls_rifle/ALS_Crawl_Props_Rifle_Aim_Sweep"
+enum Slot { RELAXED, READY, AIM }
 ## The overlay pose frames (ALS_Props_Rifle_AK-47_Poses; read from the
 ## clip: pelvis height, hand height and the Enable_SpineRotation curve):
 ## standing relaxed 0, ready 2, aiming 4; crouched relaxed 6, ready 7, aim 8.
@@ -44,6 +51,10 @@ const FPS := 30.0
 ## ALS's neutral stance: the base layer's additive is taken against it
 ## (FJWAN_LayerBlendingLogic BasePosesInput, AGLS: BasePose_N).
 const BASE_POSE := "agls_loco/ALS_N_Pose"
+## ... and its crouched one, by BasePose_CLF (AGLS BasePosesData: N / CLF;
+## crawling with a rifle UnmaskCrawlBasePose keeps this pair, not
+## MM_Crawling_BasePoses).
+const BASE_POSE_CLF := "agls_loco/ALS_CLF_Pose"
 ## FJWAN_LayerBlendingLogic's regions: which bones take which layering curves.
 const LEGS := ["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes"]
 const PELVIS := ["Hips"]
@@ -63,7 +74,9 @@ var rifle: Node3D
 var aim_point := Vector3.INF
 var aiming := 0.0           # 0..1: blend to the aim sweep
 var ready_amount := 1.0     # 0 relaxed .. 1 ready (when not aiming)
-var crouched := 0.0         # 0 stand .. 1 crouch pose set
+var crouched := 0.0         # 0 stand .. 1 crouch pose set (BasePose_CLF)
+var crawl := 0.0            # 0 .. 1 crawl pose set (BasePose_Crawl)
+var base_clf := 0.0         # layering base pose: 0 ALS_N_Pose .. 1 ALS_CLF_Pose
 var spine_weight := 1.0     # 0 in cover: the cover clip keeps the trunk
 ## The overlay's legs and pelvis (AGLS's ready/aim stance, knees bent) only
 ## while standing: over AGLS's motion-matching loops the leg additive against
@@ -185,24 +198,95 @@ func aiming_angle() -> Vector2:
 	return Vector2(yaw, pitch)
 
 
+## The pose sources of one overlay slot for the current stance blend:
+## [clip, time, weight] (stand / crouch frames of the AK poses, the crawl set).
+func _slot_srcs(slot: int) -> Array:
+	var fs: Array = [[F_RELAXED, F_RELAXED_C], [F_READY, F_READY_C], [F_AIM, F_AIM_C]][slot]
+	var up := 1.0 - crawl
+	return [[POSES, fs[0] / FPS, (1.0 - crouched) * up], [POSES, fs[1] / FPS, crouched * up],
+		[POSES_CRAWL, [F_RELAXED, F_READY, F_AIM][slot] / FPS, crawl]]
+
+
+## The aim sweep sources at AimSweepTime (0..1).
+func _sweep_srcs(sweep_t: float) -> Array:
+	var up := 1.0 - crawl
+	var out := []
+	for c in [[SWEEP, (1.0 - crouched) * up], [SWEEP_C, crouched * up], [SWEEP_CRAWL, crawl]]:
+		var a := _anim(c[0])
+		out.append([c[0], sweep_t * (a.length if a else 1.0), c[1]])
+	return out
+
+
+## A bone's local rotation mixed over sources (null where no source has it).
+func _mix_rot(srcs: Array, b: String):
+	var q = null
+	var acc := 0.0
+	for c in srcs:
+		var w: float = c[2]
+		if w <= 1e-4:
+			continue
+		var x = _sample(c[0], b, c[1])
+		if x == null:
+			continue
+		acc += w
+		q = x if q == null else (q as Quaternion).slerp(x, w / acc)
+	return q
+
+
+func _mix_pos(srcs: Array, b: String) -> Vector3:
+	var p := Vector3.ZERO
+	var acc := 0.0
+	for c in srcs:
+		var w: float = c[2]
+		if w <= 1e-4:
+			continue
+		acc += w
+		p = p.lerp(_sample_pos(c[0], b, c[1]), w / acc)
+	return p
+
+
+func _mix_curve(srcs: Array, cname: String) -> float:
+	var v := 0.0
+	var acc := 0.0
+	for c in srcs:
+		var w: float = c[2]
+		if w <= 1e-4:
+			continue
+		acc += w
+		v += w * AglsLibrary.curve_at(c[0], cname, float(c[1]) * FPS)
+	return v / acc if acc > 0.0 else 0.0
+
+
+func _mix_ik(srcs: Array) -> Dictionary:
+	var out := {}
+	var acc := 0.0
+	for c in srcs:
+		var w: float = c[2]
+		if w <= 1e-4:
+			continue
+		acc += w
+		var t := _ik_of(c[0], c[1])
+		out = t if out.is_empty() else _blend(out, t, w / acc)
+	return out
+
+
 ## The overlay pose for the current blend (relaxed / ready / aim sweep /
 ## action), every bone: local rotations and the hips' position.
 func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 	var ang := aiming_angle()
 	var sweep_t := remap(clampf(ang.y, -90.0, 90.0), -90.0, 90.0, 1.0, 0.0)
-	var sw := SWEEP_C if crouched > 0.5 else SWEEP
-	var sweep_len := _anim(sw).length if _anim(sw) else 1.0
-	var fr := lerpf(F_RELAXED, F_RELAXED_C, crouched) / FPS
-	var fy := lerpf(F_READY, F_READY_C, crouched) / FPS
+	var sr := _slot_srcs(Slot.RELAXED)
+	var sy := _slot_srcs(Slot.READY)
+	var sa := _sweep_srcs(sweep_t)
 	var rot := {}
 	for b in _ids:
-		var q = _sample(POSES, b, fr)
+		var q = _mix_rot(sr, b)
 		if q == null:
 			continue
-		var qr = _sample(POSES, b, fy)
+		var qr = _mix_rot(sy, b)
 		var o: Quaternion = (q as Quaternion).slerp(qr if qr != null else q, ready_amount)
 		if aiming > 0.001:
-			var qa = _sample(sw, b, sweep_t * sweep_len)
+			var qa = _mix_rot(sa, b)
 			if qa != null:
 				o = o.slerp(qa, aiming)
 		if action != "" and action_w > 0.001:
@@ -210,7 +294,7 @@ func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 			if qx != null:
 				o = o.slerp(qx, action_w)
 		rot[b] = o
-	var hips := _sample_pos(POSES, "Hips", fr).lerp(_sample_pos(POSES, "Hips", fy), ready_amount)
+	var hips := _mix_pos(sr, "Hips").lerp(_mix_pos(sy, "Hips"), ready_amount)
 	return {"rot": rot, "hips": hips}
 
 
@@ -226,24 +310,36 @@ func _sample_pos(clip: String, bone: String, t: float) -> Vector3:
 ## them; the aim sweep has none: aiming takes the aim pose frame's).
 func layering() -> Dictionary:
 	var out := {}
-	var fr := lerpf(F_RELAXED, F_RELAXED_C, crouched)
-	var fy := lerpf(F_READY, F_READY_C, crouched)
-	var fa := lerpf(F_AIM, F_AIM_C, crouched)
+	var sr := _slot_srcs(Slot.RELAXED)
+	var sy := _slot_srcs(Slot.READY)
+	var sa := _slot_srcs(Slot.AIM)
 	for c in CURVE_NAMES:
-		var v := lerpf(AglsLibrary.curve_at(POSES, c, fr), AglsLibrary.curve_at(POSES, c, fy), ready_amount)
-		out[c] = lerpf(v, AglsLibrary.curve_at(POSES, c, fa), aiming)
+		var v := lerpf(_mix_curve(sr, c), _mix_curve(sy, c), ready_amount)
+		out[c] = lerpf(v, _mix_curve(sa, c), aiming)
 	return out
 
 
-var _base_pose := {}
+## The layering base pose: ALS_N_Pose / ALS_CLF_Pose by BasePose_CLF.
+var _base_poses := {}
 func _neutral(sk: Skeleton3D) -> Dictionary:
-	if _base_pose.is_empty():
-		var rot := {}
-		for b in _ids:
-			var q = _sample(BASE_POSE, b, 0.0)
-			rot[b] = q if q != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
-		_base_pose = {"rot": rot, "hips": _sample_pos(BASE_POSE, "Hips", 0.0)}
-	return _base_pose
+	if _base_poses.is_empty():
+		for k in [BASE_POSE, BASE_POSE_CLF]:
+			var r := {}
+			for b in _ids:
+				var q = _sample(k, b, 0.0)
+				r[b] = q if q != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
+			_base_poses[k] = {"rot": r, "hips": _sample_pos(k, "Hips", 0.0)}
+	var w := clampf(base_clf, 0.0, 1.0)
+	if w <= 1e-3:
+		return _base_poses[BASE_POSE]
+	if w >= 0.999:
+		return _base_poses[BASE_POSE_CLF]
+	var n: Dictionary = _base_poses[BASE_POSE]
+	var c: Dictionary = _base_poses[BASE_POSE_CLF]
+	var rot := {}
+	for b in n["rot"]:
+		rot[b] = (n["rot"][b] as Quaternion).slerp(c["rot"][b], w)
+	return {"rot": rot, "hips": (n["hips"] as Vector3).lerp(c["hips"], w)}
 
 
 ## Skeleton-space rotations from local ones (parents first).
@@ -409,6 +505,8 @@ func _hands(sk: Skeleton3D) -> void:
 		aiming = source.aiming
 		ready_amount = source.ready_amount
 		crouched = source.crouched
+		crawl = source.crawl
+		base_clf = source.base_clf
 		action = source.action
 		action_t = source.action_t
 		action_w = source.action_w
@@ -471,20 +569,34 @@ func _hands(sk: Skeleton3D) -> void:
 var _left_grip := Transform3D.IDENTITY
 var _left_grip_ok := false
 var _grips := {}
-func _grip_at(frame: float) -> Transform3D:
-	if not _grips.has(frame):
-		var t := _ik_of(POSES, frame / FPS)
-		_grips[frame] = (t["rc"] as Transform3D).orthonormalized().affine_inverse() * (t["lc"] as Transform3D).orthonormalized()
-	return _grips[frame]
+func _grip_at(clip: String, t: float) -> Transform3D:
+	var key := clip + ":" + str(t)
+	if not _grips.has(key):
+		var x := _ik_of(clip, t)
+		_grips[key] = (x["rc"] as Transform3D).orthonormalized().affine_inverse() * (x["lc"] as Transform3D).orthonormalized()
+	return _grips[key]
+
+
+func _grip_mix(srcs: Array) -> Transform3D:
+	var g := Transform3D.IDENTITY
+	var acc := 0.0
+	for c in srcs:
+		var w: float = c[2]
+		if w <= 1e-4:
+			continue
+		acc += w
+		var x := _grip_at(c[0], c[1])
+		g = x if acc == w else g.interpolate_with(x, w / acc)
+	return g
 
 
 ## ik_hand_l relative to ik_hand_gun (= the right hand) in the AK poses, for
 ## the overlay's current blend (ALS hand IK: the left hand's target rides the
 ## gun).
 func left_grip() -> Transform3D:
-	var a := _grip_at(F_RELAXED).interpolate_with(_grip_at(F_RELAXED_C), crouched)
-	var b := _grip_at(F_READY).interpolate_with(_grip_at(F_READY_C), crouched)
-	var c := _grip_at(F_AIM).interpolate_with(_grip_at(F_AIM_C), crouched)
+	var a := _grip_mix(_slot_srcs(Slot.RELAXED))
+	var b := _grip_mix(_slot_srcs(Slot.READY))
+	var c := _grip_mix(_slot_srcs(Slot.AIM))
 	return a.interpolate_with(b, ready_amount).interpolate_with(c, aiming)
 
 
@@ -510,6 +622,7 @@ func _grip(sk: Skeleton3D) -> void:
 	aiming = source.aiming
 	ready_amount = source.ready_amount
 	crouched = source.crouched
+	crawl = source.crawl
 	var w := source.left_ik * (1.0 - away) * float(source._layer.get("Enable_HandIK_L", 1.0))
 	_grip_w = w
 	if w <= 0.001:
@@ -759,12 +872,10 @@ func _blend(a: Dictionary, b: Dictionary, w: float) -> Dictionary:
 func ik_targets() -> Dictionary:
 	var ang := aiming_angle()
 	var sweep_t := remap(clampf(ang.y, -90.0, 90.0), -90.0, 90.0, 1.0, 0.0)
-	var sw := SWEEP_C if crouched > 0.5 else SWEEP
-	var sweep_len := _anim(sw).length if _anim(sw) else 1.0
-	var relaxed := _ik_of(POSES, lerpf(F_RELAXED, F_RELAXED_C, crouched) / FPS)
-	var readyp := _ik_of(POSES, lerpf(F_READY, F_READY_C, crouched) / FPS)
+	var relaxed := _mix_ik(_slot_srcs(Slot.RELAXED))
+	var readyp := _mix_ik(_slot_srcs(Slot.READY))
 	var out := _blend(relaxed, readyp, ready_amount)
-	out = _blend(out, _ik_of(sw, sweep_t * sweep_len), aiming)
+	out = _blend(out, _mix_ik(_sweep_srcs(sweep_t)), aiming)
 	if action != "" and action_w > 0.001:
 		out = _blend(out, _ik_of(action, action_t), action_w)
 	return out

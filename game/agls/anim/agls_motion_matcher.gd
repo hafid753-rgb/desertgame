@@ -211,6 +211,40 @@ func _excluded(dn: String, row: int, ei: int, reselect_off: bool) -> bool:
 	return false
 
 
+## UPoseSearchLibrary::MotionMatch over some clips of one database, each
+## only within its time window (a montage's PoseSearchBranchIn range): no
+## continuing pose (PoseSearchContinuingProperties{}), so the query takes
+## the character's pose history. -> {clip, time, cost} or {} if no row.
+func branch_in(dn: String, windows: Dictionary, ctx: Dictionary) -> Dictionary:
+	var info := data.db_info(dn)
+	if info.is_empty():
+		return {}
+	var sn := String(info["schema"])
+	var raw := build_raw_query(data.schemas[sn], ctx)
+	var sc: PackedFloat32Array = data.db_scale[dn]
+	var q := PackedFloat32Array()
+	q.resize(raw.size())
+	for k in raw.size():
+		q[k] = raw[k] * sc[k]
+	var base := data.bias(dn, "base_bias")
+	var best := {}
+	var best_c := INF
+	for e in info["entries"]:
+		var nm := String(e["anim"])
+		if not windows.has(nm):
+			continue
+		var w: Vector2 = windows[nm]
+		var r0 := int(e["row"]) - int(info["row"])
+		var f0 := clampi(int(ceil(w.x * 30.0 - 1e-3)), 0, int(e["frames"]) - 1)
+		var f1 := clampi(int(floor(w.y * 30.0 + 1e-3)), f0, int(e["frames"]) - 1)
+		for f in range(f0, f1 + 1):
+			var c := _row_cost(dn, r0 + f, q) + base
+			if c < best_c:
+				best_c = c
+				best = {"clip": nm, "time": f / 30.0, "cost": c}
+	return best
+
+
 ## [cost, row] of the best pose of one database.
 func _search_db(dn: String, q: PackedFloat32Array) -> Array:
 	var info := data.db_info(dn)

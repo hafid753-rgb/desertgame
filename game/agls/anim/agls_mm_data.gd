@@ -84,6 +84,17 @@ func tags(dn: String) -> Array:
 	return databases.get(dn, {}).get("tags", [])
 
 
+## An AnimMontage's sequence, length and notify windows (montages.json):
+## {sequence, length, windows {notify class: [start, end]}, blend_out_time,
+## warp {modifier, translation, rotation}}.
+var _montages := {}
+func montage(nm: String) -> Dictionary:
+	if _montages.is_empty():
+		var m: Variant = _json("montages.json")
+		_montages = m if m is Dictionary else {"_": {}}
+	return _montages.get(nm, {})
+
+
 func clip(nm: String) -> Dictionary:
 	return index["clips"].get(nm, {})
 

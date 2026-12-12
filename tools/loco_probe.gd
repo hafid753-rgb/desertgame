@@ -26,6 +26,7 @@ var _raw_slide := {}           # same on the blend stack's output, before IK
 var _raw_at := [Vector3.INF, Vector3.INF]
 var _plant_at := [Vector3.INF, Vector3.INF]
 var _warp := {}                # step -> [n, sum |angle|, max |angle|] (deg)
+var _last_st := ""
 const SCRIPT := [
 	[1.5, Vector2.ZERO, false, "idle"],
 	[2.5, Vector2(0, 1), false, "start + run forward"],
@@ -37,6 +38,34 @@ const SCRIPT := [
 	[2.0, Vector2(-1, 0), true, "aimed strafe left"],
 	[1.0, Vector2(0, -1), true, "aimed back-pedal"],
 	[1.5, Vector2.ZERO, true, "stop aimed"],
+]
+
+## user arg script=stance: crouch and crawl (Left Alt taps and holds)
+const ALT := {"drop": true}
+const STANCE_SCRIPT := [
+	[1.0, Vector2.ZERO, false, "idle"],
+	[0.1, Vector2.ZERO, false, "alt tap: crouch", ALT],
+	[1.5, Vector2.ZERO, false, "crouch idle"],
+	[2.5, Vector2(0, 1), false, "crouch walk forward"],
+	[1.4, Vector2(1, 0), false, "crouch turn right 90"],
+	[1.5, Vector2.ZERO, false, "crouch stop"],
+	[2.0, Vector2(-1, 0), true, "crouch aimed strafe"],
+	[1.2, Vector2.ZERO, true, "crouch stop aimed"],
+	[0.1, Vector2.ZERO, false, "alt tap: stand", ALT],
+	[1.5, Vector2.ZERO, false, "stand up"],
+	[0.7, Vector2.ZERO, false, "alt hold: crawl", ALT],
+	[2.3, Vector2.ZERO, false, "crawl in / idle"],
+	[3.0, Vector2(0, 1), false, "crawl forward"],
+	[2.0, Vector2(1, 0), false, "crawl turn right"],
+	[1.5, Vector2.ZERO, false, "crawl stop"],
+	[0.1, Vector2.ZERO, false, "alt tap: get up", ALT],
+	[2.5, Vector2.ZERO, false, "crawl out to crouch"],
+	[0.7, Vector2.ZERO, false, "alt hold: crawl again", ALT],
+	[2.0, Vector2(0, 1), false, "crawl forward 2"],
+	[0.1, Vector2(0, 1), false, "alt tap: get up moving", ALT],
+	[2.0, Vector2(0, 1), false, "crawl out moving"],
+	[0.1, Vector2.ZERO, false, "alt tap: stand", ALT],
+	[2.0, Vector2.ZERO, false, "stand up 2"],
 ]
 
 
@@ -66,14 +95,16 @@ func _ready() -> void:
 		if a.begins_with("steps="):
 			for x in a.trim_prefix("steps=").split(","):
 				only.append(int(x))
-	for si in SCRIPT.size():
-		var step: Array = SCRIPT[si]
+	var script: Array = STANCE_SCRIPT if OS.get_cmdline_user_args().has("script=stance") else SCRIPT
+	for si in script.size():
+		var step: Array = script[si]
 		if not only.is_empty() and not only.has(si):
 			continue
 		print("--- ", step[3])
 		_step = step[3]
 		h.ctl["move"] = step[1]
 		h.ctl["aim"] = step[2]
+		h.ctl["drop"] = step.size() > 4 and bool((step[4] as Dictionary).get("drop", false))
 		var end := total + float(step[0])
 		while t < end:
 			await get_tree().physics_frame
@@ -163,9 +194,13 @@ func _probe_v2(core: AglsAnimCore) -> void:
 	if t >= _trace.x and t <= _trace.y:
 		print("   %5.2f %-42s t=%.2f r=%.2f cost=%.2f v=%.2f %s turn=%4.0f ffd=%4.0f blends=%d off=%.0f err=%.0f warp10=%.0f wa=%.2f cv=%.2f dbs=%s" % [t, String(r["clip"]).trim_prefix("MM_"), float(r["time"]), float(r["rate"]), float(r["cost"]), v, flags, float(p["turn_angle"]), float(p["future_facing_delta"]), core.stack.players.size(), rad_to_deg(h.model.rotation.y), rad_to_deg(core.offset.last_err), rad_to_deg(h.model.warp.target if h.model.warp else 0.0) * 10.0, h.model.warp.angle if h.model.warp else 0.0, core.stack.root_velocity.length(), str(core.dbs).replace("PSD_Dense_Stand_", "")])
 	var key := String(r["db"]) + " " + String(r["clip"])
+	var st := "st%d ms%d%s cap%.2f" % [core.stance, core.movement_state, " TR" if core.stance_transition else "", h._half]
+	if st.left(8) != _last_st.left(8):
+		print("%5.2f STATE %s  dbs=%s" % [t, st, str(core.dbs)])
+	_last_st = st
 	if key != last and r["jump"]:
 		last = key
-		print("%5.2f %-34s %-40s t=%.2f cost=%.2f v=%.2f %s n=%d %dus off=%.0f" % [t, String(r["db"]).trim_prefix("PSD_Dense_Stand_"), String(r["clip"]).trim_prefix("MM_"), float(r["time"]), float(r["cost"]), v, flags, core.matcher.searched, core.search_us, rad_to_deg(h.model.rotation.y)])
+		print("%5.2f %-34s %-40s t=%.2f cost=%.2f v=%.2f %s n=%d %dus off=%.0f %s" % [t, String(r["db"]).trim_prefix("PSD_Dense_Stand_"), String(r["clip"]).trim_prefix("MM_"), float(r["time"]), float(r["cost"]), v, flags, core.matcher.searched, core.search_us, rad_to_deg(h.model.rotation.y), st])
 
 
 ## Planted-foot slide from the final pose (read in skeleton_updated: after
