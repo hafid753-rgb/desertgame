@@ -282,6 +282,52 @@ func _physics_process(delta: float) -> void:
 	_prev = ctl.duplicate()
 
 
+## AGLS_PlayerAnimBP.TurnInPlaceWhenAiming (called when not ShouldMoveC):
+## aiming, not in cover, the aim more than 42 deg off the visual root, the
+## clip not already turning (|RotationAmount| / slot weight < 0.5): a turn
+## montage from ALS_TurnsInPlaceData by side, DeltaAngle = |delta| + 30
+## (clamped 0..180), stance and MovementState, played at
+## MapRangeClamped(|aim yaw rate|, 150, 500, 1.2, 2.4).
+const AIM_TURNS := {
+	"stand": [[80.0, "045"], [145.0, "090"], [180.0, "135"]],
+	"crouch": [[75.0, "045"], [180.0, "090"]],
+	"crawl": [[70.0, "045"], [180.0, "090"]],
+}
+var _aim_turn := {}
+
+
+func _try_aim_turn(dir: Vector3, cam_yaw: float, mesh_yaw: float) -> bool:
+	var am := model as AglsMan
+	if am == null or am.core == null or not am.core.montage.is_empty() or am.stack == null or not am.stack.active:
+		return false
+	if movement.rotation_mode != AglsMovement.Mode.AIMING or state != "MOVE" or not is_on_floor():
+		return false
+	if dir.length() > 0.01 or Vector2(velocity.x, velocity.z).length() > 0.1:
+		return false
+	var delta := -rad_to_deg(angle_difference(mesh_yaw, cam_yaw))   # UE sign: + right
+	if absf(delta) <= 42.0 or absf(am.stack.curve("rotationamount")) >= 0.5:
+		return false
+	var kind := "crawl" if crawling else ("crouch" if crouched else "stand")
+	var ang := clampf(absf(delta) + 30.0, 0.0, 180.0)
+	var tag := ""
+	for row in AIM_TURNS[kind]:
+		if ang <= float(row[0]):
+			tag = row[1]
+			break
+	var side := "L" if delta < 0.0 else "R"
+	var mname: String = {"stand": "MMAM_Neutral_Stand_Turn_%s_%s", "crouch": "MMAM_Neutral_Crouch_Turn_%s_%s",
+		"crawl": "MMAM_Crawling_TurnInPlace_%s_%s"}[kind] % [tag, side]
+	var mi := AglsMMData.get_data().montage(mname)
+	if mi.is_empty():
+		return false
+	var rate := AglsMovement.map_range_clamped(absf(movement.aim_yaw_rate), 150.0, 500.0, 1.2, 2.4)
+	# UE auto blend-out: the default 0.25 s before the end
+	var length: float = mi["length"]
+	_aim_turn = {"montage": mname, "early": mi["windows"].get("EarlyBlendOut_NotifyState_C", [])}
+	am.core.play_montage(String(mi["sequence"]), 0.0, rate, maxf(length - 0.25, 0.05), 0.25, 0.25)
+	return true
+
+
 ## Left Alt (AGLS IMC_GDCMotionMatching): a press at a ledge's edge drops
 ## onto it (as before); a tap (released within 0.4 s) is IA_Crouch: stand
 ## <-> crouch, or out of the crawl; a 0.5 s hold is IA_Crawling: into the
@@ -628,7 +674,20 @@ func _move(delta: float) -> void:
 		mesh_yaw = _face_yaw + am.mm.yaw_offset
 	if Vector2(velocity.x, velocity.z).length() > 0.01:
 		_last_vel_yaw = AglsMovement.yaw_of(Vector3(velocity.x, 0.0, velocity.z))
-	if crawling:
+	var core: AglsAnimCore = am.core if am else null
+	if core and not core.montage.is_empty():
+		# the montage's root motion turns him (no grounded rotation under
+		# root motion); moving during its EarlyBlendOut window ends it
+		_face_yaw = wrapf(_face_yaw + core.montage_dyaw, -PI, PI)
+		core.montage_dyaw = 0.0
+		var ew: Array = _aim_turn.get("early", [])
+		var mt: float = core.montage["t"]
+		if dir.length() > 0.1 and not ew.is_empty() and mt >= float(ew[0]) and mt <= float(ew[1]):
+			core.stop_montage(0.25)
+		movement.target_yaw = _face_yaw
+	elif _try_aim_turn(dir, cam_yaw, mesh_yaw):
+		pass
+	elif crawling:
 		var ra := am.stack.curve("rotationamount") if am and am.stack and am.stack.active else 0.0
 		_face_yaw = movement.update_crawl_rotation(delta, _face_yaw, velocity, dir, cam_yaw,
 				Vector2(velocity.x, velocity.z).length() > 0.01, _last_vel_yaw, mesh_yaw, ra)

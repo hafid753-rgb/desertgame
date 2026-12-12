@@ -388,6 +388,9 @@ def is_loop(name):
 # ---------------------------------------------------------------- main
 
 EXTRA_DBS = ['PSD_Dense_Rolls']
+EXTRA_MONTAGES = ['MMAM_Neutral_Stand_Turn_%s' % a for a in ('045_L', '090_L', '135_L', '045_R', '090_R', '135_R')] \
+    + ['MMAM_Neutral_Crouch_Turn_%s' % a for a in ('045_L', '090_L', '045_R', '090_R')] \
+    + ['MMAM_Crawling_TurnInPlace_%s' % a for a in ('045_L', '090_L', '045_R', '090_R')]
 MONTAGES = {}      # montage name -> its windows (montage_info), filled by export_db
 
 
@@ -428,6 +431,8 @@ def main():
     allp = find_dbs()
     dbs = {n: export_db(allp[n]) for n in dbnames}
     json.dump(dbs, open(OUT + '/databases.json', 'w'), indent=1)
+    for m in EXTRA_MONTAGES:
+        MONTAGES.setdefault(m, None)
     mfiles = {os.path.basename(p)[:-7]: p for p in glob.glob(CA + '/AnimsMM/**/MMAM_*.uasset', recursive=True)}
     json.dump({m: montage_info(mfiles[m]) for m in sorted(MONTAGES) if m in mfiles},
               open(OUT + '/montages.json', 'w'), indent=1)
@@ -438,7 +443,12 @@ def main():
     files = {}
     for p in glob.glob(CA + '/**/*.uasset', recursive=True):
         files.setdefault(os.path.basename(p)[:-7], p)
-    names = sorted({e['anim'] for d in dbs.values() for e in d['entries'] if e['enabled']})
+    # + montages played outside the databases: the aimed turns in place
+    # (AGLS_PlayerAnimBP.TurnInPlaceWhenAiming -> ALS_TurnsInPlaceData)
+    for m in EXTRA_MONTAGES:
+        MONTAGES.setdefault(m, None)
+    names = sorted({e['anim'] for d in dbs.values() for e in d['entries'] if e['enabled']}
+                   | {'MM_' + m[len('MMAM_'):] for m in EXTRA_MONTAGES})
     bones = read_skeleton(SK)
     clips, curves, bad = {}, {}, []
     for nm in names:

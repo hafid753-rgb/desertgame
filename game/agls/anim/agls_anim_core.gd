@@ -44,6 +44,10 @@ var last_movement_state := STATE_GROUNDED
 var stance_transition := false           # bStanceTransition
 var _stance_timer := -1.0
 var ground_state := 0                    # MovementGroundState (IsMovingC)
+## A montage playing on the Grounded Slot: {clip, t, rate, end, blend_out}.
+var montage := {}
+var montage_dyaw := 0.0                  # its root turn this update (rad, Godot sign)
+var _next_blend := -1.0
 var prev_ground_state := 0
 var pred := {}
 var dbs: Array = []
@@ -62,7 +66,25 @@ static func available() -> bool:
 	return AglsMMData.available()
 
 
+## Montage_Play on the Grounded Slot: `clip` from `t0` at `rate`, handing
+## back to matching at `end` (its blend-out start) over `blend_out`.
+func play_montage(clip: String, t0: float, rate: float, end: float, blend_in := 0.25, blend_out := 0.25) -> void:
+	if stack == null:
+		return
+	montage = {"clip": clip, "t": t0, "rate": rate, "end": end, "blend_out": blend_out}
+	stack.push(clip, t0, blend_in)
+
+
+## Montage_Stop (an early blend-out).
+func stop_montage(blend_out := 0.25) -> void:
+	if montage.is_empty():
+		return
+	montage["end"] = float(montage["t"])
+	montage["blend_out"] = blend_out
+
+
 func reset() -> void:
+	montage = {}
 	matcher.reset()
 	offset = AglsOffsetRoot.new()
 	mesh_yaw = NAN
@@ -130,6 +152,23 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 		"enable_transition": stack.curve("enable_transition") if stack and not stack.players.is_empty() else 1.0,
 		"aim_yaw_rate": s.get("aim_yaw_rate", 0.0)})
 	pred = traj.predicates(ps)
+	# a montage on the Grounded Slot (the aimed turns in place) plays over the
+	# matching: the stack runs it alone; when it ends, matching searches again
+	# and blends in by the montage's blend-out time
+	if not montage.is_empty() and stack:
+		var mt: float = montage["t"]
+		var nt := mt + dt * float(montage["rate"])
+		montage_dyaw = data.root_yaw_at(String(montage["clip"]), nt) - data.root_yaw_at(String(montage["clip"]), mt)
+		stack.advance(dt, float(montage["rate"]))
+		montage["t"] = nt
+		mesh_yaw = float(s["capsule_yaw"]) + montage_dyaw
+		offset.yaw = mesh_yaw        # the visual root rides the turned capsule
+		if nt < float(montage["end"]):
+			return {}
+		_next_blend = float(montage["blend_out"])
+		montage = {}
+		matcher.reset()
+	montage_dyaw = 0.0
 	# chooser (AllResults)
 	prev_ground_state = ground_state
 	ground_state = 1 if bool(ps["is_moving_c"]) else 0
@@ -159,7 +198,8 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 		"mesh_yaw": s.get("mesh_yaw", s["capsule_yaw"]), "origin": traj.position_at(0.0)}, rate_range)
 	if stack:
 		if r["jump"] or stack.players.is_empty():
-			stack.push(String(r["clip"]), float(r["time"]), 0.3 if just_landed else 0.5)
+			stack.push(String(r["clip"]), float(r["time"]), _next_blend if _next_blend > 0.0 else (0.3 if just_landed else 0.5))
+			_next_blend = -1.0
 		stack.advance(dt, float(r["rate"]))
 		if stack.top_clip() == matcher.clip:
 			matcher.time = stack.top_time()

@@ -27,6 +27,7 @@ var _raw_at := [Vector3.INF, Vector3.INF]
 var _plant_at := [Vector3.INF, Vector3.INF]
 var _warp := {}                # step -> [n, sum |angle|, max |angle|] (deg)
 var _last_st := ""
+var _last_mont := ""
 const SCRIPT := [
 	[1.5, Vector2.ZERO, false, "idle"],
 	[2.5, Vector2(0, 1), false, "start + run forward"],
@@ -71,6 +72,16 @@ const STANCE_SCRIPT := [
 	[2.0, Vector2(1, 0), true, "aimed roll right", {"roll": Vector2(1, 0)}],
 	[2.0, Vector2(0, -1), true, "aimed roll back", {"roll": Vector2(0, -1)}],
 	[1.5, Vector2.ZERO, false, "settle"],
+	[1.5, Vector2.ZERO, true, "aim idle"],
+	[2.5, Vector2.ZERO, true, "aim turn stand", {"look": Vector2(1.6, 0)}],
+	[0.1, Vector2.ZERO, false, "alt tap: crouch 2", ALT],
+	[1.5, Vector2.ZERO, true, "crouch aim idle"],
+	[2.5, Vector2.ZERO, true, "aim turn crouch", {"look": Vector2(-1.6, 0)}],
+	[0.7, Vector2.ZERO, false, "alt hold: crawl 3", ALT],
+	[2.5, Vector2.ZERO, true, "crawl aim idle"],
+	[3.0, Vector2.ZERO, true, "aim turn crawl", {"look": Vector2(1.3, 0)}],
+	[0.1, Vector2.ZERO, false, "alt tap: get up 3", ALT],
+	[2.0, Vector2.ZERO, false, "end"],
 ]
 
 
@@ -111,6 +122,8 @@ func _ready() -> void:
 		h.ctl["aim"] = step[2]
 		h.ctl["drop"] = step.size() > 4 and bool((step[4] as Dictionary).get("drop", false))
 		var end := total + float(step[0])
+		if step.size() > 4 and (step[4] as Dictionary).has("look"):
+			h.ctl["look"] = step[4]["look"]
 		if step.size() > 4 and (step[4] as Dictionary).has("roll"):
 			await get_tree().physics_frame
 			h.ctl["roll"] = step[4]["roll"]
@@ -203,6 +216,9 @@ func _probe_v2(core: AglsAnimCore) -> void:
 		flags += k[1] if p.get(k[0], false) else "."
 	if t >= _trace.x and t <= _trace.y:
 		print("   %5.2f %-42s t=%.2f r=%.2f cost=%.2f v=%.2f %s turn=%4.0f ffd=%4.0f blends=%d off=%.0f err=%.0f warp10=%.0f wa=%.2f cv=%.2f dbs=%s" % [t, String(r["clip"]).trim_prefix("MM_"), float(r["time"]), float(r["rate"]), float(r["cost"]), v, flags, float(p["turn_angle"]), float(p["future_facing_delta"]), core.stack.players.size(), rad_to_deg(h.model.rotation.y), rad_to_deg(core.offset.last_err), rad_to_deg(h.model.warp.target if h.model.warp else 0.0) * 10.0, h.model.warp.angle if h.model.warp else 0.0, core.stack.root_velocity.length(), str(core.dbs).replace("PSD_Dense_Stand_", "")])
+	if not core.montage.is_empty() and String(core.montage["clip"]) != _last_mont:
+		print("%5.2f MONTAGE %s rate=%.2f end=%.2f cap=%.0f" % [t, core.montage["clip"], core.montage["rate"], core.montage["end"], rad_to_deg(h.rotation.y)])
+	_last_mont = String(core.montage["clip"]) if not core.montage.is_empty() else ""
 	var key := String(r["db"]) + " " + String(r["clip"])
 	var st := "st%d ms%d%s cap%.2f" % [core.stance, core.movement_state, " TR" if core.stance_transition else "", h._half]
 	if st.left(8) != _last_st.left(8):
