@@ -110,7 +110,8 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   interrupt mode), the rifle overlay's crouch and crawl pose sets, foot IK
   off while crawling, the AGLS roll (direction states, roll chooser,
   branch-in motion matching, rotation warp, blend-out) and AGLS's climbing
-  move durations. Details: AGENT_HANDOFF §4a-bis, phase 8. Waiting on the
+  move durations, and the aimed turn in place standing, crouched and prone
+  (AGLS's prone is its crawl). Details: AGENT_HANDOFF §4a-bis, phase 8. Waiting on the
   owner's review of the video.
 
 ## Owner's latest ask (2026-12-10)

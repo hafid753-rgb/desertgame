@@ -509,6 +509,20 @@ choosers, montages), values ported, probe, tests, video.
   (WhenGroundMoving only on moving floors). Phase 7 had used the unused
   Default set. Standing probe 190.6 cm (187.5 before): stops better, turns
   hold a little longer before unplanting.
+- **Prone** = AGLS's crawl. ALS_MovementState's value 6 "Prone" is declared
+  but unused by the player (no chooser rows, no clips; the zombie C++ case is
+  an empty break); value 5 (NewEnumerator6) is Crawl. Prone extras ported:
+  **aimed turn in place** (AGLS_PlayerAnimBP.TurnInPlaceWhenAiming, run when
+  not ShouldMoveC, not in cover): aiming with the aim > 42° off the visual
+  root and |RotationAmount| < 0.5 -> ALS_TurnsInPlaceData by side,
+  DeltaAngle |delta| + 30, stance / MovementState (stand 045/090/135 at
+  80/145/180, crouch 045/090 at 75/180, crawl 045/090 at 70/180), rate
+  MapRange(|aim yaw rate|, 150..500 -> 1.2..2.4). Played as a Grounded Slot
+  montage in `AglsAnimCore` (`play_montage`: the stack runs it alone, its
+  root yaw turns the capsule, matching resumes with the 0.25 s blend-out;
+  EarlyBlendOut window + input stops it). Not ported: lying on the back
+  (EnableCrawlLayOnBack / StartLayingBack: set from the undecodable
+  ubergraphs; clips MM_Crawling_TurnOnBackWhenAim_* exist).
 - Probe `loco_probe.tscn -- script=stance`: every database pick is AGLS's
   (crouch idle / starts / loops / turns / stops / TIP, crawl in / idle /
   loops / pivots / stops, crawl -> crouch out, crouch -> stand). Standing
@@ -691,6 +705,8 @@ The commits on `shooter-realism`, newest first:
 
 | Commit | What it did |
 | --- | --- |
+| 36b4fef | Aimed turn in place (stand / crouch / prone) |
+| 1a2f0c0 | Plant settings by context |
 | 142f618 | Phase 8: crouch, crawl, AGLS roll, climb move timings |
 | 345a7a2 | AGLS study applied: rifle arm cycles + secondary motion, orientation warping, foot-speed locking, AGLS MM constants |
 | (this) | Motion matching tuning: real facing goal, simulated trajectory, Offset Root Bone translation (wall-clamped), clip contact curves for foot locking, raider goals |
