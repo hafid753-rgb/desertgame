@@ -41,7 +41,9 @@ things stand and what to do next.
   the AGLS assets with `tools/agls/build.py` to get the fix.
 
 Controls: WASD move, Shift sprint, mouse look, RMB aim, LMB fire, R reload, E cover,
-Space jump/climb/vault, Left Alt drop/let go, double-tap a direction to roll.
+Space jump/climb/vault (crouched: stand up), Left Alt tap crouch / stand
+(also drops onto a ledge at an edge, lets go while hanging), Left Alt hold
+0.5 s crawl / get up, double-tap a direction to roll.
 
 ## Setup on a new machine
 
@@ -101,8 +103,15 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   warping. Planted-foot slide on the scripted run: 284 cm (old) -> 109 cm.
 - Owner confirmed walking/running (2026-12-11, "about 95% right").
 - Phase 6 done: AGLS rifle state machine, AGLS right-hand gun rig (owner
-  chose it over the chest anchor), layering per the C++. Next: phase 7
-  (FootPlacement, leg IK).
+  chose it over the chest anchor), layering per the C++.
+- Phase 7 done: AGLS FootPlacement (AglsFootPlacement).
+- Phase 8 done (2026-12-12, 142f618): crouch and crawl (AGLS input, presets,
+  capsules, crawl rotation, chooser stance/state, stance transitions,
+  interrupt mode), the rifle overlay's crouch and crawl pose sets, foot IK
+  off while crawling, the AGLS roll (direction states, roll chooser,
+  branch-in motion matching, rotation warp, blend-out) and AGLS's climbing
+  move durations. Details: AGENT_HANDOFF §4a-bis, phase 8. Waiting on the
+  owner's review of the video.
 
 ## Owner's latest ask (2026-12-10)
 

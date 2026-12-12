@@ -406,6 +406,7 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 		fpl.foot_speed = [stack.curve("footspeed_l"), stack.curve("footspeed_r")]
 		fpl.disable_lock = [stack.curve("disable_footlock_l"), stack.curve("disable_footlock_r")]
 		fpl.disable_leg = stack.curve("disable_footik_r")
+		fpl.pivots_or_stops = core.db_tags.has("Pivots") or core.db_tags.has("Stops")
 	# foot locking from AGLS's FootSpeed curves (planted under 60 cm/s)
 	if _plant:
 		for i in 2:

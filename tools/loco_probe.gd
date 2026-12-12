@@ -66,6 +66,11 @@ const STANCE_SCRIPT := [
 	[2.0, Vector2(0, 1), false, "crawl out moving"],
 	[0.1, Vector2.ZERO, false, "alt tap: stand", ALT],
 	[2.0, Vector2.ZERO, false, "stand up 2"],
+	[2.0, Vector2(0, 1), false, "roll forward", {"roll": Vector2(0, 1)}],
+	[1.0, Vector2.ZERO, false, "settle after roll"],
+	[2.0, Vector2(1, 0), true, "aimed roll right", {"roll": Vector2(1, 0)}],
+	[2.0, Vector2(0, -1), true, "aimed roll back", {"roll": Vector2(0, -1)}],
+	[1.5, Vector2.ZERO, false, "settle"],
 ]
 
 
@@ -106,6 +111,11 @@ func _ready() -> void:
 		h.ctl["aim"] = step[2]
 		h.ctl["drop"] = step.size() > 4 and bool((step[4] as Dictionary).get("drop", false))
 		var end := total + float(step[0])
+		if step.size() > 4 and (step[4] as Dictionary).has("roll"):
+			await get_tree().physics_frame
+			h.ctl["roll"] = step[4]["roll"]
+			await get_tree().physics_frame
+			h.ctl["roll"] = Vector2.ZERO
 		while t < end:
 			await get_tree().physics_frame
 		total = end

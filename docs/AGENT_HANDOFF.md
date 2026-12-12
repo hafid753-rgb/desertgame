@@ -443,6 +443,81 @@ things left (not listed yet).**
 *Next:* owner review of `AGLS_footplacement_phase7.mp4`; an Unreal reference
 recording on the owner's laptop (needs the desktop app connected).
 
+*Phase 8, crouch / crawl / roll / climb timing: done 2026-12-12 (142f618).*
+Same process as walking: AGLS assets decoded (anim BP, character BPs,
+choosers, montages), values ported, probe, tests, video.
+- **Input** (IMC_GDCMotionMatching): Left Alt tap (released < 0.4 s) =
+  IA_Crouch, hold 0.5 s = IA_Crawling. A press at a ledge's edge still drops
+  onto it first. Jump while crouched stands up (ALS JumpAction). No roll,
+  jump, cover or ledges from the crawl. The input handlers themselves sit in
+  ALS_Base_CharacterBP's ubergraph, which `kismet.py` cannot decode (op ff):
+  tap/hold behaviour is from the input mapping, the rest from the functions.
+- **Crouch**: `movement.stance` CROUCH (presets already ported), capsule
+  CrouchedHalfHeight 60 cm at once; uncrouch only if the standing capsule
+  fits. Chooser context `CurrentStance` 1 -> PSD_Crouch_* databases.
+- **Crawl** (MovementState 5): `AglsMovement.set_crawling` swaps in
+  MovementPreset_Crawl (75 cm/s, aiming 20; MovementCurve_Crawling),
+  rotation `update_crawl_rotation` (UpdateCrawlRotation: target -> last
+  velocity yaw at 100 deg/s, actor RInterpTo 12; still + aiming:
+  LimitRotation), capsule FInterpTo 40 cm at speed 4. CheckCanEndCrawl:
+  if the standing or the crouched trace capsule fits, the crawl ends in
+  **Crouching** (Stance = b1; AGLS only has crawl -> crouch get-up clips).
+- **AnimBP** (`AglsAnimCore`): `MovementStateC`, `CurrentStance`,
+  `LastMovementStateC` (one frame late, as in the BP), `bStanceTransition`
+  (set on stance change or crawl enter/leave, cleared by a 0.2 s timer), and
+  the whole Get_MMInterruptMode (crawl change, stance change,
+  MovementGroundState = IsMovingC change, MovementState change, gait change
+  unless Stops).
+- **MM data**: older databases keep `AnimationAssets[].Sequence`
+  (PSD_Crawl_Idle had 0 rows); PSD_Dense_Rolls added (montages searched as
+  their MM_ sequence, one entry per clip); `mm/montages.json` holds each
+  montage's notify windows (branch-in, warping, blend-out).
+- **Rifle overlay**: no more frame-index lerps (0 -> 6 passed through other
+  frames); every slot mixes weighted sources: stand / crouch AK frames by
+  BasePose_CLF (GetBasePoseCLF: the curve, or the stance when no clip has
+  it) and the AK crawl set (RifleDefinition_AK47 OverlayPosesPart02,
+  `ALS_Crawl_Props_Rifle_AK-47_Poses`, same frame layout) + crawl aim sweep
+  by BasePose_Crawl. Layering base pose ALS_N_Pose / ALS_CLF_Pose by
+  BasePose_CLF (UpdateLayeringValues with MakeBasePoseAlphaFromState false;
+  UnmaskCrawlBasePose = 1 keeps N/CLF while crawling).
+- **Foot IK** off while crawling: GroundFootsAlpha (IK layer) =
+  Lerp(clamp((1 - Disable_FootIK_L) + (1 - Disable_FootIK_R)), 0,
+  BasePose_Ladder + BasePose_Crawl), on the plant's PoseFade.
+- **Roll** (ALS_AnimMan_CharacterBP.GetRollAnimation ->
+  AGLS_Player_RollMontagesResult -> TryPlayRollMontage): Velocity mode =
+  forward roll; Looking / Aiming = the move axes against 9 vectors
+  (tolerance 0.2) -> F FR FL R L B BR BL -> montages (L has LL and LR).
+  Start clip and time by motion matching PSD_Dense_Rolls inside each
+  montage's PoseSearchBranchIn window (`AglsMotionMatcher.branch_in`, no
+  continuing pose). RootMotionModifier_SkewWarp is rotation only
+  (bWarpTranslation false): the clip's travel (root 0.1 -> 0.3 s) turned
+  onto the camera-relative input within the MotionWarping window. Hands back
+  at BP_NotifyState_MontageBlendOut (1.08 s for the 2 s rolls) with 0.25 s.
+  Deviation: AGLS's back-left vector is a copy of back-right (-1, 1), so
+  back-left would roll forward; corrected to (-1, -1).
+- **Climbing timing** (BP_DynamicClimbingComponent_v2, now LFS-pulled):
+  moves play on normalized time over SequencePlayTime. Jump to next ledge
+  1.05 x MapRange(extent across the wall cm/10 /12, 0.2..1 -> 0.65..1.15);
+  corner 1.0 (inner x 0.8-0.9 random); drop to ledge 1.0; jump back clip x
+  MapRange(dist/10, 5..18 -> 0.85..1.03) x 0.92. Not done: the grab's
+  PrepareToClimbingTimeDuration [0.5, 1.2, 1.6] (which index is which is in
+  the undecodable PrepareAndStartLedgeClimbing), JumpType x 0.9.
+- **Phase 7 fix — plant settings**: the IK layer binds GetFootsPlantSettings:
+  Stops {20 cm/s, PivotAroundBall, unplant 40 cm, replant x0.75, 60°, x0.2}
+  while the database tags hold Pivots or Stops (SetCurrentlyUsePivotsDatabase),
+  else DefaultSimple {60, PivotAroundBall, 25 cm, x0.25, 60°, x0.25}
+  (WhenGroundMoving only on moving floors). Phase 7 had used the unused
+  Default set. Standing probe 190.6 cm (187.5 before): stops better, turns
+  hold a little longer before unplanting.
+- Probe `loco_probe.tscn -- script=stance`: every database pick is AGLS's
+  (crouch idle / starts / loops / turns / stops / TIP, crawl in / idle /
+  loops / pivots / stops, crawl -> crouch out, crouch -> stand). Standing
+  probe unchanged (187.5 cm total). Tests: shooter 30/30, climb 27/27.
+- Known: getting up from the crawl *while moving* keeps the crouch start
+  picked on the first frame (LastMovementStateC is one frame late in the BP
+  too, and DoNotInterrupt keeps the continuing pose); crawl "slide" numbers
+  are the feet dragging by design.
+
 ## 4b. What AGLS actually does (study, 2026-12-10)
 
 Read straight out of the AGLS assets with `tools/agls/upkg.py` (node
@@ -616,6 +691,7 @@ The commits on `shooter-realism`, newest first:
 
 | Commit | What it did |
 | --- | --- |
+| 142f618 | Phase 8: crouch, crawl, AGLS roll, climb move timings |
 | 345a7a2 | AGLS study applied: rifle arm cycles + secondary motion, orientation warping, foot-speed locking, AGLS MM constants |
 | (this) | Motion matching tuning: real facing goal, simulated trajectory, Offset Root Bone translation (wall-clamped), clip contact curves for foot locking, raider goals |
 | 4f683b1 | AGLS motion matching port; build scripts write the BoneMap imports |

@@ -396,7 +396,7 @@ Masks [Asset]:
 | Ladder | `Cpp_LadderClimbingComponent` | – |
 | Sliding / fall damage | `Cpp_FallDamageAndSliding` | – |
 | Motion warping / matched montages | `JacobMotionWarpingComponent`, `Cpp_MatchedMontageComponent` | – |
-| Rolls | chooser `AGLS_Player_RollMontagesResult` | Rolls yes |
+| Rolls | chooser `AGLS_Player_RollMontagesResult`, `ALS_AnimMan_CharacterBP.GetRollAnimation`, `TryPlayRollMontage` (done, phase 8) | Rolls yes |
 | Guns (attach, shot traces, dispersion, switching) | `AGLS_GunsFunctionalityHelper`, `AGLS_RifleModelDefinition` | Guns yes |
 | Melee | `MeleeCombatCoreComponent` (1.9k) | – |
 | Hit reactions / dying | `CombatCore` (`CombatHitReactionsDatabase`, `DyingSequencesDatabase`) | yes |
@@ -442,7 +442,20 @@ Data lives in gitignored folders (AGLS assets are never committed).
 5. **Steering + offset root + orientation warping** (done 2026-12-11; stride warping not ported).
 6. **Layering + rifle overlay + VB hand IK** (done 2026-12-11; owner chose AGLS's right-hand rig).
 7. **IK layer:** foot placement, leg IK, slope warping (FootPlacement done 2026-12-12, `agls_foot_placement.gd`; LegIK and SlopeWarping not yet).
-8. Later phases: traversal, cover, climbing, crouch/crawl, AI, using §4.14 sources.
+8. **Crouch, crawl, roll, climbing timing** (done 2026-12-12, AGENT_HANDOFF phase 8):
+   - Sources: `ALS_Base_CharacterBP` (CheckCanEndCrawl, Crawl-DoEveryFrame,
+     UpdateCrawlRotation, CalculateGroundedRotationRate, TryPlayRollMontage,
+     UpdateMoveModelOnStateChanged), `ALS_AnimMan_CharacterBP.GetRollAnimation`,
+     `AGLS_PlayerAnimBP` (UpdateMainStates, Get_MMInterruptMode,
+     StanceTransitionTimer), `AGLS_PlayerDefaultIK_Layer.GroundFootsAlpha`,
+     `ALS_OverlayState_Rifle` (GetBasePoseCLF, RifleOverlayPosesCrawl),
+     `RifleDefinition_AK47`, `MovementPreset_Crawl`, `MovementCurve_Crawling`,
+     `AGLS_Player_RollMontagesResult`, `PSD_Dense_Rolls`, roll montages
+     (MMAM_*), `BP_DynamicClimbingComponent_v2` (SequencePlayTime).
+   - Accept: chooser picks per segment in `loco_probe.tscn -- script=stance`;
+     climb test rolls; video.
+9. Later phases: traversal, cover, the rest of climbing (grab timing, the
+   ledge-climbing anim graph), AI, using §4.14 sources.
 
 ## 7. Engine references (checked against UE docs 2026-12-11) and remaining unknowns
 AnimBP node overrides decoded with `anim_nodes.py` (everything else is engine default):

@@ -4,10 +4,11 @@ extends BoyFootPlant
 ## sets it up (rewrite spec §4.12), feeding the existing leg IK (targets,
 ## poles) and foot-keep. Values from the layer's class defaults:
 ##  - Plant (PlantSpeedMode Manual, footspeed_l/r curves): planted below
-##    SpeedThreshold 60 cm/s, fully unaligned at 200; LockType PivotAroundBall
+##    SpeedThreshold, fully unaligned at 200; LockType PivotAroundBall
 ##    (the ball is pinned, the clip rolls the foot about it); released past
-##    UnplantRadius 20 cm or UnplantAngle 60 deg, replanted once back within
-##    x0.2 of them. An unplanted foot springs back to the clip
+##    UnplantRadius or UnplantAngle, replanted once back within the ratio of
+##    them (DefaultSimple 60 cm/s, 25 cm, 60 deg, x0.25; Stops 20 cm/s,
+##    40 cm, 60 deg, x0.75 / x0.2). An unplanted foot springs back to the clip
 ##    (UnplantLinearStiffness 250, damping 1). Disable_FootLock_* turns the
 ##    lock off; Disable_FootIK_R turns a leg off (AGLS uses the _R curve for
 ##    both legs; kept).
@@ -25,12 +26,31 @@ extends BoyFootPlant
 ## Not ported: floor/separation interpolation springs, ankle twist on
 ## slopes (the foot-keep lays the sole on the ground instead).
 
-const SPEED_THRESHOLD := 60.0
+## GetFootsPlantSettings (the IK layer's PlantSettings binding): Stops while
+## a Pivots or Stops database plays (SetCurrentlyUsePivotsDatabase), else
+## DefaultSimple; WhenGroundMoving only on moving floors (none here). Both
+## PivotAroundBall, UnalignmentSpeedThreshold 200.
+const PLANT_DEFAULT_SIMPLE := {"speed": 60.0, "unplant_radius": 0.25, "replant_radius_ratio": 0.25,
+	"unplant_angle": 60.0, "replant_angle_ratio": 0.25}
+const PLANT_STOPS := {"speed": 20.0, "unplant_radius": 0.40, "replant_radius_ratio": 0.75,
+	"unplant_angle": 60.0, "replant_angle_ratio": 0.2}
 const UNALIGN_SPEED := 200.0
-const UNPLANT_RADIUS := 0.20
-const REPLANT_RADIUS_RATIO := 0.2
-const UNPLANT_ANGLE := deg_to_rad(60.0)
-const REPLANT_ANGLE_RATIO := 0.2
+var SPEED_THRESHOLD := 60.0
+var UNPLANT_RADIUS := 0.25
+var REPLANT_RADIUS_RATIO := 0.25
+var UNPLANT_ANGLE := deg_to_rad(60.0)
+var REPLANT_ANGLE_RATIO := 0.25
+## Set by the owner each frame: a Pivots / Stops database is playing.
+var pivots_or_stops := false
+
+
+func _apply_plant_settings() -> void:
+	var p: Dictionary = PLANT_STOPS if pivots_or_stops else PLANT_DEFAULT_SIMPLE
+	SPEED_THRESHOLD = p["speed"]
+	UNPLANT_RADIUS = p["unplant_radius"]
+	REPLANT_RADIUS_RATIO = p["replant_radius_ratio"]
+	UNPLANT_ANGLE = deg_to_rad(p["unplant_angle"])
+	REPLANT_ANGLE_RATIO = p["replant_angle_ratio"]
 const MAX_EXTENSION_RATIO := 0.5
 const MIN_EXTENSION_RATIO := 0.2
 const MAX_OFFSET := 2.5
@@ -77,6 +97,7 @@ static func spring(x: Vector3, v: Vector3, k: float, dt: float) -> Array:
 
 
 func _process_modification_with_delta(delta: float) -> void:
+	_apply_plant_settings()
 	var sk := get_skeleton()
 	if sk == null or model == null or targets.size() < 2 or int(_bones.get("Hips", -1)) < 0:
 		return
