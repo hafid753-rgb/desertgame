@@ -195,7 +195,13 @@ func try_grab_from_ground() -> bool:
 		var l := ledges.try_create(o - fwd * 0.05, fwd, 0.0, true, 0.75)
 		var top: float = (l["origin"]["location"] as Vector3).y - feet.y if l["valid"] else 0.0
 		if l["valid"] and top >= 1.7 and top <= 3.7:
-			_start("MM_Climb_FromGroundToLedge_Mid_Stand", _hang_xform(l), "HANG", l)
+			# TryActivateTraversalForClimb -> TryActivateTraversalAction (action
+			# 5, LedgeHold) -> ALS_TraversalAnims / LedgeHold rows on the floor
+			# (ObstacleDepth -1): by speed 0-60 Stand, 60-250 Walk, 250+ Run
+			# cm/s; the montage plays at its own length
+			var sp := Vector2(hero.velocity.x, hero.velocity.z).length() * 100.0
+			var clip := "MM_Climb_FromGroundToLedge_Mid_" + ("Stand" if sp < 60.0 else ("Walk" if sp < 250.0 else "Run"))
+			_start(clip, _hang_xform(l), "HANG", l)
 			return true
 		h += 0.2
 	return false

@@ -506,8 +506,10 @@ choosers, montages), values ported, probe, tests, video.
   20 cm sphere trace 35 cm forward from the capsule target +10 cm; braced:
   hard 0 else 1; free hang: no wall 2, wall: hard 3 else 4. Type -> clip by
   length (Fall_To_Climb_01 1.17, _02 0.67, _04 1.67, _05 2.33, _03 0.8).
-  Not done: JumpType x 0.9; the ground grab (AGLS hands it to the traversal
-  component, duration OverrideByTraversal).
+  Ground grab: TryActivateTraversalForClimb -> TryActivateTraversalAction
+  (action 5) -> ALS_TraversalAnims LedgeHold rows; on the floor (depth -1)
+  by speed 0-60 Stand, 60-250 Walk, 250+ Run cm/s (the motion-match among
+  them is not ported: one clip per band). Not done: JumpType x 0.9.
 - **kismet.py fixes**: the script locator took a false header (a zero run
   reading 'mem 0, ser 65536') in big functions, so every ubergraph failed
   ('op ff'); it now takes the real one. EX_SetSet / SetMap / SetConst /
