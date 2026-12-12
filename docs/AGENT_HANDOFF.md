@@ -499,9 +499,26 @@ choosers, montages), values ported, probe, tests, video.
   moves play on normalized time over SequencePlayTime. Jump to next ledge
   1.05 x MapRange(extent across the wall cm/10 /12, 0.2..1 -> 0.65..1.15);
   corner 1.0 (inner x 0.8-0.9 random); drop to ledge 1.0; jump back clip x
-  MapRange(dist/10, 5..18 -> 0.85..1.03) x 0.92. Not done: the grab's
-  PrepareToClimbingTimeDuration [0.5, 1.2, 1.6] (which index is which is in
-  the undecodable PrepareAndStartLedgeClimbing), JumpType x 0.9.
+  MapRange(dist/10, 5..18 -> 0.85..1.03) x 0.92. Air grab
+  (PrepareAndStartLedgeClimbing, decoded after the kismet fixes):
+  PrepareAnimType -> AnimsDurationList {0: 1.2, 1: 0.5, 2: 1.6, 3: 2.3,
+  4: 0.8}; PlayHardLand = MapRange(|v|, 100..600 -> 0..1) > 0.75; HitWall =
+  20 cm sphere trace 35 cm forward from the capsule target +10 cm; braced:
+  hard 0 else 1; free hang: no wall 2, wall: hard 3 else 4. Type -> clip by
+  length (Fall_To_Climb_01 1.17, _02 0.67, _04 1.67, _05 2.33, _03 0.8).
+  Not done: JumpType x 0.9; the ground grab (AGLS hands it to the traversal
+  component, duration OverrideByTraversal).
+- **kismet.py fixes**: the script locator took a false header (a zero run
+  reading 'mem 0, ser 65536') in big functions, so every ubergraph failed
+  ('op ff'); it now takes the real one. EX_SetSet / SetMap / SetConst /
+  MapConst (0x39-0x40) added. ALS_Base_CharacterBP's ubergraph now decodes:
+  the crouch handler is Standing -> Crouch(), Crouching -> UnCrouch() (as
+  ported); ending the crawl also sets RotationMode Looking (not ported: the
+  game picks the rotation mode from aiming every frame).
+- **Lying on the back is unreachable in AGLS's player**: AGLS_PlayerAnimBP's
+  BPI_StartLayingOnGround / BPI_StartLayingBackOnGround jump to empty code,
+  EnableCrawlLayOnBack is never written, and nothing calls
+  ALS_Base_CharacterBP.StartLayingBack. Nothing to port.
 - **Phase 7 fix — plant settings**: the IK layer binds GetFootsPlantSettings:
   Stops {20 cm/s, PivotAroundBall, unplant 40 cm, replant x0.75, 60°, x0.2}
   while the database tags hold Pivots or Stops (SetCurrentlyUsePivotsDatabase),
@@ -522,7 +539,8 @@ choosers, montages), values ported, probe, tests, video.
   root yaw turns the capsule, matching resumes with the 0.25 s blend-out;
   EarlyBlendOut window + input stops it). Not ported: lying on the back
   (EnableCrawlLayOnBack / StartLayingBack: set from the undecodable
-  ubergraphs; clips MM_Crawling_TurnOnBackWhenAim_* exist).
+  ubergraphs; clips MM_Crawling_TurnOnBackWhenAim_* exist) — since decoded:
+  unreachable in AGLS's player (see the kismet fixes below).
 - Probe `loco_probe.tscn -- script=stance`: every database pick is AGLS's
   (crouch idle / starts / loops / turns / stops / TIP, crawl in / idle /
   loops / pivots / stops, crawl -> crouch out, crouch -> stand). Standing

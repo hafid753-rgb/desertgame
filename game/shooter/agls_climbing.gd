@@ -211,9 +211,41 @@ func try_grab_in_air(dir: Vector3) -> bool:
 	var l := ledges.find_during_fall(hero.global_position + Vector3.UP * CENTER, flat.normalized())
 	if not l["valid"]:
 		return false
+	# PrepareAndStartLedgeClimbing: PrepareAnimType -> AnimsDurationList
+	# {0: 1.2, 1: 0.5, 2: 1.6, 3: 2.3, 4: 0.8} as SequencePlayTime.
+	# PlayHardLand = MapRangeClamped(|velocity|, 100, 600, 0, 1) > 0.75;
+	# HitWall = a 20 cm sphere trace from the capsule target (+10 cm up) 35 cm
+	# forward. Braced: hard 0 else 1; free hang: no wall 2, wall: hard 3 else 4.
+	# (Type -> clip by the clips' lengths: Fall_To_Climb_01 1.17, _02 0.67,
+	# _04 1.67, _05 2.33, _03 0.8.)
+	var to := _hang_xform(l)
+	var hard := remap(clampf(hero.velocity.length() * 100.0, 100.0, 600.0), 100.0, 600.0, 0.0, 1.0) > 0.75
+	var free := not ledges.braced(AglsLedges.ledge_to_capsule(l["origin"]))
+	var kind := (0 if hard else 1)
+	if free:
+		kind = (3 if hard else 4) if _hit_wall(to) else 2
+	var clip: String = GRAB_CLIPS[kind]
 	hero.velocity = Vector3.ZERO
-	_start("CMC_Climb_Transition_Fall_To_Climb_03", _hang_xform(l), "HANG", l)
+	_start(clip, to, "HANG", l, _rate_for(clip, GRAB_TIMES[kind]))
 	return true
+
+
+const GRAB_TIMES := {0: 1.2, 1: 0.5, 2: 1.6, 3: 2.3, 4: 0.8}
+const GRAB_CLIPS := {0: "CMC_Climb_Transition_Fall_To_Climb_01", 1: "CMC_Climb_Transition_Fall_To_Climb_02",
+	2: "CMC_Climb_Transition_Fall_To_Climb_04", 3: "CMC_Climb_Transition_Fall_To_Climb_05",
+	4: "CMC_Climb_Transition_Fall_To_Climb_03"}
+
+
+func _hit_wall(capsule: Transform3D) -> bool:
+	var sh := SphereShape3D.new()
+	sh.radius = 0.20
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = sh
+	q.transform = Transform3D(Basis.IDENTITY, capsule.origin + Vector3.UP * 0.10)
+	q.motion = -capsule.basis.z * 0.35
+	q.exclude = [hero.get_rid()]
+	var r := hero.get_world_3d().direct_space_state.cast_motion(q)
+	return r.size() == 2 and r[1] < 1.0
 
 
 ## Left Alt on a top, walking off its edge: down to hang from it.

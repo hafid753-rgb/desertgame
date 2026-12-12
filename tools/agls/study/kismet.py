@@ -89,6 +89,19 @@ class D:
             while s.b[s.i]!=0x32: v.append(s.e())
             s.i+=1; return '%s=[%s]'%(a,', '.join(v))
         if op==0x33: return 'prop:'+s.field()
+        if op in (0x39,0x3B):   # EX_SetSet / EX_SetMap: target, count, items, EX_EndSet / EX_EndMap
+            a=s.e(); s.i32(); v=[]
+            end=0x3A if op==0x39 else 0x3C
+            while s.b[s.i]!=end: v.append(s.e())
+            s.i+=1; return '%s=%s{%s}'%(a,'set' if op==0x39 else 'map',', '.join(v))
+        if op==0x3D:            # EX_SetConst: inner prop, count, items, EX_EndSetConst
+            s.field(); s.i32(); v=[]
+            while s.b[s.i]!=0x3E: v.append(s.e())
+            s.i+=1; return 'setconst{%s}'%', '.join(v)
+        if op==0x3F:            # EX_MapConst: key prop, value prop, count, items, EX_EndMapConst
+            s.field(); s.field(); s.i32(); v=[]
+            while s.b[s.i]!=0x40: v.append(s.e())
+            s.i+=1; return 'mapconst{%s}'%', '.join(v)
         if op==0x35: s.i+=8; return 'i64'
         if op==0x36: s.i+=8; return 'u64'
         if op==0x38: c=s.u8(); return 'cast%d(%s)'%(c,s.e())
@@ -126,11 +139,21 @@ def script(p,fn):
         if ex['name']==fn and p.class_name(ex)=='Function':
             b=p.d[ex['offset']:ex['offset']+ex['size']]
             # find bytecode: search for size fields: int32 BytecodeBufferSize, int32 SerializedScriptSize then script
+            # several offsets can look like a header (a run of zeros before the
+            # real one: 'mem 0, ser 65536'); take the last that fits
+            found=None
             for st in range(0,len(b)-8):
                 mem,ser=struct.unpack_from('<ii',b,st)
-                if 0<ser and st+8+ser==len(b)-12 and b[st+8+ser-1]==0x53:
-                    yield b,st+8,st+8+ser
-                    return
+                if 0<ser and mem>0 and st+8+ser==len(b)-12 and b[st+8+ser-1]==0x53:
+                    found=(st+8,st+8+ser)
+            if found is None:
+                for st in range(0,len(b)-8):
+                    mem,ser=struct.unpack_from('<ii',b,st)
+                    if 0<ser and st+8+ser==len(b)-12 and b[st+8+ser-1]==0x53:
+                        found=(st+8,st+8+ser); break
+            if found:
+                yield b,found[0],found[1]
+            return
 def run(path,fn):
     p=Package(path)
     for b,s0,s1 in script(p,fn):
