@@ -126,6 +126,21 @@ func build(_data: Dictionary = {}) -> void:
 		stack.to_body = tb
 		stack.history = core.history
 		core.stack = stack
+		# UE FootPlacement (AGLS IK layer) in place of the Boy foot plant
+		if _plant:
+			var fp := AglsFootPlacement.new()
+			fp.name = "AglsFootPlacement"
+			fp.model = self
+			fp.targets = _plant.targets
+			fp.poles = _plant.poles
+			fp.stepped.connect(_on_step)
+			var at := _plant.get_index()
+			skel.add_child(fp)
+			skel.move_child(fp, at)
+			fp.active = false
+			_plant.queue_free()
+			_plant = fp
+			foot_keep.plant = fp
 	if not OS.get_cmdline_user_args().has("warp=off"):
 		warp = AglsOrientationWarp.new()
 		warp.name = "OrientationWarp"
@@ -378,6 +393,12 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 			a = clip_v.signed_angle_to(move_v, Vector3.UP)
 			a = 0.0 if absf(a) > AglsOrientationWarp.THRESHOLD else clampf(a, -AglsOrientationWarp.MAX_ANGLE, AglsOrientationWarp.MAX_ANGLE)
 		warp.target = a * clampf(alpha, 0.0, 1.0)
+	# FootPlacement reads AGLS's FootSpeed and disable curves
+	if _plant is AglsFootPlacement:
+		var fpl := _plant as AglsFootPlacement
+		fpl.foot_speed = [stack.curve("footspeed_l"), stack.curve("footspeed_r")]
+		fpl.disable_lock = [stack.curve("disable_footlock_l"), stack.curve("disable_footlock_r")]
+		fpl.disable_leg = stack.curve("disable_footik_r")
 	# foot locking from AGLS's FootSpeed curves (planted under 60 cm/s)
 	if _plant:
 		for i in 2:

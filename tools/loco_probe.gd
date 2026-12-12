@@ -183,7 +183,7 @@ func _measure_slide() -> void:
 				var d := Vector2(f.x - _plant_at[i].x, f.z - _plant_at[i].z).length() * 100.0
 				if d > 20.0 and d > _slide.get(_step, 0.0) and OS.get_cmdline_user_args().has("slidelog"):
 					var c2: AglsAnimCore = h.model.get("core")
-					print("   SLIDE+ %.2f foot %d %.1f cm clip %s v=%.2f players %d off=%.0f" % [t, i, d, c2.stack.top_clip() if c2 else "", Vector2(h.velocity.x, h.velocity.z).length(), c2.stack.players.size() if c2 else 0, rad_to_deg(h.model.rotation.y)])
+					print("   SLIDE+ %.2f foot %d %.1f cm clip %s v=%.2f players %d off=%.0f dbg %s" % [t, i, d, c2.stack.top_clip() if c2 else "", Vector2(h.velocity.x, h.velocity.z).length(), c2.stack.players.size() if c2 else 0, rad_to_deg(h.model.rotation.y), str(pl.debug)])
 				_slide[_step] = maxf(_slide.get(_step, 0.0), d)
 			else:
 				_plant_at[i] = Vector3.INF

@@ -675,11 +675,9 @@ func _animate(delta: float) -> void:
 		layer.ready_amount = 0.0
 	layer.ready_amount = move_toward(layer.ready_amount, 1.0 if _rifle_state == RifleState.READY else 0.0, delta / RIFLE_STATE_BLEND)
 	layer.crouched = 0.0
-	# AGLS keeps the overlay's legs (Layering_Legs 1) and its FootPlacement
-	# (pelvis offset) holds the planted feet under them. TEMPORARY, not AGLS,
-	# until that FootPlacement is ported (spec phase 7): the overlay's legs
-	# fade out while moving, or the aim stance's bent knees slide the feet.
-	layer.legs_weight = move_toward(layer.legs_weight, 1.0 - smoothstep(0.2, 1.2, speed), delta * 3.0)
+	# AGLS keeps the overlay's legs (Layering_Legs 1); FootPlacement holds
+	# the planted feet under them (AglsFootPlacement)
+	layer.legs_weight = 1.0
 	# in cover the AGLS cover clip keeps the trunk; aiming takes it back
 	layer.spine_weight = lerpf(0.0, 1.0, aim_now) if state == "COVER" else 1.0
 	hands.left_ik = 0.0 if _reload_t >= 0.0 else 1.0
