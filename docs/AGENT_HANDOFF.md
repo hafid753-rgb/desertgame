@@ -420,8 +420,28 @@ things left (not listed yet).**
   (relaxed -> aim at the strafe start 53 cm, ready -> relaxed while stopped
   27 cm). AGLS covers both with its transition anims and FootPlacement.
 
-*Next:* phase 7 (FootPlacement with pelvis offset, LegIK, slope warping;
-then remove `legs_weight`; the rifle's ToAiming transition anims).
+*Phase 7, FootPlacement: done 2026-12-12.*
+- `game/agls/anim/agls_foot_placement.gd` (`AglsFootPlacement`, a
+  `BoyFootPlant` subclass so leg IK / foot-keep / footsteps still work):
+  UE FootPlacement with every value from `AGLS_PlayerDefaultIK_Layer` (plant
+  60 / unalign 200 cm/s on footspeed curves, PivotAroundBall, unplant 20 cm or
+  60°, replant x0.2, unplant spring 250; pelvis AllLegs, extension 0.5 / 0.2,
+  horizontal cap 16 cm, heel lift 0.5, rebalancing 0.5, spring 200, max 250 cm).
+  Semantics from Epic's FootPlacement settings docs; UE source not available,
+  so the per-leg pelvis range is my reading of them.
+- Only the hero uses it (`AglsMan` swaps it in when `mm_v2`).
+- The temporary `legs_weight` fade is gone: the overlay's legs are AGLS's.
+- Probe: slide 186 cm (144 with the fade). The extra is the overlay stance
+  changing under planted feet — ready -> relaxed while standing (~28 cm, the
+  foot unplants and springs to the new stance, as UE does) — and the aimed
+  start (52 cm), which is the base layer: four start clips blending with
+  the mesh 30° off the capsule, the averaged FootSpeed says planted while the
+  foot travels (55 cm before IK already).
+- Not ported: LegIK's own solver (BoyLimbIK still solves), SlopeWarping,
+  floor/separation springs, the rifle's ToAiming transition anims.
+
+*Next:* owner review of `AGLS_footplacement_phase7.mp4`; an Unreal reference
+recording on the owner's laptop (needs the desktop app connected).
 
 ## 4b. What AGLS actually does (study, 2026-12-10)
 
