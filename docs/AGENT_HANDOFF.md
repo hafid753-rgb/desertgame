@@ -461,9 +461,22 @@ each stage.
                 - The solver reconstructs FK-consistent rotations, so the
                   residual is PBD non-convergence at AGLS's 10 iterations.
               - The climb test's jumps pick Shimmy_Long clips (the long
-                jump: no hand IK in AGLS), so it never fires there. The
-                short/long choice (StartJumpNextLedge JumpType) is still
-                undecoded.
+                jump: no hand IK in AGLS), so it never fires there.
+              - **Short/long/huge choice ported** from
+                StartJumpNextLedge (decompiled) into `AglsClimbing._jump_to`.
+                - JumpDirection = (map(relY, ±40 → ±1), map(relZ, ±65 → ±1)).
+                - JumpLength = map(|relY, relZ| / 10, 0..12 → 0..1).
+                - Short (JumpType) when: 0.2 < length < 0.8,
+                  −20 < relZ < 70 cm, braced now and next,
+                  |dir.x| > 0.2, and not near-vertical.
+                - Huge when: (relZ < −80 and |relY| > 110), or (distance
+                  over 148..152 cm, or over 140 cm one time in four, with
+                  |dir.x| > 0.75 and |dir.y| < 0.35).
+                - The clip pool is Short_Leap / Huge_Jump / Shimmy_Long to
+                  match; the sequence time is × 0.9 when short.
+              - The climb test only jumps straight up or down (long), so a
+                sideways short-gap ledge is still needed to see the hand IK
+                fire.
           - Built and kept (inactive until a state sets sources):
             `AglsClipMix`, a weighted clip pose after the blend stack in
             `AglsMan.finish_stack`.

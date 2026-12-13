@@ -318,9 +318,36 @@ func _find_toward(dir: Vector2) -> Dictionary:
 func _jump_to(l: Dictionary) -> void:
 	var to := _hang_xform(l)
 	var want := hero.global_basis.inverse() * (to.origin - hero.global_position)
+	# BP_DynamicClimbingComponent_v2::StartJumpNextLedge (decompiled): the
+	# target capsule relative to the actor, UE axes Y right / Z up, in cm
+	var rel_y := want.x * 100.0
+	var rel_z := want.y * 100.0
+	var jdir := Vector2(clampf(remap(rel_y, -40.0, 40.0, -1.0, 1.0), -1.0, 1.0), clampf(remap(rel_z, -65.0, 65.0, -1.0, 1.0), -1.0, 1.0))
+	var jl := clampf(Vector2(absf(rel_y), absf(rel_z)).length() / 10.0 / 12.0, 0.0, 1.0)   # JumpLengthNotRound
+	var next_free := not ledges.braced(AglsLedges.ledge_to_capsule(l["origin"]))
+	# JumpType (the short leap with hand IK): 0.2 < length < 0.8, the target
+	# -20..70 cm above, braced now and next, sideways enough, not straight up
+	var short: bool = jl > 0.2 and jl < 0.8 and rel_z > -20.0 and rel_z < 70.0 and not free_hang \
+		and absf(jdir.x) > 0.2 and not next_free \
+		and not (absf(jdir.x) < 0.5 and absf(absf(jdir.y) - 1.0) <= 0.4)
+	# PlayHugeJumps: far and level (distance over 148..152 cm, or over 140 cm
+	# one time in four) or far down to the side
+	var dist := to.origin.distance_to(hero.global_position) * 100.0
+	var huge: bool = (rel_z < -80.0 and absf(rel_y) > 110.0) or ((dist > randf_range(148.0, 152.0) \
+		or (dist > 140.0 and randi_range(0, 4) == 1)) and absf(jdir.x) > 0.75 and absf(jdir.y) < 0.35)
+	if huge:
+		short = false
+	var pool: Array = []
+	for c in JUMPS[free_hang]:
+		var is_short: bool = "Short_Leap" in c
+		var is_huge: bool = "Huge_Jump" in c
+		if (short and is_short) or (huge and is_huge) or (not short and not huge and not is_short and not is_huge):
+			pool.append(c)
+	if pool.is_empty():
+		pool = JUMPS[free_hang]
 	var best := ""
 	var best_d := INF
-	for c in JUMPS[free_hang]:
+	for c in pool:
 		if model.anim.get_animation(LIB + c) == null:
 			continue
 		var g := travel(LIB + c)
@@ -328,12 +355,9 @@ func _jump_to(l: Dictionary) -> void:
 		if d < best_d:
 			best_d = d
 			best = c
-	# StartJumpNextLedge: SequencePlayTime = ConstJumpNextLedgeTime x
-	# MapRangeClamped(JumpLength, 0.2, 1, 0.65, 1.15), JumpLength = the jump's
-	# extent across the wall (|lateral, vertical| cm / 10) mapped 0..12 -> 0..1
-	# (its JumpType x 0.9 is not reproduced: the case was not decoded)
-	var jl := clampf(Vector2(want.x, want.y).length() * 100.0 / 10.0 / 12.0, 0.0, 1.0)
-	var seq := JUMP_NEXT_LEDGE_TIME * remap(clampf(jl, 0.2, 1.0), 0.2, 1.0, 0.65, 1.15)
+	# SequencePlayTime = ConstJumpNextLedgeTime x MapRangeClamped(JumpLength,
+	# 0.2, 1, 0.65, 1.15) x (short ? 0.9 : 1)
+	var seq := JUMP_NEXT_LEDGE_TIME * remap(clampf(jl, 0.2, 1.0), 0.2, 1.0, 0.65, 1.15) * (0.9 if short else 1.0)
 	_start(best, to, "HANG", l, _rate_for(best, seq))
 	# MovingDirection: the reaching hand is the one on the jump's side
 	action["hand"] = 0 if want.x < 0.0 else 1
