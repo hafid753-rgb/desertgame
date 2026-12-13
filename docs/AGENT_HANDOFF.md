@@ -319,6 +319,17 @@ each stage.
             - **Owner decision (2026-12-13): port Epic's Full Body IK solver**
               (PBIK), fed with AGLS's rig settings. Do not use Godot's own IK
               modifiers for these rigs.
+            - CMC_HandsIK_Global's two Full Body IK nodes (decoded sub-pins):
+              - effectors Hand_L, Pelvis, hand_r and Foot_L (the second node
+                orders them hand_r, Pelvis, Hand_L, Foot_L);
+              - every effector: alpha 1, PinRotation 1, PullChainAlpha 1,
+                ChainDepth 0;
+              - Settings: Iterations 10, SubIterations 0, MaxAngle 30,
+                OverRelaxation 1.3, MassMultiplier 1, GlobalPullChainAlpha 1,
+                PrePullRoot all 1;
+              - Root Pelvis; no BoneSettings, no ExcludedBones.
+            - The effector targets come from the rig's Get Transform nodes
+              via links. Decode the link paths next.
           - Built and kept (inactive until a state sets sources):
             `AglsClipMix`, a weighted clip pose after the blend stack in
             `AglsMan.finish_stack`.
