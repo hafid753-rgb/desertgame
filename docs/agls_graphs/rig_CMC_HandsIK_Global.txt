@@ -1,0 +1,162 @@
+## RigVMDispatchNode If {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  
+    pin Result                       Output 
+    pin True                         Input  
+## RigVMDispatchNode If_1 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  
+    pin Result                       Output 
+    pin True                         Input  
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+## RigVMUnitNode Branch {"NodeTitle": "Branch"}
+    pin BlockToRun                   Hidden 
+    pin Completed                    Output ()
+    pin Condition                    Input  
+    pin ExecuteContext               Input  ()
+    pin False                        Output ()
+    pin True                         Output ()
+## RigVMUnitNode GetTransform_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  false
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  false
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1_1_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode PBIK {"NodeTitle": "Full Body IK"}
+    pin BoneSettings                 Input  ()
+    pin Debug                        Input  
+    pin Effectors                    Input  
+    pin EffectorSolverIndices        Hidden ()
+    pin ExcludedBones                Input  ()
+    pin ExecuteContext               IO     ()
+    pin Root                         Input  Pelvis
+    pin Settings                     Input  
+    pin WorkData                     Hidden 
+## RigVMUnitNode PBIK_1 {"NodeTitle": "Full Body IK"}
+    pin BoneSettings                 Input  ()
+    pin Debug                        Input  
+    pin Effectors                    Input  
+    pin EffectorSolverIndices        Hidden ()
+    pin ExcludedBones                Input  ()
+    pin ExecuteContext               IO     ()
+    pin Root                         Input  Pelvis
+    pin Settings                     Input  
+    pin WorkData                     Hidden 
+## RigVMUnitNode RigUnit_BeginExecution {"NodeTitle": "Forwards Solve"}
+    pin ExecuteContext               Output ()
+## RigVMVariableNode VariableNode_10 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CachedHand_R
+## RigVMVariableNode VariableNode_11_1_1_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden PreviewMode
+## RigVMVariableNode VariableNode_11_1_1_1_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden PreviewMode
+## RigVMVariableNode VariableNode_2 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Hand L Effector
+## RigVMVariableNode VariableNode_3 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CachedHand_L
+## RigVMVariableNode VariableNode_4 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden CachedHand_L
+## RigVMVariableNode VariableNode_5 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Hand R Alpha
+## RigVMVariableNode VariableNode_6 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Hand L Alpha
+## RigVMVariableNode VariableNode_7 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden CachedHand_R
+## RigVMVariableNode VariableNode_8 {}
+    pin Value                        Output 
+    pin Variable                     Hidden UseEffectorForHand_R
+## RigVMVariableNode VariableNode_9 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Hand R Effector

@@ -1,0 +1,2521 @@
+## RigVMDispatchNode If {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  
+    pin Result                       Output 
+    pin True                         Input  
+## RigVMDispatchNode ArrayIterator {"TemplateNotation": "DISPATCH_RigVMDispatch_ArrayIterator(in Array,out Element,out Index,out Count,out Ratio)"}
+    pin Array                        Input  ()
+    pin BlockToRun                   Hidden None
+    pin Completed                    Output ()
+    pin Count                        Output 0
+    pin Element                      Output 
+    pin ExecuteContext               IO     ()
+    pin Index                        Output 0
+    pin Ratio                        Output 0.000000
+## RigVMDispatchNode If_1 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  0.000000
+    pin Result                       Output 0.000000
+    pin True                         Input  -4.000000
+## RigVMDispatchNode If_1_1 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  0.000000
+    pin Result                       Output 0.000000
+    pin True                         Input  2.000000
+## RigVMDispatchNode If_2 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  
+    pin Result                       Output 
+    pin True                         Input  
+## RigVMDispatchNode If_1 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  0.000000
+    pin Result                       Output 0.000000
+    pin True                         Input  0.000000
+## RigVMDispatchNode If {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  0.000000
+    pin Result                       Output 0.000000
+    pin True                         Input  0.000000
+## RigVMDispatchNode If_1 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  10.000000
+    pin Result                       Output 0.000000
+    pin True                         Input  2.500000
+## RigVMDispatchNode If_2 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  2.500000
+    pin Result                       Output 0.000000
+    pin True                         Input  1.500000
+## RigVMDispatchNode If_3 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  
+    pin Result                       Output 
+    pin True                         Input  
+## RigVMDispatchNode If {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  0.000000
+    pin Result                       Output 0.000000
+    pin True                         Input  0.000000
+## RigVMDispatchNode If {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  
+    pin Result                       Output 
+    pin True                         Input  
+## RigVMDispatchNode If_1 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  
+    pin Result                       Output 
+    pin True                         Input  
+## RigVMDispatchNode If_2 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    pin Condition                    Input  False
+    pin False                        Input  
+    pin Result                       Output 
+    pin True                         Input  
+## RigVMDispatchNode RerouteNode_16_BreakStruct {"TemplateNotation": "DISPATCH_RigVMDispatch_BreakStruct(in Struct,out Elements)"}
+    pin Elements                     Output (X=0.000000,Y=0.000000,Z=0.000000)
+    pin Struct                       Input  (X=0.000000,Y=0.000000,Z=0.000000)
+## RigVMDispatchNode RerouteNode_17_BreakStruct {"TemplateNotation": "DISPATCH_RigVMDispatch_BreakStruct(in Struct,out Elements)"}
+    pin Elements                     Output (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+    pin Struct                       Input  (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+-- link ? -> ?
+## RigVMUnitNode BranchNode {"NodeTitle": "Branch"}
+    pin BlockToRun                   Hidden 
+    pin Completed                    Output ()
+    pin Condition                    Input  
+    pin ExecuteContext               Input  ()
+    pin False                        Output ()
+    pin True                         Output ()
+## RigVMUnitNode BranchNode_1 {"NodeTitle": "Branch"}
+    pin BlockToRun                   Hidden 
+    pin Completed                    Output ()
+    pin Condition                    Input  
+    pin ExecuteContext               Input  ()
+    pin False                        Output ()
+    pin True                         Output ()
+## RigVMUnitNode BranchNode_2 {"NodeTitle": "Branch"}
+    pin BlockToRun                   Hidden 
+    pin Completed                    Output ()
+    pin Condition                    Input  
+    pin ExecuteContext               Input  ()
+    pin False                        Output ()
+    pin True                         Output ()
+## RigVMUnitNode BranchNode_3 {"NodeTitle": "Branch"}
+    pin BlockToRun                   Hidden 
+    pin Completed                    Output ()
+    pin Condition                    Input  
+    pin ExecuteContext               Input  ()
+    pin False                        Output ()
+    pin True                         Output ()
+## RigVMUnitNode DebugLineItemSpace {"NodeTitle": "Draw Line"}
+    pin A                            Input  
+    pin B                            Input  
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Thickness                    Input  2.000000
+    pin WorldOffset                  Input  
+## RigVMUnitNode DebugTransformMutableItemSpace {"NodeTitle": "Draw Transform"}
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Mode                         Input  Box
+    pin Scale                        Input  5.000000
+    pin Thickness                    Input  0.500000
+    pin Transform                    Input  
+    pin WorldOffset                  Input  
+## RigVMUnitNode MathFloatAcos {"TemplateNotation": "Acos::Execute(in Value,out Result)", "NodeTitle": "Acos"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatDeg {"TemplateNotation": "Degrees::Execute(in Value,out Result)", "NodeTitle": "Degrees"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatSub {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  90.000000
+    pin Result                       Output 
+## RigVMUnitNode MathQuaternionGetAxis {"TemplateNotation": "Axis::Execute(in Quaternion,in Axis,out Result)", "NodeTitle": "Axis"}
+    pin Axis                         Input  Y
+    pin Quaternion                   Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin Result                       Output 
+## RigVMUnitNode MathQuaternionInverse {"TemplateNotation": "Inverse::Execute(in Value,out Result)", "NodeTitle": "Inverse"}
+    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin Value                        Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+## RigVMUnitNode MathQuaternionRotateVector {"TemplateNotation": "Rotate Vector::Execute(in Transform,in Vector,out Result)", "NodeTitle": "Rotate"}
+    pin Result                       Output 
+    pin Transform                    Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin Vector                       Input  
+## RigVMUnitNode MathVectorAdd {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorAdd_1 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorAdd_2 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorDot {"TemplateNotation": "Dot,|::Execute(in A,in B,out Result)", "NodeTitle": "Dot"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorIsNearlyZero {"TemplateNotation": "IsNearlyZero::Execute(in Value,in Tolerance,out Result)", "NodeTitle": "Is Nearly Zero"}
+    pin Result                       Output True
+    pin Tolerance                    Input  0.001000
+    pin Value                        Input  
+## RigVMUnitNode MathVectorScale {"TemplateNotation": "Scale::Execute(in Value,in Factor,out Result)", "NodeTitle": "Scale"}
+    pin Factor                       Input  0.800000
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorSub {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorSub_1 {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorSub_1_1 {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorSub_2 {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorUnit {"TemplateNotation": "Unit::Execute(in Value,out Result)", "NodeTitle": "Unit"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorUnit_2 {"TemplateNotation": "Unit::Execute(in Value,out Result)", "NodeTitle": "Unit"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode RigUnit_GetTransform_1_1_2_1_2_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_1_1_2_1_2_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_SequenceExecution {"NodeTitle": "Sequence"}
+    pin A                            Output ()
+    pin B                            Output ()
+    pin C                            Output ()
+    pin D                            Output ()
+    pin ExecuteContext               Input  ()
+## RigVMUnitNode SphereTraceByTraceChannel {"NodeTitle": "Sphere Trace By Trace Channel"}
+    pin bHit                         Output 
+    pin End                          Input  
+    pin HitLocation                  Output 
+    pin HitNormal                    Output 
+    pin Radius                       Input  0.050000
+    pin Start                        Input  
+    pin TraceChannel                 Input  
+    pin WorkData                     Hidden 
+## RigVMUnitNode SphereTraceByTraceChannel_1 {"NodeTitle": "Sphere Trace By Trace Channel"}
+    pin bHit                         Output 
+    pin End                          Input  
+    pin HitLocation                  Output 
+    pin HitNormal                    Output 
+    pin Radius                       Input  0.050000
+    pin Start                        Input  
+    pin TraceChannel                 Input  
+    pin WorkData                     Hidden 
+## RigVMUnitNode ToWorldSpace_Rotation {"TemplateNotation": "To World::Execute(in Value,out World)", "NodeTitle": "To World"}
+    pin Value                        Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin World                        Output (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+## RigVMUnitNode GetTransform {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  true
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  LocalSpace
+    pin Transform                    Output 
+## RigVMUnitNode HierarchyGetParentsItemArray {"NodeTitle": "Get Parents"}
+    pin bDefaultParent               Input  True
+    pin bIncludeChild                Input  
+    pin bReverse                     Input  
+    pin CachedChild                  Hidden 
+    pin CachedParents                Hidden 
+    pin Child                        Input  
+    pin Parents                      Output ()
+## RigVMUnitNode MathTransformMakeRelative {"TemplateNotation": "Make Relative::Execute(in Global,in Parent,out Local)", "NodeTitle": "Make Relative"}
+    pin Global                       Input  
+    pin Local                        Output 
+    pin Parent                       Input  
+## RigVMUnitNode MathTransformMul {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode AlphaInterp {"TemplateNotation": "AlphaInterp::Execute(in Value,in Scale,in Bias,in bMapRange,in InRange,in OutRange,in bClampResult,in ClampMin,in ClampMax,in bInterpResult,in InterpSpeedIncreasing,in InterpSpeedDecreasing,out Result)", "NodeTitle": "Interpolate"}
+    pin bClampResult                 Input  
+    pin Bias                         Input  
+    pin bInterpResult                Input  true
+    pin bMapRange                    Input  
+    pin ClampMax                     Input  1.000000
+    pin ClampMin                     Input  
+    pin InRange                      Input  
+    pin InterpSpeedDecreasing        Input  5.000000
+    pin InterpSpeedIncreasing        Input  5.000000
+    pin OutRange                     Input  
+    pin Result                       Output 
+    pin Scale                        Input  1.000000
+    pin ScaleBiasClamp               Hidden 
+    pin Value                        Input  
+## RigVMUnitNode AlphaInterp_1 {"TemplateNotation": "AlphaInterp::Execute(in Value,in Scale,in Bias,in bMapRange,in InRange,in OutRange,in bClampResult,in ClampMin,in ClampMax,in bInterpResult,in InterpSpeedIncreasing,in InterpSpeedDecreasing,out Result)", "NodeTitle": "Interpolate"}
+    pin bClampResult                 Input  
+    pin Bias                         Input  
+    pin bInterpResult                Input  true
+    pin bMapRange                    Input  
+    pin ClampMax                     Input  1.000000
+    pin ClampMin                     Input  
+    pin InRange                      Input  
+    pin InterpSpeedDecreasing        Input  5.000000
+    pin InterpSpeedIncreasing        Input  5.000000
+    pin OutRange                     Input  
+    pin Result                       Output 
+    pin Scale                        Input  1.000000
+    pin ScaleBiasClamp               Hidden 
+    pin Value                        Input  
+## RigVMUnitNode MathBoolAnd {"TemplateNotation": "And::Execute(in A,in B,out Result)", "NodeTitle": "And"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathBoolNot {"TemplateNotation": "Not::Execute(in Value,out Result)", "NodeTitle": "Not"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatRemap {"TemplateNotation": "Remap::Execute(in Value,in SourceMinimum,in SourceMaximum,in TargetMinimum,in TargetMaximum,in bClamp,out Result)", "NodeTitle": "Remap"}
+    pin bClamp                       Input  true
+    pin Result                       Output 
+    pin SourceMaximum                Input  -20.000000
+    pin SourceMinimum                Input  0.000000
+    pin TargetMaximum                Input  20.000000
+    pin TargetMinimum                Input  0.000000
+    pin Value                        Input  
+## RigVMUnitNode AimBoneMath_2 {"NodeTitle": "Aim Math"}
+    pin bIsInitialized               Hidden 
+    pin DebugSettings                Input  
+    pin InputTransform               Input  
+    pin Primary                      Input  
+    pin PrimaryCachedSpace           Hidden 
+    pin Result                       Output 
+    pin Secondary                    Input  
+    pin SecondaryCachedSpace         Hidden 
+    pin Weight                       Input  1.000000
+## RigVMUnitNode BranchNode {"NodeTitle": "Branch"}
+    pin BlockToRun                   Hidden 
+    pin Completed                    Output ()
+    pin Condition                    Input  
+    pin ExecuteContext               Input  ()
+    pin False                        Output ()
+    pin True                         Output ()
+## RigVMUnitNode BranchNode_1 {"NodeTitle": "Branch"}
+    pin BlockToRun                   Hidden 
+    pin Completed                    Output ()
+    pin Condition                    Input  
+    pin ExecuteContext               Input  ()
+    pin False                        Output ()
+    pin True                         Output ()
+## RigVMUnitNode DebugLineItemSpace {"NodeTitle": "Draw Line"}
+    pin A                            Input  
+    pin B                            Input  
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Thickness                    Input  1.500000
+    pin WorldOffset                  Input  
+## RigVMUnitNode DebugRectangleItemSpace {"NodeTitle": "Draw Rectangle"}
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Scale                        Input  250.000000
+    pin Thickness                    Input  2.000000
+    pin Transform                    Input  
+    pin WorldOffset                  Input  
+## RigVMUnitNode DebugTransformMutableItemSpace {"NodeTitle": "Draw Transform"}
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Mode                         Input  Box
+    pin Scale                        Input  2.000000
+    pin Thickness                    Input  0.200000
+    pin Transform                    Input  
+    pin WorldOffset                  Input  
+## RigVMUnitNode DebugTransformMutableItemSpace_1 {"NodeTitle": "Draw Transform"}
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Mode                         Input  Box
+    pin Scale                        Input  2.000000
+    pin Thickness                    Input  0.200000
+    pin Transform                    Input  
+    pin WorldOffset                  Input  
+## RigVMUnitNode MathBoolAnd {"TemplateNotation": "And::Execute(in A,in B,out Result)", "NodeTitle": "And"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathBoolNot {"TemplateNotation": "Not::Execute(in Value,out Result)", "NodeTitle": "Not"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathQuaternionToEuler {"TemplateNotation": "ToEuler::Execute(in Value,in RotationOrder,out Result)", "NodeTitle": "To Euler"}
+    pin Result                       Output 
+    pin RotationOrder                Input  ZYX
+    pin Value                        Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+## RigVMUnitNode MathVectorAdd {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorAdd_1 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorAdd_1_1 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorAdd_2 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorIsNearlyZero {"TemplateNotation": "IsNearlyZero::Execute(in Value,in Tolerance,out Result)", "NodeTitle": "Is Nearly Zero"}
+    pin Result                       Output True
+    pin Tolerance                    Input  0.010000
+    pin Value                        Input  
+## RigVMUnitNode MathVectorScale {"TemplateNotation": "Scale::Execute(in Value,in Factor,out Result)", "NodeTitle": "Scale"}
+    pin Factor                       Input  -1.000000
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorScale_1 {"TemplateNotation": "Scale::Execute(in Value,in Factor,out Result)", "NodeTitle": "Scale"}
+    pin Factor                       Input  1.000000
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode RigUnit_GetTransform_5 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  false
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_5_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  false
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_SequenceExecution {"NodeTitle": "Sequence"}
+    pin A                            Output ()
+    pin B                            Output ()
+    pin C                            Output ()
+    pin D                            Output ()
+    pin ExecuteContext               Input  ()
+## RigVMUnitNode SphereTraceByTraceChannel {"NodeTitle": "Sphere Trace By Trace Channel"}
+    pin bHit                         Output 
+    pin End                          Input  
+    pin HitLocation                  Output 
+    pin HitNormal                    Output 
+    pin Radius                       Input  1.000000
+    pin Start                        Input  
+    pin TraceChannel                 Input  TraceTypeQuery1
+    pin WorkData                     Hidden 
+## RigVMUnitNode SphereTraceByTraceChannel_1 {"NodeTitle": "Sphere Trace By Trace Channel"}
+    pin bHit                         Output 
+    pin End                          Input  
+    pin HitLocation                  Output 
+    pin HitNormal                    Output 
+    pin Radius                       Input  1.000000
+    pin Start                        Input  
+    pin TraceChannel                 Input  TraceTypeQuery1
+    pin WorkData                     Hidden 
+## RigVMUnitNode AccumulateTransformLerp {"TemplateNotation": "AccumulateLerp::Execute(in TargetValue,in InitialValue,in Blend,in bIntegrateDeltaTime,out Result)", "NodeTitle": "Accumulate Lerp (Transform)"}
+    pin AccumulatedValue             Hidden 
+    pin bIntegrateDeltaTime          Input  true
+    pin bIsInitialized               Hidden 
+    pin Blend                        Input  10.000000
+    pin InitialValue                 Input  
+    pin Result                       Output 
+    pin TargetValue                  Input  
+## RigVMUnitNode AimBoneMath_2_1 {"NodeTitle": "Aim Math"}
+    pin bIsInitialized               Hidden 
+    pin DebugSettings                Input  
+    pin InputTransform               Input  
+    pin Primary                      Input  
+    pin PrimaryCachedSpace           Hidden 
+    pin Result                       Output 
+    pin Secondary                    Input  
+    pin SecondaryCachedSpace         Hidden 
+    pin Weight                       Input  1.000000
+## RigVMUnitNode MathFloatAdd {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  5.000000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatRemap {"TemplateNotation": "Remap::Execute(in Value,in SourceMinimum,in SourceMaximum,in TargetMinimum,in TargetMaximum,in bClamp,out Result)", "NodeTitle": "Remap"}
+    pin bClamp                       Input  
+    pin Result                       Output 
+    pin SourceMaximum                Input  18.000000
+    pin SourceMinimum                Input  13.000000
+    pin TargetMaximum                Input  0.000000
+    pin TargetMinimum                Input  1.000000
+    pin Value                        Input  
+## RigVMUnitNode MathVectorAdd_5_1_1 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode RigUnit_VisualDebugVectorItemSpace {"TemplateNotation": "VisualDebug::Execute(io Value,in bEnabled,in Mode,in Color,in Thickness,in Scale,in DebugDrawSettings)", "NodeTitle": "Visual Debug Vector"}
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin Mode                         Input  
+    pin Scale                        Input  1.000000
+    pin Thickness                    Input  10.000000
+    pin Value                        IO     
+## RigVMUnitNode MathVectorAdd_6_2 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorSub_1_1_1_1 {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode RigUnit_VisualDebugVectorItemSpace_1 {"TemplateNotation": "VisualDebug::Execute(io Value,in bEnabled,in Mode,in Color,in Thickness,in Scale,in DebugDrawSettings)", "NodeTitle": "Visual Debug Vector"}
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin Mode                         Input  
+    pin Scale                        Input  1.000000
+    pin Thickness                    Input  10.000000
+    pin Value                        IO     
+## RigVMUnitNode RigUnit_GetTransform_1_1_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  true
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_1_1_1_2_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  true
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_1_1_1_2_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  false
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_1_1_2_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_6_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode SetTransform_2 {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)", "NodeTitle": "Set Transform"}
+    pin bInitial                     Input  
+    pin bPropagateToChildren         Input  True
+    pin CachedIndex                  Hidden 
+    pin ExecutePin                   IO     ()
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Value                        Input  
+    pin Weight                       Input  1.000000
+## RigVMUnitNode SphereTraceByObjectTypes {"NodeTitle": "Sphere Trace By Object Types"}
+    pin bHit                         Output 
+    pin End                          Input  
+    pin HitLocation                  Output 
+    pin HitNormal                    Output 
+    pin ObjectTypes                  Input  ()
+    pin Radius                       Input  0.100000
+    pin Start                        Input  
+    pin WorkData                     Hidden 
+## RigVMUnitNode MathFloatAdd {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathFloatDiv {"TemplateNotation": "Divide::Execute(in A,in B,out Result)", "NodeTitle": "Divide"}
+    pin A                            Input  
+    pin B                            Input  2.000000
+    pin Result                       Output 
+## RigVMUnitNode MathQuaternionGetAxis_2_2 {"TemplateNotation": "Axis::Execute(in Quaternion,in Axis,out Result)", "NodeTitle": "Axis"}
+    pin Axis                         Input  Y
+    pin Quaternion                   Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin Result                       Output 
+## RigVMUnitNode MathQuaternionGetAxis_2_2_1 {"TemplateNotation": "Axis::Execute(in Quaternion,in Axis,out Result)", "NodeTitle": "Axis"}
+    pin Axis                         Input  Y
+    pin Quaternion                   Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin Result                       Output 
+## RigVMUnitNode MathTransformMakeRelative_2 {"TemplateNotation": "Make Relative::Execute(in Global,in Parent,out Local)", "NodeTitle": "Make Relative"}
+    pin Global                       Input  
+    pin Local                        Output 
+    pin Parent                       Input  
+## RigVMUnitNode MathTransformMakeRelative_2_1 {"TemplateNotation": "Make Relative::Execute(in Global,in Parent,out Local)", "NodeTitle": "Make Relative"}
+    pin Global                       Input  
+    pin Local                        Output 
+    pin Parent                       Input  
+## RigVMUnitNode MathVectorAdd_2_2 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorAdd_2_2_1 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorLength {"TemplateNotation": "Length::Execute(in Value,out Result)", "NodeTitle": "Length"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorLength_1 {"TemplateNotation": "Length::Execute(in Value,out Result)", "NodeTitle": "Length"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorMul_2_2 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorMul_2_2_1 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode RigUnit_GetTransform_2_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_2_1_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_2_1_1_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_2_1_1_2_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_2_3 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_2_3_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetDeltaTime {"NodeTitle": "Delta Time"}
+    pin Result                       Output 
+## RigVMUnitNode MathVectorDiv {"TemplateNotation": "Divide::Execute(in A,in B,out Result)", "NodeTitle": "Divide"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorSub {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode RigUnit_GetTransform_1_1_2_1_2_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode ToWorldSpace_Transform_1 {"TemplateNotation": "To World::Execute(in Value,out World)", "NodeTitle": "To World"}
+    pin Value                        Input  
+    pin World                        Output 
+## RigVMUnitNode MathFloatGreater_1 {"TemplateNotation": "Greater::Execute(in A,in B,out Result)", "NodeTitle": "Greater"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathFloatSub_1 {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  0.000000
+    pin Result                       Output 
+## RigVMUnitNode MathVectorDistance_2_1 {"TemplateNotation": "Distance::Execute(in A,in B,out Result)", "NodeTitle": "Distance Between"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorDistance_2_1_1 {"TemplateNotation": "Distance::Execute(in A,in B,out Result)", "NodeTitle": "Distance Between"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode RigUnit_GetTransform_9_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  true
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_9_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  false
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_9_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  true
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_9_2_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  false
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode Add {"TemplateNotation": "Add::Execute(in A,in B,out Result)"}
+    pin A                            Input  0.000000
+    pin B                            Input  0.000000
+    pin Result                       Output 0.000000
+## RigVMUnitNode DebugLineItemSpace {"NodeTitle": "Draw Line"}
+    pin A                            Input  
+    pin B                            Input  
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Thickness                    Input  0.500000
+    pin WorldOffset                  Input  
+## RigVMUnitNode DebugLineItemSpace_1 {"NodeTitle": "Draw Line"}
+    pin A                            Input  
+    pin B                            Input  
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     
+    pin Thickness                    Input  2.000000
+    pin WorldOffset                  Input  
+## RigVMUnitNode GetCurveValue {"NodeTitle": "Get Curve Value"}
+    pin CachedCurveIndex             Hidden 
+    pin Curve                        Input  
+    pin Valid                        Output True
+    pin Value                        Output 
+## RigVMUnitNode GetCurveValue_1 {"NodeTitle": "Get Curve Value"}
+    pin CachedCurveIndex             Hidden 
+    pin Curve                        Input  
+    pin Valid                        Output True
+    pin Value                        Output 
+## RigVMUnitNode GetCurveValue_1_1 {"NodeTitle": "Get Curve Value"}
+    pin CachedCurveIndex             Hidden 
+    pin Curve                        Input  
+    pin Valid                        Output True
+    pin Value                        Output 
+## RigVMUnitNode GetCurveValue_2 {"NodeTitle": "Get Curve Value"}
+    pin CachedCurveIndex             Hidden 
+    pin Curve                        Input  
+    pin Valid                        Output True
+    pin Value                        Output 
+## RigVMUnitNode GetCurveValue_3 {"NodeTitle": "Get Curve Value"}
+    pin CachedCurveIndex             Hidden 
+    pin Curve                        Input  BasePose_CLF
+    pin Valid                        Output True
+    pin Value                        Output 
+## RigVMUnitNode GetTransform_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_4 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode MathBoolAnd {"TemplateNotation": "And::Execute(in A,in B,out Result)", "NodeTitle": "And"}
+    pin A                            Input  true
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathBoolAnd_1 {"TemplateNotation": "And::Execute(in A,in B,out Result)", "NodeTitle": "And"}
+    pin A                            Input  
+    pin B                            Input  true
+    pin Result                       Output 
+## RigVMUnitNode MathBoolAnd_2 {"TemplateNotation": "And::Execute(in A,in B,out Result)", "NodeTitle": "And"}
+    pin A                            Input  true
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathBoolOr {"TemplateNotation": "Or::Execute(in A,in B,out Result)", "NodeTitle": "Or"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathFloatAbs {"TemplateNotation": "Absolute::Execute(in Value,out Result)", "NodeTitle": "Absolute"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatAbs_1 {"TemplateNotation": "Absolute::Execute(in Value,out Result)", "NodeTitle": "Absolute"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatAbs_2 {"TemplateNotation": "Absolute::Execute(in Value,out Result)", "NodeTitle": "Absolute"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatAbs_2_1 {"TemplateNotation": "Absolute::Execute(in Value,out Result)", "NodeTitle": "Absolute"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatAdd {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  15.000000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatAdd_1 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathFloatAdd_2 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathFloatAdd_2_1 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathFloatClamp {"TemplateNotation": "Clamp::Execute(in Value,in Minimum,in Maximum,out Result)", "NodeTitle": "Clamp"}
+    pin Maximum                      Input  1.000000
+    pin Minimum                      Input  
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatDiv {"TemplateNotation": "Divide::Execute(in A,in B,out Result)", "NodeTitle": "Divide"}
+    pin A                            Input  
+    pin B                            Input  2.000000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatGreater {"TemplateNotation": "Greater::Execute(in A,in B,out Result)", "NodeTitle": "Greater"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathFloatGreater_1 {"TemplateNotation": "Greater::Execute(in A,in B,out Result)", "NodeTitle": "Greater"}
+    pin A                            Input  
+    pin B                            Input  20.000000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatGreater_2 {"TemplateNotation": "Greater::Execute(in A,in B,out Result)", "NodeTitle": "Greater"}
+    pin A                            Input  
+    pin B                            Input  0.920000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatGreater_2_1 {"TemplateNotation": "Greater::Execute(in A,in B,out Result)", "NodeTitle": "Greater"}
+    pin A                            Input  
+    pin B                            Input  0.920000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatLess {"TemplateNotation": "Less::Execute(in A,in B,out Result)", "NodeTitle": "Less"}
+    pin A                            Input  
+    pin B                            Input  3.000000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatMin_1 {"TemplateNotation": "Minimum::Execute(in A,in B,out Result)", "NodeTitle": "Minimum"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathFloatMul {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    pin A                            Input  1.000000
+    pin B                            Input  1.000000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatMul_1 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    pin A                            Input  1.000000
+    pin B                            Input  1.000000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatMul_2 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    pin A                            Input  1.000000
+    pin B                            Input  0.700000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatMul_2_1 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    pin A                            Input  1.000000
+    pin B                            Input  0.500000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatRemap {"TemplateNotation": "Remap::Execute(in Value,in SourceMinimum,in SourceMaximum,in TargetMinimum,in TargetMaximum,in bClamp,out Result)", "NodeTitle": "Remap"}
+    pin bClamp                       Input  true
+    pin Result                       Output 
+    pin SourceMaximum                Input  45.000000
+    pin SourceMinimum                Input  0.000000
+    pin TargetMaximum                Input  12.000000
+    pin TargetMinimum                Input  4.000000
+    pin Value                        Input  
+## RigVMUnitNode MathFloatSub_1 {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathQuaternionGetAxis {"TemplateNotation": "Axis::Execute(in Quaternion,in Axis,out Result)", "NodeTitle": "Axis"}
+    pin Axis                         Input  Z
+    pin Quaternion                   Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin Result                       Output 
+## RigVMUnitNode MathQuaternionInverse {"TemplateNotation": "Inverse::Execute(in Value,out Result)", "NodeTitle": "Inverse"}
+    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin Value                        Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+## RigVMUnitNode MathQuaternionRotateVector {"TemplateNotation": "Rotate Vector::Execute(in Transform,in Vector,out Result)", "NodeTitle": "Rotate"}
+    pin Result                       Output 
+    pin Transform                    Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin Vector                       Input  
+## RigVMUnitNode MathTransformInverse_1 {"TemplateNotation": "Inverse::Execute(in Value,out Result)", "NodeTitle": "Inverse"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathTransformRotateVector_1 {"TemplateNotation": "Rotate Vector::Execute(in Transform,in Vector,out Result)", "NodeTitle": "Transform Direction"}
+    pin Result                       Output 
+    pin Transform                    Input  
+    pin Vector                       Input  
+## RigVMUnitNode MathVectorAdd {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorAdd_1 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorDot {"TemplateNotation": "Dot,|::Execute(in A,in B,out Result)", "NodeTitle": "Dot"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorDot_1 {"TemplateNotation": "Dot,|::Execute(in A,in B,out Result)", "NodeTitle": "Dot"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorLength {"TemplateNotation": "Length::Execute(in Value,out Result)", "NodeTitle": "Length"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorScale {"TemplateNotation": "Scale::Execute(in Value,in Factor,out Result)", "NodeTitle": "Scale"}
+    pin Factor                       Input  1.000000
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorScale_1 {"TemplateNotation": "Scale::Execute(in Value,in Factor,out Result)", "NodeTitle": "Scale"}
+    pin Factor                       Input  1.000000
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorUnit {"TemplateNotation": "Unit::Execute(in Value,out Result)", "NodeTitle": "Unit"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorUnit_1 {"TemplateNotation": "Unit::Execute(in Value,out Result)", "NodeTitle": "Unit"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode ModifyTransforms {"NodeTitle": "Modify Transforms"}
+    pin ExecutePin                   IO     ()
+    pin ItemToModify                 Input  
+    pin Mode                         Input  AdditiveLocal
+    pin Weight                       Input  1.000000
+    pin WeightMaximum                Input  1.000000
+    pin WeightMinimum                Input  
+    pin WorkData                     Hidden (CachedItems=)
+## RigVMUnitNode ModifyTransforms_1 {"NodeTitle": "Modify Transforms"}
+    pin ExecutePin                   IO     ()
+    pin ItemToModify                 Input  
+    pin Mode                         Input  AdditiveLocal
+    pin Weight                       Input  1.000000
+    pin WeightMaximum                Input  1.000000
+    pin WeightMinimum                Input  
+    pin WorkData                     Hidden (CachedItems=)
+## RigVMUnitNode ModifyTransforms_2 {"NodeTitle": "Modify Transforms"}
+    pin ExecutePin                   IO     ()
+    pin ItemToModify                 Input  
+    pin Mode                         Input  OverrideGlobal
+    pin Weight                       Input  1.000000
+    pin WeightMaximum                Input  1.000000
+    pin WeightMinimum                Input  
+    pin WorkData                     Hidden (CachedItems=)
+## RigVMUnitNode ModifyTransforms_2_1 {"NodeTitle": "Modify Transforms"}
+    pin ExecutePin                   IO     ()
+    pin ItemToModify                 Input  
+    pin Mode                         Input  OverrideGlobal
+    pin Weight                       Input  1.000000
+    pin WeightMaximum                Input  1.000000
+    pin WeightMinimum                Input  
+    pin WorkData                     Hidden (CachedItems=)
+## RigVMUnitNode RigUnit_GetTransform {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  False
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_1_1_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_1_1_2_1_2_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_1_1_2_1_2_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  False
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_3 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_4 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  False
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_5 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  False
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigVMFunction_MathVectorDistance {"TemplateNotation": "Distance::Execute(in A,in B,out Result)", "NodeTitle": "Distance Between"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 0.000000
+## RigVMUnitNode RigVMFunction_MathVectorDistance_1 {"TemplateNotation": "Distance::Execute(in A,in B,out Result)", "NodeTitle": "Distance Between"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 0.000000
+## RigVMUnitNode SequenceExecution {"NodeTitle": "Sequence"}
+    pin A                            Output ()
+    pin B                            Output ()
+    pin C                            Output ()
+    pin D                            Output ()
+    pin ExecuteContext               Input  ()
+## RigVMUnitNode SequenceExecution_1 {"NodeTitle": "Sequence"}
+    pin A                            Output ()
+    pin B                            Output ()
+    pin C                            Output ()
+    pin D                            Output ()
+    pin ExecuteContext               Input  ()
+## RigVMUnitNode SetTransform {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)", "NodeTitle": "Set Transform"}
+    pin bInitial                     Input  
+    pin bPropagateToChildren         Input  True
+    pin CachedIndex                  Hidden 
+    pin ExecutePin                   IO     ()
+    pin Item                         Input  
+    pin Space                        Input  LocalSpace
+    pin Value                        Input  
+    pin Weight                       Input  1.000000
+## RigVMUnitNode SetTransform_4_2_1_1_1_1 {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)", "NodeTitle": "Set Transform"}
+    pin bInitial                     Input  
+    pin bPropagateToChildren         Input  True
+    pin CachedIndex                  Hidden 
+    pin ExecutePin                   IO     ()
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Value                        Input  
+    pin Weight                       Input  1.000000
+## RigVMUnitNode SetTransform_4_2_1_1_2 {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)", "NodeTitle": "Set Transform"}
+    pin bInitial                     Input  
+    pin bPropagateToChildren         Input  True
+    pin CachedIndex                  Hidden 
+    pin ExecutePin                   IO     ()
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Value                        Input  
+    pin Weight                       Input  1.000000
+## RigVMUnitNode SpringInterpV2 {"TemplateNotation": "SpringInterp::Execute(in Target,in Strength,in CriticalDamping,in Force,in bUseCurrentInput,in Current,in TargetVelocityAmount,in bInitializeFromTarget,out Result,out Velocity)", "NodeTitle": "Spring Interpolate"}
+    pin bInitializeFromTarget        Input  false
+    pin bUseCurrentInput             Input  true
+    pin CriticalDamping              Input  1.000000
+    pin Current                      Input  
+    pin Force                        Input  
+    pin Result                       Output 
+    pin SimulatedResult              Hidden 
+    pin SpringState                  Hidden ()
+    pin Strength                     Input  1.000000
+    pin Target                       Input  
+    pin TargetVelocityAmount         Input  0.200000
+    pin Velocity                     Output 
+## RigVMUnitNode ToWorldSpace_Rotation {"TemplateNotation": "To World::Execute(in Value,out World)", "NodeTitle": "To World"}
+    pin Value                        Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin World                        Output (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+## RigVMUnitNode ToWorldSpace_Transform {"TemplateNotation": "To World::Execute(in Value,out World)", "NodeTitle": "To World"}
+    pin Value                        Input  
+    pin World                        Output 
+## RigVMUnitNode ToWorldSpace_Transform_1 {"TemplateNotation": "To World::Execute(in Value,out World)", "NodeTitle": "To World"}
+    pin Value                        Input  
+    pin World                        Output 
+## RigVMUnitNode ToWorldSpace_Transform_1_1 {"TemplateNotation": "To World::Execute(in Value,out World)", "NodeTitle": "To World"}
+    pin Value                        Input  
+    pin World                        Output 
+## RigVMUnitNode AimBoneMath {"NodeTitle": "Aim Math"}
+    pin bIsInitialized               Hidden 
+    pin DebugSettings                Input  
+    pin InputTransform               Input  
+    pin Primary                      Input  
+    pin PrimaryCachedSpace           Hidden 
+    pin Result                       Output 
+    pin Secondary                    Input  
+    pin SecondaryCachedSpace         Hidden 
+    pin Weight                       Input  1.000000
+## RigVMUnitNode GetRelativeTransformForItem {"NodeTitle": "Get Relative Transform"}
+    pin bChildInitial                Input  
+    pin bParentInitial               Input  
+    pin CachedChild                  Hidden 
+    pin CachedParent                 Hidden 
+    pin Child                        Input  
+    pin Parent                       Input  
+    pin RelativeTransform            Output 
+## RigVMUnitNode GetTransform {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode MathFloatSub {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathQuaternionMul {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    pin A                            Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin B                            Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+## RigVMUnitNode MathTransformInverse_1_1_1 {"TemplateNotation": "Inverse::Execute(in Value,out Result)", "NodeTitle": "Inverse"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathTransformRotateVector_1_1_1 {"TemplateNotation": "Rotate Vector::Execute(in Transform,in Vector,out Result)", "NodeTitle": "Transform Direction"}
+    pin Result                       Output 
+    pin Transform                    Input  
+    pin Vector                       Input  
+## RigVMUnitNode OffsetTransformForItem_2 {"NodeTitle": "Offset Transform"}
+    pin bPropagateToChildren         Input  True
+    pin CachedIndex                  Hidden 
+    pin ExecutePin                   IO     ()
+    pin Item                         Input  
+    pin OffsetTransform              Input  
+    pin Weight                       Input  1.000000
+## RigVMUnitNode SetRotation {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)", "NodeTitle": "Set Rotation"}
+    pin bInitial                     Input  
+    pin bPropagateToChildren         Input  True
+    pin CachedIndex                  Hidden 
+    pin ExecutePin                   IO     ()
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Value                        Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    pin Weight                       Input  1.000000
+## RigVMUnitNode SpringInterpV2 {"TemplateNotation": "SpringInterp::Execute(in Target,in Strength,in CriticalDamping,in Force,in bUseCurrentInput,in Current,in TargetVelocityAmount,in bInitializeFromTarget,out Result,out Velocity)", "NodeTitle": "Spring Interpolate"}
+    pin bInitializeFromTarget        Input  false
+    pin bUseCurrentInput             Input  true
+    pin CriticalDamping              Input  1.000000
+    pin Current                      Input  
+    pin Force                        Input  
+    pin Result                       Output 
+    pin SimulatedResult              Hidden 
+    pin SpringState                  Hidden ()
+    pin Strength                     Input  15.000000
+    pin Target                       Input  
+    pin TargetVelocityAmount         Input  0.200000
+    pin Velocity                     Output 
+## RigVMUnitNode BranchNode {"NodeTitle": "Branch"}
+    pin BlockToRun                   Hidden 
+    pin Completed                    Output ()
+    pin Condition                    Input  
+    pin ExecuteContext               Input  ()
+    pin False                        Output ()
+    pin True                         Output ()
+## RigVMUnitNode DebugLineItemSpace {"NodeTitle": "Draw Line"}
+    pin A                            Input  
+    pin B                            Input  
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Thickness                    Input  0.600000
+    pin WorldOffset                  Input  
+## RigVMUnitNode DebugLineItemSpace_1 {"NodeTitle": "Draw Line"}
+    pin A                            Input  
+    pin B                            Input  
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Thickness                    Input  0.800000
+    pin WorldOffset                  Input  
+## RigVMUnitNode DebugTransformMutableItemSpace {"NodeTitle": "Draw Transform"}
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Mode                         Input  Box
+    pin Scale                        Input  3.000000
+    pin Thickness                    Input  0.500000
+    pin Transform                    Input  
+    pin WorldOffset                  Input  
+## RigVMUnitNode MathBoolAnd {"TemplateNotation": "And::Execute(in A,in B,out Result)", "NodeTitle": "And"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathFloatAbs {"TemplateNotation": "Absolute::Execute(in Value,out Result)", "NodeTitle": "Absolute"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatAcos {"TemplateNotation": "Acos::Execute(in Value,out Result)", "NodeTitle": "Acos"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatDeg {"TemplateNotation": "Degrees::Execute(in Value,out Result)", "NodeTitle": "Degrees"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatDiv {"TemplateNotation": "Divide::Execute(in A,in B,out Result)", "NodeTitle": "Divide"}
+    pin A                            Input  
+    pin B                            Input  1.000000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatLessEqual {"TemplateNotation": "LessEqual::Execute(in A,in B,out Result)", "NodeTitle": "Less Equal"}
+    pin A                            Input  
+    pin B                            Input  45.000000
+    pin Result                       Output True
+## RigVMUnitNode MathVectorAdd {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorAdd_5_1_1_2 {"TemplateNotation": "Add::Execute(in A,in B,out Result)", "NodeTitle": "Add"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode RigUnit_VisualDebugVectorItemSpace_3 {"TemplateNotation": "VisualDebug::Execute(io Value,in bEnabled,in Mode,in Color,in Thickness,in Scale,in DebugDrawSettings)", "NodeTitle": "Visual Debug Vector"}
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin Mode                         Input  
+    pin Scale                        Input  1.000000
+    pin Thickness                    Input  10.000000
+    pin Value                        IO     
+## RigVMUnitNode MathVectorDot {"TemplateNotation": "Dot,|::Execute(in A,in B,out Result)", "NodeTitle": "Dot"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorLength {"TemplateNotation": "Length::Execute(in Value,out Result)", "NodeTitle": "Length"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorMul {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorScale {"TemplateNotation": "Scale::Execute(in Value,in Factor,out Result)", "NodeTitle": "Scale"}
+    pin Factor                       Input  30.000000
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorSub_1_1_1_1_2 {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode RigUnit_VisualDebugVectorItemSpace_1_2 {"TemplateNotation": "VisualDebug::Execute(io Value,in bEnabled,in Mode,in Color,in Thickness,in Scale,in DebugDrawSettings)", "NodeTitle": "Visual Debug Vector"}
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin Mode                         Input  
+    pin Scale                        Input  1.000000
+    pin Thickness                    Input  10.000000
+    pin Value                        IO     
+## RigVMUnitNode RigUnit_GetTransform_1_1_2_1_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_1_1_2_1_2_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_SequenceExecution {"NodeTitle": "Sequence"}
+    pin A                            Output ()
+    pin B                            Output ()
+    pin C                            Output ()
+    pin D                            Output ()
+    pin ExecuteContext               Input  ()
+## RigVMUnitNode SphereTraceByTraceChannel {"NodeTitle": "Sphere Trace By Trace Channel"}
+    pin bHit                         Output 
+    pin End                          Input  
+    pin HitLocation                  Output 
+    pin HitNormal                    Output 
+    pin Radius                       Input  1.000000
+    pin Start                        Input  
+    pin TraceChannel                 Input  TraceTypeQuery1
+    pin WorkData                     Hidden 
+## RigVMUnitNode SpringInterpVectorV2 {"TemplateNotation": "SpringInterp::Execute(in Target,in Strength,in CriticalDamping,in Force,in bUseCurrentInput,in Current,in TargetVelocityAmount,in bInitializeFromTarget,out Result,out Velocity)", "NodeTitle": "Spring Interpolate"}
+    pin bInitializeFromTarget        Input  
+    pin bUseCurrentInput             Input  true
+    pin CriticalDamping              Input  1.000000
+    pin Current                      Input  
+    pin Force                        Input  
+    pin Result                       Output 
+    pin SimulatedResult              Hidden 
+    pin SpringState                  Hidden ()
+    pin Strength                     Input  8.000000
+    pin Target                       Input  
+    pin TargetVelocityAmount         Input  
+    pin Velocity                     Output 
+## RigVMUnitNode AlphaInterp {"TemplateNotation": "AlphaInterp::Execute(in Value,in Scale,in Bias,in bMapRange,in InRange,in OutRange,in bClampResult,in ClampMin,in ClampMax,in bInterpResult,in InterpSpeedIncreasing,in InterpSpeedDecreasing,out Result)", "NodeTitle": "Alpha Interpolate"}
+    pin bClampResult                 Input  true
+    pin Bias                         Input  
+    pin bInterpResult                Input  true
+    pin bMapRange                    Input  true
+    pin ClampMax                     Input  1.000000
+    pin ClampMin                     Input  
+    pin InRange                      Input  
+    pin InterpSpeedDecreasing        Input  0.000000
+    pin InterpSpeedIncreasing        Input  10.000000
+    pin OutRange                     Input  
+    pin Result                       Output 
+    pin Scale                        Input  1.000000
+    pin ScaleBiasClamp               Hidden 
+    pin Value                        Input  
+## RigVMUnitNode BranchNode {"NodeTitle": "Branch"}
+    pin BlockToRun                   Hidden 
+    pin Completed                    Output ()
+    pin Condition                    Input  
+    pin ExecuteContext               Input  ()
+    pin False                        Output ()
+    pin True                         Output ()
+## RigVMUnitNode BranchNode_1 {"NodeTitle": "Branch"}
+    pin BlockToRun                   Hidden 
+    pin Completed                    Output ()
+    pin Condition                    Input  
+    pin ExecuteContext               Input  ()
+    pin False                        Output ()
+    pin True                         Output ()
+## RigVMUnitNode Clamp {"TemplateNotation": "Clamp::Execute(in Value,in Minimum,in Maximum,out Result)"}
+    pin Maximum                      Input  1.000000
+    pin Minimum                      Input  0.000000
+    pin Result                       Output 0.000000
+    pin Value                        Input  0.000000
+## RigVMUnitNode DebugTransformMutableItemSpace {"NodeTitle": "Draw Transform"}
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Mode                         Input  Axes
+    pin Scale                        Input  11.000000
+    pin Thickness                    Input  1.000000
+    pin Transform                    Input  
+    pin WorldOffset                  Input  
+## RigVMUnitNode DebugTransformMutableItemSpace_2 {"NodeTitle": "Draw Transform"}
+    pin bEnabled                     Input  True
+    pin Color                        Input  
+    pin DebugDrawSettings            Input  
+    pin ExecutePin                   IO     ()
+    pin Mode                         Input  Axes
+    pin Scale                        Input  11.000000
+    pin Thickness                    Input  1.000000
+    pin Transform                    Input  
+    pin WorldOffset                  Input  
+## RigVMUnitNode GetCurveValue {"NodeTitle": "Get Curve Value"}
+    pin CachedCurveIndex             Hidden 
+    pin Curve                        Input  
+    pin Valid                        Output True
+    pin Value                        Output 
+## RigVMUnitNode GetCurveValue_1 {"NodeTitle": "Get Curve Value"}
+    pin CachedCurveIndex             Hidden 
+    pin Curve                        Input  
+    pin Valid                        Output True
+    pin Value                        Output 
+## RigVMUnitNode GetCurveValue_2 {"NodeTitle": "Get Curve Value"}
+    pin CachedCurveIndex             Hidden 
+    pin Curve                        Input  BasePose_CMC_Climbing
+    pin Valid                        Output True
+    pin Value                        Output 
+## RigVMUnitNode GetCurveValue_3 {"NodeTitle": "Get Curve Value"}
+    pin CachedCurveIndex             Hidden 
+    pin Curve                        Input  BasePose_RopeSwing
+    pin Valid                        Output True
+    pin Value                        Output 
+## RigVMUnitNode GetCurveValue_4 {"NodeTitle": "Get Curve Value"}
+    pin CachedCurveIndex             Hidden 
+    pin Curve                        Input  Enable_SpineRotation
+    pin Valid                        Output True
+    pin Value                        Output 
+## RigVMUnitNode GetTransform {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1_1_1_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_3_1_1_1_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_8_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_8_3 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode GetTransform_9_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode Interpolate {"TemplateNotation": "Interpolate::Execute(in A,in B,in T,out Result)"}
+    pin A                            Input  1.000000
+    pin B                            Input  1.000000
+    pin Result                       Output 0.000000
+    pin T                            Input  1.000000
+## RigVMUnitNode MathFloatClamp {"TemplateNotation": "Clamp::Execute(in Value,in Minimum,in Maximum,out Result)", "NodeTitle": "Clamp"}
+    pin Maximum                      Input  60.000000
+    pin Minimum                      Input  
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatClamp_1 {"TemplateNotation": "Clamp::Execute(in Value,in Minimum,in Maximum,out Result)", "NodeTitle": "Clamp"}
+    pin Maximum                      Input  1.000000
+    pin Minimum                      Input  
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathFloatGreater {"TemplateNotation": "Greater::Execute(in A,in B,out Result)", "NodeTitle": "Greater"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathFloatLessEqual {"TemplateNotation": "LessEqual::Execute(in A,in B,out Result)", "NodeTitle": "Less Equal"}
+    pin A                            Input  
+    pin B                            Input  0.500000
+    pin Result                       Output True
+## RigVMUnitNode MathFloatMul {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    pin A                            Input  1.000000
+    pin B                            Input  1.000000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatMul_1 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    pin A                            Input  1.000000
+    pin B                            Input  1.000000
+    pin Result                       Output 
+## RigVMUnitNode MathFloatSub {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  1.000000
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorLength {"TemplateNotation": "Length::Execute(in Value,out Result)", "NodeTitle": "Length"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorLength_1 {"TemplateNotation": "Length::Execute(in Value,out Result)", "NodeTitle": "Length"}
+    pin Result                       Output 
+    pin Value                        Input  
+## RigVMUnitNode MathVectorSub {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode MathVectorSub_1 {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)", "NodeTitle": "Subtract"}
+    pin A                            Input  
+    pin B                            Input  
+    pin Result                       Output 
+## RigVMUnitNode Multiply {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
+    pin A                            Input  1.000000
+    pin B                            Input  0.500000
+    pin Result                       Output 0.000000
+## RigVMUnitNode PBIK {"NodeTitle": "Full Body IK"}
+    pin BoneSettings                 Input  ()
+    pin Debug                        Input  
+    pin Effectors                    Input  
+    pin EffectorSolverIndices        Hidden ()
+    pin ExcludedBones                Input  ()
+    pin ExecutePin                   IO     ()
+    pin Root                         Input  Pelvis
+    pin Settings                     Input  
+    pin WorkData                     Hidden 
+## RigVMUnitNode PrepareForExecution {"NodeTitle": "Setup Event"}
+    pin ExecutePin                   Output 
+## RigVMUnitNode Remap {"TemplateNotation": "Remap::Execute(in Value,in SourceMinimum,in SourceMaximum,in TargetMinimum,in TargetMaximum,in bClamp,out Result)"}
+    pin bClamp                       Input  true
+    pin Result                       Output 0.000000
+    pin SourceMaximum                Input  1.000000
+    pin SourceMinimum                Input  0.000000
+    pin TargetMaximum                Input  0.000000
+    pin TargetMinimum                Input  1.000000
+    pin Value                        Input  0.000000
+## RigVMUnitNode RigUnit_BeginExecution {"NodeTitle": "Forwards Solve"}
+    pin ExecutePin                   Output 
+## RigVMUnitNode RigUnit_GetTransform_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_2_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_3_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  false
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_3_1_1 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  false
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode RigUnit_GetTransform_3_2 {"NodeTitle": "Get Transform"}
+    pin bInitial                     Input  false
+    pin CachedIndex                  Hidden 
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Transform                    Output 
+## RigVMUnitNode SequenceExecution_3 {"NodeTitle": "Sequence"}
+    pin A                            Output ()
+    pin B                            Output ()
+    pin C                            Output ()
+    pin D                            Output ()
+    pin ExecuteContext               Input  ()
+## RigVMUnitNode SequenceExecution_4 {"NodeTitle": "Sequence"}
+    pin A                            Output ()
+    pin B                            Output ()
+    pin C                            Output ()
+    pin D                            Output ()
+    pin ExecuteContext               Input  ()
+## RigVMUnitNode SetControlOffset {"TemplateNotation": "SetControlOffset::Execute(in Control,io Offset,in Space)", "NodeTitle": "Set Control Offset"}
+    pin CachedControlIndex           Hidden 
+    pin Control                      Input  BodyCtrl
+    pin ExecutePin                   IO     ()
+    pin Offset                       IO     
+    pin Space                        Input  GlobalSpace
+## RigVMUnitNode SetControlOffset_1 {"TemplateNotation": "SetControlOffset::Execute(in Control,io Offset,in Space)", "NodeTitle": "Set Control Offset"}
+    pin CachedControlIndex           Hidden 
+    pin Control                      Input  PelvisCtrl
+    pin ExecutePin                   IO     ()
+    pin Offset                       IO     
+    pin Space                        Input  GlobalSpace
+## RigVMUnitNode SetControlOffset_1_1 {"TemplateNotation": "SetControlOffset::Execute(in Control,io Offset,in Space)", "NodeTitle": "Set Control Offset"}
+    pin CachedControlIndex           Hidden 
+    pin Control                      Input  ChestCtrl
+    pin ExecutePin                   IO     ()
+    pin Offset                       IO     
+    pin Space                        Input  GlobalSpace
+## RigVMUnitNode SetTransform_1 {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)", "NodeTitle": "Set Transform"}
+    pin bInitial                     Input  
+    pin bPropagateToChildren         Input  True
+    pin CachedIndex                  Hidden 
+    pin ExecutePin                   IO     ()
+    pin Item                         Input  
+    pin Space                        Input  GlobalSpace
+    pin Value                        Input  
+    pin Weight                       Input  1.000000
+## RigVMUnitNode TwoBoneIKSimplePerItem {"NodeTitle": "Basic IK"}
+    pin bEnableStretch               Input  false
+    pin bPropagateToChildren         Input  True
+    pin CachedEffectorItemIndex      Hidden 
+    pin CachedItemAIndex             Hidden 
+    pin CachedItemBIndex             Hidden 
+    pin CachedPoleVectorSpaceIndex   Hidden 
+    pin DebugSettings                Input  
+    pin Effector                     Input  
+    pin EffectorItem                 Input  
+    pin ExecutePin                   IO     ()
+    pin ItemA                        Input  
+    pin ItemALength                  Input  
+    pin ItemB                        Input  
+    pin ItemBLength                  Input  1045.000000
+    pin PoleVector                   Input  
+    pin PoleVectorKind               Input  Location
+    pin PoleVectorSpace              Input  
+    pin PrimaryAxis                  Input  
+    pin SecondaryAxis                Input  
+    pin SecondaryAxisWeight          Input  1.000000
+    pin StretchMaximumRatio          Input  1.100000
+    pin StretchStartRatio            Input  1.000000
+    pin Weight                       Input  1.000000
+## RigVMUnitNode TwoBoneIKSimplePerItem_1 {"NodeTitle": "Basic IK"}
+    pin bEnableStretch               Input  false
+    pin bPropagateToChildren         Input  True
+    pin CachedEffectorItemIndex      Hidden 
+    pin CachedItemAIndex             Hidden 
+    pin CachedItemBIndex             Hidden 
+    pin CachedPoleVectorSpaceIndex   Hidden 
+    pin DebugSettings                Input  
+    pin Effector                     Input  
+    pin EffectorItem                 Input  
+    pin ExecutePin                   IO     ()
+    pin ItemA                        Input  
+    pin ItemALength                  Input  0.000000
+    pin ItemB                        Input  
+    pin ItemBLength                  Input  0.000000
+    pin PoleVector                   Input  
+    pin PoleVectorKind               Input  Location
+    pin PoleVectorSpace              Input  
+    pin PrimaryAxis                  Input  
+    pin SecondaryAxis                Input  
+    pin SecondaryAxisWeight          Input  1.000000
+    pin StretchMaximumRatio          Input  1.100000
+    pin StretchStartRatio            Input  1.000000
+    pin Weight                       Input  1.000000
+## RigVMVariableNode VariableNode_2 {}
+    pin Value                        Output 
+    pin Variable                     Hidden LocAngle
+## RigVMVariableNode VariableNode_3 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden LocAngle
+## RigVMVariableNode VariableNode_38 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CharVelocity
+## RigVMVariableNode VariableNode_3_1 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden LocAngle
+## RigVMVariableNode VariableNode_3_1_1 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden LocAngle
+## RigVMVariableNode VariableNode_4 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CharVelocity
+## RigVMVariableNode VariableNode_6 {}
+    pin Value                        Output 
+    pin Variable                     Hidden ColorPoint
+## RigVMVariableNode VariableNode {}
+    pin Value                        Output 
+    pin Variable                     Hidden AccumulateBones
+## RigVMVariableNode VariableNode_1 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden AccumulateBones
+## RigVMVariableNode VariableNode_2 {}
+    pin Value                        Output 
+    pin Variable                     Hidden AccumulateBones
+## RigVMVariableNode VariableNode_32 {}
+    pin Value                        Output 
+    pin Variable                     Hidden isSlopingAndCrouching
+## RigVMVariableNode VariableNode_35 {}
+    pin Value                        Output 
+    pin Variable                     Hidden isMoving2D
+## RigVMVariableNode VariableNode {}
+    pin Value                        Output 
+    pin Variable                     Hidden slopeAngle
+## RigVMVariableNode VariableNode_1 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden isSloping
+## RigVMVariableNode VariableNode_2 {}
+    pin Value                        Output 
+    pin Variable                     Hidden isSloping
+## RigVMVariableNode VariableNode_2_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden isSloping
+## RigVMVariableNode VariableNode_3 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden slopeAngle
+## RigVMVariableNode VariableNode {}
+    pin Value                        Output 
+    pin Variable                     Hidden IK_Foot
+## RigVMVariableNode VariableNode_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden IK_Foot
+## RigVMVariableNode VariableNode_2 {}
+    pin Value                        Output 
+    pin Variable                     Hidden IK_Foot
+## RigVMVariableNode VariableNode_3 {}
+    pin Value                        Output 
+    pin Variable                     Hidden IK_Foot
+## RigVMVariableNode VariableNode_4 {}
+    pin Value                        Output 
+    pin Variable                     Hidden IK_Foot
+## RigVMVariableNode VariableNode_5 {}
+    pin Value                        Output 
+    pin Variable                     Hidden IK_Foot
+## RigVMVariableNode VariableNode_41 {}
+    pin Value                        Output 
+    pin Variable                     Hidden PrevRootLocation
+## RigVMVariableNode VariableNode {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden CharSloping
+## RigVMVariableNode VariableNode_1 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden RootSlopeAngleUnit
+## RigVMVariableNode VariableNode_10 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden TargetLeftFootOffset_Z
+## RigVMVariableNode VariableNode_10_1 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden CurrentPelvisOffsetZ
+## RigVMVariableNode VariableNode_11 {}
+    pin Value                        Output 
+    pin Variable                     Hidden BallSopeAngle
+## RigVMVariableNode VariableNode_12 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurrentPelvisOffsetZ
+## RigVMVariableNode VariableNode_12_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurrentPelvisOffsetZ
+## RigVMVariableNode VariableNode_13 {}
+    pin Value                        Output 
+    pin Variable                     Hidden TargetRightFootOffset_Z
+## RigVMVariableNode VariableNode_14 {}
+    pin Value                        Output 
+    pin Variable                     Hidden TargetLeftFootOffset_Z
+## RigVMVariableNode VariableNode_15 {}
+    pin Value                        Output 
+    pin Variable                     Hidden LeftFootTraceValid
+## RigVMVariableNode VariableNode_16 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurrentLeftFootOffsetZ
+## RigVMVariableNode VariableNode_17 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurrentLeftFootHitNormal
+## RigVMVariableNode VariableNode_18 {}
+    pin Value                        Output 
+    pin Variable                     Hidden RightFootTraceValid
+## RigVMVariableNode VariableNode_19 {}
+    pin Value                        Output 
+    pin Variable                     Hidden TargetRightFootOffset_Z
+## RigVMVariableNode VariableNode_2 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden BallSopeAngle
+## RigVMVariableNode VariableNode_20 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden CurrentLeftFootOffsetZ
+## RigVMVariableNode VariableNode_21 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurrentRightFootHitNormal
+## RigVMVariableNode VariableNode_22 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CharSloping
+## RigVMVariableNode VariableNode_23 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden PelvisOffsetWhenCrouch
+## RigVMVariableNode VariableNode_24 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurrentRightFootOffsetZ
+## RigVMVariableNode VariableNode_25 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden CurrentRightFootOffsetZ
+## RigVMVariableNode VariableNode_26 {}
+    pin Value                        Output 
+    pin Variable                     Hidden isCrouching
+## RigVMVariableNode VariableNode_27 {}
+    pin Value                        Output 
+    pin Variable                     Hidden PelvisOffsetWhenCrouch
+## RigVMVariableNode VariableNode_28 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CharVelocity
+## RigVMVariableNode VariableNode_29 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurrentLeftFootHitNormal
+## RigVMVariableNode VariableNode_2_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurrentLeftFootHitNormal
+## RigVMVariableNode VariableNode_3 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden LeftFootTraceValid
+## RigVMVariableNode VariableNode_30 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden isSlopingAndCrouching
+## RigVMVariableNode VariableNode_31 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurrentRightFootHitNormal
+## RigVMVariableNode VariableNode_32 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  2.500000
+    pin Variable                     Hidden FootsInterpSpeed
+## RigVMVariableNode VariableNode_33 {}
+    pin Value                        Output 2.500000
+    pin Variable                     Hidden FootsInterpSpeed
+## RigVMVariableNode VariableNode_33_1 {}
+    pin Value                        Output 2.500000
+    pin Variable                     Hidden FootsInterpSpeed
+## RigVMVariableNode VariableNode_34 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden MaybeOnStairs
+## RigVMVariableNode VariableNode_35 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Foot_L_Curve
+## RigVMVariableNode VariableNode_35_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Foot_L_Curve
+## RigVMVariableNode VariableNode_36 {}
+    pin Value                        Output 
+    pin Variable                     Hidden MaybeOnStairs
+## RigVMVariableNode VariableNode_37 {}
+    pin Value                        Output 
+    pin Variable                     Hidden MaybeOnStairs
+## RigVMVariableNode VariableNode_38 {}
+    pin Value                        Output 
+    pin Variable                     Hidden ThighLength
+## RigVMVariableNode VariableNode_39 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Foot_R_Curve
+## RigVMVariableNode VariableNode_39_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Foot_R_Curve
+## RigVMVariableNode VariableNode_4 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden CurrentRightFootHitNormal
+## RigVMVariableNode VariableNode_40 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden PrevRootLocation
+## RigVMVariableNode VariableNode_41 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CalfLength
+## RigVMVariableNode VariableNode_5 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden CurrentLeftFootHitNormal
+## RigVMVariableNode VariableNode_6 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden RightFootTraceValid
+## RigVMVariableNode VariableNode_7 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden TargetRightFootOffset_Z
+## RigVMVariableNode VariableNode_8 {}
+    pin Value                        Output 
+    pin Variable                     Hidden TargetLeftFootOffset_Z
+## RigVMVariableNode VariableNode_9 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurrentRightFootHitNormal
+## RigVMVariableNode VariableNode {}
+    pin Value                        Output 
+    pin Variable                     Hidden IKFoot
+## RigVMVariableNode VariableNode_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden IKFoot
+## RigVMVariableNode VariableNode_2 {}
+    pin Value                        Output 
+    pin Variable                     Hidden IKFoot
+## RigVMVariableNode VariableNode_3 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurHitNormal
+## RigVMVariableNode VariableNode_4 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Weight
+## RigVMVariableNode VariableNode_4_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Weight
+## RigVMVariableNode VariableNode {}
+    pin Value                        Output 
+    pin Variable                     Hidden CurrentHitNormal
+## RigVMVariableNode VariableNode {}
+    pin Value                        Output 
+    pin Variable                     Hidden ClimbFootsProcessAlpha
+## RigVMVariableNode VariableNode_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden ClimbFootsProcessAlpha
+## RigVMVariableNode VariableNode_13 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Bone-Thigh_L
+## RigVMVariableNode VariableNode_15 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Bone-Foot_L
+## RigVMVariableNode VariableNode_2 {}
+    pin Value                        Output 
+    pin Variable                     Hidden ClimbFootsProcessAlpha
+## RigVMVariableNode VariableNode_32 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Bone-Foot_R
+## RigVMVariableNode VariableNode_33 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Bone-Thigh_R
+## RigVMVariableNode VariableNode_34 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden ThighLength
+## RigVMVariableNode VariableNode_35 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Foot_L_Curve
+## RigVMVariableNode VariableNode_36 {}
+    pin Value                        Output 
+    pin Variable                     Hidden ThighLength
+## RigVMVariableNode VariableNode_36_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden ThighLength
+## RigVMVariableNode VariableNode_37 {}
+    pin ExecuteContext               IO     ()
+    pin Value                        Input  
+    pin Variable                     Hidden CalfLength
+## RigVMVariableNode VariableNode_38 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CalfLength
+## RigVMVariableNode VariableNode_38_1 {}
+    pin Value                        Output 
+    pin Variable                     Hidden CalfLength
+## RigVMVariableNode VariableNode_39 {}
+    pin Value                        Output 
+    pin Variable                     Hidden Foot_R_Curve

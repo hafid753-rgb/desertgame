@@ -301,6 +301,21 @@ each stage.
             - Porting the shimmy therefore needs that rig as well, which
               means decoding the RigVM asset, the same job as the crawl IK.
               Without it, the hands slide.
+          - **Control Rig decode works.** `tools/agls/study/rigvm.py` reads
+            the uncooked RigVM model: unit nodes, pins with defaults, links.
+            Outputs are in `docs/agls_graphs/rig_*.txt`.
+            - CMC_HandsIK_Global: 27 nodes; the core is 2 × "Full Body IK"
+              (UE PBIK, root Pelvis).
+            - ALS_CrawlingFullBodyIK: 148 nodes (curves, aim math, spring
+              interp, a Full Body IK).
+            - ALS_ControlRig_FootsIK: 381 nodes.
+            - Still to do: link source/target pin paths (they print `?`;
+              the property names differ) and sub-pin defaults (effector
+              arrays).
+            - **Decision needed from the owner:** Godot has no PBIK. Either
+              port Epic's Full Body IK solver (an algorithm port, not AGLS
+              data) or map it to Godot's own IK modifiers (FABRIK/CCDIK,
+              documented).
           - Built and kept (inactive until a state sets sources):
             `AglsClipMix`, a weighted clip pose after the blend stack in
             `AglsMan.finish_stack`.
