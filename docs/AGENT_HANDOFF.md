@@ -179,11 +179,14 @@ each stage.
    - `-- slidelog` shows the left foot "locked" (lock_l true, offset 6 cm)
      while standing idle (MM_Neutral_Stand_Idle_Loop, v = 0) after a stop,
      yet it drifts 25 cm in the world.
-   - So `AglsFootPlacement` holds a plant in component space and lets the
-     capsule's settling carry it. UE's Foot Placement keeps plants in place
-     against the capsule's movement.
-   - That is the next Foot Placement fix: hold plants in world space,
-     corrected by the capsule's delta.
+   - **Correction:** `AglsFootPlacement` already keeps `_ball_lock` in
+     world space, so a component-space lock is not the cause.
+   - During that idle the foot offset stays about 6 cm. So the lock target
+     itself follows the foot: it is re-taken, or the mesh (offset root /
+     steering catching up to the capsule) moves while the LegIK result
+     never reaches the lock.
+   - Next: log `_ball_lock`, the final foot and the model offset per frame
+     over `stop` → `settle` before changing anything.
 5. **BoyFootKeep removed** from the man. It flattened soles to the mesh bind,
    which patched (1); Foot Placement owns planted feet in AGLS.
 6. **Still not AGLS (next):**
