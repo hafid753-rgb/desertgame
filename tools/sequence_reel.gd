@@ -110,7 +110,7 @@ func _run() -> void:
 	h.ctl["move"] = Vector2.ZERO
 	await _secs(0.3)
 	h.ctl["move"] = Vector2(0, 1)
-	await _secs(0.62)
+	await _wait(func(): return _dist_to_wall(face_z) < 0.6, 4.0)
 	h.ctl["move"] = Vector2.ZERO
 	await _press("jump")
 	await _wait(func(): return h.climbing.state == "HANG")
