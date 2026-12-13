@@ -87,6 +87,7 @@ func solve(g: Dictionary, effectors: Array) -> Dictionary:
 	for e in effectors:
 		pinned[e[0]] = e
 	var start_pos := pos.duplicate()
+	var start_rot := rot.duplicate()
 	for _it in iterations:
 		# effector pins (StrengthAlpha / PositionAlpha 1: pinned outright)
 		for e in effectors:
@@ -115,21 +116,47 @@ func solve(g: Dictionary, effectors: Array) -> Dictionary:
 	# rotations: each bone turned by the swing taking its input direction (to
 	# its first solver child) onto the solved one, capped at max_angle per
 	# iteration in total; effectors take their goal rotation
+	# rotations root to leaves, each bone aimed from where FK puts it (its
+	# parent's turned offset) at its children's solved positions, so the
+	# reconstruction errors don't add up along a chain
+	var fk := {}
 	for b in _bones:
+		var pb: int = _parent[b]
+		if pb >= 0:
+			fk[b] = (fk[pb] as Vector3) + ((rot[pb] as Quaternion) * (g_rel(start_rot[pb], start_pos[b], start_pos[pb])))
+		else:
+			fk[b] = pos[b]
 		var kids: Array = _children[b]
 		if not kids.is_empty():
-			var c0: int = kids[0]
-			var from: Vector3 = (start_pos[c0] as Vector3) - (start_pos[b] as Vector3)
-			var to: Vector3 = (pos[c0] as Vector3) - (pos[b] as Vector3)
-			if from.length() > 1e-6 and to.length() > 1e-6:
-				var ax := from.cross(to)
-				var ang := minf(from.angle_to(to), max_angle * iterations)
-				if ax.length() > 1e-7 and ang > 1e-6:
-					rot[b] = (Quaternion(ax.normalized(), ang) * (rot[b] as Quaternion)).normalized()
+			# the rotation that best carries every solver child's input offset
+			# onto its solved one (iterated mean swing; exact for one child)
+			var r := Quaternion.IDENTITY
+			for _k in 4:
+				var axis_sum := Vector3.ZERO
+				var wsum := 0.0
+				for c in kids:
+					var from: Vector3 = r * ((start_pos[c] as Vector3) - (start_pos[b] as Vector3))
+					var to: Vector3 = (pos[c] as Vector3) - (fk[b] as Vector3)
+					if from.length() < 1e-6 or to.length() < 1e-6:
+						continue
+					var ax := from.cross(to)
+					if ax.length() > 1e-9:
+						axis_sum += ax.normalized() * from.angle_to(to)
+					wsum += 1.0
+				if wsum <= 0.0 or axis_sum.length() < 1e-7:
+					break
+				var mean := axis_sum / wsum
+				r = (Quaternion(mean.normalized(), minf(mean.length(), max_angle * iterations)) * r).normalized()
+			rot[b] = (r * (rot[b] as Quaternion)).normalized()
 		if pinned.has(b):
 			var e: Array = pinned[b]
 			rot[b] = (rot[b] as Quaternion).slerp((e[1] as Transform3D).basis.get_rotation_quaternion(), clampf(float(e[3]), 0.0, 1.0))
 	var out := {}
 	for b in _bones:
-		out[b] = Transform3D(Basis(rot[b] as Quaternion), pos[b])
+		out[b] = Transform3D(Basis(rot[b] as Quaternion), fk[b])
 	return out
+
+
+## A child's offset in its parent's frame (input pose).
+static func g_rel(parent_rot: Quaternion, child_pos: Vector3, parent_pos: Vector3) -> Vector3:
+	return parent_rot.inverse() * (child_pos - parent_pos)

@@ -59,6 +59,8 @@ var core: AglsAnimCore
 var clip_mix: AglsClipMix
 ## Stride Warping (AGLS's blend-stack Stride Warping node).
 var stride: AglsStrideWarp
+## The short ledge jump's hand IK (AglsClimbing drives it).
+var hands_ik: AglsHandsIK
 var stack: AglsBlendStack
 const V2 := "<agls_mm_v2>"
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
@@ -158,6 +160,10 @@ func build(_data: Dictionary = {}) -> void:
 		skel.remove_child(foot_keep)
 		foot_keep.free()
 		foot_keep = null
+	# AGLS's ledge-jump hand IK (CMC_HandsIK_Global Full Body IK)
+	hands_ik = AglsHandsIK.new()
+	hands_ik.name = "HandsIK"
+	skel.add_child(hands_ik)
 	# weighted clip mixes (UE blend space players/evaluators: climbing)
 	clip_mix = AglsClipMix.new()
 	clip_mix.name = "ClipMix"
@@ -181,7 +187,7 @@ func finish_stack() -> void:
 			by_phase[(c as AglsRifleLayer).phase] = c
 	var post: Node = skel.get_node_or_null("PostInertia")
 	var order := []
-	for n in [stack, clip_mix, stride, warp, inertia]:
+	for n in [stack, clip_mix, hands_ik, stride, warp, inertia]:
 		if n:
 			order.append(n)
 	if OS.get_cmdline_user_args().has("audit_ik_first"):   # audit only

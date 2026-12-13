@@ -169,7 +169,17 @@ func _tick_action(delta: float) -> void:
 	hero.global_transform = Transform3D(from.basis.slerp(to.basis, turn).orthonormalized(), from.origin + from.basis * local)
 	model.clip_override = a["clip"]
 	model.clip_time = t
+	# the short ledge jump's hand IK (CMC_HandsIK_Global, alpha CMC-Hands_IK)
+	var hik: AglsHandsIK = model.get("hands_ik")
+	if hik:
+		var jump: bool = a.has("hand") and not (a["ledge"] as Dictionary).is_empty()
+		hik.alpha = AglsLibrary.curve_at(a["clip"], "CMC-Hands_IK", t * 30.0) if jump else 0.0
+		if jump:
+			hik.target_ledge = a["ledge"]
+			hik.hand = int(a["hand"])
 	if t >= float(a["dur"]) - 0.0001:
+		if hik:
+			hik.alpha = 0.0
 		hero.global_transform = to
 		model.clip_time = -1.0
 		if a["next"] == "HANG":
@@ -325,6 +335,8 @@ func _jump_to(l: Dictionary) -> void:
 	var jl := clampf(Vector2(want.x, want.y).length() * 100.0 / 10.0 / 12.0, 0.0, 1.0)
 	var seq := JUMP_NEXT_LEDGE_TIME * remap(clampf(jl, 0.2, 1.0), 0.2, 1.0, 0.65, 1.15)
 	_start(best, to, "HANG", l, _rate_for(best, seq))
+	# MovingDirection: the reaching hand is the one on the jump's side
+	action["hand"] = 0 if want.x < 0.0 else 1
 
 
 func _climb_up() -> bool:

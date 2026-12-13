@@ -435,10 +435,35 @@ each stage.
                 - The targets are the next ledge's hand points, set by the
                   climbing component.
                 - The rotation also drives ModifyBone nodes.
-              - Still to read before wiring it in: the macro bodies
-                (ConvertLedgeTransformToHandIK), the HandsConstOffsetZ
-                value, and where the component sets
-                TargetTransitionHandsIK_*.
+              - Decoded:
+                - ConvertLedgeTransformToHandIK = location −
+                  up × (UpOffset + RootOffset_Z) + forward × ForwardOffset +
+                  right × RightOffsetVER, with the point's rotation.
+                - UpdateHandsIK locals: HandsConstOffsetZ 7,
+                  HandRightOffsetF −7.
+                - ControlRig_0 / _1: AlphaInputType Curve `CMC-Hands_IK`,
+                  AlphaScaleBiasClamp ClampMax 0.9. UseEffectorForHand_R
+                  false / true by MovingDirection.
+                - Only inside TransitionForShortDistance / PlayAnimWithIK
+                  (the Short_Leap / Shimmy_Short clips, which carry the
+                  curve).
+              - **Wired in: `AglsHandsIK`** (game/agls/anim), placed after
+                the blend stack / clip mix.
+                - AglsClimbing sets the target ledge, the hand (the jump's
+                  side) and alpha (the clip's CMC-Hands_IK) on every
+                  `_jump_to` action.
+                - RootOffset_Z is taken as 0.
+              - Check (`tools/audit/hands_ik_check.tscn`, goal 12 cm off,
+                alpha 0.9): hand ends 1.55 cm from the goal (ideal 1.2).
+                Left hand moves 0.73 cm, left foot 0.08 cm, Hips 0.
+              - `pbik_check` at full alpha: reach 1.26 cm, pinned left
+                hand 1.20 cm, bone lengths exact.
+                - The solver reconstructs FK-consistent rotations, so the
+                  residual is PBD non-convergence at AGLS's 10 iterations.
+              - The climb test's jumps pick Shimmy_Long clips (the long
+                jump: no hand IK in AGLS), so it never fires there. The
+                short/long choice (StartJumpNextLedge JumpType) is still
+                undecoded.
           - Built and kept (inactive until a state sets sources):
             `AglsClipMix`, a weighted clip pose after the blend stack in
             `AglsMan.finish_stack`.
