@@ -108,6 +108,10 @@ hand-to-ledge gap 23 cm, limbs in walls 72 frames. Per-segment tables are in
 
 ## 4-pre. Pipeline audit (2026-12-13): read this first
 
+**Owner sign-off 2026-12-13:** asked whether the crawl and crouch in
+`AGLS_pipeline_before_after.mp4` look right, he answered "Yes, right". Rolls,
+aimed turns and climbing are still unconfirmed.
+
 The owner judged the whole pipeline "fundamentally wrong". The audit goes
 through it stage by stage against AGLS and Godot's docs, with a number for
 each stage.
@@ -312,10 +316,9 @@ each stage.
             - Still to do: link source/target pin paths (they print `?`;
               the property names differ) and sub-pin defaults (effector
               arrays).
-            - **Decision needed from the owner:** Godot has no PBIK. Either
-              port Epic's Full Body IK solver (an algorithm port, not AGLS
-              data) or map it to Godot's own IK modifiers (FABRIK/CCDIK,
-              documented).
+            - **Owner decision (2026-12-13): port Epic's Full Body IK solver**
+              (PBIK), fed with AGLS's rig settings. Do not use Godot's own IK
+              modifiers for these rigs.
           - Built and kept (inactive until a state sets sources):
             `AglsClipMix`, a weighted clip pose after the blend stack in
             `AglsMan.finish_stack`.
