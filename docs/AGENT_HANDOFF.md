@@ -616,6 +616,29 @@ guessing.
 
 ## 5. What is still bad (be honest with the owner about these)
 
+0. **Phase 8 review (2026-12-13): the owner said the first stances/climb video
+   was "bad".** Three real bugs were found frame by frame and fixed (bc29e39,
+   9244604):
+   - The crawl body was twisted onto its side. The rifle overlay was layered
+     against the N/CLF base pose while crawling. AGLS uses
+     `MM_Crawling_BasePoses` there (`AglsRifleLayer.BASE_POSE_CRAWL`, mixed by
+     the `crawl` base-pose curve). Proven with an overlay-off render.
+   - The camera snapped when aimed rolls started and ended. `_cam_aim` now
+     eases (smoothstep, 4/s) and is 0 during CLIMB/ROLL.
+   - **The earlier climb videos (`AGLS_climb_roll_phase8.mp4`,
+     `AGLS_climb_grabs_v2.mp4`) showed no climbing.** `tools/climb_reel.gd`
+     sent camera-relative input with the camera turned 31°, so he stopped
+     2.6 m from the wall. `_run_to_wall` now steers along a world direction
+     until a forward ray hits.
+   - Current video: `AGLS_Godot_all_fixed.mp4` (crouch, crawl, rolls, aimed
+     turns, climbing). **Not yet confirmed by the owner.**
+   - Not verifiable here: the Unreal side-by-side. The owner's laptop was never
+     reachable, and his Windows PC (desktop-lpq9ao2) has neither Unreal nor
+     Godot installed.
+   - Not ported: lying on the back while crawling (AGLS's player never reaches
+     it; `EnableCrawlLayOnBack` is never set). Crawl-to-stand while moving
+     follows AGLS's logic (crouch start) and has not been checked by eye.
+
 1. **Locomotion: motion matching is in (§4a), tuned once against the audit.**
    anim_audit (`mm=off` -> on): body-sum 268.8 -> 290.2 cm (2026-12-10,
    after §4b's changes; run segment 19.5 -> 14.7, better than the loops).
