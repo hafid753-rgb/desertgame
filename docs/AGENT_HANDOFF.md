@@ -169,7 +169,16 @@ each stage.
          - 3 → f10 + sprint arms × 0.22
      - **Rifle Aiming / Sniper Aim Crawl**: decoded in the same folder, not
        ported yet.
-   - **Overlay pose frames.** `F_RELAXED 0 / READY 2 / AIM 4 / crouched 6-8`
+     - **Ported 2026-12-13.** `AglsRifleLayer._slot_srcs` (RELAXED and READY)
+       is these graphs node for node.
+       - Each blend's FInputScaleBiasClamp is in `tick_alphas`.
+       - The curves come from the blend stack (`AglsMan.base_pose_curves`).
+       - Not ported yet: cover and flashlight variants, the arm additives
+         inside Relaxed (the arm cycles stand in), and Ready's
+         SecondaryMotion additive.
+       - In AIR, Weight_InAir is set to 1: the man plays ALS jump clips,
+         while AGLS plays its InAir MM databases.
+   - **Overlay pose frames (old).** `F_RELAXED 0 / READY 2 / AIM 4 / crouched 6-8`
      are guesses. The overlay graph (`ALS_OverlayState_Rifle`, states Rifle
      Relaxed / Ready / Aiming) samples explicit frames 0, 9, 10, 13, 16, 17,
      19, 20, 21 and 22 of the 26-frame poses clip. Which node feeds which

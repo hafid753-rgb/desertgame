@@ -464,8 +464,10 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 func base_pose_curves() -> Dictionary:
 	if core and stack and stack.active and not stack.players.is_empty():
 		return {"n": stack.curve("basepose_n"), "clf": stack.curve("basepose_clf"),
-			"crawl": stack.curve("basepose_crawl"), "clf_found": stack.curve_found("basepose_clf")}
-	return {"n": 1.0, "clf": 0.0, "crawl": 0.0, "clf_found": false}
+			"crawl": stack.curve("basepose_crawl"), "clf_found": stack.curve_found("basepose_clf"),
+			"gait": stack.curve("weight_gait"), "in_air": stack.curve("weight_inair"),
+			"move_speed": stack.curve("movedata_speed")}
+	return {"n": 1.0, "clf": 0.0, "crawl": 0.0, "clf_found": false, "gait": 0.0, "in_air": 0.0, "move_speed": 0.0}
 
 
 ## GroundFootsAlpha (AGLS_PlayerDefaultIK_Layer): the grounded foot IK's

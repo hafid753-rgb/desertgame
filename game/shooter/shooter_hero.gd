@@ -945,10 +945,21 @@ func _animate(delta: float) -> void:
 		layer.crouched = clampf(float(bp["clf"]), 0.0, 1.0) if bp["clf_found"] else (1.0 if crouched else 0.0)
 		layer.crawl = clampf(float(bp["crawl"]), 0.0, 1.0)
 		layer.base_clf = clampf(float(bp["clf"]), 0.0, 1.0)
+		layer.base_n = float(bp["n"])
+		layer.gait = float(bp["gait"])
+		layer.in_air = float(bp["in_air"])
+		layer.move_speed = float(bp["move_speed"])
 	else:
 		layer.crouched = 0.0
 		layer.crawl = 0.0
 		layer.base_clf = 0.0
+		layer.base_n = 1.0
+		layer.gait = 0.0
+		# (AGLS plays its InAir MM databases, whose Weight_InAir is 1; the man
+		# still plays ALS jump clips here, which carry no such curve)
+		layer.in_air = 1.0 if state == "AIR" else 0.0
+		layer.move_speed = 0.0
+	layer.tick_alphas(delta)
 	# AGLS keeps the overlay's legs (Layering_Legs 1); FootPlacement holds
 	# the planted feet under them (AglsFootPlacement)
 	layer.legs_weight = 1.0

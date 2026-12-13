@@ -41,11 +41,7 @@ enum Slot { RELAXED, READY, AIM }
 ## The overlay pose frames (ALS_Props_Rifle_AK-47_Poses; read from the
 ## clip: pelvis height, hand height and the Enable_SpineRotation curve):
 ## standing relaxed 0, ready 2, aiming 4; crouched relaxed 6, ready 7, aim 8.
-const F_RELAXED := 0.0
-const F_READY := 2.0
 const F_AIM := 4.0
-const F_RELAXED_C := 6.0
-const F_READY_C := 7.0
 const F_AIM_C := 8.0
 const FPS := 30.0
 ## ALS's neutral stance: the base layer's additive is taken against it
@@ -202,13 +198,80 @@ func aiming_angle() -> Vector2:
 	return Vector2(yaw, pitch)
 
 
-## The pose sources of one overlay slot for the current stance blend:
-## [clip, time, weight] (stand / crouch frames of the AK poses, the crawl set).
+## The pose sources of one overlay slot: [clip, time (s), weight], the
+## ALS_OverlayState_Rifle state graphs node for node (decoded in
+## docs/agls_graphs/Rifle_Relaxed.txt, Rifle_Ready.txt). Each TwoWayBlend's
+## alpha is its curve through the node's FInputScaleBiasClamp
+## (tick_alphas). Not ported yet: cover / flashlight variants (their alphas
+## are 0 here), the mesh-space arm additives inside Relaxed (the arm cycles
+## below stand in), Ready's ALS_N_SecondaryMotion additive.
 func _slot_srcs(slot: int) -> Array:
-	var fs: Array = [[F_RELAXED, F_RELAXED_C], [F_READY, F_READY_C], [F_AIM, F_AIM_C]][slot]
-	var up := 1.0 - crawl
-	return [[POSES, fs[0] / FPS, (1.0 - crouched) * up], [POSES, fs[1] / FPS, crouched * up],
-		[POSES_CRAWL, [F_RELAXED, F_READY, F_AIM][slot] / FPS, crawl]]
+	var up := 1.0 - crawl                      # TwoWayBlend_17: BasePose_Crawl
+	var out := []
+	if slot == Slot.RELAXED:
+		# crawl: TwoWayBlend_9 (MoveData_Speed 10..50) between t0 and 0.04 s
+		out.append([POSES_CRAWL, 0.0, crawl * (1.0 - _a_speed)])
+		out.append([POSES_CRAWL, 0.04, crawl * _a_speed])
+		var air := _a_air                      # TwoWayBlend_3: Weight_InAir
+		var clf := clampf(base_clf, 0.0, 1.0)  # TwoWayBlend_0: GetBasePoseCLF
+		var g1 := clampf(gait, 0.0, 1.0)       # TwoWayBlend_1: Weight_Gait
+		var ground := up * (1.0 - air)
+		out.append([POSES, 0.31, up * air])
+		out.append([POSES, 0.21, ground * clf])
+		var stand := ground * (1.0 - clf)
+		out.append([POSES, 0.0, stand * (1.0 - g1)])
+		out.append([POSES, 0.04, stand * g1 * (1.0 - _a_gait1)])                  # walk
+		out.append([POSES, 9.0 / FPS, stand * g1 * _a_gait1 * (1.0 - _a_gait2)])  # run
+		out.append([POSES, 10.0 / FPS, stand * g1 * _a_gait1 * _a_gait2])         # sprint
+	elif slot == Slot.READY:
+		# crawl: TwoWayBlend_9 between the crawl poses' frames 2 and 3
+		out.append([POSES_CRAWL, 2.0 / FPS, crawl * (1.0 - _a_speed)])
+		out.append([POSES_CRAWL, 3.0 / FPS, crawl * _a_speed])
+		# MultiWayBlend_1 (normalized): BasePoseN -> TwoWayBlend_1, CLF -> 0.24 s
+		var n := maxf(base_n, 0.0)
+		var c := maxf(base_clf, 0.0)
+		var tot := n + c
+		var wn := n / tot if tot > 1e-4 else 1.0
+		var g := clampf(gait, 0.0, 1.0)        # TwoWayBlend_1: Weight_Gait
+		out.append([POSES, 0.08, up * wn * (1.0 - g)])
+		out.append([POSES, 0.11, up * wn * g])
+		out.append([POSES, 0.24, up * (1.0 - wn)])
+	else:
+		var up_ := 1.0 - crawl
+		out = [[POSES, F_AIM / FPS, (1.0 - crouched) * up_], [POSES, F_AIM_C / FPS, crouched * up_],
+			[POSES_CRAWL, F_AIM / FPS, crawl]]
+	return out.filter(func(x): return float(x[2]) > 1e-4)
+
+
+## The base pose's curves this frame (AnimInstance GetCurveValue).
+var gait := 0.0          # Weight_Gait (0 idle, 1 walk, 2 run, 3 sprint)
+var in_air := 0.0        # Weight_InAir
+var move_speed := 0.0    # MoveData_Speed (cm/s)
+var base_n := 1.0        # BasePose_N
+var _a_speed := 0.0
+var _a_air := 0.0
+var _a_gait1 := 0.0
+var _a_gait2 := 0.0
+
+
+## The blend nodes' FInputScaleBiasClamp (map range, bias, clamp, then
+## FInterpTo with separate rising / falling speeds; speed 0 = instant),
+## settings as decoded from ALS_OverlayState_Rifle.
+func tick_alphas(delta: float) -> void:
+	_a_speed = _isbc(_a_speed, clampf(remap(move_speed, 10.0, 50.0, 0.0, 1.0), 0.0, 1.0), 10.0, 10.0, delta)
+	_a_air = _isbc(_a_air, in_air, 0.0, 10.0, delta)
+	_a_gait1 = _isbc(_a_gait1, clampf(gait - 1.0, 0.0, 1.0), 0.0, 10.0, delta)
+	_a_gait2 = _isbc(_a_gait2, clampf(gait - 2.0, 0.0, 1.0), 0.0, 12.0, delta)
+
+
+static func _isbc(cur: float, target: float, up_speed: float, down_speed: float, delta: float) -> float:
+	var sp := up_speed if target > cur else down_speed
+	if sp <= 0.0:
+		return target
+	var d := target - cur
+	if absf(d) < 1e-6:
+		return target
+	return cur + d * clampf(delta * sp, 0.0, 1.0)
 
 
 ## The aim sweep sources at AimSweepTime (0..1).
