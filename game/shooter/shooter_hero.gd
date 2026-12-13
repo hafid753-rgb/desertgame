@@ -86,6 +86,7 @@ var _cap: CapsuleShape3D
 var _col: CollisionShape3D
 var _last_vel_yaw := 0.0      # LastVelocityRotation (yaw)
 var _crawl_cam := 0.0
+var _cam_aim := 0.0
 var _fire_cd := 0.0
 var _reload_t := -1.0
 var _spread := 0.0
@@ -243,10 +244,12 @@ func _physics_process(delta: float) -> void:
 	# after a climb or a roll (the grip would swing between relaxed and aimed)
 	var raise_rate := lerpf(7.0, 2.5, smoothstep(0.0, 1.0, _act_w))
 	aim_w = move_toward(aim_w, 1.0 if want_aim and _reload_t < 0.0 else 0.0, delta * (raise_rate if want_aim else 5.0))
-	cam.aim_amount = smoothstep(0.0, 1.0, aim_w)
 	if state in ["CLIMB", "ROLL"]:
 		aim_w = 0.0
-		cam.aim_amount = 0.0
+	# the camera eases between the aim and the normal view (it used to snap
+	# out at a roll's start and back at its end)
+	_cam_aim = move_toward(_cam_aim, smoothstep(0.0, 1.0, aim_w), delta * 4.0)
+	cam.aim_amount = _cam_aim
 	if _pressed("cover") and state in ["MOVE", "COVER"] and not crawling and (not crouched or _try_uncrouch()):
 		if state == "COVER":
 			_leave_cover()

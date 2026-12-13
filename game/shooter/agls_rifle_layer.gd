@@ -55,6 +55,10 @@ const BASE_POSE := "agls_loco/ALS_N_Pose"
 ## crawling with a rifle UnmaskCrawlBasePose keeps this pair, not
 ## MM_Crawling_BasePoses).
 const BASE_POSE_CLF := "agls_loco/ALS_CLF_Pose"
+## ... and while crawling AGLS's own prone base pose (BasePosesData's
+## BasePose_Crawl blend: MM_Crawling_BasePoses, frame 0); against N / CLF the
+## crawl's Base - BasePose difference twisted the prone body.
+const BASE_POSE_CRAWL := "agls_rifle/MM_Crawling_BasePoses"
 ## FJWAN_LayerBlendingLogic's regions: which bones take which layering curves.
 const LEGS := ["LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LeftToes", "RightUpperLeg", "RightLowerLeg", "RightFoot", "RightToes"]
 const PELVIS := ["Hips"]
@@ -323,23 +327,25 @@ func layering() -> Dictionary:
 var _base_poses := {}
 func _neutral(sk: Skeleton3D) -> Dictionary:
 	if _base_poses.is_empty():
-		for k in [BASE_POSE, BASE_POSE_CLF]:
+		for k in [BASE_POSE, BASE_POSE_CLF, BASE_POSE_CRAWL]:
 			var r := {}
 			for b in _ids:
 				var q = _sample(k, b, 0.0)
 				r[b] = q if q != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
 			_base_poses[k] = {"rot": r, "hips": _sample_pos(k, "Hips", 0.0)}
-	var w := clampf(base_clf, 0.0, 1.0)
+	var up := _mix_base(_base_poses[BASE_POSE], _base_poses[BASE_POSE_CLF], clampf(base_clf, 0.0, 1.0))
+	return _mix_base(up, _base_poses[BASE_POSE_CRAWL], clampf(crawl, 0.0, 1.0))
+
+
+func _mix_base(a: Dictionary, b: Dictionary, w: float) -> Dictionary:
 	if w <= 1e-3:
-		return _base_poses[BASE_POSE]
+		return a
 	if w >= 0.999:
-		return _base_poses[BASE_POSE_CLF]
-	var n: Dictionary = _base_poses[BASE_POSE]
-	var c: Dictionary = _base_poses[BASE_POSE_CLF]
+		return b
 	var rot := {}
-	for b in n["rot"]:
-		rot[b] = (n["rot"][b] as Quaternion).slerp(c["rot"][b], w)
-	return {"rot": rot, "hips": (n["hips"] as Vector3).lerp(c["hips"], w)}
+	for k in a["rot"]:
+		rot[k] = (a["rot"][k] as Quaternion).slerp(b["rot"][k], w)
+	return {"rot": rot, "hips": (a["hips"] as Vector3).lerp(b["hips"], w)}
 
 
 ## Skeleton-space rotations from local ones (parents first).
