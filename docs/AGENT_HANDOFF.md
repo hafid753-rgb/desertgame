@@ -289,8 +289,18 @@ each stage.
               reads those through `HelpfulFunctionsBPLibrary` (line ~1974)
               and `Cpp_MatchedMontageComponent`, so part of the capsule
               motion is probably curve-driven.
-            - Decode where `BP_DynamicClimbingComponent_v2` consumes
-              Extract_Root before porting the shimmy again.
+            - Checked: `BP_DynamicClimbingComponent_v2` reads Extract_Root
+              only in ChooseInterpolationMethod / ChooseInterpolationCurve
+              (the action warps: jumps, corners, rope) and a few Start*
+              functions. **Not in the shimmy.**
+            - So in AGLS the braced right shimmy does move the capsule at
+              about 0.32 m/s.
+            - The hands most likely stay on the ledge through the climbing
+              hand IK: Control Rig `CMC_HandsIK_Global`, weighted by the
+              Enable_HandIK curves.
+            - Porting the shimmy therefore needs that rig as well, which
+              means decoding the RigVM asset, the same job as the crawl IK.
+              Without it, the hands slide.
           - Built and kept (inactive until a state sets sources):
             `AglsClipMix`, a weighted clip pose after the blend stack in
             `AglsMan.finish_stack`.
