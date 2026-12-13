@@ -197,6 +197,22 @@ each stage.
      is in its graph (`AnimGraphNode_StrideWarping_*`, settings in
      `docs/agls_graphs`). The port doesn't have Stride Warping yet: it is
      the next node to port.
+   - Stride Warping spec, decoded from AGLS_PlayerAnimBP: the node sits
+     inside the MotionMatching node's blend stack graph, so it runs per
+     blend-stack player.
+     - Mode Graph; LocomotionSpeed bound to `SpeedC`.
+     - StrideScaleModifier: clamp at the defaults (0..1), interp up 8,
+       down 10.
+     - AlphaScaleBiasClamp: interp 6 / 12.
+     - Alpha = `Get_BlendStackStrideAlpha`: when
+       CanUseStrideWarpingInBlendStack (true) and Grounded, it is
+       1 - clamp(Disable_FootIK_L + Disable_FootIK_R, 0, 1).
+     - Pelvis bone pelvis, IK foot root ik_foot_root; feet
+       ik_foot_l/foot_l/thigh_l and ik_foot_r/foot_r/thigh_r.
+     - Every other setting is at UE's defaults, including the pelvis
+       pull-down solver (FIKFootPelvisPullDownSolver). Those defaults are
+       not in the asset. Read them from Epic's Python API page for
+       IKFootPelvisPullDownSolver; that fetch needs the owner's approval.
 5. **BoyFootKeep removed** from the man. It flattened soles to the mesh bind,
    which patched (1); Foot Placement owns planted feet in AGLS.
 6. **Still not AGLS (next):**
