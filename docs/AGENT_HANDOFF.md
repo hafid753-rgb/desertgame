@@ -299,12 +299,19 @@ each stage.
               functions. **Not in the shimmy.**
             - So in AGLS the braced right shimmy does move the capsule at
               about 0.32 m/s.
-            - The hands most likely stay on the ledge through the climbing
-              hand IK: Control Rig `CMC_HandsIK_Global`, weighted by the
-              Enable_HandIK curves.
-            - Porting the shimmy therefore needs that rig as well, which
-              means decoding the RigVM asset, the same job as the crawl IK.
-              Without it, the hands slide.
+            - **Correction:** `CMC_HandsIK_Global` is NOT used in the shimmy.
+              Its links are decoded: it caches Hand_L and hand_r, then a
+              Branch on UseEffectorForHand_R runs one PBIK. That PBIK pulls
+              one hand to "Hand L/R Effector" (hand rotation kept from the
+              cache) and pins Pelvis, the other hand and Foot_L where the
+              animation has them.
+            - DLC_V3_Climbing feeds it TransitionHandIK_L/R in the
+              JumpNextLedge states only (the hand that reaches for the next
+              ledge).
+            - So what keeps the shimmy hands from sliding (capsule
+              0.32 m/s against 0.9 m/s of cycle travel) is still unexplained.
+              Root lock or a misread curve are possible.
+            - **This needs AGLS running in Unreal to settle.**
           - **Control Rig decode works.** `tools/agls/study/rigvm.py` reads
             the uncooked RigVM model: unit nodes, pins with defaults, links.
             Outputs are in `docs/agls_graphs/rig_*.txt`.

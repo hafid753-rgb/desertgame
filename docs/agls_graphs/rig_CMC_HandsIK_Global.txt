@@ -8,34 +8,34 @@
     pin False                        Input  
     pin Result                       Output 
     pin True                         Input  
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
+-- link VariableNode_7.ExecuteContext -> Branch.ExecuteContext
+-- link RigUnit_BeginExecution.ExecuteContext -> VariableNode_4.ExecuteContext
+-- link VariableNode_11_1_1_1_1.Value -> If_1.Condition
+-- link If_1.Result.Translation -> PBIK_1.Effectors.0.Transform.Translation
+-- link If_1.Result.Scale3D -> PBIK_1.Effectors.0.Transform.Scale3D
+-- link GetTransform_3_1_2.Transform -> PBIK_1.Effectors.1.Transform
+-- link RerouteNode_1.Value -> PBIK_1.ExecuteContext
+-- link Branch.False -> RerouteNode.Value
+-- link GetTransform_3_1.Transform -> PBIK.Effectors.1.Transform
+-- link GetTransform_3_1_1.Transform -> PBIK.Effectors.2.Transform
+-- link GetTransform_3_1_1_1.Transform -> PBIK.Effectors.3.Transform
+-- link GetTransform_3.Transform -> If.True
+-- link VariableNode_11_1_1_1.Value -> If.Condition
+-- link VariableNode_2.Value -> If.False
+-- link If.Result.Translation -> PBIK.Effectors.0.Transform.Translation
+-- link If.Result.Scale3D -> PBIK.Effectors.0.Transform.Scale3D
+-- link GetTransform_3_1_1_2.Transform -> PBIK_1.Effectors.2.Transform
+-- link VariableNode_3.Value.Rotation -> PBIK.Effectors.0.Transform.Rotation
+-- link RerouteNode.Value -> PBIK.ExecuteContext
+-- link VariableNode_9.Value -> If_1.False
+-- link VariableNode_10.Value.Rotation -> PBIK_1.Effectors.0.Transform.Rotation
+-- link Branch.True -> RerouteNode_1.Value
+-- link GetTransform_2.Transform -> VariableNode_4.Value
+-- link VariableNode_4.ExecuteContext -> VariableNode_7.ExecuteContext
+-- link GetTransform_1_1.Transform -> VariableNode_7.Value
+-- link VariableNode_8.Value -> Branch.Condition
+-- link GetTransform_3_1_1_1_1.Transform -> PBIK_1.Effectors.3.Transform
+-- link GetTransform_3_2.Transform -> If_1.True
 ## RigVMUnitNode Branch {"NodeTitle": "Branch"}
     pin BlockToRun                   Hidden 
     pin Completed                    Output ()

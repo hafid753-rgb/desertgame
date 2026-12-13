@@ -14,6 +14,12 @@ for i, e in enumerate(p.exports):
     cn = p.class_name(e)
     if not cn.startswith('RigVM'):
         continue
+    if cn == 'RigVMLink':      # custom serialization: two FStrings (source, target pin paths)
+        import re
+        b = p.d[e['offset']:e['offset'] + e['size']]
+        ps = [x.decode() for x in re.findall(rb'[\x20-\x7e]{3,}', b)]
+        props[i + 1] = (cn, p.path_of(i + 1), {'SourcePinPath': ps[0] if ps else '?', 'TargetPinPath': ps[1] if len(ps) > 1 else '?'})
+        continue
     try:
         tags = read_tags(p, Reader(p.d, e['offset']), e['offset'] + e['size'])
         props[i + 1] = (cn, p.path_of(i + 1), {t['name']: C.V(p, t) for t in tags})
