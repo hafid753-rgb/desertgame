@@ -222,8 +222,16 @@ each stage.
      that job.
    - **PostInertia and PoseFade.** Invented. UE requests inertialization on
      its blend nodes.
-   - **RifleHands.** Re-measure now that (1) is fixed; its arm scaling may
-     be unnecessary.
+   - **RifleHands.** Re-measured after (1). The FK hands are a mean of
+     8.8 cm (right) and 12.7 cm (left) from the hand goals.
+     - Source: `loco_probe -- script=stance` prints a `HANDGOALS` line.
+     - So the layer still does real work. It plays the part of UE's IK
+       Retargeter hand goals (`Retarget_Hand_X_BlendToSource`), for the
+       man's different arm proportions.
+     - Its goal frame (UpperChest-relative, scaled by arm length), the
+       walk-sway term and the pole vectors are my choices, not AGLS's.
+       Check them against UE's IK Retargeter docs (goal scaling by height
+       ratio, relative to root).
    - **Per-layer pose change.** `tools/loco_probe.tscn -- script=stance
      layers` prints each modifier's pose change.
 

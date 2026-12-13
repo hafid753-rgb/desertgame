@@ -154,6 +154,9 @@ func _ready() -> void:
 		print("WARP %-24s mean %4.1f deg  max %4.1f deg" % [k, wa[1] / wa[0], wa[2]])
 	print("searches %d, mean %d us, worst %d us" % [n_search, sum_us / maxi(n_search, 1), worst_us])
 	_print_layers()
+	var fo: Array = AglsRifleLayer.dbg_fk_off
+	if fo[0] > 0:
+		print("HANDGOALS FK hand vs retarget goal: right %.1f cm, left %.1f cm (mean over %d frames)" % [fo[1] / fo[0] * 100.0, fo[2] / fo[0] * 100.0, fo[0]])
 	get_tree().quit()
 
 

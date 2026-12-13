@@ -687,6 +687,12 @@ func _hands(sk: Skeleton3D) -> void:
 		_sway_avg = anim_right
 	_sway_avg = _sway_avg.lerp(anim_right, 1.0 - exp(-_dt / 0.45))
 	want_r.origin += uc.basis * ((anim_right - _sway_avg) * WALK_SWAY * (1.0 - 0.6 * aiming))
+	if phase == Phase.HANDS:
+		var fk_r := (sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])).origin
+		var fk_l := (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).origin
+		dbg_fk_off[0] += 1.0
+		dbg_fk_off[1] += fk_r.distance_to(want_r.origin)
+		dbg_fk_off[2] += fk_l.distance_to(_want(uc, comp, tg, "l", k).origin)
 	var rw := float(_layer.get("Retarget_Hand_R_BlendToSource", 1.0)) if _layer.has("Retarget_Hand_R_BlendToSource") else 1.0
 	var rsh := (sk.global_transform * sk.get_bone_global_pose(_ids["RightUpperArm"])).origin
 	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * want_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
@@ -708,6 +714,8 @@ func _hands(sk: Skeleton3D) -> void:
 ## The support hand on the gun: AGLS's AK-47 ready pose, left wrist relative
 ## to the right (the gun rides the right hand), in the profile's hand axes.
 ## Unscaled: the gun is its real size whatever the arms.
+## Audit: FK hands (overlay output) against the retarget hand goals.
+static var dbg_fk_off := [0.0, 0.0, 0.0]
 var _left_grip := Transform3D.IDENTITY
 var _left_grip_ok := false
 var _grips := {}
