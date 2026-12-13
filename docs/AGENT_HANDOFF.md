@@ -474,9 +474,13 @@ each stage.
                   |dir.x| > 0.75 and |dir.y| < 0.35).
                 - The clip pool is Short_Leap / Huge_Jump / Shimmy_Long to
                   match; the sequence time is × 0.9 when short.
-              - The climb test only jumps straight up or down (long), so a
-                sideways short-gap ledge is still needed to see the hand IK
-                fire.
+              - The climb test now has wall C: two strips with a 0.5 m gap.
+                From x 23.45 the leap right is short (JumpLength 0.6) and
+                plays CMC_Climb_Short_Leap_Move_R.
+                - The hand IK runs (alpha to 0.9).
+                - The right hand starts 17-18 cm from AGLS's target; with the
+                  IK it ends 1.7-2.8 cm away (`-- handsik_log`).
+                - Climb tests 31/31.
           - Built and kept (inactive until a state sets sources):
             `AglsClipMix`, a weighted clip pose after the blend stack in
             `AglsMan.finish_stack`.

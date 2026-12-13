@@ -74,6 +74,9 @@ func _ready() -> void:
 	_box(Vector3(-12, 0.5, -10.2), Vector3(3, 1.0, 0.4))          # thin 1 m wall
 	_box(Vector3(-20, 0.5, -11), Vector3(3, 1.0, 2.0))            # deep 1 m block
 	_box(Vector3(-28, 0.95, -11), Vector3(3, 1.9, 2.0))           # 1.9 m block
+	_box(Vector3(24, 2.1, -10.5), Vector3(6, 4.2, 1))             # C: face z=-10, top 4.2
+	_box(Vector3(22.4, 2.55, -9.88), Vector3(2.4, 0.1, 0.24))     # C's left strip, x 21.2..23.6
+	_box(Vector3(25.3, 2.55, -9.88), Vector3(2.4, 0.1, 0.24))     # C's right strip, x 24.1..26.5
 	hero = ShooterHero.new()
 	hero.autopilot = true
 	add_child(hero)
@@ -169,6 +172,29 @@ func _ready() -> void:
 	ok = await _until(func(): return hero.climbing.state == "HANG" and hero.global_position.y < 2.0, 150)
 	_check("Space + S: back down to the strip", ok, hero.climbing.last + " " + str(hero.global_position))
 	hero.ctl["move"] = Vector2.ZERO
+
+	# a short sideways leap across a 0.5 m gap: AGLS's short jump, whose
+	# reaching hand is pulled onto the new ledge (CMC_HandsIK_Global)
+	await _place(Vector3(23.45, 0, -9.1), 0.0)
+	await _press("jump")
+	ok = await _until(func(): return hero.climbing.state == "HANG", 150)
+	_check("grabs C's left strip", ok and absf(hero.global_position.y - 1.1) < 0.06, str(hero.global_position))
+	hero.ctl["move"] = Vector2(1, 0)
+	await _press("jump")
+	_check("Space + D across the gap: a short leap", hero.climbing.state == "ACTION" and hero.climbing.last.contains("Short_Leap"), hero.climbing.last)
+	var hik_max := 0.0
+	for _i in 90:
+		await _frames(1)
+		var hik: AglsHandsIK = hero.model.get("hands_ik")
+		if hik:
+			hik_max = maxf(hik_max, hik.alpha)
+		if hero.climbing.state == "HANG":
+			break
+	_check("the reaching hand's IK runs (CMC-Hands_IK)", hik_max > 0.5, "max alpha %.2f" % hik_max)
+	_check("hangs on the right strip", hero.climbing.state == "HANG" and hero.global_position.x > 24.0, str(hero.global_position))
+	hero.ctl["move"] = Vector2.ZERO
+	await _press("drop")
+	await _until(func(): return hero.is_on_floor(), 90)
 
 	# --- in the air: catch a ledge ---------------------------------------------------------
 	await _place(Vector3(0, 0, -8.2), 0.0)
