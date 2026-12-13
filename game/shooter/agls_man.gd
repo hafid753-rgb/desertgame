@@ -57,6 +57,8 @@ var mm_v2 := false
 var core: AglsAnimCore
 ## Blend-space output over the playing clip (AglsClimbing sets its sources).
 var clip_mix: AglsClipMix
+## Stride Warping (AGLS's blend-stack Stride Warping node).
+var stride: AglsStrideWarp
 var stack: AglsBlendStack
 const V2 := "<agls_mm_v2>"
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
@@ -143,6 +145,9 @@ func build(_data: Dictionary = {}) -> void:
 			_plant.queue_free()
 			_plant = fp
 	if not OS.get_cmdline_user_args().has("warp=off"):
+		stride = AglsStrideWarp.new()
+		stride.name = "StrideWarp"
+		skel.add_child(stride)
 		warp = AglsOrientationWarp.new()
 		warp.name = "OrientationWarp"
 		skel.add_child(warp)
@@ -176,7 +181,7 @@ func finish_stack() -> void:
 			by_phase[(c as AglsRifleLayer).phase] = c
 	var post: Node = skel.get_node_or_null("PostInertia")
 	var order := []
-	for n in [stack, clip_mix, warp, inertia]:
+	for n in [stack, clip_mix, stride, warp, inertia]:
 		if n:
 			order.append(n)
 	if OS.get_cmdline_user_args().has("audit_ik_first"):   # audit only
@@ -332,6 +337,12 @@ func animate(delta: float, info: Dictionary) -> void:
 		_plant.stride = 1.0
 		_plant.stride_dir = Vector3.ZERO
 		_ik.active = grounded
+	if stride:
+		# Get_BlendStackStrideAlpha: only while Grounded (MovementState 1)
+		stride.active = grounded and anim_name == V2
+		if not stride.active:
+			stride.alpha = 0.0
+			stride.stride_scale = 1.0
 	_flash = maxf(0.0, _flash - delta * 6.0)
 	for m in _flash_mats:
 		m.emission = _flash_color * _flash * 0.6
@@ -452,6 +463,14 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 			a = clip_v.signed_angle_to(move_v, Vector3.UP)
 			a = 0.0 if absf(a) > AglsOrientationWarp.THRESHOLD else clampf(a, -AglsOrientationWarp.MAX_ANGLE, AglsOrientationWarp.MAX_ANGLE)
 		warp.target = a * clampf(alpha, 0.0, 1.0)
+	# StrideWarping: SpeedC against the pose's root-motion speed, alpha
+	# Get_BlendStackStrideAlpha (Grounded: 1 - clamp(Disable_FootIK_L + _R))
+	if stride:
+		var cv := stack.root_velocity
+		stride.root_velocity = (skel.global_basis.inverse() * global_basis) * cv
+		var hv := Vector3(get_parent().velocity.x, 0.0, get_parent().velocity.z) if get_parent() is CharacterBody3D else Vector3.ZERO
+		stride.locomotion_speed = hv.length()
+		stride.alpha_target = 1.0 - clampf(stack.curve("disable_footik_l") + stack.curve("disable_footik_r"), 0.0, 1.0)
 	# FootPlacement reads AGLS's FootSpeed and disable curves
 	if _plant is AglsFootPlacement:
 		var fpl := _plant as AglsFootPlacement

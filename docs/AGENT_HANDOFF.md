@@ -213,6 +213,22 @@ each stage.
        pull-down solver (FIKFootPelvisPullDownSolver). Those defaults are
        not in the asset. Read them from Epic's Python API page for
        IKFootPelvisPullDownSolver; that fetch needs the owner's approval.
+   - **Ported 2026-12-13: `AglsStrideWarp`** (game/agls/anim), placed after
+     the blend stack and before Orientation Warping, as in AGLS's graph.
+     - Feet move along the root-motion direction by (scale - 1) × their
+       offset along it from the component origin.
+     - Each leg is re-solved two-bone, knee kept in the FK plane, foot
+       rotation kept.
+     - Scale is clamped to ≤ 1, so strides only shorten and the pelvis
+       pull-down has nothing to do. That is why it is not ported, and the
+       solver defaults are not needed.
+     - Runs once on the blended pose; UE runs it per blend-stack player.
+     - bCompensateIKUsingFKThighRotation is not ported.
+     - Probe slide total 216.5 → 164.8 cm (stop 24.8 → 5.8, tap back
+       26.7 → 5.6, stop aimed 32.8 → 23.6). Tests 30/30, 27/27.
+     - Aimed strafe left stays at 67 cm. There the capsule is faster than
+       the clip (MM_Relaxed_Run_Start), and AGLS's clamp doesn't lengthen
+       strides.
 5. **BoyFootKeep removed** from the man. It flattened soles to the mesh bind,
    which patched (1); Foot Placement owns planted feet in AGLS.
 6. **Still not AGLS (next):**
