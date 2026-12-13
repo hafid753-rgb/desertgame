@@ -153,7 +153,7 @@ func _ready() -> void:
 	hands = l[1]
 	_fade_overlay = PoseFade.bracket(model.skel, layer, layer)
 	_fade_hands = PoseFade.bracket(model.skel, hands, hands)
-	_fade_ground = PoseFade.bracket(model.skel, model._plant, model.foot_keep)
+	_fade_ground = PoseFade.bracket(model.skel, model._plant, model._ik)
 	model.skel.skeleton_updated.connect(_on_pose)
 	_post_inertia = BoyInertia.new()
 	_post_inertia.name = "PostInertia"
@@ -919,7 +919,7 @@ func _animate(delta: float) -> void:
 		"want_yaw": _want_yaw if _want_vel.length() > 0.1 or aim_w > 0.15 else _face_yaw,
 		"aiming": aim_w > 0.15 or bool(ctl["aim"]),
 		"accel": _accel,
-		"move_params": movement.params() if state == "MOVE" else {},
+		"move_params": movement.params(),
 		"gait": movement.gait if state == "MOVE" else -1, "move_input": _cam_basis_move().limit_length(1.0) if state == "MOVE" else Vector3.ZERO,
 		"capsule_yaw": _face_yaw, "cam_yaw": AglsMovement.yaw_of(cam.flat_forward()),
 		"rotation_mode": movement.rotation_mode, "direction": movement.direction,

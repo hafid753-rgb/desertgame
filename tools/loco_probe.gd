@@ -101,6 +101,8 @@ func _ready() -> void:
 		r.visible = false
 	s.cam.yaw = h.rotation.y
 	h.model.skel.skeleton_updated.connect(_on_pose)
+	if OS.get_cmdline_user_args().has("layers"):
+		_hook_layers(h.model.skel)
 	if s.cam.has_method("set"):
 		s.cam.target = h.model
 	await get_tree().create_timer(0.5).timeout
@@ -151,6 +153,7 @@ func _ready() -> void:
 		var wa: Array = _warp[k]
 		print("WARP %-24s mean %4.1f deg  max %4.1f deg" % [k, wa[1] / wa[0], wa[2]])
 	print("searches %d, mean %d us, worst %d us" % [n_search, sum_us / maxi(n_search, 1), worst_us])
+	_print_layers()
 	get_tree().quit()
 
 
@@ -303,3 +306,70 @@ func _process(_d: float) -> void:
 	e[3] += _last_hands.y
 	e[4] = maxf(e[4], _last_hands.y)
 	_hands[_step] = e
+
+
+# --- per-layer audit (user arg "layers") -----------------------------------
+# Each modifier's change to the pose it was given: summed bone rotation
+# change per frame (deg), and its largest single-bone change, per script step.
+var _lay_prev := []
+var _lay_frame := -1
+var _lay := {}      # step -> {modifier: [frames, sum_total, max_bone_deg, bone]}
+var _lay_order := []
+
+func _hook_layers(sk: Skeleton3D) -> void:
+	for c in sk.get_children():
+		if c is SkeletonModifier3D:
+			var sc: Script = c.get_script()
+			var nm := "%s(%s)" % [c.name, sc.resource_path.get_file().get_basename() if sc else ""]
+			_lay_order.append(nm)
+			(c as SkeletonModifier3D).modification_processed.connect(_on_layer.bind(sk, nm, c))
+
+func _on_layer(sk: Skeleton3D, nm: String, m: SkeletonModifier3D) -> void:
+	var cur := []
+	for i in sk.get_bone_count():
+		cur.append(sk.get_bone_pose_rotation(i))
+	# only against an earlier modifier of the same skeleton update
+	var fr := Engine.get_process_frames()
+	var same := fr == _lay_frame
+	_lay_frame = fr
+	if same and _lay_prev.size() == cur.size() and m.active:
+		var tot := 0.0
+		var mx := 0.0
+		var mb := ""
+		for i in cur.size():
+			var d := rad_to_deg((_lay_prev[i] as Quaternion).angle_to(cur[i]))
+			tot += d
+			if d > mx:
+				mx = d
+				mb = sk.get_bone_name(i)
+		if not _lay.has(_step):
+			_lay[_step] = {}
+		var e: Array = _lay[_step].get(nm, [0, 0.0, 0.0, ""])
+		e[0] += 1
+		e[1] += tot
+		if mx > e[2]:
+			e[2] = mx
+			e[3] = mb
+		_lay[_step][nm] = e
+	_lay_prev = cur
+
+func _print_layers() -> void:
+	if _lay.is_empty():
+		return
+	var all := {}
+	for st in _lay:
+		for nm in _lay[st]:
+			var e: Array = _lay[st][nm]
+			var a: Array = all.get(nm, [0, 0.0, 0.0, "", ""])
+			a[0] += e[0]
+			a[1] += e[1]
+			if e[2] > a[2]:
+				a[2] = e[2]
+				a[3] = e[3]
+				a[4] = st
+			all[nm] = a
+	print("LAYERS (each modifier's change to its input pose)")
+	for nm in _lay_order:
+		if all.has(nm):
+			var a: Array = all[nm]
+			print("  %-52s mean %6.1f deg/frame (all bones)  max %5.1f deg on %s during '%s'" % [nm, a[1] / a[0], a[2], a[3], a[4]])

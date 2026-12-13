@@ -63,3 +63,19 @@ static func curve_at(clip: String, curve: String, frame: float) -> float:
 	var j := mini(i + 1, arr.size() - 1)
 	return lerpf(float(arr[i]), float(arr[j]), f - i)
 
+
+
+static var _ue_rest := {}
+## A bone's transform, in the imported AGLS skeleton's frames and space, when
+## the mannequin is in Unreal's own rest pose (tools/agls/bone_frames.gd).
+## The import's own rests are the rest fixer's T-pose, so data authored
+## against Unreal's rest (sockets, ik_* bones, schema rest axes) must use this.
+static func ue_rest(bone: String) -> Transform3D:
+	if _ue_rest.is_empty():
+		var path := "res://game/art/third_party/agls/bone_frames.json"
+		assert(FileAccess.file_exists(path), "run tools/agls/bone_frames.gd after --import")
+		_ue_rest = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var e: Dictionary = _ue_rest[bone]
+	var q: Array = e["rest_basis"]
+	var o: Array = e["rest_origin"]
+	return Transform3D(Basis(Quaternion(q[0], q[1], q[2], q[3])), Vector3(o[0], o[1], o[2]))

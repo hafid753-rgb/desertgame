@@ -56,7 +56,14 @@ def bone_map_block():
     s = open(UAL2).read()
     i = s.index('"nodes": {')
     j = s.index('\n}\n}', i)
-    return s[i:j + 4]
+    block = s[i:j + 4]
+    # The man (man_body.glb.import) is imported with Fix Silhouette; the
+    # clips must be too, or every bone keeps the UE mannequin's A-pose rest
+    # silhouette and plays rotated by the difference (arms ~50 deg).
+    if 'fix_silhouette' not in block:
+        k = block.rindex('\n}\n}')
+        block = block[:k] + ',\n"retarget/rest_fixer/fix_silhouette/enable": true' + block[k:]
+    return block
 
 
 def write_import(glb):
@@ -65,7 +72,7 @@ def write_import(glb):
     nodes = bone_map_block()
     if os.path.exists(p):
         t = open(p).read()
-        if 'bone_map/Hips' in t:
+        if 'bone_map/Hips' in t and 'fix_silhouette' in t:
             return
         t = re.sub(r'_subresources=\{.*?\}\n(?=gltf/)', '_subresources={\n' + nodes + '\n}\n', t, flags=re.S)
     else:

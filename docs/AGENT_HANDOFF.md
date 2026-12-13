@@ -106,6 +106,59 @@ hand-to-ledge gap 23 cm, limbs in walls 72 frames. Per-segment tables are in
   fine. The rig is rotated 180°, so a clip's root (x, y, z) is body-local
   (-x, y, -z).
 
+## 4-pre. Pipeline audit (2026-12-13): read this first
+
+The owner judged the whole pipeline "fundamentally wrong". The audit goes
+through it stage by stage against AGLS and Godot's docs, with a number for
+each stage.
+
+1. **Retarget (root fault, fixed).** Godot's retargeting docs: with
+   SkeletonProfileHumanoid, Fix Silhouette "should be enabled for A-pose
+   models". The UE mannequin is A-pose. The man's import had it and the AGLS
+   sets' imports didn't, so every clip played rotated by the A/T-pose
+   difference.
+   - `tools/audit/retarget_check.gd` (same frame on the AGLS skeleton and the
+     man) measured arms 50°, shoulders 24°, feet 33°, spine 9-15°, mean 24°.
+   - Now `tools/agls/godot_import.py` writes Fix Silhouette (threshold 1°)
+     into every AGLS `.import`, and `man_body.glb.import` uses the same
+     threshold. The mean is now 0.5° (neck 7.7°).
+   - After changing imports, run `--import`, then
+     `godot --headless --path . --script tools/agls/bone_frames.gd`.
+2. **Unreal-rest data.** The rest fixer replaces the imported rests, so
+   anything authored against Unreal's rest now uses
+   `AglsLibrary.ue_rest(bone)`: the gun socket, the ik_hand fix, and the
+   schema rest axes in `AglsPoseHistory`. It comes from `bone_frames.json`.
+   - `tools/audit/raw_vs_import.gd` checks the import against the raw glTF:
+     joints within 0.5 cm, and per-bone frame change constant (0.0° drift).
+3. **Trajectory params.** The hero passed `{}` outside MOVE, so trajectory
+   prediction raised a script error every frame (16,925 in one shooter
+   test). It now always gets the CMC params, as UE's trajectory does.
+4. **Modifier order.**
+   - Before: Foot Placement ran before the rifle layering, and the ground
+     fade bracket enclosed the overlay, so crawling (ground alpha 0)
+     discarded the overlay.
+   - Now `AglsMan.finish_stack()` sets AGLS's order in one place:
+     blend stack → Orientation Warping → inertia → overlay → Foot Placement
+     + leg IK → hand goals → post-inertia → VB grip → ContactIK.
+     `tools/audit/stack_dump.tscn` prints it.
+5. **BoyFootKeep removed** from the man. It flattened soles to the mesh bind,
+   which patched (1); Foot Placement owns planted feet in AGLS.
+6. **Still not AGLS (next):**
+   - **Overlay pose frames.** `F_RELAXED 0 / READY 2 / AIM 4 / crouched 6-8`
+     are guesses. The overlay graph (`ALS_OverlayState_Rifle`, states Rifle
+     Relaxed / Ready / Aiming) samples explicit frames 0, 9, 10, 13, 16, 17,
+     19, 20, 21 and 22 of the 26-frame poses clip. Which node feeds which
+     stance needs the graph pin wiring decoded.
+   - **ContactIK.** Invented. AGLS has `ALS_IK_Control_Crawl`,
+     `ALS_CrawlingFullBodyIK` and the climbing layer `DLC_V3_Climbing` for
+     that job.
+   - **PostInertia and PoseFade.** Invented. UE requests inertialization on
+     its blend nodes.
+   - **RifleHands.** Re-measure now that (1) is fixed; its arm scaling may
+     be unnecessary.
+   - **Per-layer pose change.** `tools/loco_probe.tscn -- script=stance
+     layers` prints each modifier's pose change.
+
 ## 4. Architecture (what exists)
 
 **Character: `game/shooter/agls_man.gd` (`AglsMan extends BoyModel`).**

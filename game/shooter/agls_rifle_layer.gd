@@ -838,8 +838,8 @@ func _clip_global(clip: String, bone: String, t: float, cache: Dictionary) -> Tr
 
 
 ## ik_hand_r / ik_hand_l of one clip pose, relative to UpperChest, turned
-## into the profile hands' axes (the ik bones keep Unreal's: at rest they
-## coincide with hand_r / hand_l, so the fix is their rest difference).
+## into the profile hands' axes (at Unreal's rest the ik bones coincide with
+## hand_r / hand_l, so the fix is their difference there).
 func _ik_of(clip: String, t: float) -> Dictionary:
 	var c := {}
 	var uc := _clip_global(clip, "UpperChest", t, c).orthonormalized().affine_inverse()
@@ -854,10 +854,9 @@ func _ik_of(clip: String, t: float) -> Dictionary:
 static var _fix := {}
 static func _axis_fix() -> Dictionary:
 	if _fix.is_empty():
-		var gs: Skeleton3D = _ghost()["sk"]
 		for side in [["r", "ik_hand_r", "RightHand"], ["l", "ik_hand_l", "LeftHand"]]:
-			var ik := gs.get_bone_global_rest(gs.find_bone(side[1]))
-			var hand := gs.get_bone_global_rest(gs.find_bone(side[2]))
+			var ik := AglsLibrary.ue_rest(side[1])
+			var hand := AglsLibrary.ue_rest(side[2])
 			_fix[side[0]] = Transform3D(ik.basis.inverse() * hand.basis, Vector3.ZERO)
 	return _fix
 
@@ -889,7 +888,7 @@ func ik_targets() -> Dictionary:
 
 ## hand_RifleSocket (AGLS skeleton) expressed relative to the profile's
 ## RightHand: from the mannequin's socket (sockets.json, mannequin space) and
-## the retargeted mannequin skeleton's RightHand rest.
+## the mannequin's RightHand at Unreal's rest, in the imported frames.
 static var _socket_cache := {}
 static func socket_relative(name: String = "hand_RifleSocket") -> Transform3D:
 	if _socket_cache.has(name):
@@ -899,11 +898,7 @@ static func socket_relative(name: String = "hand_RifleSocket") -> Transform3D:
 	# row-major 4x4 (glTF/mannequin space)
 	var b := Basis(Vector3(m[0], m[4], m[8]), Vector3(m[1], m[5], m[9]), Vector3(m[2], m[6], m[10]))
 	var g := Transform3D(b, Vector3(m[3], m[7], m[11]))
-	var src := (load(AglsLibrary.SETS["agls_rifle"]) as PackedScene).instantiate()
-	var sk := src.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
-	var hand := sk.get_bone_global_rest(sk.find_bone("RightHand"))
-	var rel := hand.affine_inverse() * g
-	src.free()
+	var rel := AglsLibrary.ue_rest("RightHand").affine_inverse() * g
 	_socket_cache[name] = rel
 	return rel
 
@@ -915,8 +910,10 @@ static func equip(model: BoyModel, weapon: Node3D) -> Array:
 	AglsLibrary.attach(model)
 	var overlay := AglsRifleLayer.new()
 	overlay.phase = Phase.OVERLAY
+	overlay.name = "RifleOverlay"
 	var hands := AglsRifleLayer.new()
 	hands.phase = Phase.HANDS
+	hands.name = "RifleHands"
 	hands.socket = socket_relative()
 	hands.source = overlay
 	for r in [overlay, hands]:

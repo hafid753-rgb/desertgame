@@ -35,7 +35,7 @@ func update(dt: float, sk: Skeleton3D, to_body: Transform3D) -> Dictionary:
 		_prev[ue] = g.origin
 		if rest.has(ue):
 			if not _local_axes.has(ue):
-				var r := (to_body.basis * sk.get_bone_global_rest(bi).basis).orthonormalized()
+				var r := (to_body.basis * AglsLibrary.ue_rest(MAP[ue]).basis).orthonormalized()
 				var la := []
 				for a in rest[ue]:
 					la.append(r.inverse() * Vector3(a[0], a[1], a[2]))

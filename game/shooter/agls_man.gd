@@ -140,25 +140,68 @@ func build(_data: Dictionary = {}) -> void:
 			fp.active = false
 			_plant.queue_free()
 			_plant = fp
-			foot_keep.plant = fp
 	if not OS.get_cmdline_user_args().has("warp=off"):
 		warp = AglsOrientationWarp.new()
 		warp.name = "OrientationWarp"
 		skel.add_child(warp)
 		skel.move_child(warp, 1)
+	# BoyFootKeep (the boy's sole flattening) is not AGLS: Foot Placement
+	# aligns the planted feet; the keep only patched the old A-pose retarget.
+	if foot_keep:
+		skel.remove_child(foot_keep)
+		foot_keep.free()
+		foot_keep = null
 	contact = AglsContactIK.new()
 	contact.name = "ContactIK"
 	skel.add_child(contact)
 	_play(IDLE, 0.0)
 
 
-## Puts the IK correction layer back at the end of the stack (after the
-## owner's own layers: rifle, post-inertia).
+## Orders the skeleton's modifiers as AGLS's AnimBP evaluates its nodes
+## (rewrite spec §2): base pose (blend stack + montage slot) -> Orientation
+## Warping -> dead blending -> ALS layering (rifle overlay, aim) -> IK layer
+## (Foot Placement, leg IK) -> hand IK (retarget hand goals, VB grip). Each
+## optional fade pair stays around its own group only. Called once the owner
+## has added its layers (rifle, fades, post-inertia).
 func finish_stack() -> void:
+	var by_phase := {}
 	for c in skel.get_children():
-		if c is AglsRifleLayer and (c as AglsRifleLayer).phase == AglsRifleLayer.Phase.GRIP:
-			skel.move_child(c, -1)
-	skel.move_child(contact, -1)
+		if c is AglsRifleLayer:
+			by_phase[(c as AglsRifleLayer).phase] = c
+	var post: Node = skel.get_node_or_null("PostInertia")
+	var order := []
+	for n in [stack, warp, inertia]:
+		if n:
+			order.append(n)
+	order += _faded([by_phase.get(AglsRifleLayer.Phase.OVERLAY)])
+	order += _faded([_plant, _ik])
+	order += _faded([by_phase.get(AglsRifleLayer.Phase.HANDS)])
+	for n in [post, by_phase.get(AglsRifleLayer.Phase.GRIP), contact]:
+		if n:
+			order.append(n)
+	var others := []
+	for c in skel.get_children():
+		if c is SkeletonModifier3D and not order.has(c) and not c.is_queued_for_deletion():
+			others.append(c)
+	assert(others.is_empty(), "modifier outside AGLS's order: %s" % [others])
+	for i in order.size():
+		skel.move_child(order[i], i)
+
+
+## [snapshot, group..., blend] for a group bracketed by PoseFade.bracket.
+func _faded(group: Array) -> Array:
+	group = group.filter(func(n): return n != null)
+	if group.is_empty():
+		return []
+	var snap: PoseFade = null
+	var blend: PoseFade = null
+	for c in skel.get_children():
+		if c is PoseFade and (c as PoseFade).mode == PoseFade.Mode.SNAPSHOT and c.name == "FadeSnap_" + group[0].name:
+			snap = c
+	for c in skel.get_children():
+		if c is PoseFade and snap and (c as PoseFade).partner == snap:
+			blend = c
+	return ([snap] if snap else []) + group + ([blend] if blend else [])
 
 
 ## The IK correction layer's inputs for this frame.
@@ -279,7 +322,6 @@ func animate(delta: float, info: Dictionary) -> void:
 		_plant.stride = 1.0
 		_plant.stride_dir = Vector3.ZERO
 		_ik.active = grounded
-		foot_keep.active = grounded
 	_flash = maxf(0.0, _flash - delta * 6.0)
 	for m in _flash_mats:
 		m.emission = _flash_color * _flash * 0.6
