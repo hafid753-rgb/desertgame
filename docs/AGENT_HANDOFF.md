@@ -267,6 +267,14 @@ each stage.
             MoveDirectionWithStride_X mixes the idle sequence with
             left/right sequence players.
           - A BlendListByBool (0.3 / 0.22 s) picks between those two paths.
+          - Inputs, from the AGLS climbing component Blueprint
+            (`BP_DynamicClimbingComponent_v2::StartMoveLeft/Right`):
+            MovementDirectionWithStride, AnimNormalizedFrameTime, and the
+            capsule's TInterpTo speed (input axis, curve
+            `CMC-MovingOffsetScale`, narrow-floor factor). Decompiled with
+            kismet.py into `docs/agls_graphs/climb_StartMoveLeftRight.txt`.
+            Port that function as written, in place of the current
+            `shimmy_v` easing.
        3. Replace the per-move clip pick with the blend-space sample, state
           by state, each checked with climb_test and a still.
    - **ContactIK.** Invented. AGLS has `ALS_IK_Control_Crawl`,
