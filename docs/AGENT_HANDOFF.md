@@ -144,6 +144,31 @@ each stage.
 5. **BoyFootKeep removed** from the man. It flattened soles to the mesh bind,
    which patched (1); Foot Placement owns planted feet in AGLS.
 6. **Still not AGLS (next):**
+   - **Overlay graph, now decoded** (`tools/agls/study/pins.py` reads the
+     EdGraph pins, `node_settings.py` reads each node's settings; the output
+     is in `docs/agls_graphs/`). Port it node for node. The remaining
+     overlay work is **Rifle Ready**:
+     - Outer blend: crawl (curve `BasePose_Crawl`) between B and A below.
+     - B (crawl): a blend by curve `MoveData_Speed` between the crawl poses
+       at frame 2 (still) and frame 3 (moving).
+     - A (stand and crouch): MultiWayBlend(BasePoseN, BasePoseCLF), plus
+       `ALS_N_SecondaryMotion` × `SecondaryMotionMaskC`.
+       - N: a blend by curve `Weight_Gait` between @0.08 s (walk) and
+         @0.11 s (run). Cover variants are frames 19/20.
+       - CLF: @0.24 s.
+     - **Rifle Relaxed**: the outer crawl blend is the same.
+       - Crawl: a blend by curve `MoveData_Speed` between t0 and @0.04 s.
+       - Not crawling: a blend by `Weight_InAir` between the part below
+         and @0.31 s (in air).
+       - Below that: a blend by `GetBasePoseCLF` between the gait part and
+         @0.21 s (crouch).
+       - Gait part, by `Weight_Gait`:
+         - 0 → t0 (cover → f16 + cover-idle additive; flashlight → f21)
+         - 1 → @0.04 s (flashlight f22)
+         - 2 → f9 + `Run_F_Arms` mesh-space additive × VelocityBlend.F (to 0.4)
+         - 3 → f10 + sprint arms × 0.22
+     - **Rifle Aiming / Sniper Aim Crawl**: decoded in the same folder, not
+       ported yet.
    - **Overlay pose frames.** `F_RELAXED 0 / READY 2 / AIM 4 / crouched 6-8`
      are guesses. The overlay graph (`ALS_OverlayState_Rifle`, states Rifle
      Relaxed / Ready / Aiming) samples explicit frames 0, 9, 10, 13, 16, 17,

@@ -1,0 +1,105 @@
+# ALS_OverlayState_Rifle / Rifle Ready (decoded by tools/agls/study/pins.py + np2)
+## AnimGraphNode_ApplyAdditive_2 AnimGraphNode_ApplyAdditive 
+   in  Base                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_MultiWayBlend_1.Pose
+   in  Additive               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_SequencePlayer_3.Pose
+   in  Alpha                  =1.000000 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_17.A
+## AnimGraphNode_MultiWayBlend_1 AnimGraphNode_MultiWayBlend 
+   in  Poses_0                <- AnimGraphNode_TwoWayBlend_1.Pose
+   in  Poses_1                <- AnimGraphNode_SequenceEvaluator_3.Pose
+   in  DesiredAlphas_0        =0.0 
+   in  DesiredAlphas_1        =0.0 
+   out Pose                   -> AnimGraphNode_ApplyAdditive_2.Base
+## AnimGraphNode_SequenceEvaluator_0 AnimGraphNode_SequenceEvaluator 
+   in  Sequence               
+   in  ExplicitFrame          =3 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_9.B
+## AnimGraphNode_SequenceEvaluator_1 AnimGraphNode_SequenceEvaluator 
+   in  Sequence               
+   in  ExplicitFrame          =2 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_9.A
+## AnimGraphNode_SequenceEvaluator_2 AnimGraphNode_SequenceEvaluator 
+   in  Sequence               
+   in  ExplicitTime           =0.110000 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_2.A
+## AnimGraphNode_SequenceEvaluator_3 AnimGraphNode_SequenceEvaluator 
+   in  Sequence               
+   in  ExplicitTime           =0.240000 
+   out Pose                   -> AnimGraphNode_MultiWayBlend_1.Poses_1
+## AnimGraphNode_SequenceEvaluator_4 AnimGraphNode_SequenceEvaluator 
+   in  Sequence               
+   out Pose                   -> AnimGraphNode_TwoWayBlend_2.B
+## AnimGraphNode_SequenceEvaluator_6 AnimGraphNode_SequenceEvaluator 
+   in  Sequence               
+   in  ExplicitTime           =0.080000 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_3.A
+## AnimGraphNode_SequenceEvaluator_7 AnimGraphNode_SequenceEvaluator 
+   in  Sequence               
+   out Pose                   -> AnimGraphNode_TwoWayBlend_3.B
+## AnimGraphNode_SequencePlayer_3 AnimGraphNode_SequencePlayer 
+   out Pose                   -> AnimGraphNode_ApplyAdditive_2.Additive
+## AnimGraphNode_StateResult_0 AnimGraphNode_StateResult 
+   in  Result                 =(LinkID=-1,SourceLinkID=-1) <- JWAN_ModifyLayeringGraph_0.Pose
+## AnimGraphNode_TwoWayBlend_1 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_3.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_2.Pose
+   in  AlphaCurveName         =Weight_Gait 
+   out Pose                   -> AnimGraphNode_MultiWayBlend_1.Poses_0
+## AnimGraphNode_TwoWayBlend_17 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ApplyAdditive_2.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_9.Pose
+   out Pose                   -> JWAN_ModifyLayeringGraph_5.SourcePose
+## AnimGraphNode_TwoWayBlend_2 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_SequenceEvaluator_2.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_SequenceEvaluator_4.Pose
+   in  Alpha                  =0.000000 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_1.B
+## AnimGraphNode_TwoWayBlend_3 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_SequenceEvaluator_6.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_SequenceEvaluator_7.Pose
+   in  Alpha                  =0.000000 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_1.A
+## AnimGraphNode_TwoWayBlend_9 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_SequenceEvaluator_1.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_SequenceEvaluator_0.Pose
+   out Pose                   -> AnimGraphNode_TwoWayBlend_17.B
+## JWAN_ModifyLayeringGraph_0 JWAN_ModifyLayeringGraph 
+   in  SourcePose             =(LinkID=-1,SourceLinkID=-1) <- JWAN_ModifyLayeringGraph_1.Pose
+   in  AlphaCurveName         =BasePose_Cover 
+   out Pose                   -> AnimGraphNode_StateResult_0.Result
+## JWAN_ModifyLayeringGraph_1 JWAN_ModifyLayeringGraph 
+   in  SourcePose             =(LinkID=-1,SourceLinkID=-1) <- JWAN_ModifyLayeringGraph_5.Pose
+   in  AlphaCurveName         =BasePose_Ladder 
+   out Pose                   -> JWAN_ModifyLayeringGraph_0.SourcePose
+## JWAN_ModifyLayeringGraph_5 JWAN_ModifyLayeringGraph 
+   in  SourcePose             =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_17.Pose
+   in  AlphaCurveName         =BasePose_CMC_Climbing 
+   out Pose                   -> JWAN_ModifyLayeringGraph_1.SourcePose
+
+## node settings
+ApplyAdditive_2 Node {"AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaScaleBiasClamp": {"bMapRange": true, "bInterpResult": true, "OutRange": {"Min": 0.35, "Max": 0.0}, "InterpSpeedIncreasing": 5.0, "InterpSpeedDecreasing": 5.0}}
+MultiWayBlend_1 Node {"Poses": [{"LinkID": -1, "SourceLinkID": -1}, {"LinkID": -1, "SourceLinkID": -1}], "DesiredAlphas": [0.0, 0.0]}
+SequenceEvaluator_0 Node {"ExplicitTime": 0.04, "bUseExplicitFrame": true}
+SequenceEvaluator_1 Node {"bUseExplicitFrame": true}
+SequenceEvaluator_4 Node {"ExplicitTime": 0.08, "bUseExplicitFrame": true, "ExplicitFrame": 20}
+SequenceEvaluator_7 Node {"ExplicitTime": 0.08, "bUseExplicitFrame": true, "ExplicitFrame": 19}
+SequencePlayer_3 Node {"GroupName": "SecondaryMotion", "Method": "EAnimSyncMethod::SyncGroup", "Sequence": "obj:ALS_N_SecondaryMotion"}
+TwoWayBlend_1 BlendNode {"AlphaInputType": "EAnimAlphaInputType::Curve", "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaScaleBiasClamp": {"bClampResult": true}}
+TwoWayBlend_17 BlendNode {"AlphaInputType": "EAnimAlphaInputType::Curve", "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaCurveName": "BasePose_Crawl"}
+TwoWayBlend_2 BlendNode {"AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaScaleBiasClamp": {"bMapRange": true, "OutRange": {"Max": 0.7}}}
+TwoWayBlend_3 BlendNode {"AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaScaleBiasClamp": {"bMapRange": true, "OutRange": {"Max": 0.7}}}
+TwoWayBlend_9 BlendNode {"AlphaInputType": "EAnimAlphaInputType::Curve", "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaCurveName": "MoveData_Speed", "AlphaScaleBiasClamp": {"bMapRange": true, "bClampResult": true, "bInterpResult": true, "InRange": {"Min": 10.0
+
+## property-access bindings
+Rifle Ready AnimGraphNode_ApplyAdditive_2 Alpha = ['GetMainAnimInst', 'SecondaryMotionMaskC'] 
+Rifle Ready AnimGraphNode_MultiWayBlend_1 DesiredAlphas_0 = ['GetBasePoseN'] 
+Rifle Ready AnimGraphNode_MultiWayBlend_1 DesiredAlphas_1 = ['GetBasePoseCLF'] 
+Rifle Ready AnimGraphNode_SequenceEvaluator_0 Sequence = ['RifleOverlayPosesCrawl'] 
+Rifle Ready AnimGraphNode_SequenceEvaluator_1 Sequence = ['RifleOverlayPosesCrawl'] 
+Rifle Ready AnimGraphNode_SequenceEvaluator_2 Sequence = ['RifleOverlayPoses'] 
+Rifle Ready AnimGraphNode_SequenceEvaluator_3 Sequence = ['RifleOverlayPoses'] 
+Rifle Ready AnimGraphNode_SequenceEvaluator_4 Sequence = ['RifleOverlayPoses'] 
+Rifle Ready AnimGraphNode_SequenceEvaluator_6 Sequence = ['RifleOverlayPoses'] 
+Rifle Ready AnimGraphNode_SequenceEvaluator_7 Sequence = ['RifleOverlayPoses'] 
+Rifle Ready AnimGraphNode_TwoWayBlend_2 Alpha = ['GetMainAnimInst', 'BlendOverlayWithCoverModeC'] 
+Rifle Ready AnimGraphNode_TwoWayBlend_3 Alpha = ['GetMainAnimInst', 'BlendOverlayWithCoverModeC'] 
