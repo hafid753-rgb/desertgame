@@ -424,8 +424,21 @@ each stage.
                 pins 0.00 cm, worst bone-length change 0.54 cm (not fully
                 converged in 10 iterations).
               - Not used yet. It is fed by TransitionHandIK_L/R in the
-                climbing JumpNextLedge states; their computation is still to
-                decode.
+                climbing JumpNextLedge states.
+              - Their computation is decoded (DLC_V3_Climbing EventGraph,
+                UpdateHandsIK). For each side, TransitionHandIK_X =
+                ConvertToComponentSpace(ConvertLedgeTransformToHandIK(
+                LocalToWorld(TargetTransitionHandsIK_X,
+                TargetTransitionHandsIK_Component), UpOffset =
+                HandsConstOffsetZ, ForwardOffset = -4 (L) or
+                HandRightOffsetF (R, -3))).
+                - The targets are the next ledge's hand points, set by the
+                  climbing component.
+                - The rotation also drives ModifyBone nodes.
+              - Still to read before wiring it in: the macro bodies
+                (ConvertLedgeTransformToHandIK), the HandsConstOffsetZ
+                value, and where the component sets
+                TargetTransitionHandsIK_*.
           - Built and kept (inactive until a state sets sources):
             `AglsClipMix`, a weighted clip pose after the blend stack in
             `AglsMan.finish_stack`.
