@@ -141,6 +141,16 @@ each stage.
      blend stack → Orientation Warping → inertia → overlay → Foot Placement
      + leg IK → hand goals → post-inertia → VB grip → ContactIK.
      `tools/audit/stack_dump.tscn` prints it.
+4b. **Crawl base pose was never in the data.** `MM_Crawling_BasePoses` was
+   listed under the overlay folder's glob in `tools/agls/build.py`, but the
+   file lives in `AnimsMM/Crawling/`. So crawling layered against the rest
+   pose. The old order hid this, because the ground fade threw the overlay
+   away while crawling.
+   - Probe (`loco_probe -- script=stance layers posture`), while crawling,
+     after the overlay: feet were 20 cm above the hips and the head 47 cm
+     below. Now feet 0.3 cm and head +7 cm (blend stack alone: -0.2 / -0.4).
+   - AGLS (`AGLS_PlayerAnimBP` BasePosesData): crawl base pose frame 0 by
+     curve `UnmaskCrawlBasePose`, which the AK crawl poses carry at 1.
 5. **BoyFootKeep removed** from the man. It flattened soles to the mesh bind,
    which patched (1); Foot Placement owns planted feet in AGLS.
 6. **Still not AGLS (next):**
