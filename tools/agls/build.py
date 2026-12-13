@@ -57,7 +57,7 @@ SETS = {
     # Dynamic ledge climbing (DLC_V3_Climbing's sequences; its blendspaces are
     # rebuilt in GDScript from these) and the ground/jump/fall-to-ledge entries
     'agls_climb': [p for p in pick('Animations/Climbing_System/Climbing_V3/**/*.uasset',
-            exclude=('_Montage', '_M.uasset', 'Blend', 'Zipline', 'NarrowFloor', 'Stride', 'Velocity_Offset', 'Pistol1H'))]
+            exclude=('_Montage', '_M.uasset', 'Blend', 'Zipline', 'NarrowFloor', 'Velocity_Offset', 'Pistol1H'))]
         + pick('AnimsMM/Traversal/LedgeHold/MM_Climb_*.uasset'),
     # Traversal actions (Cpp_TraversalActionComponent): hurdle, vault, mantle, climb
     # Base locomotion: ALS V4's directional walk/run/sprint set and in-air
