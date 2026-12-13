@@ -411,6 +411,21 @@ each stage.
               - Root Pelvis; no BoneSettings, no ExcludedBones.
             - The effector targets come from the rig's Get Transform nodes
               via links. Decode the link paths next.
+            - **Solver built: `AglsPBIK`** (game/agls/anim/agls_pbik.gd).
+              - An algorithm port of PBIK's structure, not Epic's code:
+                bodies per bone from root to effectors, mass from bone
+                length, root pre-pull by the mean effector delta, effector
+                pins, joint constraints as mass-weighted position-based
+                distance constraints with OverRelaxation, rotations as the
+                swing onto the solved direction, effector goal rotation.
+              - `tools/audit/pbik_check.gd`, on the man with the
+                CMC_HandsIK_Global set-up (right hand 15 cm away; Hips, left
+                hand and left foot pinned; 10 iterations): reach 0.00 cm,
+                pins 0.00 cm, worst bone-length change 0.54 cm (not fully
+                converged in 10 iterations).
+              - Not used yet. It is fed by TransitionHandIK_L/R in the
+                climbing JumpNextLedge states; their computation is still to
+                decode.
           - Built and kept (inactive until a state sets sources):
             `AglsClipMix`, a weighted clip pose after the blend stack in
             `AglsMan.finish_stack`.
