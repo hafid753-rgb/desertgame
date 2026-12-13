@@ -22,6 +22,7 @@ def tags(p,d,o,end):
 def val(p,d,t):
     ty=t['type']; s=t['start']
     if ty=='FloatProperty': return round(struct.unpack_from('<f',d,s)[0],3)
+    if ty=='StrProperty': return Reader(d,s).fstring()
     if ty=='IntProperty': return struct.unpack_from('<i',d,s)[0]
     if ty=='BoolProperty': return bool(t['extra'])
     if ty in('NameProperty','EnumProperty') or (ty=='ByteProperty' and t['size']==8): return fn(p,d,s)[0]
@@ -29,7 +30,10 @@ def val(p,d,t):
         i=struct.unpack_from('<i',d,s)[0]
         try: return p.obj_name(i)
         except Exception: return i
-    if ty=='StructProperty' and t['extra'] in ('Guid','LinearColor','Color','Vector','Rotator','Quat','Vector2D','FrameNumber','DateTime','Timespan'):
+    if ty=='StructProperty' and t['extra'] in ('Vector','Rotator'):
+        f='<3d' if t['size']==24 else '<3f'
+        return tuple(round(x,3) for x in struct.unpack_from(f,d,s))
+    if ty=='StructProperty' and t['extra'] in ('Guid','LinearColor','Color','Quat','Vector2D','FrameNumber','DateTime','Timespan'):
         return t['extra']
     if ty=='StructProperty':
         sub,_=tags(p,d,s,s+t['size'])

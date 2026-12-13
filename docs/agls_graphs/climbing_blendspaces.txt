@@ -1,0 +1,166 @@
+# Blend spaces used by DLC_V3_Climbing (tools/agls/study/blendspace.py)
+# CMC_Climb_DirectionBlend_LH.uasset (legacy format)
+  SampleData [{'Animation': 'CMC_Climb_Stride_1Frame', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Direction_LH_L', 'SampleValue': (-1.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Direction_LH_LD', 'SampleValue': (-1.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Direction_LH_LU', 'SampleValue': (-1.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Direction_LH_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}]
+  BlendParameters {'DisplayName': 'Left(-1,0)', 'Min': -1.0, 'Max': 0.0}
+  BlendParameters {'DisplayName': 'Down/Up(-1,1)', 'Min': -1.0, 'Max': 1.0}
+# CMC_Climb_DirectionBlend_RH.uasset (legacy format)
+  SampleData [{'Animation': 'CMC_Climb_Direction_RH_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Direction_RH_RD', 'SampleValue': (1.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Direction_RH_RU', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Stride_1Frame', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Direction_RH_D', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Direction_RH_R', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}]
+  BlendParameters {'DisplayName': 'Right(0,1)', 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Down/Up(-1,1)', 'Min': -1.0, 'Max': 1.0}
+# CMC_Climb_FH_JumpNextLibrary.uasset (legacy format)
+  AnimLength 2.667
+  SampleData [{'Animation': 'CMC_Climb_FH_JumpNextForward_01', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Left/Right', 'Min': -1.0, 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Up/Down', 'Min': -1.0, 'Max': 1.0}
+# CMC_Climb_FH_JumpToBeamLibrary.uasset BlendSpace1D
+  axes: [{"DisplayName": "AnimType", "Min": -1.0, "Max": 1.0}]
+   obj:CMC_Climb_FH_JumpToStartSwing_01 (-1.0, 0.0, 0.0) rate 1.0
+   obj:CMC_Climb_FH_JumpToStartSwing_02 (1.0, 0.0, 0.0) rate 1.0
+   obj:CMC_Climb_FH_JumpToStartSwing_03 (0.0, 0.0, 0.0) rate 1.0
+# CMC_Climb_Jump_Back.uasset BlendSpace1D
+  axes: [{"DisplayName": "Type", "Max": 1.0}]
+   obj:CMC_Leap_Back_01 (0.0, 0.0, 0.0) rate 1.0
+   obj:CMC_Leap_Back_02 (0.25, 0.0, 0.0) rate 1.0
+   obj:CMC_Leap_Back_03 (0.5, 0.0, 0.0) rate 1.0
+   obj:CMC_Leap_Back_04 (0.75, 0.0, 0.0) rate 1.0
+# CMC_Climb_Leap_Short_L.uasset BlendSpace
+  axes: [{"DisplayName": "Stride", "Min": -1.0, "Max": 0.0}, {"DisplayName": "Down/Up", "Min": -1.0, "Max": 1.0}]
+   obj:CMC_Climb_Short_Leap_Move_LU (0.0, 1.0, 0.0) rate 1.0
+   obj:CMC_Climb_Short_Leap_Move_LD (-1.0, -1.0, 0.0) rate 1.0
+   obj:CMC_Climb_Short_Leap_Move_L (-1.0, 0.0, 0.0) rate 1.0
+   obj:CMC_Climb_Stride_30Frames_Curves (0.0, 0.0, 0.0) rate 1.0
+   obj:CMC_Climb_Short_Leap_Move_LU (-1.0, 1.0, 0.0) rate 1.0
+   obj:CMC_Shimmy_Short_LH_D (0.0, -1.0, 0.0) rate 1.0
+# CMC_Climb_Leap_Short_R.uasset (legacy format)
+  AnimLength 1.167
+  bInterpolateUsingGrid True
+  SampleData [{'Animation': 'CMC_Shimmy_Short_RH_D', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Stride_30Frames_Curves', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Short_Leap_Move_RU', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Short_Leap_Move_RD', 'SampleValue': (1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Short_Leap_Move_R', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Short_Leap_Move_RU', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_Climb_PrepareToClimbAnims.uasset BlendSpace
+  axes: [{"DisplayName": "LeftRight", "Max": 1.0}, {"DisplayName": "UpDown", "Max": 1.0}]
+   obj:CMC_Climb_Transition_Fall_To_Climb_01 (0.0, 1.0, 0.0) rate 1.0
+   obj:CMC_Climb_Transition_Fall_To_Climb_02 (0.25, 1.0, 0.0) rate 1.0
+   obj:CMC_Climb_Transition_Fall_To_Climb_03 (0.5, 1.0, 0.0) rate 1.0
+   obj:CMC_Climb_Transition_Fall_To_Climb_04 (0.75, 1.0, 0.0) rate 1.0
+   obj:CMC_Climb_Transition_Fall_To_Climb_05 (1.0, 1.0, 0.0) rate 1.0
+   obj:CMC_Climb_Transition_Swim_To_Climb_01 (0.25, 0.0, 0.0) rate 1.0
+   obj:CMC_Climb_Stride_30Frames_NoCurves (0.0, 0.0, 0.0) rate 1.0
+   obj:CMC_Climb_Stride_30Frames_NoCurves (0.5, 0.0, 0.0) rate 1.0
+   obj:CMC_Climb_Drop_To_Ledge_01 (1.0, 0.0, 0.0) rate 1.0
+# CMC_Climb_Shimmy_Long_FH_LUD.uasset (legacy format)
+  SampleData [{'Animation': 'CMC_Shimmy_Long_FH_LH_D', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_FH_LH_LD', 'SampleValue': (-1.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_FH_LH_L', 'SampleValue': (-1.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Stride_40Frames_FH', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_FH_LH_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_FH_LH_UL', 'SampleValue': (-1.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}]
+  BlendParameters {'DisplayName': 'Stride', 'Min': -1.0, 'Max': 0.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_Climb_Shimmy_Long_FH_RUD.uasset (legacy format)
+  SampleData [{'Animation': 'CMC_Shimmy_Long_FH_LH_D', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Stride_40Frames_FH', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_FH_LH_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_FH_RH_RD', 'SampleValue': (1.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_RH_R', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_FH_RH_UR', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}]
+  BlendParameters {'DisplayName': 'Stride', 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_Climb_Shimmy_Long_LUD.uasset (legacy format)
+  SampleData [{'Animation': 'CMC_Shimmy_Long_LH_D', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_LH_LD', 'SampleValue': (-1.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_LH_L', 'SampleValue': (-1.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Stride_30Frames', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_LH_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Long_LH_UL', 'SampleValue': (-1.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}]
+  BlendParameters {'DisplayName': 'Stride', 'Min': -1.0, 'Max': 0.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_Climb_Shimmy_Long_RUD_V2.uasset BlendSpace
+  axes: [{"DisplayName": "Stride", "Max": 1.0}, {"DisplayName": "Down/Up", "Min": -1.0, "Max": 1.0}]
+   obj:CMC_Shimmy_Long_RH_D (0.0, -1.0, 0.0) rate 1.0
+   obj:CMC_Climb_Stride_30Frames (0.0, 0.0, 0.0) rate 1.0
+   obj:CMC_Shimmy_Long_RH_U (0.0, 1.0, 0.0) rate 1.0
+   obj:CMC_Shimmy_Long_RH_RD (1.0, -1.0, 0.0) rate 1.0
+   obj:CMC_Shimmy_Long_RH_R (1.0, 0.0, 0.0) rate 1.0
+   obj:CMC_Shimmy_Long_RH_UR (1.0, 1.0, 0.0) rate 1.0
+# CMC_Climb_Shimmy_Short_LUD.uasset (legacy format)
+  SampleData [{'Animation': 'CMC_Shimmy_Short_LH_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Short_LH_DL', 'SampleValue': (-1.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Short_LH_L', 'SampleValue': (-1.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Short_LH_D', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Short_LH_UL', 'SampleValue': (-1.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}]
+  BlendParameters {'DisplayName': 'Stride', 'Min': -1.0, 'Max': 0.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_Climb_Shimmy_Short_RUD.uasset (legacy format)
+  SampleData [{'Animation': 'CMC_Shimmy_Short_RH_UR', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Short_RH_D', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Short_RH_R', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Short_RH_DR', 'SampleValue': (1.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Shimmy_Short_RH_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}]
+  BlendParameters {'DisplayName': 'Stride', 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_Climb_Short_MoveCycle_L.uasset (legacy format)
+  AnimLength 2.233
+  bInterpolateUsingGrid True
+  SampleData [{'Animation': 'CMC_Climb_Stride_50Frames', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_MoveCycle_LH_LD', 'SampleValue': (-1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_MoveCycle_LH_L', 'SampleValue': (-1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Stride_50Frames', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_MoveCycle_LH_LU', 'SampleValue': (-1.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Stride_50Frames', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Min': -1.0, 'Max': 0.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_Climb_Short_MoveCycle_R.uasset (legacy format)
+  AnimLength 2.233
+  bInterpolateUsingGrid True
+  SampleData [{'Animation': 'CMC_Climb_Stride_50Frames', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Stride_50Frames', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Stride_50Frames', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_MoveCycle_RH_RD', 'SampleValue': (1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_MoveCycle_RH_R', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_MoveCycle_RH_RU', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_Climb_TurnSide180.uasset (legacy format)
+  AnimLength 1.0
+  bInterpolateUsingGrid True
+  SampleData [{'Animation': 'CMC_Climb_Turn180_FreeHang', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Turn180_FreeHang', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Type', 'Max': 1.0}
+# CMC_Corner_Animations.uasset (legacy format)
+  AnimLength 1.667
+  bInterpolateUsingGrid True
+  SampleData [{'Animation': 'CMC_Climb_Corner_Outer_L2', 'SampleValue': (-1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Corner_Outer_R', 'SampleValue': (1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Stride_50Frames', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Corner_Inner_R', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Corner_Inner_L', 'SampleValue': (-1.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Stride_50Frames', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Direction', 'Min': -1.0, 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Outer/Inner', 'Min': -1.0, 'Max': 1.0}
+# CMC_Corner_FH_Animations.uasset (legacy format)
+  SampleData [{'Animation': 'CMC_Climb_Corner_Outer_L_FH', 'SampleValue': (-1.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Corner_Outer_R_FH', 'SampleValue': (1.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Stride_40Frames_FH', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Corner_Inner_R', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Corner_Inner_L', 'SampleValue': (-1.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}, {'Animation': 'CMC_Climb_Stride_40Frames_FH', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0, 'bSnapToGrid': True}]
+  BlendParameters {'DisplayName': 'Direction', 'Min': -1.0, 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Outer/Inner', 'Min': -1.0, 'Max': 1.0}
+# CMC_NarrowFloor_FinishAnimsBlend.uasset (legacy format)
+  AnimLength 1.0
+  SampleData [{'Animation': 'CMC_NarrowFloor_Stand_To_Hang_01', 'SampleValue': (-1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_Stand_To_Hang_01', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_Stand_To_Hang_01', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'AnimType', 'Min': -1.0, 'Max': 1.0, 'bSnapToGrid': True}
+# CMC_NarrowFloor_JumpsStart_L.uasset (legacy format)
+  AnimLength 0.6
+  SampleData [{'Animation': 'CMC_NarrowFloor_JumpStart_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_JumpStart_L', 'SampleValue': (-1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_JumpStart_L', 'SampleValue': (-1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_StridePose_17Frames_Curves', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_JumpStart_LU', 'SampleValue': (-1.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Min': -1.0, 'Max': 0.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_NarrowFloor_JumpsStart_R.uasset (legacy format)
+  AnimLength 0.6
+  SampleData [{'Animation': 'CMC_NarrowFloor_JumpStart_RU', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_StridePose_17Frames_Curves', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_JumpStart_R', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_JumpStart_R', 'SampleValue': (1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_JumpStart_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_NarrowFloor_PepareAnimsBlend.uasset BlendSpace1D
+  axes: [{"DisplayName": "AnimType", "Min": -1.0, "Max": 1.0, "bSnapToGrid": true}]
+   obj:CMC_NarrowFloor_Hang_To_Stand_02 (-1.0, 0.0, 0.0) rate 1.0
+   obj:CMC_NarrowFloor_Hang_To_Stand_01 (0.0, 0.0, 0.0) rate 1.0
+   obj:CMC_NarrowFloor_Hang_To_Stand_01 (1.0, 0.0, 0.0) rate 1.0
+# CMC_NarrowFloor_WalkBlending.uasset (legacy format)
+  AnimLength 0.833
+  SampleData [{'Animation': 'CMC_NarrowFloor_Walk_L', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_Walk_R', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_StridePose_17Frames', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_NarrowFloor_StridePose_17Frames', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Direction', 'Max': 1.0}
+# CMC_PickaxeClimb_JumpFromLedge_Blend_LUD.uasset (legacy format)
+  AnimLength 1.533
+  bInterpolateUsingGrid True
+  SampleData [{'Animation': 'CMC_PickaxeClimb_JumpFromLedge_D_LH', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_JumpFromLedge_D_LH', 'SampleValue': (-1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_JumpFromLedge_L', 'SampleValue': (-1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Stride_30Frames', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_JumpFromLedge_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_JumpFromLedge_LU', 'SampleValue': (-1.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Min': -1.0, 'Max': 0.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_PickaxeClimb_JumpFromLedge_Blend_RUD.uasset (legacy format)
+  AnimLength 1.533
+  bInterpolateUsingGrid True
+  SampleData [{'Animation': 'CMC_PickaxeClimb_JumpFromLedge_D_RH', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_Climb_Stride_30Frames', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_JumpFromLedge_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_JumpFromLedge_D_RH', 'SampleValue': (1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_JumpFromLedge_R', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_JumpFromLedge_RU', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_PickaxeClimb_LongMove_Blend_L.uasset (legacy format)
+  AnimLength 1.533
+  SampleData [{'Animation': 'CMC_PickaxeClimb_LongMove_D_LH', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_LongMove_DL', 'SampleValue': (-0.75, -0.75, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_LongMove_L', 'SampleValue': (-1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_LongMove_U', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_LongMove_UL', 'SampleValue': (-0.75, 0.75, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_LongMove_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Min': -1.0, 'Max': 0.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_PickaxeClimb_LongMove_Blend_R.uasset (legacy format)
+  AnimLength 1.533
+  SampleData [{'Animation': 'CMC_PickaxeClimb_LongMove_D_RH', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_LongMove_DR', 'SampleValue': (0.75, -0.75, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_LongMove_R', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_LongMove_Uv2', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_LongMove_UR', 'SampleValue': (0.75, 0.75, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_LongMove_Uv2', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_PickaxeClimb_MoveToLedge_L.uasset (legacy format)
+  AnimLength 1.333
+  SampleData [{'Animation': 'CMC_PickaxeClimb_ToLedgeHold_D', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_ToLedgeHold_D', 'SampleValue': (-1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_ToLedgeHold_L', 'SampleValue': (-1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_ToLedgeHold_U', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_ToLedgeHold_UL', 'SampleValue': (-1.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_ToLedgeHold_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Min': -1.0, 'Max': 0.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_PickaxeClimb_MoveToLedge_R.uasset (legacy format)
+  AnimLength 1.333
+  SampleData [{'Animation': 'CMC_PickaxeClimb_ToLedgeHold_D', 'SampleValue': (0.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_ToLedgeHold_DR', 'SampleValue': (1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_ToLedgeHold_R', 'SampleValue': (1.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_ToLedgeHold_U', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_ToLedgeHold_UR', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_ToLedgeHold_U', 'SampleValue': (0.0, 1.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Stride', 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Down/Up', 'Min': -1.0, 'Max': 1.0}
+# CMC_PickaxeClimb_PrapareAnimChoose.uasset (legacy format)
+  AnimLength 2.367
+  SampleData [{'Animation': 'CMC_PickaxeClimb_StartTransition_01', 'SampleValue': (-1.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_StartTransition_02', 'SampleValue': (1.0, 1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_StartTransition_03', 'SampleValue': (-1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_StartTransition_04', 'SampleValue': (1.0, -1.0, 0.0), 'RateScale': 1.0}, {'Animation': 'CMC_PickaxeClimb_StartTransition_05', 'SampleValue': (0.0, 0.0, 0.0), 'RateScale': 1.0}]
+  BlendParameters {'DisplayName': 'Left/Right', 'Min': -1.0, 'Max': 1.0}
+  BlendParameters {'DisplayName': 'Up/Down', 'Min': -1.0, 'Max': 1.0}

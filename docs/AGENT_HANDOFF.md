@@ -236,7 +236,13 @@ each stage.
        (`clip_override` / `clip_time`), where AGLS blends a blend space by
        direction.
      - Steps:
-       1. Decode the BlendSpace assets: sample points, clips, axes.
+       1. Decode the BlendSpace assets: sample points, clips, axes. **Done**:
+          `docs/agls_graphs/climbing_blendspaces.txt` (31 blend spaces), from
+          `tools/agls/study/blendspace.py`, which reads both asset formats.
+          For example, Shimmy_Long_LUD is Stride (-1..0) × Down/Up (-1..1)
+          over LH_D/LD/L/U/UL and Stride_30Frames. UE evaluates by grid
+          (`bInterpolateUsingGrid`, GridSamples), so a Godot evaluator must
+          reproduce that grid, not a nearest-clip pick.
        2. Decode each state's evaluator inputs (pins.py, node_settings.py).
        3. Replace the per-move clip pick with the blend-space sample, state
           by state, each checked with climb_test and a still.
