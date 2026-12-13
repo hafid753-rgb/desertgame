@@ -244,6 +244,16 @@ each stage.
           (`bInterpolateUsingGrid`, GridSamples), so a Godot evaluator must
           reproduce that grid, not a nearest-clip pick.
        2. Decode each state's evaluator inputs (pins.py, node_settings.py).
+          Started with MoveLeft/Right:
+          - Blend-space players: X = ±|MoveDirectionWithStride_X| (minus
+            for the left player); play rate NormalizedAnimPlayTime
+            (defaults 1.1 / 1.4).
+          - A BlendListByEnum on MovingDirection (0.2 s blends) picks left
+            or right.
+          - A TwoWayBlend whose alpha is a function of
+            MoveDirectionWithStride_X mixes the idle sequence with
+            left/right sequence players.
+          - A BlendListByBool (0.3 / 0.22 s) picks between those two paths.
        3. Replace the per-move clip pick with the blend-space sample, state
           by state, each checked with climb_test and a still.
    - **ContactIK.** Invented. AGLS has `ALS_IK_Control_Crawl`,
