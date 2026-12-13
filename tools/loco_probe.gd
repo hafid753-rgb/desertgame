@@ -41,6 +41,19 @@ const SCRIPT := [
 	[1.5, Vector2.ZERO, true, "stop aimed"],
 ]
 
+## user arg script=crawl: into the crawl, forward, a turn, get up (a short
+## reel for the crawl IK layer)
+const CRAWL_SCRIPT := [
+	[1.0, Vector2.ZERO, false, "idle"],
+	[0.7, Vector2.ZERO, false, "alt hold: crawl", {"drop": true}],
+	[1.6, Vector2.ZERO, false, "crawl in / idle"],
+	[2.4, Vector2(0, 1), false, "crawl forward"],
+	[1.4, Vector2(1, 0), false, "crawl turn right"],
+	[0.6, Vector2.ZERO, false, "crawl stop"],
+	[0.1, Vector2.ZERO, false, "alt tap: get up", {"drop": true}],
+	[1.8, Vector2.ZERO, false, "crawl out to crouch"],
+]
+
 ## user arg script=stance: crouch and crawl (Left Alt taps and holds)
 const ALT := {"drop": true}
 const STANCE_SCRIPT := [
@@ -116,6 +129,8 @@ func _ready() -> void:
 			for x in a.trim_prefix("steps=").split(","):
 				only.append(int(x))
 	var script: Array = STANCE_SCRIPT if OS.get_cmdline_user_args().has("script=stance") else SCRIPT
+	if OS.get_cmdline_user_args().has("script=crawl"):
+		script = CRAWL_SCRIPT
 	for si in script.size():
 		var step: Array = script[si]
 		if not only.is_empty() and not only.has(si):

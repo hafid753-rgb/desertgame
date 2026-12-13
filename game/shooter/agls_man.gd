@@ -515,6 +515,8 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 func _crawl_inputs() -> void:
 	var on := core and stack and stack.active and not stack.players.is_empty()
 	crawl_ik.alpha = 1.0 if on and stack.curve("basepose_crawl") > 0.5 else 0.0
+	if OS.get_cmdline_user_args().has("crawlik=off"):   # audit: the layer before the port
+		crawl_ik.alpha = 0.0
 	var cv := {}
 	for n in ["disable_footik_l", "disable_footik_r", "disablecrawlhandik_l", "disablecrawlhandik_r"]:
 		cv[n] = stack.curve(n) if on else 0.0
