@@ -243,6 +243,19 @@ each stage.
           over LH_D/LD/L/U/UL and Stride_30Frames. UE evaluates by grid
           (`bInterpolateUsingGrid`, GridSamples), so a Godot evaluator must
           reproduce that grid, not a nearest-clip pick.
+       1b. **Runtime weights: done.**
+          - `tools/agls/blendspaces.py /path/AGLS` exports axes, samples and
+            UE's editor grid to `blendspaces.json` (gitignored).
+          - `AglsBlendSpace.weights(x, y)` interpolates that grid
+            bilinearly, as UE does with `bInterpolateUsingGrid`.
+          - Grid order: UE5-format assets are Y-major and legacy ones are
+            X-major. The exporter checks each asset's order against its
+            samples.
+          - `tools/audit/blend_space_check.gd`: 99 of 99 samples get their
+            own clip at their own position.
+          - Not done yet: the Stride clips that `tools/agls/build.py`
+            excludes from agls_climb must be exported, and a pose writer must
+            play weighted clips in place of `clip_override`.
        2. Decode each state's evaluator inputs (pins.py, node_settings.py).
           Started with MoveLeft/Right:
           - Blend-space players: X = ±|MoveDirectionWithStride_X| (minus

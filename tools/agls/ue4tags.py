@@ -17,7 +17,7 @@ def tags(p,d,o,end):
         elif typ=='MapProperty': o+=16
         hg=d[o]; o+=1
         if hg: o+=16
-        out.append(dict(name=name,type=typ,extra=extra,size=size,start=o)); o+=size
+        out.append(dict(name=name,type=typ,extra=extra,size=size,start=o,index=aidx)); o+=size
     return out,o
 def val(p,d,t):
     ty=t['type']; s=t['start']
