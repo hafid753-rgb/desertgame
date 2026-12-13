@@ -1,947 +1,2583 @@
-## RigVMDispatchNode If {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
-    pin Condition                    Input  False
-    pin False                        Input  (X=0.000000,Y=0.000000,Z=0.000000)
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000)
-    pin True                         Input  (X=0.000000,Y=0.000000,Z=0.000000)
-## RigVMDispatchNode If_1 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
-    pin Condition                    Input  False
-    pin False                        Input  -1.000000
-    pin Result                       Output 0.000000
-    pin True                         Input  1.000000
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
--- link ? -> ?
-## RigVMUnitNode SpringInterpV2 {"TemplateNotation": "SpringInterp::Execute(in Target,in Strength,in CriticalDamping,in Force,in bUseCurrentInput,in Current,in TargetVelocityAmount,in bInitializeFromTarget,out Result,out Velocity)", "NodeTitle": "Spring Interpolate"}
-    pin bInitializeFromTarget        Input  
-    pin bUseCurrentInput             Input  true
-    pin CriticalDamping              Input  1.000000
-    pin Current                      Input  
-    pin Force                        Input  
-    pin Result                       Output 
-    pin SimulatedResult              Hidden 
-    pin SpringState                  Hidden ()
-    pin Strength                     Input  3.000000
-    pin Target                       Input  
-    pin TargetVelocityAmount         Input  0.020000
-    pin Velocity                     Output 
-## RigVMUnitNode SpringInterpVectorV2 {"TemplateNotation": "SpringInterp::Execute(in Target,in Strength,in CriticalDamping,in Force,in bUseCurrentInput,in Current,in TargetVelocityAmount,in bInitializeFromTarget,out Result,out Velocity)", "NodeTitle": "Spring Interpolate"}
-    pin bInitializeFromTarget        Input  
-    pin bUseCurrentInput             Input  true
-    pin CriticalDamping              Input  1.000000
-    pin Current                      Input  
-    pin Force                        Input  
-    pin Result                       Output 
-    pin SimulatedResult              Hidden 
-    pin SpringState                  Hidden ()
-    pin Strength                     Input  8.000000
-    pin Target                       Input  
-    pin TargetVelocityAmount         Input  
-    pin Velocity                     Output 
-## RigVMUnitNode GetCurveValue {"NodeTitle": "Get Curve Value"}
-    pin CachedCurveIndex             Hidden 
-    pin Curve                        Input  None
-    pin Valid                        Output True
-    pin Value                        Output 0.000000
-## RigVMUnitNode GetCurveValue_1 {"NodeTitle": "Get Curve Value"}
-    pin CachedCurveIndex             Hidden 
-    pin Curve                        Input  None
-    pin Valid                        Output True
-    pin Value                        Output 0.000000
-## RigVMUnitNode Interpolate {"TemplateNotation": "Interpolate::Execute(in A,in B,in T,out Result)"}
-    pin A                            Input  1.000000
-    pin B                            Input  0.000000
-    pin Result                       Output 0.000000
-    pin T                            Input  0.000000
-## RigVMUnitNode Interpolate_1 {"TemplateNotation": "Interpolate::Execute(in A,in B,in T,out Result)"}
-    pin A                            Input  1.000000
-    pin B                            Input  0.000000
-    pin Result                       Output 0.000000
-    pin T                            Input  0.000000
-## RigVMUnitNode GetCurveValue {"NodeTitle": "Get Curve Value"}
-    pin CachedCurveIndex             Hidden 
-    pin Curve                        Input  Layering_Arm_R
-    pin Valid                        Output True
-    pin Value                        Output 0.000000
-## RigVMUnitNode GetCurveValue_1 {"NodeTitle": "Get Curve Value"}
-    pin CachedCurveIndex             Hidden 
-    pin Curve                        Input  Layering_Arm_L
-    pin Valid                        Output True
-    pin Value                        Output 0.000000
-## RigVMUnitNode GetCurveValue_2 {"NodeTitle": "Get Curve Value"}
-    pin CachedCurveIndex             Hidden 
-    pin Curve                        Input  DisableCrawlHandIK_R
-    pin Valid                        Output True
-    pin Value                        Output 0.000000
-## RigVMUnitNode GetCurveValue_2_1 {"NodeTitle": "Get Curve Value"}
-    pin CachedCurveIndex             Hidden 
-    pin Curve                        Input  DisableCrawlHandIK_L
-    pin Valid                        Output True
-    pin Value                        Output 0.000000
-## RigVMUnitNode Interpolate {"TemplateNotation": "Interpolate::Execute(in A,in B,in T,out Result)"}
-    pin A                            Input  0.000000
-    pin B                            Input  0.000000
-    pin Result                       Output 0.000000
-    pin T                            Input  0.000000
-## RigVMUnitNode Interpolate_1 {"TemplateNotation": "Interpolate::Execute(in A,in B,in T,out Result)"}
-    pin A                            Input  0.000000
-    pin B                            Input  0.000000
-    pin Result                       Output 0.000000
-    pin T                            Input  0.000000
-## RigVMUnitNode Multiply {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
-    pin A                            Input  1.000000
-    pin B                            Input  1.000000
-    pin Result                       Output 0.000000
-## RigVMUnitNode Multiply_1 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
-    pin A                            Input  1.000000
-    pin B                            Input  1.000000
-    pin Result                       Output 0.000000
-## RigVMUnitNode Remap {"TemplateNotation": "Remap::Execute(in Value,in SourceMinimum,in SourceMaximum,in TargetMinimum,in TargetMaximum,in bClamp,out Result)"}
-    pin bClamp                       Input  true
-    pin Result                       Output 0.000000
-    pin SourceMaximum                Input  0.250000
-    pin SourceMinimum                Input  0.000000
-    pin TargetMaximum                Input  0.000000
-    pin TargetMinimum                Input  1.000000
-    pin Value                        Input  0.000000
-## RigVMUnitNode Remap_1 {"TemplateNotation": "Remap::Execute(in Value,in SourceMinimum,in SourceMaximum,in TargetMinimum,in TargetMaximum,in bClamp,out Result)"}
-    pin bClamp                       Input  true
-    pin Result                       Output 0.000000
-    pin SourceMaximum                Input  0.250000
-    pin SourceMinimum                Input  0.000000
-    pin TargetMaximum                Input  0.000000
-    pin TargetMinimum                Input  1.000000
-    pin Value                        Input  0.000000
-## RigVMUnitNode AimBoneMath {"NodeTitle": "Aim Math"}
-    pin bIsInitialized               Hidden False
-    pin DebugSettings                Input  
-    pin InputTransform               Input  
-    pin Primary                      Input  
-    pin PrimaryCachedSpace           Hidden 
-    pin Result                       Output 
-    pin Secondary                    Input  
-    pin SecondaryCachedSpace         Hidden 
-    pin Weight                       Input  1.000000
-## RigVMUnitNode GetRelativeTransformForItem {"NodeTitle": "Get Relative Transform"}
-    pin bChildInitial                Input  false
-    pin bParentInitial               Input  false
-    pin CachedChild                  Hidden 
-    pin CachedParent                 Hidden 
-    pin Child                        Input  
-    pin Parent                       Input  
-    pin RelativeTransform            Output 
-## RigVMUnitNode GetTransform {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode MathFloatMul {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
-    pin A                            Input  1.000000
-    pin B                            Input  -1.000000
-    pin Result                       Output 
-## RigVMUnitNode MathQuaternionMul {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
-    pin A                            Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
-    pin B                            Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
-## RigVMUnitNode MathTransformInverse_1_1_1 {"TemplateNotation": "Inverse::Execute(in Value,out Result)", "NodeTitle": "Inverse"}
-    pin Result                       Output 
-    pin Value                        Input  
-## RigVMUnitNode MathTransformRotateVector_1_1_1 {"TemplateNotation": "Rotate Vector::Execute(in Transform,in Vector,out Result)", "NodeTitle": "Transform Direction"}
-    pin Result                       Output 
-    pin Transform                    Input  
-    pin Vector                       Input  
-## RigVMUnitNode OffsetTransformForItem_2 {"NodeTitle": "Offset Transform"}
-    pin bPropagateToChildren         Input  true
-    pin CachedIndex                  Hidden 
-    pin ExecutePin                   IO     ()
-    pin Item                         Input  
-    pin OffsetTransform              Input  
-    pin Weight                       Input  1.000000
-## RigVMUnitNode SetRotation {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)", "NodeTitle": "Set Rotation"}
-    pin bInitial                     Input  False
-    pin bPropagateToChildren         Input  true
-    pin CachedIndex                  Hidden 
-    pin ExecutePin                   IO     ()
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Value                        Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
-    pin Weight                       Input  1.000000
-## RigVMUnitNode Add {"TemplateNotation": "Add::Execute(in A,in B,out Result)"}
-    pin A                            Input  (X=0.000000,Y=0.000000,Z=0.000000)
-    pin B                            Input  (X=0.000000,Y=0.000000,Z=0.000000)
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000)
-## RigVMUnitNode Add_1 {"TemplateNotation": "Add::Execute(in A,in B,out Result)"}
-    pin A                            Input  (X=0.000000,Y=0.000000,Z=0.000000)
-    pin B                            Input  (X=0.000000,Y=0.000000,Z=0.000000)
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000)
-## RigVMUnitNode Add_3 {"TemplateNotation": "Add::Execute(in A,in B,out Result)"}
-    pin A                            Input  (X=0.000000,Y=0.000000,Z=0.000000)
-    pin B                            Input  (X=0.000000,Y=0.000000,Z=0.000000)
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000)
-## RigVMUnitNode AimBoneMath_1 {"NodeTitle": "Aim Math"}
-    pin bIsInitialized               Hidden False
-    pin DebugSettings                Input  
-    pin InputTransform               Input  
-    pin Primary                      Input  
-    pin PrimaryCachedSpace           Hidden 
-    pin Result                       Output 
-    pin Secondary                    Input  
-    pin SecondaryCachedSpace         Hidden 
-    pin Weight                       Input  1.000000
-## RigVMUnitNode AimBoneMath_1_1 {"NodeTitle": "Aim Math"}
-    pin bIsInitialized               Hidden False
-    pin DebugSettings                Input  
-    pin InputTransform               Input  
-    pin Primary                      Input  
-    pin PrimaryCachedSpace           Hidden 
-    pin Result                       Output 
-    pin Secondary                    Input  
-    pin SecondaryCachedSpace         Hidden 
-    pin Weight                       Input  1.000000
-## RigVMUnitNode Clamp {"TemplateNotation": "Clamp::Execute(in Value,in Minimum,in Maximum,out Result)"}
-    pin Maximum                      Input  70.000000
-    pin Minimum                      Input  0.000000
-    pin Result                       Output 0.000000
-    pin Value                        Input  0.000000
-## RigVMUnitNode GreaterEqual {"TemplateNotation": "GreaterEqual::Execute(in A,in B,out Result)"}
-    pin A                            Input  0.000000
-    pin B                            Input  0.000000
-    pin Result                       Output True
-## RigVMUnitNode Interpolate_1 {"TemplateNotation": "Interpolate::Execute(in A,in B,in T,out Result)"}
-    pin A                            Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
-    pin B                            Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
-    pin T                            Input  1.000000
-## RigVMUnitNode Multiply {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
-    pin A                            Input  (X=1.000000,Y=1.000000,Z=1.000000)
-    pin B                            Input  (X=1.000000,Y=1.000000,Z=1.000000)
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000)
-## RigVMUnitNode Multiply_1 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
-    pin A                            Input  1.000000
-    pin B                            Input  1.000000
-    pin Result                       Output 0.000000
-## RigVMUnitNode Multiply_1_1 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
-    pin A                            Input  1.000000
-    pin B                            Input  -1.000000
-    pin Result                       Output 0.000000
-## RigVMUnitNode Multiply_2 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
-    pin A                            Input  (X=1.000000,Y=1.000000,Z=1.000000)
-    pin B                            Input  (X=1.000000,Y=1.000000,Z=1.000000)
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000)
-## RigVMUnitNode Multiply_3 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
-    pin A                            Input  (X=1.000000,Y=1.000000,Z=1.000000)
-    pin B                            Input  (X=1.000000,Y=1.000000,Z=1.000000)
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000)
-## RigVMUnitNode Multiply_4 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
-    pin A                            Input  1.000000
-    pin B                            Input  1.000000
-    pin Result                       Output 0.000000
-## RigVMUnitNode Multiply_5 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
-    pin A                            Input  (X=1.000000,Y=1.000000,Z=1.000000)
-    pin B                            Input  (X=1.000000,Y=1.000000,Z=1.000000)
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000)
-## RigVMUnitNode RigUnit_GetTransform {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigVMFunction_ControlFlowBranch {"NodeTitle": "Branch"}
-    pin BlockToRun                   Hidden None
-    pin Completed                    Output ()
-    pin Condition                    Input  False
-    pin ExecuteContext               Input  ()
-    pin False                        Output ()
-    pin True                         Output ()
-## RigVMUnitNode RigVMFunction_DebugLineNoSpace {"NodeTitle": "Draw Line"}
-    pin A                            Input  
-    pin B                            Input  
-    pin bEnabled                     Input  True
-    pin Color                        Input  
-    pin DebugDrawSettings            Input  
-    pin ExecutePin                   IO     ()
-    pin Thickness                    Input  0.800000
-    pin WorldOffset                  Input  
-## RigVMUnitNode RigVMFunction_DebugLineNoSpace_1 {"NodeTitle": "Draw Line"}
-    pin A                            Input  
-    pin B                            Input  
-    pin bEnabled                     Input  True
-    pin Color                        Input  
-    pin DebugDrawSettings            Input  
-    pin ExecutePin                   IO     ()
-    pin Thickness                    Input  1.000000
-    pin WorldOffset                  Input  
-## RigVMUnitNode RigVMFunction_DebugRectangleNoSpace {"NodeTitle": "Draw Rectangle"}
-    pin bEnabled                     Input  True
-    pin Color                        Input  
-    pin DebugDrawSettings            Input  
-    pin ExecutePin                   IO     ()
-    pin Scale                        Input  3.000000
-    pin Thickness                    Input  0.600000
-    pin Transform                    Input  
-    pin WorldOffset                  Input  
-## RigVMUnitNode RigVMFunction_DebugRectangleNoSpace_1 {"NodeTitle": "Draw Rectangle"}
-    pin bEnabled                     Input  True
-    pin Color                        Input  
-    pin DebugDrawSettings            Input  
-    pin ExecutePin                   IO     ()
-    pin Scale                        Input  6.000000
-    pin Thickness                    Input  1.000000
-    pin Transform                    Input  
-    pin WorldOffset                  Input  
-## RigVMUnitNode RigVMFunction_MathBoolAnd {"TemplateNotation": "And::Execute(in A,in B,out Result)", "NodeTitle": "And"}
-    pin A                            Input  False
-    pin B                            Input  False
-    pin Result                       Output False
-## RigVMUnitNode RigVMFunction_MathDistanceToPlane {"NodeTitle": "Distance To Plane"}
-    pin ClosestPointOnPlane          Output 
-    pin PlaneNormal                  Input  
-    pin PlanePoint                   Input  
-    pin Point                        Input  
-    pin SignedDistance               Output 0.000000
-## RigVMUnitNode RigVMFunction_MathQuaternionGetAxis {"TemplateNotation": "Axis::Execute(in Quaternion,in Axis,out Result)", "NodeTitle": "Axis"}
-    pin Axis                         Input  Y
-    pin Quaternion                   Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
-    pin Result                       Output 
-## RigVMUnitNode RigVMFunction_MathQuaternionGetAxis_1 {"TemplateNotation": "Axis::Execute(in Quaternion,in Axis,out Result)", "NodeTitle": "Axis"}
-    pin Axis                         Input  Y
-    pin Quaternion                   Input  (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
-    pin Result                       Output 
-## RigVMUnitNode RigVMFunction_MathVectorDistance {"TemplateNotation": "Distance::Execute(in A,in B,out Result)", "NodeTitle": "Distance Between"}
-    pin A                            Input  
-    pin B                            Input  
-    pin Result                       Output 0.000000
-## RigVMUnitNode RigVMFunction_MathVectorDistance_1 {"TemplateNotation": "Distance::Execute(in A,in B,out Result)", "NodeTitle": "Distance Between"}
-    pin A                            Input  
-    pin B                            Input  
-    pin Result                       Output 0.000000
-## RigVMUnitNode RigVMFunction_MathVectorFromDouble {"TemplateNotation": "Cast::Execute(in Value,out Result)"}
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000)
-    pin Value                        Input  0.000000
-## RigVMUnitNode RigVMFunction_MathVectorFromDouble_1 {"TemplateNotation": "Cast::Execute(in Value,out Result)"}
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000)
-    pin Value                        Input  0.000000
-## RigVMUnitNode RigVMFunction_MathVectorFromDouble_2 {"TemplateNotation": "Cast::Execute(in Value,out Result)"}
-    pin Result                       Output (X=0.000000,Y=0.000000,Z=0.000000)
-    pin Value                        Input  0.000000
-## RigVMUnitNode RigVMFunction_MathVectorSetLength {"TemplateNotation": "SetLength::Execute(in Value,in Length,out Result)", "NodeTitle": "SetLength"}
-    pin Length                       Input  1.000000
-    pin Result                       Output 
-    pin Value                        Input  
-## RigVMUnitNode SphereTraceByTraceChannel {"NodeTitle": "Sphere Trace By Trace Channel"}
-    pin bHit                         Output False
-    pin End                          Input  
-    pin HitLocation                  Output 
-    pin HitNormal                    Output 
-    pin Radius                       Input  5.000000
-    pin Start                        Input  
-    pin TraceChannel                 Input  TraceTypeQuery1
-    pin WorkData                     Hidden 
-## RigVMUnitNode Subtract {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)"}
-    pin A                            Input  0.000000
-    pin B                            Input  0.000000
-    pin Result                       Output 0.000000
-## RigVMUnitNode Subtract_2 {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)"}
-    pin A                            Input  0.000000
-    pin B                            Input  0.000000
-    pin Result                       Output 0.000000
-## RigVMUnitNode Add {"TemplateNotation": "Add::Execute(in A,in B,out Result)"}
-    pin A                            Input  0.000000
-    pin B                            Input  0.000000
-    pin Result                       Output 0.000000
-## RigVMUnitNode Multiply {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
-    pin A                            Input  1.000000
-    pin B                            Input  0.500000
-    pin Result                       Output 0.000000
-## RigVMUnitNode PBIK {"NodeTitle": "Full Body IK"}
-    pin BoneSettings                 Input  ()
-    pin Debug                        Input  
-    pin Effectors                    Input  
-    pin EffectorSolverIndices        Hidden ()
-    pin ExcludedBones                Input  
-    pin ExecutePin                   IO     ()
-    pin Root                         Input  pelvis
-    pin Settings                     Input  
-    pin WorkData                     Hidden 
-## RigVMUnitNode RigUnit_BeginExecution {"NodeTitle": "Forwards Solve"}
-    pin ExecutePin                   Output 
-## RigVMUnitNode RigUnit_GetTransform {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_1_1_1_1 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_1_1_1_1_1 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_1_1_2 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_1_2 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_2 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_3 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_4 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_5 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_5_1 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_5_2 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_6_1 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_GetTransform_7 {"NodeTitle": "Get Transform"}
-    pin bInitial                     Input  False
-    pin CachedIndex                  Hidden 
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Transform                    Output 
-## RigVMUnitNode RigUnit_SetTransform {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)"}
-    pin bInitial                     Input  False
-    pin bPropagateToChildren         Input  True
-    pin CachedIndex                  Hidden 
-    pin ExecutePin                   IO     ()
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Value                        Input  (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
-    pin Weight                       Input  1.000000
-## RigVMUnitNode RigUnit_SetTransform_1 {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)"}
-    pin bInitial                     Input  False
-    pin bPropagateToChildren         Input  True
-    pin CachedIndex                  Hidden 
-    pin ExecutePin                   IO     ()
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Value                        Input  (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
-    pin Weight                       Input  1.000000
-## RigVMUnitNode RigUnit_SetTransform_2 {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)"}
-    pin bInitial                     Input  False
-    pin bPropagateToChildren         Input  true
-    pin CachedIndex                  Hidden 
-    pin ExecutePin                   IO     ()
-    pin Item                         Input  
-    pin Space                        Input  GlobalSpace
-    pin Value                        Input  (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
-    pin Weight                       Input  1.000000
-## RigVMUnitNode RigVMFunction_Sequence {"NodeTitle": "Sequence"}
-    pin A                            Output 
-    pin B                            Output 
-    pin ExecuteContext               Input  
-## RigVMUnitNode RigVMFunction_Sequence_1 {"NodeTitle": "Sequence"}
-    pin A                            Output 
-    pin B                            Output 
-    pin ExecuteContext               Input  
-## RigVMUnitNode RigVMFunction_Sequence_2 {"NodeTitle": "Sequence"}
-    pin A                            Output 
-    pin B                            Output 
-    pin ExecuteContext               Input  
-## RigVMUnitNode RigVMFunction_Sequence_3 {"NodeTitle": "Sequence"}
-    pin A                            Output 
-    pin B                            Output 
-    pin ExecuteContext               Input  
-## RigVMUnitNode RigVMFunction_Sequence_4 {"NodeTitle": "Sequence"}
-    pin A                            Output 
-    pin B                            Output 
-    pin ExecuteContext               Input  
-## RigVMUnitNode RigVMFunction_Sequence_5 {"NodeTitle": "Sequence"}
-    pin A                            Output 
-    pin B                            Output 
-    pin ExecuteContext               Input  
-## RigVMVariableNode VariableNode {}
-    pin Value                        Output 
-    pin Variable                     Hidden CurveName_DisableFootIK_L
-## RigVMVariableNode VariableNode_2 {}
-    pin Value                        Output 
-    pin Variable                     Hidden CurveName_DisableFootIK_R
-## RigVMVariableNode VariableNode {}
-    pin Value                        Output 
-    pin Variable                     Hidden PullinStrength_HandR
-## RigVMVariableNode VariableNode_1 {}
-    pin Value                        Output 
-    pin Variable                     Hidden PullinStrength_HandL
-## RigVMVariableNode VariableNode_2 {}
-    pin Value                        Output 
-    pin Variable                     Hidden IKFoot
-## RigVMVariableNode VariableNode_3 {}
-    pin Value                        Output 
-    pin Variable                     Hidden CurHitNormal
-## RigVMVariableNode VariableNode_4 {}
-    pin Value                        Output 
-    pin Variable                     Hidden Weight
-## RigVMVariableNode VariableNode_4_1 {}
-    pin Value                        Output 
-    pin Variable                     Hidden Weight
-## RigVMVariableNode VariableNode {}
-    pin Value                        Output 
-    pin Variable                     Hidden BoneFacingAxis
-## RigVMVariableNode VariableNode_1 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden TracePositionDown
-## RigVMVariableNode VariableNode_10 {}
-    pin Value                        Output 
-    pin Variable                     Hidden TracePositionDown
-## RigVMVariableNode VariableNode_10_1 {}
-    pin Value                        Output 
-    pin Variable                     Hidden TracePositionDown
-## RigVMVariableNode VariableNode_11 {}
-    pin Value                        Output 
-    pin Variable                     Hidden TracePositionUp
-## RigVMVariableNode VariableNode_13 {}
-    pin Value                        Output 
-    pin Variable                     Hidden NewBoneTransform
-## RigVMVariableNode VariableNode_14 {}
-    pin Value                        Output 
-    pin Variable                     Hidden NewOffset
-## RigVMVariableNode VariableNode_15 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden NewBoneTransform
-## RigVMVariableNode VariableNode_15_1 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden NewBoneTransform
-## RigVMVariableNode VariableNode_16 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden NewOffset
-## RigVMVariableNode VariableNode_17 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden HitLocation
-## RigVMVariableNode VariableNode_18 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden HitNormal
-## RigVMVariableNode VariableNode_19 {}
-    pin Value                        Output 
-    pin Variable                     Hidden HitLocation
-## RigVMVariableNode VariableNode_19_1 {}
-    pin Value                        Output 
-    pin Variable                     Hidden HitLocation
-## RigVMVariableNode VariableNode_2 {}
-    pin Value                        Output 
-    pin Variable                     Hidden CurrentBoneTransform
-## RigVMVariableNode VariableNode_20 {}
-    pin Value                        Output 
-    pin Variable                     Hidden BoneHeight
-## RigVMVariableNode VariableNode_20_1 {}
-    pin Value                        Output 
-    pin Variable                     Hidden BoneHeight
-## RigVMVariableNode VariableNode_21 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden NewOffset
-## RigVMVariableNode VariableNode_22 {}
-    pin Value                        Output 
-    pin Variable                     Hidden HitNormal
-## RigVMVariableNode VariableNode_2_1 {}
-    pin Value                        Output 
-    pin Variable                     Hidden TracingOffsetDown
-## RigVMVariableNode VariableNode_3 {}
-    pin Value                        Output 
-    pin Variable                     Hidden TracingOffsetUp
-## RigVMVariableNode VariableNode_4 {}
-    pin Value                        Output 
-    pin Variable                     Hidden TraceRadius
-## RigVMVariableNode VariableNode_5 {}
-    pin Value                        Output 
-    pin Variable                     Hidden DrawDebug
-## RigVMVariableNode VariableNode_5_1 {}
-    pin Value                        Output 
-    pin Variable                     Hidden DrawDebug
-## RigVMVariableNode VariableNode_5_2 {}
-    pin Value                        Output 
-    pin Variable                     Hidden DrawDebug
-## RigVMVariableNode VariableNode_6 {}
-    pin Value                        Output 
-    pin Variable                     Hidden DebugColor
-## RigVMVariableNode VariableNode_7 {}
-    pin Value                        Output 
-    pin Variable                     Hidden TracingBlendToNormal
-## RigVMVariableNode VariableNode_8 {}
-    pin Value                        Output 
-    pin Variable                     Hidden CurrentBoneTransform
-## RigVMVariableNode VariableNode_8_1 {}
-    pin Value                        Output 
-    pin Variable                     Hidden CurrentBoneTransform
-## RigVMVariableNode VariableNode_8_1_1 {}
-    pin Value                        Output 
-    pin Variable                     Hidden CurrentBoneTransform
-## RigVMVariableNode VariableNode_8_1_2 {}
-    pin Value                        Output 
-    pin Variable                     Hidden CurrentBoneTransform
-## RigVMVariableNode VariableNode_8_1_3 {}
-    pin Value                        Output 
-    pin Variable                     Hidden CurrentBoneTransform
-## RigVMVariableNode VariableNode_9 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden TracePositionUp
-## RigVMVariableNode VariableNode {}
-    pin Value                        Output 
-    pin Variable                     Hidden FootOffset_L
-## RigVMVariableNode VariableNode_1 {}
-    pin Value                        Output 
-    pin Variable                     Hidden FootNormal_L
-## RigVMVariableNode VariableNode_10 {}
-    pin Value                        Output 
-    pin Variable                     Hidden HandNormal_R
-## RigVMVariableNode VariableNode_11 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden HandNormal_R
-## RigVMVariableNode VariableNode_12 {}
-    pin Value                        Output 
-    pin Variable                     Hidden HandNormal_L
-## RigVMVariableNode VariableNode_13 {}
-    pin Value                        Output 
-    pin Variable                     Hidden HandOffset_L
-## RigVMVariableNode VariableNode_14 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden HandOffset_L
-## RigVMVariableNode VariableNode_15 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden HandNormal_L
-## RigVMVariableNode VariableNode_16 {}
-    pin Value                        Output 
-    pin Variable                     Hidden SpineOffset_03
-## RigVMVariableNode VariableNode_17 {}
-    pin Value                        Output 
-    pin Variable                     Hidden SpineNormal_03
-## RigVMVariableNode VariableNode_18 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden SpineOffset_03
-## RigVMVariableNode VariableNode_19 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden SpineNormal_03
-## RigVMVariableNode VariableNode_2 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden FootOffset_L
-## RigVMVariableNode VariableNode_3 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden FootNormal_L
-## RigVMVariableNode VariableNode_4 {}
-    pin Value                        Output 
-    pin Variable                     Hidden FootNormal_R
-## RigVMVariableNode VariableNode_5 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden FootOffset_R
-## RigVMVariableNode VariableNode_6 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden FootNormal_R
-## RigVMVariableNode VariableNode_7 {}
-    pin Value                        Output 
-    pin Variable                     Hidden FootOffset_R
-## RigVMVariableNode VariableNode_8 {}
-    pin ExecuteContext               IO     
-    pin Value                        Input  
-    pin Variable                     Hidden HandOffset_R
-## RigVMVariableNode VariableNode_9 {}
-    pin Value                        Output 
-    pin Variable                     Hidden HandOffset_R
+# ALS_CrawlingFullBodyIK (Control Rig, RigVM): every graph (function library + main), nodes with pin defaults, links. Decoded by /tmp/rigdump (tools/agls/study/rigvm.py with nested pins).
+
+######## GRAPH ALS_CrawlingFullBodyIK.RigVMFunctionLibrary.ApplyInterpolationToIK.New Function_ContainedGraph
+## FunctionEntryNode Entry {}
+    CurrentNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    CurrentOffset Out = 
+    ExecuteContext Out = ()
+    NewNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    NewOffset Out = 
+## FunctionReturnNode Return {}
+    ExecuteContext Inp = ()
+    OutNormal Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    OutOffset Inp = 
+## UnitNode SpringInterpV2 {"TemplateNotation": "SpringInterp::Execute(in Target,in Strength,in CriticalDamping,in Force,in bUseCurrentInput,in Current,in TargetVelocityAmount,in bInitializeFromTarget,out Result,out Velocity)",
+    bInitializeFromTarget Inp = 
+    bUseCurrentInput Inp = true
+    CriticalDamping Inp = 1.000000
+    Current Inp = 
+    Force Inp = 
+    Result Out = 
+    SimulatedResult Hid = 
+    SpringState Hid = ()
+    Strength Inp = 3.000000
+    Target Inp = 
+    TargetVelocityAmount Inp = 0.020000
+    Velocity Out = 
+## UnitNode SpringInterpVectorV2 {"TemplateNotation": "SpringInterp::Execute(in Target,in Strength,in CriticalDamping,in Force,in bUseCurrentInput,in Current,in TargetVelocityAmount,in bInitializeFromTarget,out Result,out Velocity)",
+    bInitializeFromTarget Inp = 
+    bUseCurrentInput Inp = true
+    CriticalDamping Inp = 1.000000
+    Current Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Force Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Result Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    SimulatedResult Hid = 
+      X Hid = 0.000000
+      Y Hid = 0.000000
+      Z Hid = 0.000000
+    SpringState Hid = ()
+    Strength Inp = 8.000000
+    Target Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    TargetVelocityAmount Inp = 
+    Velocity Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+-- Entry.ExecuteContext -> Return.ExecuteContext
+-- Entry.CurrentOffset -> SpringInterpV2.Current
+-- Entry.NewOffset -> SpringInterpV2.Target
+-- SpringInterpV2.Result -> Return.OutOffset
+-- Entry.NewNormal -> SpringInterpVectorV2.Target
+-- Entry.CurrentNormal -> SpringInterpVectorV2.Current
+-- SpringInterpVectorV2.Result -> Return.OutNormal
+
+######## GRAPH ALS_CrawlingFullBodyIK.RigVMFunctionLibrary.GetFootsControlWeight.New Function_ContainedGraph
+## FunctionEntryNode Entry {}
+## FunctionReturnNode Return {}
+    FootAlpha_L Inp = 
+    FootAlpha_R Inp = 
+## UnitNode GetCurveValue {"NodeTitle": "Get Curve Value"}
+    CachedCurveIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Curve Inp = None
+    Valid Out = True
+    Value Out = 0.000000
+## UnitNode GetCurveValue_1 {"NodeTitle": "Get Curve Value"}
+    CachedCurveIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Curve Inp = None
+    Valid Out = True
+    Value Out = 0.000000
+## UnitNode Interpolate {"TemplateNotation": "Interpolate::Execute(in A,in B,in T,out Result)"}
+    A Inp = 1.000000
+    B Inp = 0.000000
+    Result Out = 0.000000
+    T Inp = 0.000000
+## UnitNode Interpolate_1 {"TemplateNotation": "Interpolate::Execute(in A,in B,in T,out Result)"}
+    A Inp = 1.000000
+    B Inp = 0.000000
+    Result Out = 0.000000
+    T Inp = 0.000000
+## VariableNode VariableNode {}
+    Value Out = 
+    Variable Hid = CurveName_DisableFootIK_L
+## VariableNode VariableNode_2 {}
+    Value Out = 
+    Variable Hid = CurveName_DisableFootIK_R
+-- VariableNode_2.Value -> GetCurveValue_1.Curve
+-- Interpolate_1.Result -> Return.FootAlpha_R
+-- GetCurveValue_1.Value -> Interpolate_1.T
+-- Interpolate.Result -> Return.FootAlpha_L
+-- VariableNode.Value -> GetCurveValue.Curve
+-- GetCurveValue.Value -> Interpolate.T
+
+######## GRAPH ALS_CrawlingFullBodyIK.RigVMFunctionLibrary.GetHandsControlWeigth.New Function_ContainedGraph
+## FunctionEntryNode Entry {}
+## FunctionReturnNode Return {}
+    WeightHand_L Inp = 
+    WeightHand_R Inp = 
+## UnitNode GetCurveValue {"NodeTitle": "Get Curve Value"}
+    CachedCurveIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Curve Inp = Layering_Arm_R
+    Valid Out = True
+    Value Out = 0.000000
+## UnitNode GetCurveValue_1 {"NodeTitle": "Get Curve Value"}
+    CachedCurveIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Curve Inp = Layering_Arm_L
+    Valid Out = True
+    Value Out = 0.000000
+## UnitNode GetCurveValue_2 {"NodeTitle": "Get Curve Value"}
+    CachedCurveIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Curve Inp = DisableCrawlHandIK_R
+    Valid Out = True
+    Value Out = 0.000000
+## UnitNode GetCurveValue_2_1 {"NodeTitle": "Get Curve Value"}
+    CachedCurveIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Curve Inp = DisableCrawlHandIK_L
+    Valid Out = True
+    Value Out = 0.000000
+## UnitNode Interpolate {"TemplateNotation": "Interpolate::Execute(in A,in B,in T,out Result)"}
+    A Inp = 0.000000
+    B Inp = 0.000000
+    Result Out = 0.000000
+    T Inp = 0.000000
+## UnitNode Interpolate_1 {"TemplateNotation": "Interpolate::Execute(in A,in B,in T,out Result)"}
+    A Inp = 0.000000
+    B Inp = 0.000000
+    Result Out = 0.000000
+    T Inp = 0.000000
+## UnitNode Multiply {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
+    A Inp = 1.000000
+    B Inp = 1.000000
+    Result Out = 0.000000
+## UnitNode Multiply_1 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
+    A Inp = 1.000000
+    B Inp = 1.000000
+    Result Out = 0.000000
+## UnitNode Remap {"TemplateNotation": "Remap::Execute(in Value,in SourceMinimum,in SourceMaximum,in TargetMinimum,in TargetMaximum,in bClamp,out Result)"}
+    bClamp Inp = true
+    Result Out = 0.000000
+    SourceMaximum Inp = 0.250000
+    SourceMinimum Inp = 0.000000
+    TargetMaximum Inp = 0.000000
+    TargetMinimum Inp = 1.000000
+    Value Inp = 0.000000
+## UnitNode Remap_1 {"TemplateNotation": "Remap::Execute(in Value,in SourceMinimum,in SourceMaximum,in TargetMinimum,in TargetMaximum,in bClamp,out Result)"}
+    bClamp Inp = true
+    Result Out = 0.000000
+    SourceMaximum Inp = 0.250000
+    SourceMinimum Inp = 0.000000
+    TargetMaximum Inp = 0.000000
+    TargetMinimum Inp = 1.000000
+    Value Inp = 0.000000
+## VariableNode VariableNode {}
+    Value Out = 
+    Variable Hid = PullinStrength_HandR
+## VariableNode VariableNode_1 {}
+    Value Out = 
+    Variable Hid = PullinStrength_HandL
+-- Multiply_1.Result -> Remap_1.Value
+-- Remap.Result -> Interpolate.A
+-- GetCurveValue_2.Value -> Interpolate.T
+-- Interpolate.Result -> Return.WeightHand_R
+-- GetCurveValue_2_1.Value -> Interpolate_1.T
+-- Remap_1.Result -> Interpolate_1.A
+-- Interpolate_1.Result -> Return.WeightHand_L
+-- GetCurveValue.Value -> Multiply.A
+-- VariableNode.Value -> Multiply.B
+-- Multiply.Result -> Remap.Value
+-- GetCurveValue_1.Value -> Multiply_1.A
+-- VariableNode_1.Value -> Multiply_1.B
+
+######## GRAPH ALS_CrawlingFullBodyIK.RigVMFunctionLibrary.ProcessRelativeOffset.ContainedGraph
+## FunctionEntryNode Entry {}
+    CurHitNormal Out = 
+      X Out = 
+      Y Out = 
+      Z Out = 
+    CurOffsetZ Out = 
+    DidTraceHit Out = 
+    ExecuteContext Out = ()
+    IKFoot Out = 
+      Name Out = 
+      Type Out = 
+    Weight Out = 1.000000
+## FunctionReturnNode Return {}
+    ExecuteContext Inp = ()
+    NewOffsetZ Inp = 
+## RerouteNode RerouteNode {}
+    Value IO = 
+## RerouteNode RerouteNode_1 {}
+    Value IO = 
+## RerouteNode RerouteNode_3 {}
+    Value IO = 
+## RerouteNode RerouteNode_4 {}
+    Value IO = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+## RerouteNode RerouteNode_5 {}
+    Value IO = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+## UnitNode AimBoneMath {"NodeTitle": "Aim Math"}
+    bIsInitialized Hid = False
+    DebugSettings Inp = 
+      bEnabled Inp = 
+      Scale Inp = 10.000000
+      WorldOffset Inp = 
+        Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+        Scale3D Inp = 
+          X Inp = 1.000000
+          Y Inp = 1.000000
+          Z Inp = 1.000000
+        Translation Inp = 
+          X Inp = 0.000000
+          Y Inp = 0.000000
+          Z Inp = 0.000000
+    InputTransform Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 1.000000
+    Primary Inp = 
+      Axis Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 1.000000
+      Kind Inp = Direction
+      Space Inp = 
+        Name Inp = 
+        Type Inp = Bone
+      Target Inp = 
+        X Inp = 1.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+      Weight Inp = 1.000000
+    PrimaryCachedSpace Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = 
+        Type Hid = 
+    Result Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    Secondary Inp = 
+      Axis Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 1.000000
+      Kind Inp = Location
+      Space Inp = 
+        Name Inp = 
+        Type Inp = Bone
+      Target Inp = 
+        X Inp = 1.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+      Weight Inp = 0.000000
+    SecondaryCachedSpace Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = 
+        Type Hid = 
+    Weight Inp = 1.000000
+## UnitNode GetRelativeTransformForItem {"NodeTitle": "Get Relative Transform"}
+    bChildInitial Inp = false
+    bParentInitial Inp = false
+    CachedChild Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = 
+        Type Hid = 
+    CachedParent Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = 
+        Type Hid = 
+    Child Inp = 
+      Name Inp = 
+      Type Inp = Bone
+    Parent Inp = 
+      Name Inp = root
+      Type Inp = Bone
+    RelativeTransform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode GetTransform {"NodeTitle": "Get Transform"}
+    bInitial Inp = 
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = 
+        Type Hid = 
+    Item Inp = 
+      Name Inp = root
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode MathFloatMul {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    A Inp = 1.000000
+    B Inp = -1.000000
+    Result Out = 
+## UnitNode MathQuaternionMul {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)", "NodeTitle": "Multiply"}
+    A Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    B Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+## UnitNode MathTransformInverse_1_1_1 {"TemplateNotation": "Inverse::Execute(in Value,out Result)", "NodeTitle": "Inverse"}
+    Result Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    Value Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+## UnitNode MathTransformRotateVector_1_1_1 {"TemplateNotation": "Rotate Vector::Execute(in Transform,in Vector,out Result)", "NodeTitle": "Transform Direction"}
+    Result Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Transform Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    Vector Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+## UnitNode OffsetTransformForItem_2 {"NodeTitle": "Offset Transform"}
+    bPropagateToChildren Inp = true
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    ExecutePin IO = ()
+    Item Inp = 
+      Name Inp = ik_foot_l
+      Type Inp = Bone
+    OffsetTransform Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    Weight Inp = 1.000000
+## UnitNode SetRotation {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)", "NodeTitle": "Set Rotation"}
+    bInitial Inp = False
+    bPropagateToChildren Inp = true
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    ExecutePin IO = ()
+    Item Inp = 
+      Name Inp = 
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Value Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    Weight Inp = 1.000000
+## VariableNode VariableNode_2 {}
+    Value Out = 
+      Name Out = 
+      Type Out = 
+    Variable Hid = IKFoot
+## VariableNode VariableNode_3 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = CurHitNormal
+## VariableNode VariableNode_4 {}
+    Value Out = 
+    Variable Hid = Weight
+## VariableNode VariableNode_4_1 {}
+    Value Out = 
+    Variable Hid = Weight
+-- MathQuaternionMul.Result -> SetRotation.Value
+-- VariableNode_4.Value -> OffsetTransformForItem_2.Weight
+-- MathTransformRotateVector_1_1_1.Result -> OffsetTransformForItem_2.OffsetTransform.Translation
+-- SetRotation.ExecutePin -> Return.ExecuteContext
+-- RerouteNode_1.Value -> Return.NewOffsetZ
+-- VariableNode_3.Value -> AimBoneMath.Primary.Target
+-- RerouteNode_3.Value -> RerouteNode_1.Value
+-- RerouteNode.Value -> RerouteNode_3.Value
+-- VariableNode_4_1.Value -> SetRotation.Weight
+-- Entry.IKFoot -> GetRelativeTransformForItem.Child
+-- Entry.IKFoot -> OffsetTransformForItem_2.Item
+-- RerouteNode_3.Value -> MathFloatMul.A
+-- GetRelativeTransformForItem.RelativeTransform -> MathTransformInverse_1_1_1.Value
+-- GetRelativeTransformForItem.RelativeTransform.Rotation -> RerouteNode_4.Value
+-- OffsetTransformForItem_2.ExecutePin -> SetRotation.ExecutePin
+-- GetTransform.Transform -> AimBoneMath.InputTransform
+-- RerouteNode_4.Value -> RerouteNode_5.Value
+-- MathFloatMul.Result -> MathTransformRotateVector_1_1_1.Vector.Z
+-- Entry.ExecuteContext -> OffsetTransformForItem_2.ExecutePin
+-- AimBoneMath.Result.Rotation -> MathQuaternionMul.A
+-- RerouteNode_5.Value -> MathQuaternionMul.B
+-- MathTransformInverse_1_1_1.Result -> MathTransformRotateVector_1_1_1.Transform
+-- Entry.CurOffsetZ -> RerouteNode.Value
+-- VariableNode_2.Value -> SetRotation.Item
+
+######## GRAPH ALS_CrawlingFullBodyIK.RigVMFunctionLibrary.TryFindBestBoneOffset.New Function_ContainedGraph
+## DispatchNode If {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    Condition Inp = False
+    False Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 1.000000
+      Y Inp = 1.000000
+      Z Inp = 1.000000
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    True Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = -1.000000
+      Y Inp = -1.000000
+      Z Inp = -1.000000
+## DispatchNode If_1 {"TemplateNotation": "DISPATCH_RigVMDispatch_If(in Condition,in True,in False,out Result)"}
+    Condition Inp = False
+    False Inp = -1.000000
+    Result Out = 0.000000
+    True Inp = 1.000000
+## FunctionEntryNode Entry {}
+    AxisInverse Out = 
+    BoneFacingAxis Out = X
+    BoneHeight Out = 
+    CurrentBoneTransform Out = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = (X=1.000000,Y=1.000000,Z=1.000000)
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = (X=0.000000,Y=0.000000,Z=0.000000)
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    DebugColor Out = (R=0.000000,G=0.000000,B=0.000000,A=0.000000)
+      A Out = 0.000000
+      B Out = 0.000000
+      G Out = 0.000000
+      R Out = 0.000000
+    DrawDebug Out = 
+    ExecuteContext Out = ()
+    TraceRadius Out = 
+    TracingBlendToNormal Out = 
+    TracingOffsetDown Out = 
+    TracingOffsetUp Out = 
+## FunctionReturnNode Return {}
+    ExecuteContext Inp = ()
+    NewDesiredBoneTransform Inp = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = (X=1.000000,Y=1.000000,Z=1.000000)
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    OffsetValue Inp = 
+    OutNormal Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+## UnitNode Add {"TemplateNotation": "Add::Execute(in A,in B,out Result)"}
+    A Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    B Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+## UnitNode Add_1 {"TemplateNotation": "Add::Execute(in A,in B,out Result)"}
+    A Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    B Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+## UnitNode Add_3 {"TemplateNotation": "Add::Execute(in A,in B,out Result)"}
+    A Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    B Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+## UnitNode AimBoneMath_1 {"NodeTitle": "Aim Math"}
+    bIsInitialized Hid = False
+    DebugSettings Inp = 
+      bEnabled Inp = False
+      Scale Inp = 10.000000
+      WorldOffset Inp = 
+        Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+        Scale3D Inp = 
+          X Inp = 1.000000
+          Y Inp = 1.000000
+          Z Inp = 1.000000
+        Translation Inp = 
+          X Inp = 0.000000
+          Y Inp = 0.000000
+          Z Inp = 0.000000
+    InputTransform Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    Primary Inp = 
+      Axis Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 1.000000
+      Kind Inp = Direction
+      Space Inp = 
+        Name Inp = None
+        Type Inp = Bone
+      Target Inp = 
+        X Inp = 0.000000
+        Y Inp = 1.000000
+        Z Inp = 0.000000
+      Weight Inp = 1.000000
+    PrimaryCachedSpace Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Result Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    Secondary Inp = 
+      Axis Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 1.000000
+      Kind Inp = Location
+      Space Inp = 
+        Name Inp = None
+        Type Inp = Bone
+      Target Inp = 
+        X Inp = 1.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+      Weight Inp = 1.000000
+    SecondaryCachedSpace Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Weight Inp = 1.000000
+## UnitNode AimBoneMath_1_1 {"NodeTitle": "Aim Math"}
+    bIsInitialized Hid = False
+    DebugSettings Inp = 
+      bEnabled Inp = False
+      Scale Inp = 10.000000
+      WorldOffset Inp = 
+        Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+        Scale3D Inp = 
+          X Inp = 1.000000
+          Y Inp = 1.000000
+          Z Inp = 1.000000
+        Translation Inp = 
+          X Inp = 0.000000
+          Y Inp = 0.000000
+          Z Inp = 0.000000
+    InputTransform Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    Primary Inp = 
+      Axis Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 1.000000
+      Kind Inp = Direction
+      Space Inp = 
+        Name Inp = None
+        Type Inp = Bone
+      Target Inp = 
+        X Inp = 0.000000
+        Y Inp = 1.000000
+        Z Inp = 0.000000
+      Weight Inp = 1.000000
+    PrimaryCachedSpace Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Result Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    Secondary Inp = 
+      Axis Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 1.000000
+      Kind Inp = Location
+      Space Inp = 
+        Name Inp = None
+        Type Inp = Bone
+      Target Inp = 
+        X Inp = 1.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+      Weight Inp = 1.000000
+    SecondaryCachedSpace Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Weight Inp = 1.000000
+## UnitNode Clamp {"TemplateNotation": "Clamp::Execute(in Value,in Minimum,in Maximum,out Result)"}
+    Maximum Inp = 70.000000
+    Minimum Inp = 0.000000
+    Result Out = 0.000000
+    Value Inp = 0.000000
+## UnitNode GreaterEqual {"TemplateNotation": "GreaterEqual::Execute(in A,in B,out Result)"}
+    A Inp = 0.000000
+    B Inp = 0.000000
+    Result Out = True
+## UnitNode Interpolate_1 {"TemplateNotation": "Interpolate::Execute(in A,in B,in T,out Result)"}
+    A Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    B Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    T Inp = 1.000000
+## UnitNode Multiply {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
+    A Inp = (X=1.000000,Y=1.000000,Z=1.000000)
+      X Inp = 1.000000
+      Y Inp = 1.000000
+      Z Inp = 1.000000
+    B Inp = (X=1.000000,Y=1.000000,Z=1.000000)
+      X Inp = 1.000000
+      Y Inp = 1.000000
+      Z Inp = 1.000000
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+## UnitNode Multiply_1 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
+    A Inp = 1.000000
+    B Inp = 1.000000
+    Result Out = 0.000000
+## UnitNode Multiply_1_1 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
+    A Inp = 1.000000
+    B Inp = -1.000000
+    Result Out = 0.000000
+## UnitNode Multiply_2 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
+    A Inp = (X=1.000000,Y=1.000000,Z=1.000000)
+      X Inp = 1.000000
+      Y Inp = 1.000000
+      Z Inp = 1.000000
+    B Inp = (X=1.000000,Y=1.000000,Z=1.000000)
+      X Inp = 1.000000
+      Y Inp = 1.000000
+      Z Inp = 1.000000
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+## UnitNode Multiply_3 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
+    A Inp = (X=1.000000,Y=1.000000,Z=1.000000)
+      X Inp = 1.000000
+      Y Inp = 1.000000
+      Z Inp = 1.000000
+    B Inp = (X=1.000000,Y=1.000000,Z=1.000000)
+      X Inp = -1.000000
+      Y Inp = -1.000000
+      Z Inp = -1.000000
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+## UnitNode Multiply_4 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
+    A Inp = 1.000000
+    B Inp = 1.000000
+    Result Out = 0.000000
+## UnitNode Multiply_5 {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
+    A Inp = (X=1.000000,Y=1.000000,Z=1.000000)
+      X Inp = 1.000000
+      Y Inp = 1.000000
+      Z Inp = 1.000000
+    B Inp = (X=1.000000,Y=1.000000,Z=1.000000)
+      X Inp = 1.000000
+      Y Inp = 1.000000
+      Z Inp = 1.000000
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+## UnitNode RigUnit_GetTransform {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = root
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigVMFunction_ControlFlowBranch {"NodeTitle": "Branch"}
+    BlockToRun Hid = None
+    Completed Out = ()
+    Condition Inp = False
+    ExecuteContext Inp = ()
+    False Out = ()
+    True Out = ()
+## UnitNode RigVMFunction_DebugLineNoSpace {"NodeTitle": "Draw Line"}
+    A Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    B Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    bEnabled Inp = True
+    Color Inp = 
+      A Inp = 1.000000
+      B Inp = 0.000000
+      G Inp = 0.000000
+      R Inp = 1.000000
+    DebugDrawSettings Inp = 
+      DepthPriority Inp = SDPG_Foreground
+      Lifetime Inp = -1.000000
+    ExecutePin IO = ()
+    Thickness Inp = 0.800000
+    WorldOffset Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+## UnitNode RigVMFunction_DebugLineNoSpace_1 {"NodeTitle": "Draw Line"}
+    A Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    B Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    bEnabled Inp = True
+    Color Inp = 
+      A Inp = 1.000000
+      B Inp = 0.000000
+      G Inp = 1.000000
+      R Inp = 0.000000
+    DebugDrawSettings Inp = 
+      DepthPriority Inp = SDPG_Foreground
+      Lifetime Inp = -1.000000
+    ExecutePin IO = ()
+    Thickness Inp = 1.000000
+    WorldOffset Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+## UnitNode RigVMFunction_DebugRectangleNoSpace {"NodeTitle": "Draw Rectangle"}
+    bEnabled Inp = True
+    Color Inp = 
+      A Inp = 1.000000
+      B Inp = 0.000000
+      G Inp = 0.000000
+      R Inp = 1.000000
+    DebugDrawSettings Inp = 
+      DepthPriority Inp = SDPG_Foreground
+      Lifetime Inp = -1.000000
+    ExecutePin IO = ()
+    Scale Inp = 3.000000
+    Thickness Inp = 0.600000
+    Transform Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    WorldOffset Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+## UnitNode RigVMFunction_DebugRectangleNoSpace_1 {"NodeTitle": "Draw Rectangle"}
+    bEnabled Inp = True
+    Color Inp = 
+      A Inp = 1.000000
+      B Inp = 0.000000
+      G Inp = 1.000000
+      R Inp = 0.500000
+    DebugDrawSettings Inp = 
+      DepthPriority Inp = SDPG_Foreground
+      Lifetime Inp = -1.000000
+    ExecutePin IO = ()
+    Scale Inp = 6.000000
+    Thickness Inp = 1.000000
+    Transform Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    WorldOffset Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+## UnitNode RigVMFunction_MathBoolAnd {"TemplateNotation": "And::Execute(in A,in B,out Result)", "NodeTitle": "And"}
+    A Inp = False
+    B Inp = False
+    Result Out = False
+## UnitNode RigVMFunction_MathDistanceToPlane {"NodeTitle": "Distance To Plane"}
+    ClosestPointOnPlane Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    PlaneNormal Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+    PlanePoint Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Point Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    SignedDistance Out = 0.000000
+## UnitNode RigVMFunction_MathQuaternionGetAxis {"TemplateNotation": "Axis::Execute(in Quaternion,in Axis,out Result)", "NodeTitle": "Axis"}
+    Axis Inp = Y
+    Quaternion Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    Result Out = 
+      X Out = 1.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+## UnitNode RigVMFunction_MathQuaternionGetAxis_1 {"TemplateNotation": "Axis::Execute(in Quaternion,in Axis,out Result)", "NodeTitle": "Axis"}
+    Axis Inp = Y
+    Quaternion Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+    Result Out = 
+      X Out = 1.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+## UnitNode RigVMFunction_MathVectorDistance {"TemplateNotation": "Distance::Execute(in A,in B,out Result)", "NodeTitle": "Distance Between"}
+    A Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    B Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Result Out = 0.000000
+## UnitNode RigVMFunction_MathVectorDistance_1 {"TemplateNotation": "Distance::Execute(in A,in B,out Result)", "NodeTitle": "Distance Between"}
+    A Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    B Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Result Out = 0.000000
+## UnitNode RigVMFunction_MathVectorFromDouble {"TemplateNotation": "Cast::Execute(in Value,out Result)"}
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Value Inp = 0.000000
+## UnitNode RigVMFunction_MathVectorFromDouble_1 {"TemplateNotation": "Cast::Execute(in Value,out Result)"}
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Value Inp = 0.000000
+## UnitNode RigVMFunction_MathVectorFromDouble_2 {"TemplateNotation": "Cast::Execute(in Value,out Result)"}
+    Result Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Value Inp = 0.000000
+## UnitNode RigVMFunction_MathVectorSetLength {"TemplateNotation": "SetLength::Execute(in Value,in Length,out Result)", "NodeTitle": "SetLength"}
+    Length Inp = 1.000000
+    Result Out = 
+      X Out = 1.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Value Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+## UnitNode SphereTraceByTraceChannel {"NodeTitle": "Sphere Trace By Trace Channel"}
+    bHit Out = False
+    End Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    HitLocation Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    HitNormal Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 1.000000
+    Radius Inp = 5.000000
+    Start Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    TraceChannel Inp = TraceTypeQuery1
+    WorkData Hid = 
+      bHit Hid = False
+      Hash Hid = 4294967295
+      HitLocation Hid = 
+        X Hid = 0.000000
+        Y Hid = 0.000000
+        Z Hid = 0.000000
+      HitNormal Hid = 
+        X Hid = 0.000000
+        Y Hid = 0.000000
+        Z Hid = 1.000000
+## UnitNode Subtract {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)"}
+    A Inp = 0.000000
+    B Inp = 0.000000
+    Result Out = 0.000000
+## UnitNode Subtract_2 {"TemplateNotation": "Subtract::Execute(in A,in B,out Result)"}
+    A Inp = 0.000000
+    B Inp = 0.000000
+    Result Out = 0.000000
+## VariableNode VariableNode {}
+    Value Out = 
+    Variable Hid = BoneFacingAxis
+## VariableNode VariableNode_1 {}
+    ExecuteContext IO = 
+    Value Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Variable Hid = TracePositionDown
+## VariableNode VariableNode_10 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = TracePositionDown
+## VariableNode VariableNode_10_1 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = TracePositionDown
+## VariableNode VariableNode_11 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = TracePositionUp
+## VariableNode VariableNode_13 {}
+    Value Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    Variable Hid = NewBoneTransform
+## VariableNode VariableNode_14 {}
+    Value Out = 
+    Variable Hid = NewOffset
+## VariableNode VariableNode_15 {}
+    ExecuteContext IO = 
+    Value Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    Variable Hid = NewBoneTransform
+## VariableNode VariableNode_15_1 {}
+    ExecuteContext IO = 
+    Value Inp = 
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    Variable Hid = NewBoneTransform
+## VariableNode VariableNode_16 {}
+    ExecuteContext IO = 
+    Value Inp = 
+    Variable Hid = NewOffset
+## VariableNode VariableNode_17 {}
+    ExecuteContext IO = 
+    Value Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Variable Hid = HitLocation
+## VariableNode VariableNode_18 {}
+    ExecuteContext IO = 
+    Value Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Variable Hid = HitNormal
+## VariableNode VariableNode_19 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = HitLocation
+## VariableNode VariableNode_19_1 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = HitLocation
+## VariableNode VariableNode_2 {}
+    Value Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    Variable Hid = CurrentBoneTransform
+## VariableNode VariableNode_20 {}
+    Value Out = 
+    Variable Hid = BoneHeight
+## VariableNode VariableNode_20_1 {}
+    Value Out = 
+    Variable Hid = BoneHeight
+## VariableNode VariableNode_21 {}
+    ExecuteContext IO = 
+    Value Inp = 
+    Variable Hid = NewOffset
+## VariableNode VariableNode_22 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = HitNormal
+## VariableNode VariableNode_2_1 {}
+    Value Out = 
+    Variable Hid = TracingOffsetDown
+## VariableNode VariableNode_3 {}
+    Value Out = 
+    Variable Hid = TracingOffsetUp
+## VariableNode VariableNode_4 {}
+    Value Out = 
+    Variable Hid = TraceRadius
+## VariableNode VariableNode_5 {}
+    Value Out = 
+    Variable Hid = DrawDebug
+## VariableNode VariableNode_5_1 {}
+    Value Out = 
+    Variable Hid = DrawDebug
+## VariableNode VariableNode_5_2 {}
+    Value Out = 
+    Variable Hid = DrawDebug
+## VariableNode VariableNode_6 {}
+    Value Out = 
+      A Out = 0.000000
+      B Out = 0.000000
+      G Out = 0.000000
+      R Out = 0.000000
+    Variable Hid = DebugColor
+## VariableNode VariableNode_7 {}
+    Value Out = 
+    Variable Hid = TracingBlendToNormal
+## VariableNode VariableNode_8 {}
+    Value Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    Variable Hid = CurrentBoneTransform
+## VariableNode VariableNode_8_1 {}
+    Value Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    Variable Hid = CurrentBoneTransform
+## VariableNode VariableNode_8_1_1 {}
+    Value Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    Variable Hid = CurrentBoneTransform
+## VariableNode VariableNode_8_1_2 {}
+    Value Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    Variable Hid = CurrentBoneTransform
+## VariableNode VariableNode_8_1_3 {}
+    Value Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    Variable Hid = CurrentBoneTransform
+## VariableNode VariableNode_9 {}
+    ExecuteContext IO = 
+    Value Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Variable Hid = TracePositionUp
+-- RigVMFunction_MathVectorDistance_1.Result -> Clamp.Value
+-- Clamp.Result -> Subtract_2.B
+-- RigVMFunction_MathQuaternionGetAxis_1.Result -> Multiply_3.A
+-- Multiply_3.Result -> RigVMFunction_MathVectorSetLength.Value
+-- Entry.ExecuteContext -> VariableNode_1.ExecuteContext
+-- Add.Result -> VariableNode_1.Value
+-- VariableNode_1.ExecuteContext -> VariableNode_9.ExecuteContext
+-- Add_1.Result -> VariableNode_9.Value
+-- VariableNode_9.ExecuteContext -> RigVMFunction_DebugLineNoSpace.ExecutePin
+-- RigVMFunction_DebugLineNoSpace.ExecutePin -> RigVMFunction_DebugRectangleNoSpace.ExecutePin
+-- VariableNode_6.Value -> RigVMFunction_DebugRectangleNoSpace.Color
+-- VariableNode_5.Value -> RigVMFunction_DebugRectangleNoSpace.bEnabled
+-- RigVMFunction_DebugRectangleNoSpace.ExecutePin -> RigVMFunction_DebugLineNoSpace_1.ExecutePin
+-- SphereTraceByTraceChannel.bHit -> RigVMFunction_ControlFlowBranch.Condition
+-- RigVMFunction_ControlFlowBranch.Completed -> Return.ExecuteContext
+-- VariableNode_13.Value -> Return.NewDesiredBoneTransform
+-- VariableNode_14.Value -> Return.OffsetValue
+-- VariableNode_15.ExecuteContext -> VariableNode_16.ExecuteContext
+-- RigVMFunction_MathVectorSetLength.Result -> Multiply.A
+-- RigVMFunction_DebugLineNoSpace_1.ExecutePin -> VariableNode_17.ExecuteContext
+-- SphereTraceByTraceChannel.HitLocation -> VariableNode_17.Value
+-- VariableNode_17.ExecuteContext -> VariableNode_18.ExecuteContext
+-- SphereTraceByTraceChannel.HitNormal -> VariableNode_18.Value
+-- VariableNode_18.ExecuteContext -> RigVMFunction_ControlFlowBranch.ExecuteContext
+-- VariableNode_8_1.Value.Translation -> RigVMFunction_MathVectorDistance.A
+-- VariableNode_19.Value -> RigVMFunction_MathVectorDistance.B
+-- VariableNode_20.Value -> Subtract.B
+-- RigVMFunction_ControlFlowBranch.False -> VariableNode_15_1.ExecuteContext
+-- VariableNode_8_1_1.Value -> VariableNode_15_1.Value
+-- VariableNode_15_1.ExecuteContext -> VariableNode_21.ExecuteContext
+-- VariableNode_22.Value -> Return.OutNormal
+-- RigVMFunction_ControlFlowBranch.True -> VariableNode_15.ExecuteContext
+-- RigVMFunction_MathVectorFromDouble_1.Result -> Multiply_2.B
+-- VariableNode_10.Value -> SphereTraceByTraceChannel.Start
+-- VariableNode_11.Value -> SphereTraceByTraceChannel.End
+-- VariableNode_10_1.Value -> RigVMFunction_DebugLineNoSpace_1.A
+-- If.Result -> Multiply_3.B
+-- Entry.AxisInverse -> If.Condition
+-- VariableNode_16.ExecuteContext -> RigVMFunction_DebugRectangleNoSpace_1.ExecutePin
+-- VariableNode_5_2.Value -> RigVMFunction_DebugRectangleNoSpace_1.bEnabled
+-- VariableNode_19_1.Value -> RigVMFunction_DebugRectangleNoSpace_1.Transform.Translation
+-- VariableNode_8_1.Value.Translation.Z -> GreaterEqual.A
+-- VariableNode_19.Value.Z -> GreaterEqual.B
+-- GreaterEqual.Result -> If_1.Condition
+-- RigVMFunction_MathVectorDistance.Result -> Multiply_4.A
+-- If_1.Result -> Multiply_4.B
+-- Multiply_4.Result -> Subtract.A
+-- AimBoneMath_1_1.Result.Rotation -> RigVMFunction_MathQuaternionGetAxis.Quaternion
+-- RigVMFunction_MathQuaternionGetAxis.Result -> Multiply_5.A
+-- VariableNode_2_1.Value -> Multiply_1_1.A
+-- VariableNode_20_1.Value -> RigVMFunction_MathVectorFromDouble_2.Value
+-- RigVMFunction_MathVectorFromDouble_2.Result -> Multiply_5.B
+-- RigUnit_GetTransform.Transform.Translation -> RigVMFunction_MathDistanceToPlane.PlanePoint
+-- RigVMFunction_MathDistanceToPlane.ClosestPointOnPlane -> RigVMFunction_MathVectorDistance_1.B
+-- Multiply_1_1.Result -> RigVMFunction_MathVectorFromDouble_1.Value
+-- VariableNode_8_1_2.Value.Translation -> Add_3.A
+-- Multiply_5.Result -> Add_3.B
+-- Add_3.Result -> RigVMFunction_MathVectorDistance_1.A
+-- Add_3.Result -> RigVMFunction_MathDistanceToPlane.Point
+-- RigVMFunction_MathVectorFromDouble.Result -> Multiply.B
+-- Subtract.Result -> Subtract_2.A
+-- Subtract_2.Result -> VariableNode_16.Value
+-- VariableNode_8_1_3.Value -> VariableNode_15.Value
+-- Multiply_1.Result -> RigVMFunction_MathVectorFromDouble.Value
+-- VariableNode_3.Value -> Multiply_1.A
+-- RigVMFunction_MathVectorSetLength.Result -> Multiply_2.A
+-- VariableNode_2.Value.Translation -> Add.A
+-- Multiply.Result -> Add.B
+-- VariableNode_2.Value.Translation -> Add_1.A
+-- Multiply_2.Result -> Add_1.B
+-- VariableNode_4.Value -> SphereTraceByTraceChannel.Radius
+-- VariableNode_5.Value -> RigVMFunction_DebugLineNoSpace.bEnabled
+-- VariableNode_6.Value -> RigVMFunction_DebugLineNoSpace.Color
+-- Add_1.Result -> RigVMFunction_DebugLineNoSpace.B
+-- SphereTraceByTraceChannel.HitLocation -> RigVMFunction_DebugLineNoSpace_1.B
+-- Add.Result -> RigVMFunction_DebugLineNoSpace.A
+-- SphereTraceByTraceChannel.bHit -> RigVMFunction_MathBoolAnd.A
+-- VariableNode_5_1.Value -> RigVMFunction_MathBoolAnd.B
+-- RigVMFunction_MathBoolAnd.Result -> RigVMFunction_DebugLineNoSpace_1.bEnabled
+-- Interpolate_1.Result -> RigVMFunction_MathQuaternionGetAxis_1.Quaternion
+-- VariableNode_7.Value -> Interpolate_1.T
+-- VariableNode.Value -> RigVMFunction_MathQuaternionGetAxis_1.Axis
+-- VariableNode_8.Value.Rotation -> Interpolate_1.B
+-- AimBoneMath_1.Result.Rotation -> Interpolate_1.A
+-- Add_1.Result -> RigVMFunction_DebugRectangleNoSpace.Transform.Translation
+
+######## GRAPH ALS_CrawlingFullBodyIK.RigVMModel
+## AggregateNode RigVMFunction_Sequence {}
+    A Out = ()
+    B Out = ()
+    C Out = 
+    D Out = 
+    E Out = 
+    ExecuteContext Inp = ()
+    F Out = 
+    G Out = 
+        ExecuteContext Out = ()
+        A Inp = ()
+        B Inp = ()
+        C Inp = ()
+        D Inp = ()
+        E Inp = ()
+        F Inp = ()
+        G Inp = ()
+        A Out = 
+        B Out = 
+        ExecuteContext Inp = 
+        A Out = 
+        B Out = 
+        ExecuteContext Inp = 
+        A Out = 
+        B Out = 
+        ExecuteContext Inp = 
+        A Out = 
+        B Out = 
+        ExecuteContext Inp = 
+        A Out = 
+        B Out = 
+        ExecuteContext Inp = 
+        A Out = 
+        B Out = 
+        ExecuteContext Inp = 
+## FunctionReferenceNode ApplyInterpolationToIK {}
+    CurrentNormal Inp = (X=0.000000,Y=0.000000,Z=1.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+    CurrentOffset Inp = 
+    ExecuteContext IO = ()
+    NewNormal Inp = (X=0.000000,Y=0.000000,Z=1.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+    NewOffset Inp = 
+    OutNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    OutOffset Out = 
+## FunctionReferenceNode ApplyInterpolationToIK_1 {}
+    CurrentNormal Inp = (X=0.000000,Y=0.000000,Z=1.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+    CurrentOffset Inp = 
+    ExecuteContext IO = ()
+    NewNormal Inp = (X=0.000000,Y=0.000000,Z=1.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+    NewOffset Inp = 
+    OutNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    OutOffset Out = 
+## FunctionReferenceNode ApplyInterpolationToIK_2 {}
+    CurrentNormal Inp = (X=0.000000,Y=0.000000,Z=1.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+    CurrentOffset Inp = 
+    ExecuteContext IO = ()
+    NewNormal Inp = (X=0.000000,Y=0.000000,Z=1.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+    NewOffset Inp = 
+    OutNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    OutOffset Out = 
+## FunctionReferenceNode ApplyInterpolationToIK_2_1 {}
+    CurrentNormal Inp = (X=0.000000,Y=0.000000,Z=1.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+    CurrentOffset Inp = 
+    ExecuteContext IO = ()
+    NewNormal Inp = (X=0.000000,Y=0.000000,Z=1.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+    NewOffset Inp = 
+    OutNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    OutOffset Out = 
+## FunctionReferenceNode ApplyInterpolationToIK_2_2 {}
+    CurrentNormal Inp = (X=0.000000,Y=0.000000,Z=1.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+    CurrentOffset Inp = 
+    ExecuteContext IO = ()
+    NewNormal Inp = (X=0.000000,Y=0.000000,Z=1.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 1.000000
+    NewOffset Inp = 
+    OutNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    OutOffset Out = 
+## FunctionReferenceNode GetFootsControlWeight {}
+    FootAlpha_L Out = 
+    FootAlpha_R Out = 
+## FunctionReferenceNode GetFootsControlWeight_1 {}
+    FootAlpha_L Out = 
+    FootAlpha_R Out = 
+## FunctionReferenceNode GetFootsControlWeight_2 {}
+    FootAlpha_L Out = 
+    FootAlpha_R Out = 
+## FunctionReferenceNode GetFootsControlWeight_3 {}
+    FootAlpha_L Out = 
+    FootAlpha_R Out = 
+## FunctionReferenceNode GetHandsControlWeigth {}
+    WeightHand_L Out = 
+    WeightHand_R Out = 
+## FunctionReferenceNode GetHandsControlWeigth_1 {}
+    WeightHand_L Out = 
+    WeightHand_R Out = 
+## FunctionReferenceNode GetHandsControlWeigth_2 {}
+    WeightHand_L Out = 
+    WeightHand_R Out = 
+## FunctionReferenceNode ProcessRelativeOffset {}
+    CurHitNormal Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    CurOffsetZ Inp = 0.000000
+    DidTraceHit Inp = 
+    ExecuteContext IO = ()
+    IKFoot Inp = ()
+      Name Inp = VB ik_foot_l_Offset
+      Type Inp = Bone
+    NewOffsetZ Out = 
+    Weight Inp = 1.000000
+## FunctionReferenceNode ProcessRelativeOffset_1 {}
+    CurHitNormal Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    CurOffsetZ Inp = 0.000000
+    DidTraceHit Inp = false
+    ExecuteContext IO = ()
+    IKFoot Inp = ()
+      Name Inp = ik_hand_r_ctrl
+      Type Inp = Control
+    NewOffsetZ Out = 
+    Weight Inp = 1.000000
+## FunctionReferenceNode ProcessRelativeOffset_1_1 {}
+    CurHitNormal Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    CurOffsetZ Inp = 0.000000
+    DidTraceHit Inp = false
+    ExecuteContext IO = ()
+    IKFoot Inp = ()
+      Name Inp = ik_hand_l_ctrl
+      Type Inp = Control
+    NewOffsetZ Out = 
+    Weight Inp = 0.000000
+## FunctionReferenceNode ProcessRelativeOffset_1_2 {}
+    CurHitNormal Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    CurOffsetZ Inp = 0.000000
+    DidTraceHit Inp = false
+    ExecuteContext IO = ()
+    IKFoot Inp = ()
+      Name Inp = spine_03_ctrl
+      Type Inp = Control
+    NewOffsetZ Out = 
+    Weight Inp = 1.000000
+## FunctionReferenceNode ProcessRelativeOffset_2 {}
+    CurHitNormal Inp = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    CurOffsetZ Inp = 0.000000
+    DidTraceHit Inp = 
+    ExecuteContext IO = ()
+    IKFoot Inp = ()
+      Name Inp = VB ik_foot_r_Offset
+      Type Inp = Bone
+    NewOffsetZ Out = 
+    Weight Inp = 1.000000
+## FunctionReferenceNode TryFindBestBoneOffset {}
+    AxisInverse Inp = true
+    BoneFacingAxis Inp = Y
+    BoneHeight Inp = 17.000000
+    CurrentBoneTransform Inp = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    DebugColor Inp = (R=0.000000,G=0.000000,B=0.000000,A=0.000000)
+      A Inp = 0.000000
+      B Inp = 1.000000
+      G Inp = 0.000000
+      R Inp = 0.000000
+    DrawDebug Inp = true
+    ExecuteContext IO = ()
+    NewDesiredBoneTransform Out = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    OffsetValue Out = 
+    OutNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    TraceRadius Inp = 2.000000
+    TracingBlendToNormal Inp = 0.000000
+    TracingOffsetDown Inp = 50.000000
+    TracingOffsetUp Inp = 20.000000
+## FunctionReferenceNode TryFindBestBoneOffset_1 {}
+    AxisInverse Inp = true
+    BoneFacingAxis Inp = Y
+    BoneHeight Inp = 3.000000
+    CurrentBoneTransform Inp = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    DebugColor Inp = (R=0.000000,G=0.000000,B=0.000000,A=0.000000)
+      A Inp = 0.000000
+      B Inp = 1.000000
+      G Inp = 0.000000
+      R Inp = 1.000000
+    DrawDebug Inp = true
+    ExecuteContext IO = ()
+    NewDesiredBoneTransform Out = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    OffsetValue Out = 
+    OutNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    TraceRadius Inp = 2.000000
+    TracingBlendToNormal Inp = 0.000000
+    TracingOffsetDown Inp = 36.000000
+    TracingOffsetUp Inp = 25.000000
+## FunctionReferenceNode TryFindBestBoneOffset_1_1 {}
+    AxisInverse Inp = true
+    BoneFacingAxis Inp = Y
+    BoneHeight Inp = 2.000000
+    CurrentBoneTransform Inp = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    DebugColor Inp = (R=0.000000,G=0.000000,B=0.000000,A=0.000000)
+      A Inp = 0.000000
+      B Inp = 1.000000
+      G Inp = 0.000000
+      R Inp = 0.700000
+    DrawDebug Inp = true
+    ExecuteContext IO = ()
+    NewDesiredBoneTransform Out = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    OffsetValue Out = 
+    OutNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    TraceRadius Inp = 2.000000
+    TracingBlendToNormal Inp = 0.000000
+    TracingOffsetDown Inp = 36.000000
+    TracingOffsetUp Inp = 25.000000
+## FunctionReferenceNode TryFindBestBoneOffset_1_2 {}
+    AxisInverse Inp = true
+    BoneFacingAxis Inp = Y
+    BoneHeight Inp = 15.000000
+    CurrentBoneTransform Inp = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    DebugColor Inp = (R=0.000000,G=0.000000,B=0.000000,A=0.000000)
+      A Inp = 0.000000
+      B Inp = 0.000000
+      G Inp = 1.000000
+      R Inp = 1.000000
+    DrawDebug Inp = true
+    ExecuteContext IO = ()
+    NewDesiredBoneTransform Out = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    OffsetValue Out = 
+    OutNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    TraceRadius Inp = 8.000000
+    TracingBlendToNormal Inp = 0.000000
+    TracingOffsetDown Inp = 30.000000
+    TracingOffsetUp Inp = 25.000000
+## FunctionReferenceNode TryFindBestBoneOffset_2 {}
+    AxisInverse Inp = true
+    BoneFacingAxis Inp = Y
+    BoneHeight Inp = 21.000000
+    CurrentBoneTransform Inp = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    DebugColor Inp = (R=0.000000,G=0.000000,B=0.000000,A=0.000000)
+      A Inp = 0.000000
+      B Inp = 1.000000
+      G Inp = 0.500000
+      R Inp = 0.000000
+    DrawDebug Inp = true
+    ExecuteContext IO = ()
+    NewDesiredBoneTransform Out = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+    OffsetValue Out = 
+    OutNormal Out = (X=0.000000,Y=0.000000,Z=0.000000)
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    TraceRadius Inp = 2.000000
+    TracingBlendToNormal Inp = 0.000000
+    TracingOffsetDown Inp = 50.000000
+    TracingOffsetUp Inp = 20.000000
+## RerouteNode RerouteNode {}
+    Value IO = ()
+## RerouteNode RerouteNode_1 {}
+    Value IO = ()
+## RerouteNode RerouteNode_2 {}
+    Value IO = ()
+## RerouteNode RerouteNode_3 {}
+    Value IO = ()
+## RerouteNode RerouteNode_3_1 {}
+    Value IO = ()
+## RerouteNode RerouteNode_3_2 {}
+    Value IO = ()
+## RerouteNode RerouteNode_4 {}
+    Value IO = ()
+## UnitNode Add {"TemplateNotation": "Add::Execute(in A,in B,out Result)"}
+    A Inp = 0.000000
+    B Inp = 0.000000
+    Result Out = 0.000000
+## UnitNode Multiply {"TemplateNotation": "Multiply::Execute(in A,in B,out Result)"}
+    A Inp = 1.000000
+    B Inp = 0.500000
+    Result Out = 0.000000
+## UnitNode PBIK {"NodeTitle": "Full Body IK"}
+    BoneSettings Inp = ()
+    Debug Inp = 
+      bDrawDebug Inp = true
+      DrawScale Inp = 1.000000
+    Effectors Inp = 
+      0 Inp = 
+        Bone Inp = foot_l
+        ChainDepth Inp = 4
+        PinRotation Inp = 1.000000
+        PositionAlpha Inp = 1.000000
+        PullChainAlpha Inp = 1.000000
+        RotationAlpha Inp = 1.000000
+        StrengthAlpha Inp = 1.000000
+        Transform Inp = 
+          Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+            X Inp = 1.000000
+            Y Inp = 1.000000
+            Z Inp = 1.000000
+            X Inp = 0.000000
+            Y Inp = 0.000000
+            Z Inp = 0.000000
+      1 Inp = 
+        Bone Inp = foot_r
+        ChainDepth Inp = 4
+        PinRotation Inp = 1.000000
+        PositionAlpha Inp = 1.000000
+        PullChainAlpha Inp = 1.000000
+        RotationAlpha Inp = 1.000000
+        StrengthAlpha Inp = 1.000000
+        Transform Inp = 
+          Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+            X Inp = 1.000000
+            Y Inp = 1.000000
+            Z Inp = 1.000000
+            X Inp = 0.000000
+            Y Inp = 0.000000
+            Z Inp = 0.000000
+      2 Inp = 
+        Bone Inp = hand_l
+        ChainDepth Inp = 0
+        PinRotation Inp = 1.000000
+        PositionAlpha Inp = 0.000000
+        PullChainAlpha Inp = 1.000000
+        RotationAlpha Inp = 0.000000
+        StrengthAlpha Inp = 1.000000
+        Transform Inp = 
+          Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+            X Inp = 1.000000
+            Y Inp = 1.000000
+            Z Inp = 1.000000
+            X Inp = 0.000000
+            Y Inp = 0.000000
+            Z Inp = 0.000000
+      3 Inp = 
+        Bone Inp = hand_r
+        ChainDepth Inp = 0
+        PinRotation Inp = 1.000000
+        PositionAlpha Inp = 1.000000
+        PullChainAlpha Inp = 1.000000
+        RotationAlpha Inp = 1.000000
+        StrengthAlpha Inp = 1.000000
+        Transform Inp = 
+          Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+            X Inp = 1.000000
+            Y Inp = 1.000000
+            Z Inp = 1.000000
+            X Inp = 0.000000
+            Y Inp = 0.000000
+            Z Inp = 0.000000
+      4 Inp = 
+        Bone Inp = spine_03
+        ChainDepth Inp = 0
+        PinRotation Inp = 1.000000
+        PositionAlpha Inp = 1.000000
+        PullChainAlpha Inp = 1.000000
+        RotationAlpha Inp = 1.000000
+        StrengthAlpha Inp = 1.000000
+        Transform Inp = 
+          Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+            X Inp = 1.000000
+            Y Inp = 1.000000
+            Z Inp = 1.000000
+            X Inp = 0.000000
+            Y Inp = 0.000000
+            Z Inp = 0.000000
+    EffectorSolverIndices Hid = ()
+    ExcludedBones Inp = 
+      0 Inp = Ik_foot_root
+    ExecutePin IO = ()
+    Root Inp = pelvis
+    Settings Inp = 
+      bAllowStretch Inp = False
+      GlobalPullChainAlpha Inp = 1.000000
+      Iterations Inp = 15
+      MassMultiplier Inp = 1.000000
+      MaxAngle Inp = 30.000000
+      OverRelaxation Inp = 1.300000
+      PrePullRootSettings Inp = 
+        PositionAlpha Inp = 1.000000
+        PositionAlphaX Inp = 1.000000
+        PositionAlphaY Inp = 1.000000
+        PositionAlphaZ Inp = 1.000000
+        RotationAlpha Inp = 0.000000
+        RotationAlphaX Inp = 1.000000
+        RotationAlphaY Inp = 1.000000
+        RotationAlphaZ Inp = 1.000000
+      RootBehavior Inp = PrePull
+      SubIterations Inp = 2
+    WorkData Hid = 
+      bNeedsInit Hid = True
+      BoneSettingToSolverBoneIndex Hid = ()
+      HashInitializedWith Hid = 4294967295
+      Solver Hid = ()
+      SolverBoneToElementIndex Hid = ()
+## UnitNode RigUnit_BeginExecution {"NodeTitle": "Forwards Solve"}
+    ExecutePin Out = 
+## UnitNode RigUnit_GetTransform {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = ik_foot_l
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_1_1_1_1 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = ik_hand_r_ctrl
+      Type Inp = Control
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_1_1_1_1_1 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = spine_03_ctrl
+      Type Inp = Control
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_1_1_2 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = VB ik_foot_r_Offset
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_1_2 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = VB ik_foot_l_Offset
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_2 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = VB ik_hand_r_ground
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_3 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = ik_foot_r
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_4 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = VB ik_hand_l_ground
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_5 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = VB ik_hand_r_ground
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_5_1 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = VB ik_hand_l_ground
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_5_2 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = spine_03_ctrl
+      Type Inp = Control
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_6_1 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = ik_hand_l_ctrl
+      Type Inp = Control
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_GetTransform_7 {"NodeTitle": "Get Transform"}
+    bInitial Inp = False
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    Item Inp = 
+      Name Inp = spine_03
+      Type Inp = Bone
+    Space Inp = GlobalSpace
+    Transform Out = 
+      Rotation Out = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Out = 
+        X Out = 1.000000
+        Y Out = 1.000000
+        Z Out = 1.000000
+      Translation Out = 
+        X Out = 0.000000
+        Y Out = 0.000000
+        Z Out = 0.000000
+## UnitNode RigUnit_SetTransform {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)"}
+    bInitial Inp = False
+    bPropagateToChildren Inp = True
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    ExecutePin IO = ()
+    Item Inp = 
+      Name Inp = ik_hand_l_ctrl
+      Type Inp = Control
+    Space Inp = GlobalSpace
+    Value Inp = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Inp = (X=-0.678795,Y=-0.389136,Z=0.069541,W=-0.618850)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 56.646000
+        Y Inp = -0.335486
+        Z Inp = 111.679665
+    Weight Inp = 1.000000
+## UnitNode RigUnit_SetTransform_1 {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)"}
+    bInitial Inp = False
+    bPropagateToChildren Inp = True
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    ExecutePin IO = ()
+    Item Inp = 
+      Name Inp = ik_hand_r_ctrl
+      Type Inp = Control
+    Space Inp = GlobalSpace
+    Value Inp = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Inp = (X=-0.618850,Y=-0.069541,Z=-0.389136,W=0.678795)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = -56.646099
+        Y Inp = -0.335412
+        Z Inp = 111.679657
+    Weight Inp = 1.000000
+## UnitNode RigUnit_SetTransform_2 {"TemplateNotation": "Set Transform::Execute(in Item,in Space,in bInitial,in Value,in Weight,in bPropagateToChildren)"}
+    bInitial Inp = False
+    bPropagateToChildren Inp = true
+    CachedIndex Hid = 
+      ContainerVersion Hid = -1
+      Index Hid = 65535
+      Key Hid = 
+        Name Hid = None
+        Type Hid = None
+    ExecutePin IO = ()
+    Item Inp = 
+      Name Inp = spine_03_ctrl
+      Type Inp = Control
+    Space Inp = GlobalSpace
+    Value Inp = (Rotation=(X=0.000000,Y=0.000000,Z=0.000000,W=1.000000),Translation=(X=0.000000,Y=0.000000,Z=0.000000),Scale3D=(X=1.000000,Y=1.000000,Z=1.000000))
+      Rotation Inp = (X=0.000000,Y=0.000000,Z=0.000000,W=1.000000)
+      Scale3D Inp = 
+        X Inp = 1.000000
+        Y Inp = 1.000000
+        Z Inp = 1.000000
+      Translation Inp = 
+        X Inp = 0.000000
+        Y Inp = 0.000000
+        Z Inp = 0.000000
+    Weight Inp = 1.000000
+## VariableNode VariableNode {}
+    Value Out = 
+    Variable Hid = FootOffset_L
+## VariableNode VariableNode_1 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = FootNormal_L
+## VariableNode VariableNode_10 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = HandNormal_R
+## VariableNode VariableNode_11 {}
+    ExecuteContext IO = 
+    Value Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Variable Hid = HandNormal_R
+## VariableNode VariableNode_12 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = HandNormal_L
+## VariableNode VariableNode_13 {}
+    Value Out = 
+    Variable Hid = HandOffset_L
+## VariableNode VariableNode_14 {}
+    ExecuteContext IO = 
+    Value Inp = 
+    Variable Hid = HandOffset_L
+## VariableNode VariableNode_15 {}
+    ExecuteContext IO = 
+    Value Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Variable Hid = HandNormal_L
+## VariableNode VariableNode_16 {}
+    Value Out = 
+    Variable Hid = SpineOffset_03
+## VariableNode VariableNode_17 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = SpineNormal_03
+## VariableNode VariableNode_18 {}
+    ExecuteContext IO = 
+    Value Inp = 
+    Variable Hid = SpineOffset_03
+## VariableNode VariableNode_19 {}
+    ExecuteContext IO = 
+    Value Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Variable Hid = SpineNormal_03
+## VariableNode VariableNode_2 {}
+    ExecuteContext IO = 
+    Value Inp = 
+    Variable Hid = FootOffset_L
+## VariableNode VariableNode_3 {}
+    ExecuteContext IO = 
+    Value Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Variable Hid = FootNormal_L
+## VariableNode VariableNode_4 {}
+    Value Out = 
+      X Out = 0.000000
+      Y Out = 0.000000
+      Z Out = 0.000000
+    Variable Hid = FootNormal_R
+## VariableNode VariableNode_5 {}
+    ExecuteContext IO = 
+    Value Inp = 
+    Variable Hid = FootOffset_R
+## VariableNode VariableNode_6 {}
+    ExecuteContext IO = 
+    Value Inp = 
+      X Inp = 0.000000
+      Y Inp = 0.000000
+      Z Inp = 0.000000
+    Variable Hid = FootNormal_R
+## VariableNode VariableNode_7 {}
+    Value Out = 
+    Variable Hid = FootOffset_R
+## VariableNode VariableNode_8 {}
+    ExecuteContext IO = 
+    Value Inp = 
+    Variable Hid = HandOffset_R
+## VariableNode VariableNode_9 {}
+    Value Out = 
+    Variable Hid = HandOffset_R
+-- GetHandsControlWeigth_1.WeightHand_R -> ProcessRelativeOffset_1.Weight
+-- VariableNode_2.ExecuteContext -> VariableNode_3.ExecuteContext
+-- ApplyInterpolationToIK.OutNormal -> VariableNode_3.Value
+-- TryFindBestBoneOffset.ExecuteContext -> ApplyInterpolationToIK.ExecuteContext
+-- TryFindBestBoneOffset.OffsetValue -> ApplyInterpolationToIK.NewOffset
+-- TryFindBestBoneOffset.OutNormal -> ApplyInterpolationToIK.NewNormal
+-- VariableNode_3.ExecuteContext -> ProcessRelativeOffset.ExecuteContext
+-- VariableNode.Value -> ProcessRelativeOffset.CurOffsetZ
+-- VariableNode_1.Value -> ProcessRelativeOffset.CurHitNormal
+-- RerouteNode.Value -> TryFindBestBoneOffset.ExecuteContext
+-- TryFindBestBoneOffset_1_1.OffsetValue -> ApplyInterpolationToIK_2_1.NewOffset
+-- RigUnit_GetTransform_5_2.Transform -> TryFindBestBoneOffset_1_2.CurrentBoneTransform
+-- TryFindBestBoneOffset_1_2.ExecuteContext -> ApplyInterpolationToIK_2_2.ExecuteContext
+-- RerouteNode_4.Value -> PBIK.ExecutePin
+-- TryFindBestBoneOffset_1_2.OutNormal -> ApplyInterpolationToIK_2_2.NewNormal
+-- RerouteNode_3_2.Value -> TryFindBestBoneOffset_1_2.ExecuteContext
+-- GetHandsControlWeigth_2.WeightHand_R -> PBIK.Effectors.3.StrengthAlpha
+-- TryFindBestBoneOffset_1_2.OffsetValue -> ApplyInterpolationToIK_2_2.NewOffset
+-- RigVMFunction_Sequence.E -> RerouteNode_3.Value
+-- VariableNode_12.Value -> ApplyInterpolationToIK_2_1.CurrentNormal
+-- VariableNode_12.Value -> ProcessRelativeOffset_1_1.CurHitNormal
+-- VariableNode_13.Value -> ApplyInterpolationToIK_2_1.CurrentOffset
+-- VariableNode_13.Value -> ProcessRelativeOffset_1_1.CurOffsetZ
+-- ApplyInterpolationToIK_2_1.ExecuteContext -> VariableNode_14.ExecuteContext
+-- ApplyInterpolationToIK_2_1.OutOffset -> VariableNode_14.Value
+-- GetHandsControlWeigth_2.WeightHand_L -> PBIK.Effectors.2.StrengthAlpha
+-- VariableNode_14.ExecuteContext -> VariableNode_15.ExecuteContext
+-- ApplyInterpolationToIK_2_1.OutNormal -> VariableNode_15.Value
+-- RigVMFunction_Sequence.D -> RerouteNode_3_1.Value
+-- RigUnit_GetTransform_1_2.Transform -> PBIK.Effectors.0.Transform
+-- RigUnit_GetTransform_1_1_2.Transform -> PBIK.Effectors.1.Transform
+-- RigUnit_GetTransform_6_1.Transform -> PBIK.Effectors.2.Transform
+-- RigUnit_GetTransform_1_1_1_1.Transform -> PBIK.Effectors.3.Transform
+-- GetFootsControlWeight_3.FootAlpha_L -> PBIK.Effectors.0.StrengthAlpha
+-- RigUnit_GetTransform_7.Transform -> RigUnit_SetTransform_2.Value
+-- RigUnit_SetTransform_1.ExecutePin -> RigUnit_SetTransform_2.ExecutePin
+-- RigUnit_GetTransform_5.Transform -> TryFindBestBoneOffset_1.CurrentBoneTransform
+-- TryFindBestBoneOffset_1.ExecuteContext -> ApplyInterpolationToIK_2.ExecuteContext
+-- TryFindBestBoneOffset_1.OutNormal -> ApplyInterpolationToIK_2.NewNormal
+-- RerouteNode_3.Value -> TryFindBestBoneOffset_1.ExecuteContext
+-- ApplyInterpolationToIK_2.ExecuteContext -> VariableNode_8.ExecuteContext
+-- ApplyInterpolationToIK_2.OutOffset -> VariableNode_8.Value
+-- VariableNode_8.ExecuteContext -> VariableNode_11.ExecuteContext
+-- GetFootsControlWeight_3.FootAlpha_R -> PBIK.Effectors.1.StrengthAlpha
+-- ApplyInterpolationToIK_2.OutNormal -> VariableNode_11.Value
+-- VariableNode_9.Value -> ApplyInterpolationToIK_2.CurrentOffset
+-- VariableNode_10.Value -> ApplyInterpolationToIK_2.CurrentNormal
+-- VariableNode_10.Value -> ProcessRelativeOffset_1.CurHitNormal
+-- VariableNode_11.ExecuteContext -> ProcessRelativeOffset_1.ExecuteContext
+-- TryFindBestBoneOffset_1.OffsetValue -> ApplyInterpolationToIK_2.NewOffset
+-- VariableNode_9.Value -> ProcessRelativeOffset_1.CurOffsetZ
+-- VariableNode_16.Value -> ApplyInterpolationToIK_2_2.CurrentOffset
+-- VariableNode_16.Value -> ProcessRelativeOffset_1_2.CurOffsetZ
+-- VariableNode_17.Value -> ApplyInterpolationToIK_2_2.CurrentNormal
+-- GetFootsControlWeight_2.FootAlpha_L -> Add.A
+-- VariableNode_17.Value -> ProcessRelativeOffset_1_2.CurHitNormal
+-- ApplyInterpolationToIK_2_2.OutOffset -> VariableNode_18.Value
+-- ApplyInterpolationToIK_2_2.ExecuteContext -> VariableNode_18.ExecuteContext
+-- VariableNode_18.ExecuteContext -> VariableNode_19.ExecuteContext
+-- ApplyInterpolationToIK_2_2.OutNormal -> VariableNode_19.Value
+-- VariableNode_19.ExecuteContext -> ProcessRelativeOffset_1_2.ExecuteContext
+-- RigVMFunction_Sequence.F -> RerouteNode_3_2.Value
+-- RigUnit_GetTransform_1_1_1_1_1.Transform -> PBIK.Effectors.4.Transform
+-- GetFootsControlWeight_2.FootAlpha_R -> Add.B
+-- Add.Result -> Multiply.A
+-- RigVMFunction_Sequence.G -> RerouteNode_4.Value
+-- GetFootsControlWeight.FootAlpha_L -> ProcessRelativeOffset.Weight
+-- GetFootsControlWeight_1.FootAlpha_R -> ProcessRelativeOffset_2.Weight
+-- GetHandsControlWeigth_2.WeightHand_L -> PBIK.Effectors.2.PositionAlpha
+-- RigUnit_GetTransform_3.Transform -> TryFindBestBoneOffset_2.CurrentBoneTransform
+-- GetHandsControlWeigth_2.WeightHand_R -> PBIK.Effectors.3.PositionAlpha
+-- TryFindBestBoneOffset_2.ExecuteContext -> ApplyInterpolationToIK_1.ExecuteContext
+-- TryFindBestBoneOffset_2.OffsetValue -> ApplyInterpolationToIK_1.NewOffset
+-- GetHandsControlWeigth_2.WeightHand_R -> PBIK.Effectors.3.RotationAlpha
+-- TryFindBestBoneOffset_2.OutNormal -> ApplyInterpolationToIK_1.NewNormal
+-- RigUnit_BeginExecution.ExecutePin -> RigVMFunction_Sequence.ExecuteContext
+-- RerouteNode_1.Value -> TryFindBestBoneOffset_2.ExecuteContext
+-- RigUnit_GetTransform_5_1.Transform -> TryFindBestBoneOffset_1_1.CurrentBoneTransform
+-- GetHandsControlWeigth_2.WeightHand_L -> PBIK.Effectors.2.RotationAlpha
+-- TryFindBestBoneOffset_1_1.ExecuteContext -> ApplyInterpolationToIK_2_1.ExecuteContext
+-- TryFindBestBoneOffset_1_1.OutNormal -> ApplyInterpolationToIK_2_1.NewNormal
+-- GetHandsControlWeigth.WeightHand_L -> ProcessRelativeOffset_1_1.Weight
+-- RerouteNode_3_1.Value -> TryFindBestBoneOffset_1_1.ExecuteContext
+-- ApplyInterpolationToIK_1.ExecuteContext -> VariableNode_5.ExecuteContext
+-- ApplyInterpolationToIK_1.OutOffset -> VariableNode_5.Value
+-- VariableNode_5.ExecuteContext -> VariableNode_6.ExecuteContext
+-- ApplyInterpolationToIK_1.OutNormal -> VariableNode_6.Value
+-- VariableNode_6.ExecuteContext -> ProcessRelativeOffset_2.ExecuteContext
+-- VariableNode_7.Value -> ApplyInterpolationToIK_1.CurrentOffset
+-- VariableNode_7.Value -> ProcessRelativeOffset_2.CurOffsetZ
+-- Multiply.Result -> ProcessRelativeOffset_1_2.Weight
+-- VariableNode_4.Value -> ProcessRelativeOffset_2.CurHitNormal
+-- VariableNode_4.Value -> ApplyInterpolationToIK_1.CurrentNormal
+-- RigUnit_GetTransform_2.Transform -> RigUnit_SetTransform_1.Value
+-- RigUnit_GetTransform_4.Transform -> RigUnit_SetTransform.Value
+-- RigUnit_SetTransform.ExecutePin -> RigUnit_SetTransform_1.ExecutePin
+-- RigVMFunction_Sequence.C -> RerouteNode_1.Value
+-- VariableNode_15.ExecuteContext -> ProcessRelativeOffset_1_1.ExecuteContext
+-- RigVMFunction_Sequence.B -> RerouteNode.Value
+-- RerouteNode_2.Value -> RigUnit_SetTransform.ExecutePin
+-- RigVMFunction_Sequence.A -> RerouteNode_2.Value
+-- RigUnit_GetTransform.Transform -> TryFindBestBoneOffset.CurrentBoneTransform
+-- VariableNode_1.Value -> ApplyInterpolationToIK.CurrentNormal
+-- VariableNode.Value -> ApplyInterpolationToIK.CurrentOffset
+-- ApplyInterpolationToIK.OutOffset -> VariableNode_2.Value
+-- ApplyInterpolationToIK.ExecuteContext -> VariableNode_2.ExecuteContext
+
+######## GRAPH ALS_CrawlingFullBodyIK.RigVMModel.RigVMFunction_Sequence.RigVMFunction_Sequence_1_ContainedGraph
+## FunctionEntryNode Entry {}
+    ExecuteContext Out = ()
+## FunctionReturnNode Return {}
+    A Inp = ()
+    B Inp = ()
+    C Inp = ()
+    D Inp = ()
+    E Inp = ()
+    F Inp = ()
+    G Inp = ()
+## UnitNode RigVMFunction_Sequence {"NodeTitle": "Sequence"}
+    A Out = 
+    B Out = 
+    ExecuteContext Inp = 
+## UnitNode RigVMFunction_Sequence_1 {"NodeTitle": "Sequence"}
+    A Out = 
+    B Out = 
+    ExecuteContext Inp = 
+## UnitNode RigVMFunction_Sequence_2 {"NodeTitle": "Sequence"}
+    A Out = 
+    B Out = 
+    ExecuteContext Inp = 
+## UnitNode RigVMFunction_Sequence_3 {"NodeTitle": "Sequence"}
+    A Out = 
+    B Out = 
+    ExecuteContext Inp = 
+## UnitNode RigVMFunction_Sequence_4 {"NodeTitle": "Sequence"}
+    A Out = 
+    B Out = 
+    ExecuteContext Inp = 
+## UnitNode RigVMFunction_Sequence_5 {"NodeTitle": "Sequence"}
+    A Out = 
+    B Out = 
+    ExecuteContext Inp = 
+-- Entry.ExecuteContext -> RigVMFunction_Sequence.ExecuteContext
+-- RigVMFunction_Sequence.A -> Return.A
+-- RigVMFunction_Sequence_3.A -> Return.D
+-- RigVMFunction_Sequence_3.B -> RigVMFunction_Sequence_4.ExecuteContext
+-- RigVMFunction_Sequence_4.A -> Return.E
+-- RigVMFunction_Sequence_4.B -> RigVMFunction_Sequence_5.ExecuteContext
+-- RigVMFunction_Sequence_5.A -> Return.F
+-- RigVMFunction_Sequence_5.B -> Return.G
+-- RigVMFunction_Sequence.B -> RigVMFunction_Sequence_1.ExecuteContext
+-- RigVMFunction_Sequence_1.A -> Return.B
+-- RigVMFunction_Sequence_1.B -> RigVMFunction_Sequence_2.ExecuteContext
+-- RigVMFunction_Sequence_2.A -> Return.C
+-- RigVMFunction_Sequence_2.B -> RigVMFunction_Sequence_3.ExecuteContext

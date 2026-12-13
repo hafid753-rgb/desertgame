@@ -51,6 +51,8 @@ const FADE := 0.2              # weight fade time (s)
 var feet_on := true            # false while the ground layer has the feet
 var ledge := {}                # hanging: {"point", "into", "along"} in world
 var braced := false
+## AGLS's crawl IK layer's alpha: this layer stands down under it.
+var crawl_weight := 0.0
 var forward := Vector3.FORWARD # the body's facing (world): a straight limb's bend side
 var exclude: Array[RID] = []
 
@@ -118,7 +120,7 @@ func _process_modification_with_delta(dt: float) -> void:
 		var k := 1.0 - exp(-0.6931 * dt / (HALF * 0.35 if push != Vector3.ZERO else HALF))
 		l["off"] = (l["off"] as Vector3).lerp(want if on else l["off"], k)
 		l["w"] = move_toward(float(l["w"]), 1.0 if on else 0.0, dt / (FADE * 0.35 if push != Vector3.ZERO else FADE))
-		var w := smoothstep(0.0, 1.0, float(l["w"]))
+		var w := smoothstep(0.0, 1.0, float(l["w"])) * (1.0 - clampf(crawl_weight, 0.0, 1.0))
 		debug[l["name"]] = [w, (l["off"] as Vector3).length()]
 		if w <= 0.001:
 			if not on:

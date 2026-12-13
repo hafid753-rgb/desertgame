@@ -486,9 +486,52 @@ each stage.
             `AglsMan.finish_stack`.
        3. Replace the per-move clip pick with the blend-space sample, state
           by state, each checked with climb_test and a still.
-   - **ContactIK.** Invented. AGLS has `ALS_IK_Control_Crawl`,
-     `ALS_CrawlingFullBodyIK` and the climbing layer `DLC_V3_Climbing` for
-     that job.
+   - **Crawl IK: ported (2026-12-13).** `AglsCrawlIK`
+     (game/agls/anim/agls_crawl_ik.gd) is AGLS's `ALS_IK_Control_Crawl`
+     layer, the Control Rig `ALS_CrawlingFullBodyIK` node for node.
+     - Decoded with `tools/agls/study/rigdump.py` (every RigVM graph, nested
+       pins, links): docs/agls_graphs/rig_ALS_CrawlingFullBodyIK.txt. The
+       virtual bones come from ALS_Mannequin_Skeleton's VirtualBones
+       (e.g. VB ik_hand_r_ground = root -> hand_r, VB ik_hand_l_ground =
+       root -> ik_hand_l, VB ik_foot_X_Offset = ik_foot_X).
+     - Linking: AGLS_PlayerAnimBP `LinkSkeletalControlGraph` (Kismet)
+       links ALS_IK_Control_Crawl while BasePose_Crawl > 0.5, else
+       AGLS_PlayerDefaultIK_Layer. Instant swap; the springs restart.
+     - Per limb (feet, hands, spine_03): TryFindBestBoneOffset (sphere
+       trace from bone + up x OffsetUp to bone - up x OffsetDown; offset =
+       signed |bone - hit| - BoneHeight - Clamp(|(bone - up x BoneHeight)
+       to the root plane|, 0, 70)), ApplyInterpolationToIK (Spring
+       Interpolate 3 Hz offset, 8 Hz normal, damping 1), then
+       ProcessRelativeOffset (move down the root's up, tilt to the normal,
+       weighted). Then one Full Body IK (root pelvis, 15 iterations,
+       2 sub-iterations; feet chain depth 4).
+     - Weights: feet 1 - Disable_FootIK_X; hands from Layering_Arm_X
+       (Remap 0..0.25 -> 1..0) x (1 - DisableCrawlHandIK_X): with the
+       rifle overlay the hands are 0 (Layering_Arm 1), so only feet and
+       spine move; spine (FootAlpha_L + _R) / 2.
+     - Stand-ins: ik_foot_X -> the foot (0.3-2.5 cm apart in all 33
+       crawling clips), ik_hand_l -> LeftHand (1-4 cm);
+       tools/audit/crawl_ik_bones.gd.
+     - The UE graph uses the unsigned "Distance Between" for the plane
+       term, so a bone lower than BoneHeight is lifted by twice the
+       shortfall. Ported as decoded. It shows in the first frames of
+       crawl-to-crouch (feet lifted 25-35 cm before the layer unlinks).
+     - ContactIK stands down under it (`crawl_weight`).
+     - Checks: shooter test (crawl IK linked, contact layer off, feet and
+       spine on their goals within 0.1 cm, unlinked when up) 34/34;
+       `loco_probe -- script=stance crawlik` prints per-step ground offsets
+       and IK reach.
+   - **AglsPBIK rebuilt as rigid bodies (2026-12-13).** The old solver was
+     positional only; big pulls (crawl-to-crouch) folded the chest 85-90
+     deg. Now each bone is a body with position and rotation, ball joints
+     and effector pins solved as XPBD positional constraints (Müller et al.
+     2020, the paper PBIK's source cites), pre-pull root, pull chain
+     (ChainDepth), StrengthAlpha scales a pin, MaxAngle caps each turn.
+     pbik_check: reach 2.3 cm, pins <= 1.1 cm, no stretch; climbing hand
+     IK 18 cm -> 1.8 cm at alpha 0.9 (climb 31/31). Crawl-to-crouch now
+     bends knees and hips (chest <= 7 deg) instead of the chest.
+   - **ContactIK.** Invented, still used outside the crawl. AGLS's
+     climbing layer `DLC_V3_Climbing` does that job when hanging.
    - **PostInertia and PoseFade.** Invented. UE requests inertialization on
      its blend nodes.
    - **RifleHands.** Re-measured after (1). The FK hands are a mean of

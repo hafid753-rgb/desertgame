@@ -61,6 +61,8 @@ var clip_mix: AglsClipMix
 var stride: AglsStrideWarp
 ## The short ledge jump's hand IK (AglsClimbing drives it).
 var hands_ik: AglsHandsIK
+## AGLS's crawl IK layer (ALS_IK_Control_Crawl: ALS_CrawlingFullBodyIK).
+var crawl_ik: AglsCrawlIK
 var stack: AglsBlendStack
 const V2 := "<agls_mm_v2>"
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
@@ -164,6 +166,10 @@ func build(_data: Dictionary = {}) -> void:
 	hands_ik = AglsHandsIK.new()
 	hands_ik.name = "HandsIK"
 	skel.add_child(hands_ik)
+	# AGLS's crawling IK layer (Control Rig ALS_CrawlingFullBodyIK)
+	crawl_ik = AglsCrawlIK.new()
+	crawl_ik.name = "CrawlIK"
+	skel.add_child(crawl_ik)
 	# weighted clip mixes (UE blend space players/evaluators: climbing)
 	clip_mix = AglsClipMix.new()
 	clip_mix.name = "ClipMix"
@@ -196,6 +202,9 @@ func finish_stack() -> void:
 	else:
 		order += _faded([by_phase.get(AglsRifleLayer.Phase.OVERLAY)])
 		order += _faded([_plant, _ik])
+	# the crawl IK layer takes the IK slot while crawling (its own alpha)
+	if crawl_ik:
+		order.append(crawl_ik)
 	order += _faded([by_phase.get(AglsRifleLayer.Phase.HANDS)])
 	for n in [post, by_phase.get(AglsRifleLayer.Phase.GRIP), contact]:
 		if n:
@@ -231,6 +240,12 @@ func contact_frame(body: CharacterBody3D, hang_ledge: Dictionary, is_braced: boo
 	contact.forward = -body.global_basis.z
 	contact.exclude = [body.get_rid()]
 	contact.braced = is_braced
+	if crawl_ik:
+		if crawl_ik.trace == null or crawl_ik.trace.body != body:
+			crawl_ik.trace = AglsTrace.new(body)
+			crawl_ik.trace.sand = true
+		_crawl_inputs()
+		contact.crawl_weight = crawl_ik.alpha
 	if hang_ledge.is_empty():
 		contact.ledge = {}
 	else:
@@ -490,6 +505,26 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 			var fs := stack.curve(["footspeed_l", "footspeed_r"][i])
 			var was: bool = float(_plant.contact_curve[i]) > 0.5
 			_plant.contact_curve[i] = 1.0 if fs < (90.0 if was else 60.0) else 0.0
+
+
+## ALS_IK_Control_Crawl's inputs. The layer itself: AGLS_PlayerAnimBP's
+## LinkSkeletalControlGraph links ALS_IK_Control_Crawl while the pose's
+## BasePose_Crawl > 0.5, else AGLS_PlayerDefaultIK_Layer (an instant swap;
+## the rig node's Alpha is 1). Then the disable curves of the playing clips
+## and the pose's Layering_Arm_L / _R (the rifle overlay's, 0 without it).
+func _crawl_inputs() -> void:
+	var on := core and stack and stack.active and not stack.players.is_empty()
+	crawl_ik.alpha = 1.0 if on and stack.curve("basepose_crawl") > 0.5 else 0.0
+	var cv := {}
+	for n in ["disable_footik_l", "disable_footik_r", "disablecrawlhandik_l", "disablecrawlhandik_r"]:
+		cv[n] = stack.curve(n) if on else 0.0
+	crawl_ik.curves = cv
+	var arm := [0.0, 0.0]
+	for c in skel.get_children():
+		if c is AglsRifleLayer and (c as AglsRifleLayer).phase == AglsRifleLayer.Phase.OVERLAY and (c as AglsRifleLayer).active:
+			var lay := (c as AglsRifleLayer).last_layering()
+			arm = [float(lay.get("Layering_Arm_L", 0.0)), float(lay.get("Layering_Arm_R", 0.0))]
+	crawl_ik.layering_arm = arm
 
 
 ## The base layer's pose curves the overlay and layering read (AGLS:

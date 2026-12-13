@@ -103,6 +103,8 @@ func _ready() -> void:
 	h.model.skel.skeleton_updated.connect(_on_pose)
 	if OS.get_cmdline_user_args().has("layers"):
 		_hook_layers(h.model.skel)
+	if OS.get_cmdline_user_args().has("crawlik") and h.model.get("crawl_ik"):
+		(h.model.crawl_ik as SkeletonModifier3D).modification_processed.connect(_on_crawl_ik)
 	if s.cam.has_method("set"):
 		s.cam.target = h.model
 	await get_tree().create_timer(0.5).timeout
@@ -154,6 +156,12 @@ func _ready() -> void:
 		print("WARP %-24s mean %4.1f deg  max %4.1f deg" % [k, wa[1] / wa[0], wa[2]])
 	print("searches %d, mean %d us, worst %d us" % [n_search, sum_us / maxi(n_search, 1), worst_us])
 	_print_layers()
+	for k in _cik:
+		var e: Dictionary = _cik[k]
+		var line := "CRAWLIK %-22s frames %3d alpha %.2f" % [k, e["n"], e["alpha"] / e["n"]]
+		for l in AglsCrawlIK.LIMBS:
+			line += " | %s w%.2f ground %4.1f applied %4.1f reach %3.1f" % [l, e[l + "_w"] / e["n"], e[l + "_in"] / e["n"] * 100.0, e[l + "_ap"] / e["n"] * 100.0, e[l + "_re"] / e["n"] * 100.0]
+		print(line)
 	var fo: Array = AglsRifleLayer.dbg_fk_off
 	if fo[0] > 0:
 		print("HANDGOALS FK hand vs retarget goal: right %.1f cm, left %.1f cm (mean over %d frames)" % [fo[1] / fo[0] * 100.0, fo[2] / fo[0] * 100.0, fo[0]])
@@ -394,3 +402,31 @@ func _print_layers() -> void:
 		if all.has(nm):
 			var a: Array = all[nm]
 			print("  %-52s mean %6.1f deg/frame (all bones)  max %5.1f deg on %s during '%s'" % [nm, a[1] / a[0], a[2], a[3], a[4]])
+
+
+# --- crawl IK audit (user arg "crawlik") ------------------------------------
+# Per step and limb: the rig's weight, the ground offset it finds on its
+# input pose (|NewOffset|: the ground under the limb against the root's
+# plane, cm), the sprung offset it applies (|off| x weight), and how far the
+# Full Body IK left the bone from its goal (cm).
+var _cik := {}
+
+func _on_crawl_ik() -> void:
+	var c: AglsCrawlIK = h.model.crawl_ik
+	if c.alpha < 0.5 or c.debug.is_empty():
+		return
+	var e: Dictionary = _cik.get(_step, {"n": 0, "alpha": 0.0})
+	e["n"] += 1
+	e["alpha"] += c.alpha
+	for k in AglsCrawlIK.LIMBS:
+		var d: Array = c.debug[k]
+		e[k + "_w"] = e.get(k + "_w", 0.0) + float(d[2])
+		e[k + "_in"] = e.get(k + "_in", 0.0) + absf(float(d[0]))
+		e[k + "_ap"] = e.get(k + "_ap", 0.0) + absf(float(d[1])) * float(d[2])
+		e[k + "_re"] = e.get(k + "_re", 0.0) + (float(d[3]) if d.size() > 3 else 0.0)
+	_cik[_step] = e
+	if OS.get_cmdline_user_args().has("crawlik_root") and Engine.get_process_frames() % 5 == 0:
+		var o := h.model.skel.global_position
+		var hit := c.trace.line(o + Vector3.UP, o + Vector3.DOWN)
+		print("CRAWLROOT %-22s root above ground %.1f cm  capsule-bottom above ground %.1f cm  fl %.1f fr %.1f" % [_step,
+			(o.y - (hit["impact"] as Vector3).y) * 100.0, (h.global_position.y - (hit["impact"] as Vector3).y) * 100.0, c.debug["foot_l"][0] * 100.0, c.debug["foot_r"][0] * 100.0])

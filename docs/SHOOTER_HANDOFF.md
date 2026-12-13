@@ -113,6 +113,11 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   move durations, and the aimed turn in place standing, crouched and prone
   (AGLS's prone is its crawl). Details: AGENT_HANDOFF §4a-bis, phase 8. Waiting on the
   owner's review of the video.
+- Crawl IK (2026-12-13): AGLS's own crawl IK layer (ALS_IK_Control_Crawl,
+  the ALS_CrawlingFullBodyIK Control Rig) replaces the invented contact
+  layer while crawling: feet, hands and chest traced to the ground, sprung,
+  tilted to its slope, one Full Body IK. AglsPBIK is now a rigid-body
+  solver. Details: AGENT_HANDOFF §4-pre.
 
 ## Owner's latest ask (2026-12-10)
 

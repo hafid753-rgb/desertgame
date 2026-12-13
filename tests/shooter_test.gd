@@ -38,6 +38,7 @@ func _ready() -> void:
 	await _frames(5)
 	_arena()
 	await _stance()
+	await _crawl()
 	await _cover()
 	await _damage()
 	await _ai()
@@ -106,6 +107,35 @@ func _stance() -> void:
 	var aim2: Vector3 = s.cam.aim_point
 	var off_line := rad_to_deg(h.rifle.forward().angle_to((aim2 - h.rifle.muzzle.global_position).normalized()))
 	_check("ready (AGLS rifle pose): the gun comes off the line", off_line > 20.0, "%.1f deg off the crosshair" % off_line)
+
+
+## AGLS's crawl IK layer (ALS_IK_Control_Crawl / ALS_CrawlingFullBodyIK):
+## linked while BasePose_Crawl > 0.5, its feet and spine effectors reached,
+## the old contact layer standing down; unlinked again once up.
+func _crawl() -> void:
+	var h: ShooterHero = s.hero
+	var m: AglsMan = h.model
+	h.ctl["aim"] = false
+	h.ctl["drop"] = true            # a 0.5 s hold (physics runs at 60 Hz)
+	await _frames(40)
+	h.ctl["drop"] = false
+	await _frames(150)
+	var c := m.crawl_ik
+	_check("crawling: AGLS's crawl IK layer is linked (BasePose_Crawl > 0.5)", h.crawling and c.alpha == 1.0, "crawling %s alpha %.1f" % [h.crawling, c.alpha])
+	_check("the contact layer stands down under it", m.contact.crawl_weight == 1.0, "%.1f" % m.contact.crawl_weight)
+	var worst := 0.0
+	for k in ["foot_l", "foot_r", "spine"]:
+		worst = maxf(worst, float(c.debug[k][3]) if (c.debug[k] as Array).size() > 3 else INF)
+	_check("Full Body IK puts the feet and spine on the rig's goals", worst < 0.01, "worst %.1f cm" % (worst * 100.0))
+	h.ctl["drop"] = true
+	await _frames(4)
+	h.ctl["drop"] = false
+	await _frames(180)
+	_check("up again: the default IK layer is back (crawl IK unlinked)", not h.crawling and c.alpha == 0.0 and m.contact.crawl_weight == 0.0, "crawling %s alpha %.1f" % [h.crawling, c.alpha])
+	h.ctl["drop"] = true
+	await _frames(4)
+	h.ctl["drop"] = false
+	await _frames(80)
 
 
 func _cover() -> void:

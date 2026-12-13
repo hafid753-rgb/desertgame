@@ -30,8 +30,9 @@ for k, (cn, path, d) in props.items():
     if cn in ('RigVMUnitNode', 'RigVMVariableNode', 'RigVMDispatchNode'):
         print('## %s %s %s' % (cn, path.split('.')[-1], json.dumps({x: d[x] for x in d if x in ('ScriptStructPath', 'MethodName', 'VariableName', 'FactoryName', 'TemplateNotation', 'NodeTitle')}, default=str)[:300]))
         for k2, (cn2, path2, d2) in props.items():
-            if cn2 == 'RigVMPin' and path2.startswith(path + '.') and path2.count('.') == path.count('.') + 1:
+            if cn2 == 'RigVMPin' and path2.startswith(path + '.'):
                 dv = d2.get('DefaultValue', '')
-                print('    pin %-28s %-6s %s' % (path2.split('.')[-1], str(d2.get('Direction', '')).replace('ERigVMPinDirection::', ''), str(dv)[:160]))
+                lvl = path2.count('.') - path.count('.')
+                print('    ' + '  ' * (lvl - 1) + 'pin %-28s %-6s %s' % (path2.split('.')[-1], str(d2.get('Direction', '')).replace('ERigVMPinDirection::', ''), str(dv)[:160]))
     elif cn == 'RigVMLink':
         print('-- link', d.get('SourcePinPath', '?'), '->', d.get('TargetPinPath', '?'))

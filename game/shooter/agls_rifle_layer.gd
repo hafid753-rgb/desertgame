@@ -459,6 +459,12 @@ func layering() -> Dictionary:
 	return out
 
 
+## The layering curves this overlay last applied (layering() before its
+## first frame).
+func last_layering() -> Dictionary:
+	return _layer if not _layer.is_empty() else layering()
+
+
 ## The layering base pose: ALS_N_Pose / ALS_CLF_Pose by BasePose_CLF.
 var _base_poses := {}
 func _neutral(sk: Skeleton3D) -> Dictionary:
