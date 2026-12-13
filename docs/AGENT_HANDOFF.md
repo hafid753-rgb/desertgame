@@ -275,6 +275,25 @@ each stage.
             kismet.py into `docs/agls_graphs/climb_StartMoveLeftRight.txt`.
             Port that function as written, in place of the current
             `shimmy_v` easing.
+          - **First attempt reverted (2026-12-13).** A direct port of the
+            formulas gives a braced right shimmy of about 0.32 m/s:
+            - The target is ConstMovementL/R-Offset = 18 cm ahead of the
+              capsule (`ChooseLedgeFindingTransformC(false)` = actor
+              location).
+            - The interp speed is InterpolatedMovementSpeed 6 × 0.3: the
+              curve `CMC-MovingOffsetScale` is a constant 0.8 in
+              MoveCycle_RH_R, which maps to 0.3.
+            - But the move cycle at X = 1 and rate 1.2 travels its root
+              0.9 m/s, so the hands would slide.
+            - The cycles also carry `Extract_Root-Loc_X/Y/Z` curves. AGLS
+              reads those through `HelpfulFunctionsBPLibrary` (line ~1974)
+              and `Cpp_MatchedMontageComponent`, so part of the capsule
+              motion is probably curve-driven.
+            - Decode where `BP_DynamicClimbingComponent_v2` consumes
+              Extract_Root before porting the shimmy again.
+          - Built and kept (inactive until a state sets sources):
+            `AglsClipMix`, a weighted clip pose after the blend stack in
+            `AglsMan.finish_stack`.
        3. Replace the per-move clip pick with the blend-space sample, state
           by state, each checked with climb_test and a still.
    - **ContactIK.** Invented. AGLS has `ALS_IK_Control_Crawl`,

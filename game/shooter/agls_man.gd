@@ -55,6 +55,8 @@ var warp: AglsOrientationWarp
 ## not built.
 var mm_v2 := false
 var core: AglsAnimCore
+## Blend-space output over the playing clip (AglsClimbing sets its sources).
+var clip_mix: AglsClipMix
 var stack: AglsBlendStack
 const V2 := "<agls_mm_v2>"
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
@@ -151,6 +153,10 @@ func build(_data: Dictionary = {}) -> void:
 		skel.remove_child(foot_keep)
 		foot_keep.free()
 		foot_keep = null
+	# weighted clip mixes (UE blend space players/evaluators: climbing)
+	clip_mix = AglsClipMix.new()
+	clip_mix.name = "ClipMix"
+	skel.add_child(clip_mix)
 	contact = AglsContactIK.new()
 	contact.name = "ContactIK"
 	skel.add_child(contact)
@@ -170,7 +176,7 @@ func finish_stack() -> void:
 			by_phase[(c as AglsRifleLayer).phase] = c
 	var post: Node = skel.get_node_or_null("PostInertia")
 	var order := []
-	for n in [stack, warp, inertia]:
+	for n in [stack, clip_mix, warp, inertia]:
 		if n:
 			order.append(n)
 	order += _faded([by_phase.get(AglsRifleLayer.Phase.OVERLAY)])
