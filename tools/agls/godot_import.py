@@ -59,10 +59,13 @@ def bone_map_block():
     block = s[i:j + 4]
     # The man (man_body.glb.import) is imported with Fix Silhouette; the
     # clips must be too, or every bone keeps the UE mannequin's A-pose rest
-    # silhouette and plays rotated by the difference (arms ~50 deg).
+    # silhouette and plays rotated by the difference (arms ~50 deg). The
+    # threshold (default 15 deg) is 1 deg on both, or the spine and
+    # forearms keep 9-15 deg of difference.
     if 'fix_silhouette' not in block:
         k = block.rindex('\n}\n}')
-        block = block[:k] + ',\n"retarget/rest_fixer/fix_silhouette/enable": true' + block[k:]
+        block = block[:k] + (',\n"retarget/rest_fixer/fix_silhouette/enable": true'
+                             ',\n"retarget/rest_fixer/fix_silhouette/threshold": 1.0') + block[k:]
     return block
 
 

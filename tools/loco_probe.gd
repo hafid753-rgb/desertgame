@@ -313,6 +313,7 @@ func _process(_d: float) -> void:
 # change per frame (deg), and its largest single-bone change, per script step.
 var _lay_prev := []
 var _lay_frame := -1
+var _post := {}
 var _lay := {}      # step -> {modifier: [frames, sum_total, max_bone_deg, bone]}
 var _lay_order := []
 
@@ -352,6 +353,15 @@ func _on_layer(sk: Skeleton3D, nm: String, m: SkeletonModifier3D) -> void:
 			e[3] = mb
 		_lay[_step][nm] = e
 	_lay_prev = cur
+	if OS.get_cmdline_user_args().has("posture") and _step.begins_with("crawl forward"):
+		var hy := AglsPoseHistory.global_pose(sk, sk.find_bone("Hips")).origin
+		var fy := AglsPoseHistory.global_pose(sk, sk.find_bone("LeftFoot")).origin
+		var hd := AglsPoseHistory.global_pose(sk, sk.find_bone("Head")).origin
+		var e: Array = _post.get(nm, [0, 0.0, 0.0])
+		e[0] += 1
+		e[1] += fy.y - hy.y
+		e[2] += hd.y - hy.y
+		_post[nm] = e
 
 func _print_layers() -> void:
 	if _lay.is_empty():
@@ -368,6 +378,10 @@ func _print_layers() -> void:
 				a[3] = e[3]
 				a[4] = st
 			all[nm] = a
+	for nm in _lay_order:
+		if _post.has(nm):
+			var e: Array = _post[nm]
+			print("POSTURE %-50s foot-hips %5.1f cm  head-hips %5.1f cm" % [nm, e[1] / e[0] * 100.0, e[2] / e[0] * 100.0])
 	print("LAYERS (each modifier's change to its input pose)")
 	for nm in _lay_order:
 		if all.has(nm):
