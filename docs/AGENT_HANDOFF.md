@@ -155,6 +155,25 @@ each stage.
      below. Now feet 0.3 cm and head +7 cm (blend stack alone: -0.2 / -0.4).
    - AGLS (`AGLS_PlayerAnimBP` BasePosesData): crawl base pose frame 0 by
      curve `UnmaskCrawlBasePose`, which the AK crawl poses carry at 1.
+4c. **Anim curves were sampled at the wrong rate (fixed 2026-12-13).**
+   Curve channels carry their own tick rate, often 240000/s while bones use
+   30/s, and the exporter (`to_gltf.py`, `mm_data.py`) sampled every curve in
+   the bone ticks. Most curves therefore read their first key all clip long.
+   - After the rebuild, 1064 of 1096 MM clips changed: contact_l/r,
+     enable_orientationwarping, phase, movedata_speed, weight_gait,
+     disable_footik and weight_inair.
+   - In the loose sets: the rifle Layering_Arm_R_Add, the climbing
+     Enable_HandIK, FootLock, CMC-MovingOffsetScale and Extract_Root, and
+     the traversal Retarget_Hand_*.
+   - Bone channels never mix tick rates (262 clips sampled), so poses were
+     unaffected.
+   - Tests still pass (30/30, 27/27). Probe slide total 221.5 cm, against
+     221.1 cm with the old curves.
+   - The probe's slide rose from 190.6 cm earlier: aimed strafe 51.7 cm
+     after IK against 35.8 cm before IK, aimed back-pedal 25.0 against 10.2.
+     The rise came with the layer reorder (overlay now before Foot
+     Placement, as in AGLS) and/or the BoyFootKeep removal. Look into it
+     with the Foot Placement port.
 5. **BoyFootKeep removed** from the man. It flattened soles to the mesh bind,
    which patched (1); Foot Placement owns planted feet in AGLS.
 6. **Still not AGLS (next):**

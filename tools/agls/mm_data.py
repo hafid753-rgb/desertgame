@@ -274,7 +274,8 @@ class Clip:
         tick = raw['tick'] or (FPS, 1)
         from upkg import sample
         for k, ch in raw['curves'].items():
-            self.curves[k.lower()] = np.array([sample(ch, f / FPS * tick[0] / tick[1], 0.0) for f in range(self.n)])
+            tk = ch.get('tick') or tick      # per-channel tick rate (see to_gltf)
+            self.curves[k.lower()] = np.array([sample(ch, f / FPS * tk[0] / tk[1], 0.0) for f in range(self.n)])
 
     def _at(self, arr, t):
         n = self.n; ft = t * FPS

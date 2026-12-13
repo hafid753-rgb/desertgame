@@ -126,7 +126,12 @@ def export(out, skel_path, clip_paths, fps=30.0):
             from upkg import sample as _sample
             tick = clip['tick'] or (fps, 1)
             tps = tick[0] / tick[1]
-            curves[clip['name']] = {k: [round(_sample(ch, f / fps * tps, 0.0), 4) for f in range(n)] for k, ch in clip['curves'].items()}
+            # each curve channel keys in its own tick rate (some 240000/s
+            # where the bones use 30/s), so sample it in its own ticks
+            def _tps(ch):
+                tk = ch.get('tick') or tick
+                return tk[0] / tk[1]
+            curves[clip['name']] = {k: [round(_sample(ch, f / fps * _tps(ch), 0.0), 4) for f in range(n)] for k, ch in clip['curves'].items()}
         report.append((clip['name'], '%d frames' % n))
     doc = {'asset': {'version': '2.0', 'generator': 'agls uasset reader'}, 'scene': 0,
            'scenes': [{'nodes': [0]}], 'nodes': nodes, 'meshes': meshes, 'skins': skins,
