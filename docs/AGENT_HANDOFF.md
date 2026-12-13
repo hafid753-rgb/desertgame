@@ -174,6 +174,16 @@ each stage.
      The rise came with the layer reorder (overlay now before Foot
      Placement, as in AGLS) and/or the BoyFootKeep removal. Look into it
      with the Foot Placement port.
+   - Checked: the order is not the cause. With `-- audit_ik_first` (old
+     order) the total is 238.3 cm.
+   - `-- slidelog` shows the left foot "locked" (lock_l true, offset 6 cm)
+     while standing idle (MM_Neutral_Stand_Idle_Loop, v = 0) after a stop,
+     yet it drifts 25 cm in the world.
+   - So `AglsFootPlacement` holds a plant in component space and lets the
+     capsule's settling carry it. UE's Foot Placement keeps plants in place
+     against the capsule's movement.
+   - That is the next Foot Placement fix: hold plants in world space,
+     corrected by the capsule's delta.
 5. **BoyFootKeep removed** from the man. It flattened soles to the mesh bind,
    which patched (1); Foot Placement owns planted feet in AGLS.
 6. **Still not AGLS (next):**

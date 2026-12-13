@@ -179,8 +179,12 @@ func finish_stack() -> void:
 	for n in [stack, clip_mix, warp, inertia]:
 		if n:
 			order.append(n)
-	order += _faded([by_phase.get(AglsRifleLayer.Phase.OVERLAY)])
-	order += _faded([_plant, _ik])
+	if OS.get_cmdline_user_args().has("audit_ik_first"):   # audit only
+		order += _faded([_plant, _ik])
+		order += _faded([by_phase.get(AglsRifleLayer.Phase.OVERLAY)])
+	else:
+		order += _faded([by_phase.get(AglsRifleLayer.Phase.OVERLAY)])
+		order += _faded([_plant, _ik])
 	order += _faded([by_phase.get(AglsRifleLayer.Phase.HANDS)])
 	for n in [post, by_phase.get(AglsRifleLayer.Phase.GRIP), contact]:
 		if n:
