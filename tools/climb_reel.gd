@@ -35,6 +35,29 @@ func _press(k: String) -> void:
 	await _frames(1)
 
 
+## Run along the hero's facing (the camera sits at an angle, and the move
+## input is camera-relative) until the wall ahead is within `stop` m.
+func _run_to_wall(stop: float, max_s := 4.0) -> void:
+	var fwd := -h.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var n := int(max_s * Engine.physics_ticks_per_second)
+	for i in n:
+		var cb: Basis = s.cam.global_transform.basis
+		var cf := -cb.z
+		cf.y = 0.0
+		cf = cf.normalized()
+		var cr := cf.cross(Vector3.UP)
+		h.ctl["move"] = Vector2(fwd.dot(cr), fwd.dot(cf)).normalized()
+		var from := h.global_position + Vector3.UP * 1.2
+		var q := PhysicsRayQueryParameters3D.create(from, from + fwd * 6.0)
+		q.exclude = [h.get_rid()]
+		var hit := h.get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and (hit["position"] - from).length() < stop:
+			return
+		await _frames(1)
+
+
 func _wait(cond: Callable, max_s := 8.0) -> void:
 	var n := int(max_s * Engine.physics_ticks_per_second)
 	for i in n:
@@ -66,8 +89,7 @@ func _run() -> void:
 	var face_z: float = w[1] - w[4] * 0.5
 	# 1) run at the 3 m wall, grab, shimmy round its corner, climb up
 	await _shot(w[0] - 1.0, face_z - 3.2, PI)
-	h.ctl["move"] = Vector2(0, 1)
-	await _secs(0.62)
+	await _run_to_wall(0.7)
 	h.ctl["move"] = Vector2.ZERO
 	await _press("jump")
 	await _wait(func(): return h.climbing.state == "HANG")
@@ -84,8 +106,7 @@ func _run() -> void:
 	await _secs(0.8)
 	# 2) the tower: its stone ledge, a jump up to the top, over onto it
 	await _shot(t[0] - 0.4, t[1] - t[2] * 0.5 - 3.0, PI, 0.6)
-	h.ctl["move"] = Vector2(0, 1)
-	await _secs(0.5)
+	await _run_to_wall(0.7)
 	h.ctl["move"] = Vector2.ZERO
 	await _secs(0.15)
 	await _press("jump")
@@ -101,8 +122,7 @@ func _run() -> void:
 	await _secs(1.0)
 	# 3) a mantle onto a camp wall on the run
 	await _shot(-2, -38.6, PI, 0.9)
-	h.ctl["move"] = Vector2(0, 1)
-	await _secs(0.35)
+	await _run_to_wall(1.3)
 	await _press("jump")
 	await _wait(func(): return h.state == "MOVE")
 	h.ctl["move"] = Vector2.ZERO

@@ -123,6 +123,7 @@ func _hang_xform(l: Dictionary) -> Transform3D:
 ## clip's root travel scaled per axis to land there (axes the clip hardly
 ## moves along take the difference in linearly); the turn eases across.
 func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate := 1.0) -> void:
+	if OS.get_cmdline_user_args().has("climblog"): print("CLIMBLOG %.2f %s rate=%.2f" % [Time.get_ticks_msec() / 1000.0, clip, rate])
 	var name := LIB + clip if not clip.contains("/") else clip
 	var a := model.anim.get_animation(name)
 	if a == null:
