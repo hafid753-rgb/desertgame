@@ -194,6 +194,19 @@ each stage.
      Relaxed / Ready / Aiming) samples explicit frames 0, 9, 10, 13, 16, 17,
      19, 20, 21 and 22 of the 26-frame poses clip. Which node feeds which
      stance needs the graph pin wiring decoded.
+   - **Decoded and waiting to be ported** (files in `docs/agls_graphs/`):
+     - `AGLS_PlayerDefaultIK_Layer`: Foot Placement with the PlantSettings
+       Select (DefaultSimple / Stops / WhenGroundMoving), LegIK,
+       SlopeWarping, StrideWarping, the foot Control Rig, hand TwoBoneIK
+       and LookAt.
+     - `ALS_IK_Control_Crawl`: a Control Rig (`ALS_CrawlingFullBodyIK`),
+       2 TwoBoneIK and CopyBone. Control Rig assets are RigVM; decoding them
+       is the next study job.
+     - `DLC_V3_Climbing`: AGLS climbing is a linked layer with its own state
+       machines: 54 blend-space evaluators, 36 sequence evaluators,
+       22 layered blends and 8 TwoBoneIK. The port plays montage clips
+       through `clip_override` instead, which is a large structural
+       deviation.
    - **ContactIK.** Invented. AGLS has `ALS_IK_Control_Crawl`,
      `ALS_CrawlingFullBodyIK` and the climbing layer `DLC_V3_Climbing` for
      that job.
