@@ -41,8 +41,6 @@ enum Slot { RELAXED, READY, AIM }
 ## The overlay pose frames (ALS_Props_Rifle_AK-47_Poses; read from the
 ## clip: pelvis height, hand height and the Enable_SpineRotation curve):
 ## standing relaxed 0, ready 2, aiming 4; crouched relaxed 6, ready 7, aim 8.
-const F_AIM := 4.0
-const F_AIM_C := 8.0
 const FPS := 30.0
 ## ALS's neutral stance: the base layer's additive is taken against it
 ## (FJWAN_LayerBlendingLogic BasePosesInput, AGLS: BasePose_N).
@@ -237,10 +235,78 @@ func _slot_srcs(slot: int) -> Array:
 		out.append([POSES, 0.11, up * wn * g])
 		out.append([POSES, 0.24, up * (1.0 - wn)])
 	else:
-		var up_ := 1.0 - crawl
-		out = [[POSES, F_AIM / FPS, (1.0 - crouched) * up_], [POSES, F_AIM_C / FPS, crouched * up_],
-			[POSES_CRAWL, F_AIM / FPS, crawl]]
+		# Rifle Aiming: crawl TwoWayBlend_9 (MoveData_Speed) between the crawl
+		# poses at 0.15 s and 0.18 s; MultiWayBlend_1 (BasePoseN / CLF):
+		# N = TwoWayBlend_1 (Weight_Gait) between 0.14 s and 0.18 s, CLF 0.28 s.
+		# The aim sweeps are added on top in mesh space (_aim_additive).
+		out.append([POSES_CRAWL, 0.15, crawl * (1.0 - _a_speed)])
+		out.append([POSES_CRAWL, 0.18, crawl * _a_speed])
+		var wn := _wn()
+		var g := clampf(gait, 0.0, 1.0)
+		out.append([POSES, 0.14, up * wn * (1.0 - g)])
+		out.append([POSES, 0.18, up * wn * g])
+		out.append([POSES, 0.28, up * (1.0 - wn)])
 	return out.filter(func(x): return float(x[2]) > 1e-4)
+
+
+## MultiWayBlend's normalized BasePoseN weight (against BasePoseCLF).
+func _wn() -> float:
+	var n := maxf(base_n, 0.0)
+	var c := maxf(base_clf, 0.0)
+	return n / (n + c) if n + c > 1e-4 else 1.0
+
+
+## The aim sweeps are AAT_RotationOffsetMeshSpace additives against their
+## own frame 15 (RefPoseType ABPT_LocalAnimFrame, RefFrameIndex 15). Rifle
+## Aiming applies them with ApplyMeshSpaceAdditive: MultiWayBlend_0
+## (BasePoseN: Aim_Sweep, CLF: Aim_Sweep_Crouched) over the stand/crouch
+## pose, the crawl sweep over the crawl pose, all at RifleAimSweepTime.
+## Returns bone -> mesh-space rotation offset.
+const SWEEP_REF_FRAME := 15.0
+var _sweep_ref := {}
+func _aim_additive(sk: Skeleton3D, sweep_t: float) -> Dictionary:
+	var up := 1.0 - crawl
+	var wn := _wn()
+	var out := {}
+	for c in [[SWEEP, up * wn], [SWEEP_C, up * (1.0 - wn)], [SWEEP_CRAWL, crawl]]:
+		var w: float = c[1]
+		if w <= 1e-4:
+			continue
+		var a := _anim(c[0])
+		if a == null:
+			continue
+		if not _sweep_ref.has(c[0]):
+			_sweep_ref[c[0]] = _globals(sk, _clip_locals(sk, c[0], SWEEP_REF_FRAME / FPS))
+		var ref: Dictionary = _sweep_ref[c[0]]
+		var cur := _globals(sk, _clip_locals(sk, c[0], sweep_t * a.length))
+		for b in cur:
+			var d: Quaternion = (cur[b] as Quaternion) * (ref[b] as Quaternion).inverse()
+			out[b] = (out.get(b, Quaternion.IDENTITY) as Quaternion) * Quaternion.IDENTITY.slerp(d, w)
+	return out
+
+
+## A clip's local rotations at a time, the rest where it has no track.
+func _clip_locals(sk: Skeleton3D, clip: String, t: float) -> Dictionary:
+	var r := {}
+	for b in _ids:
+		var q = _sample(clip, b, t)
+		r[b] = q if q != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
+	return r
+
+
+## Applies a mesh-space rotation additive to local rotations
+## (FAnimationRuntime: base to mesh space, offset * mesh, back to local).
+func _apply_ms_additive(sk: Skeleton3D, local: Dictionary, add: Dictionary) -> Dictionary:
+	var g := _globals(sk, local)
+	var g2 := {}
+	for b in g:
+		g2[b] = (add.get(b, Quaternion.IDENTITY) as Quaternion) * (g[b] as Quaternion)
+	var out := {}
+	for i in _order:
+		var n := sk.get_bone_name(i)
+		var p := sk.get_bone_parent(i)
+		out[n] = ((g2[sk.get_bone_name(p)] as Quaternion).inverse() * (g2[n] as Quaternion)).normalized() if p >= 0 else g2[n]
+	return out
 
 
 ## The base pose's curves this frame (AnimInstance GetCurveValue).
@@ -344,7 +410,16 @@ func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 	var sweep_t := remap(clampf(ang.y, -90.0, 90.0), -90.0, 90.0, 1.0, 0.0)
 	var sr := _slot_srcs(Slot.RELAXED)
 	var sy := _slot_srcs(Slot.READY)
-	var sa := _sweep_srcs(sweep_t)
+	var aim_local := {}
+	if aiming > 0.001:
+		if _order.is_empty():
+			_parents_first(sk)
+		var base := {}
+		var sa := _slot_srcs(Slot.AIM)
+		for b in _ids:
+			var qb = _mix_rot(sa, b)
+			base[b] = qb if qb != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
+		aim_local = _apply_ms_additive(sk, base, _aim_additive(sk, sweep_t))
 	var rot := {}
 	for b in _ids:
 		var q = _mix_rot(sr, b)
@@ -352,10 +427,8 @@ func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 			continue
 		var qr = _mix_rot(sy, b)
 		var o: Quaternion = (q as Quaternion).slerp(qr if qr != null else q, ready_amount)
-		if aiming > 0.001:
-			var qa = _mix_rot(sa, b)
-			if qa != null:
-				o = o.slerp(qa, aiming)
+		if aiming > 0.001 and aim_local.has(b):
+			o = o.slerp(aim_local[b], aiming)
 		if action != "" and action_w > 0.001:
 			var qx = _sample(action, b, action_t)
 			if qx != null:

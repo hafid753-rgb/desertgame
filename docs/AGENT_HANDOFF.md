@@ -167,8 +167,19 @@ each stage.
          - 1 → @0.04 s (flashlight f22)
          - 2 → f9 + `Run_F_Arms` mesh-space additive × VelocityBlend.F (to 0.4)
          - 3 → f10 + sprint arms × 0.22
-     - **Rifle Aiming / Sniper Aim Crawl**: decoded in the same folder, not
-       ported yet.
+     - **Rifle Aiming** (ported 2026-12-13): the aim poses are 0.14/0.18 s
+       by Weight_Gait, CLF 0.28 s, crawl 0.15/0.18 s.
+       - The aim sweeps are **mesh-space rotation additives** against their
+         own frame 15 (asset: AAT_RotationOffsetMeshSpace,
+         ABPT_LocalAnimFrame 15). They are added over that pose with
+         `_aim_additive` / `_apply_ms_additive`.
+       - The old port played the sweep as the whole pose.
+       - Still skipped: AiRecoilSlot, recoil and secondary-motion additives,
+         and the wall-clipping additive (ClippingFrameTime).
+       - The hand IK targets while aiming still come from the sweep's own
+         ik bones. That matches the additive result when the base pose is
+         the sweep's centre.
+     - **Sniper Aim Crawl**: decoded, not ported.
      - **Ported 2026-12-13.** `AglsRifleLayer._slot_srcs` (RELAXED and READY)
        is these graphs node for node.
        - Each blend's FInputScaleBiasClamp is in `tick_alphas`.

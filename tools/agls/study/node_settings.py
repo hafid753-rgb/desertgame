@@ -11,4 +11,4 @@ for i,e in enumerate(p.exports):
     tags=read_tags(p,Reader(p.d,e['offset']),e['offset']+e['size'])
     for t in tags:
         if t['type'][0]=='StructProperty' and t['name'] not in ('NodeGuid',):
-            print(path.split('.')[-1][14:], t['name'], json.dumps(C.V(p,t),default=str)[:260]); break
+            print(path.split('.')[-1][14:], t['name'], json.dumps(C.V(p,t),default=str)); break
