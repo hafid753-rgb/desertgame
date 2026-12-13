@@ -185,8 +185,18 @@ each stage.
      itself follows the foot: it is re-taken, or the mesh (offset root /
      steering catching up to the capsule) moves while the LegIK result
      never reaches the lock.
-   - Next: log `_ball_lock`, the final foot and the model offset per frame
-     over `stop` → `settle` before changing anything.
+   - Measured (`-- slidelog`): during that idle the locked ball sits within
+     1 cm of `_ball_lock`, so the lock holds. The probe measured the ankle,
+     which swings about the ball by design (LockType PivotAroundBall).
+   - The probe now measures the ball (toes bone). Total 216.5 cm.
+   - The remaining big one is aimed strafe left, 66.6 cm. There the clip is
+     MM_Relaxed_Run_Start at 2.1 m/s with contact = 1, but the foot's world
+     speed is over the plant threshold, so Foot Placement rightly doesn't
+     lock. The clip's planted foot moves against the capsule.
+   - AGLS corrects that before Foot Placement with **Stride Warping**, which
+     is in its graph (`AnimGraphNode_StrideWarping_*`, settings in
+     `docs/agls_graphs`). The port doesn't have Stride Warping yet: it is
+     the next node to port.
 5. **BoyFootKeep removed** from the man. It flattened soles to the mesh bind,
    which patched (1); Foot Placement owns planted feet in AGLS.
 6. **Still not AGLS (next):**

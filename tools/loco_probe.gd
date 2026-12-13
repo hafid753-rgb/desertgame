@@ -243,14 +243,18 @@ func _measure_slide() -> void:
 	if pl:
 		var sk: Skeleton3D = h.model.skel
 		for i in 2:
-			var f := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftFoot", "RightFoot"][i])).origin
+			# the ball (toes bone): AGLS's lock type is PivotAroundBall, so the
+			# ankle swings about a fixed ball by design
+			var f := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftToes", "RightToes"][i])).origin
 			if float(pl.contact_curve[i]) > 0.5:
 				if _plant_at[i] == Vector3.INF:
 					_plant_at[i] = f
 				var d := Vector2(f.x - _plant_at[i].x, f.z - _plant_at[i].z).length() * 100.0
 				if d > 20.0 and d > _slide.get(_step, 0.0) and OS.get_cmdline_user_args().has("slidelog"):
 					var c2: AglsAnimCore = h.model.get("core")
-					print("   SLIDE+ %.2f foot %d %.1f cm clip %s v=%.2f players %d off=%.0f dbg %s" % [t, i, d, c2.stack.top_clip() if c2 else "", Vector2(h.velocity.x, h.velocity.z).length(), c2.stack.players.size() if c2 else 0, rad_to_deg(h.model.rotation.y), str(pl.debug)])
+					var tb := sk.find_bone(["LeftToes", "RightToes"][i])
+					var ballw := sk.global_transform * sk.get_bone_global_pose(tb).origin
+					print("   SLIDE+ %.2f foot %d %.1f cm clip %s v=%.2f lock %s ball_lock %s final_ball %s model_pos %s hero %s" % [t, i, d, c2.stack.top_clip() if c2 else "", Vector2(h.velocity.x, h.velocity.z).length(), pl._lock[i], (pl._ball_lock[i] as Vector3).snappedf(0.01), ballw.snappedf(0.01), h.model.position.snappedf(0.01), h.global_position.snappedf(0.01)])
 				_slide[_step] = maxf(_slide.get(_step, 0.0), d)
 			else:
 				_plant_at[i] = Vector3.INF
@@ -258,7 +262,7 @@ func _measure_slide() -> void:
 	if pl and core and h.model.anim_name == AglsMan.V2:
 		var ps: Dictionary = core.history.pose.get("pos", {})
 		for i in 2:
-			var key: String = ["foot_l", "foot_r"][i]
+			var key: String = ["ball_l", "ball_r"][i] if ps.has("ball_l") else ["foot_l", "foot_r"][i]
 			if not ps.has(key):
 				continue
 			var f: Vector3 = h.model.global_transform * Vector3(ps[key])
