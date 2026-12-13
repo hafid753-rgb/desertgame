@@ -217,6 +217,29 @@ each stage.
        22 layered blends and 8 TwoBoneIK. The port plays montage clips
        through `clip_override` instead, which is a large structural
        deviation.
+   - **Climbing port plan.** Not started; it waits for the owner.
+     - `DLC_V3_Climbing`'s normal climbing state machine has these states:
+       - Idle (AimAboveLedge sub-states)
+       - MoveLeft/Right (BlendSpacePlayer)
+       - JumpNextLedge1/2 (12 BlendSpaceEvaluators each, by direction)
+       - CornerOuter / CornerInner (BlendSpaceEvaluator)
+       - JumpBack
+       - Turn180
+       - SwingingIdle, plus a FreeHangBeam sub-machine
+       - JumpWhenSwinging
+       - NarrowFloorLocomotion
+       - NF_DropToHandFrom
+       - JumpToPickaxeClimb
+     - Zipline and Pickaxe are separate machines.
+     - The C++ component (already ported) drives the states and their
+       evaluator times. The current port instead picks one clip per move
+       (`clip_override` / `clip_time`), where AGLS blends a blend space by
+       direction.
+     - Steps:
+       1. Decode the BlendSpace assets: sample points, clips, axes.
+       2. Decode each state's evaluator inputs (pins.py, node_settings.py).
+       3. Replace the per-move clip pick with the blend-space sample, state
+          by state, each checked with climb_test and a still.
    - **ContactIK.** Invented. AGLS has `ALS_IK_Control_Crawl`,
      `ALS_CrawlingFullBodyIK` and the climbing layer `DLC_V3_Climbing` for
      that job.
