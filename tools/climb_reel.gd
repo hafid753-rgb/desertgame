@@ -3,6 +3,27 @@ extends Node
 ##   godot --path . --resolution 1280x720 --fixed-fps 30 --write-movie /tmp/climb.avi res://tools/climb_reel.tscn
 var s: Node
 var h: ShooterHero
+var _log_face := INF
+var _log_t := 0.0
+
+
+## user arg "log": per frame, the body against the tower's face (z) while
+## climbing it (penetration < 0)
+func _physics_process(dt: float) -> void:
+	if _log_face == INF or not OS.get_cmdline_user_args().has("log"):
+		return
+	_log_t += dt
+	var sk := h.model.skel
+	var worst := INF
+	var wb := ""
+	for n in ["Hips", "Chest", "Head", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot"]:
+		var p := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(n)).origin
+		var gap := _log_face - p.z
+		if gap < worst:
+			worst = gap
+			wb = n
+	print("FACE t %.2f %s %s %s capsule gap %.2f  model gap %.2f  worst bone %s %.2f  modelpos %s" % [_log_t, h.state, h.climbing.state, h.climbing.last,
+		_log_face - h.global_position.z, _log_face - h.model.global_position.z, wb, worst, h.model.position])
 
 
 func _ready() -> void:
@@ -78,7 +99,8 @@ func _shot(dx: float, dz: float, yaw: float, cam_turn := 0.55) -> void:
 	h.rotation.y = yaw
 	h._face_yaw = yaw
 	s.cam.target = h.model
-	s.cam.yaw = yaw + cam_turn
+	# user arg "behind": the camera nearly behind (as AGLS's footage films it)
+	s.cam.yaw = yaw + (0.2 if OS.get_cmdline_user_args().has("behind") else cam_turn)
 	s.cam.pitch = -0.05
 	await _frames(6)
 
@@ -106,6 +128,7 @@ func _run() -> void:
 	await _secs(0.8)
 	# 2) the tower: its stone ledge, a jump up to the top, over onto it
 	await _shot(t[0] - 0.4, t[1] - t[2] * 0.5 - 3.0, PI, 0.6)
+	_log_face = s.ksar_center.z + t[1] - t[2] * 0.5
 	await _run_to_wall(0.7)
 	h.ctl["move"] = Vector2.ZERO
 	await _secs(0.15)
@@ -120,6 +143,8 @@ func _run() -> void:
 	await _wait(func(): return h.state == "MOVE")
 	h.ctl["move"] = Vector2.ZERO
 	await _secs(1.0)
+	if OS.get_cmdline_user_args().has("only=climb"):   # the climbing shots only
+		return
 	# 3) a mantle onto a camp wall on the run
 	await _shot(-2, -38.6, PI, 0.9)
 	await _run_to_wall(1.3)

@@ -530,6 +530,35 @@ each stage.
      pbik_check: reach 2.3 cm, pins <= 1.1 cm, no stretch; climbing hand
      IK 18 cm -> 1.8 cm at alpha 0.9 (climb 31/31). Crawl-to-crouch now
      bends knees and hips (chest <= 7 deg) instead of the chest.
+   - **Ledge grab from the ground: AGLS's traversal path (2026-12-18).**
+     PrepareAndStartLedgeClimbing -> TryActivateTraversalForClimb (FrontLedge
+     = the capsule target) -> TryActivateTraversalAction: the LedgeHold
+     chooser row by speed, then MotionMatch over the montage
+     (PSD_ClimbLedgeAction, built into mm/ by mm_data.py: its montages are
+     MM_MA_* traversal montages) picks the start time inside the
+     PoseSearchBranchIn window, and the montage plays with UE Motion
+     Warping: tools/agls/montage_warps.py exports every montage's
+     AnimNotifyState_MotionWarping windows (RootMotionModifier SkewWarp to
+     FrontLedge, warp point bone `attach`) and DisableCollision windows to
+     montage_warps.json (AGLS data, gitignored).
+     - `_warped_step`: raw root motion outside the windows; inside, the step
+       goes through the linear map taking the window's remaining root motion
+       onto the vector to the target (scaled and skewed along it, the rest
+       kept: UE's SkewWarp). `attach` has no track and rests on root, so the
+       root itself lands on the target at each window's end; the clip's root
+       is still after its last window, so target = the hang transform.
+     - The capsule sweeps and slides (MOVE_Flying) except inside the
+       DisableCollision window.
+     - Applies to every clip with a montage (the mantles too).
+       `motionwarp=off` gives the old scaled path for comparison.
+     - Result (climb test, run-up grab from 0.7 m): starts at 0.37 s of
+       Mid_Run, the capsule stops at the wall, lands exactly on the hang
+       (0.000 m); hips/chest/head stay out (head 19 cm off); the feet step
+       16 cm into the wall face (the old scaled path: 6 cm). Cause: the
+       pose-matched start leaves ~1.1 m of run-in, the wall stops the
+       capsule, and the skew keeps the forward part of the climb-up. AGLS
+       triggers the grab within 60 cm too (TryCreateLedgeStructureC reach
+       60), so UE should do the same; not verified in UE.
    - **ContactIK.** Invented, still used outside the crawl. AGLS's
      climbing layer `DLC_V3_Climbing` does that job when hanging.
    - **PostInertia and PoseFade.** Invented. UE requests inertialization on

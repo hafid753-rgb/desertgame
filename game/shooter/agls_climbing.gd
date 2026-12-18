@@ -68,6 +68,11 @@ var _hang_t := 0.0
 var last := ""                    # the last move started (tests, the demo)
 var no_grab_until := 0            # physics frame: no catching a ledge right after letting go
 var _root_tracks := {}
+## UE Motion Warping on AGLS's traversal montages (tools/agls/montage_warps.py:
+## each montage's AnimNotifyState_MotionWarping windows, RootMotionModifier
+## SkewWarp to FrontLedge), keyed by the sequence name.
+static var _warps := {}
+var warp_end_error := 0.0         # m, the warped root against the hang at the end (tests)
 
 
 func _init(p_hero: CharacterBody3D, p_model: BoyModel) -> void:
@@ -97,6 +102,107 @@ func _root_track(a: Animation) -> int:
 	return idx
 
 
+## TryActivateTraversalAction's MotionMatch over the chosen montage: the
+## best pose of PSD_ClimbLedgeAction inside the montage's PoseSearchBranchIn
+## window, against the character's trajectory and pose history. 0 without
+## the matcher.
+var last_match_t := -1.0
+func _match_start(montage: String) -> float:
+	last_match_t = -1.0
+	var am := model as AglsMan
+	var data := AglsMMData.get_data()
+	var mi := data.montage(montage)
+	if am == null or am.core == null or mi.is_empty() or am.core.traj.times.size() < 2 or am.core.history.pose.is_empty():
+		return 0.0
+	var bi: Array = mi["windows"].get("AnimNotifyState_PoseSearchBranchIn", [0.0, 0.0])
+	var c := am.core
+	var r := c.matcher.branch_in("PSD_ClimbLedgeAction", {String(mi["sequence"]): Vector2(bi[0], bi[1])},
+		{"traj": c.traj, "pose": c.history.pose, "mesh_yaw": c.mesh_yaw if not is_nan(c.mesh_yaw) else hero.rotation.y,
+		"origin": c.traj.position_at(0.0)})
+	if r.is_empty():
+		return 0.0
+	last_match_t = float(r["time"])
+	if OS.get_cmdline_user_args().has("climblog"): print("CLIMBLOG match %s t=%.3f cost %.2f (window %.2f..%.2f)" % [r["clip"], last_match_t, r["cost"], bi[0], bi[1]])
+	return last_match_t
+
+
+## AGLS's warp windows for a sequence ({} if its montage has none).
+static func warp_data(seq: String) -> Dictionary:
+	if _warps.is_empty():
+		var f := "res://game/art/third_party/agls/montage_warps.json"
+		_warps = {"_": true}
+		if FileAccess.file_exists(f):
+			_warps.merge(JSON.parse_string(FileAccess.get_file_as_string(f)))
+	return _warps.get(seq, {})
+
+
+## One step of the action's root under UE Motion Warping (RootMotionModifier
+## SkewWarp, AGLS's settings): outside the windows the clip's root motion as
+## is; inside a window this frame's root motion is put through the linear map
+## that takes the window's remaining root motion onto the vector to the warp
+## target (the part along it scaled and skewed, the rest kept), so the root
+## lands on the target at the window's end; MaxSpeedClampRatio caps the
+## warped step at that multiple of the clip's. Where the remaining root motion
+## is ~0 the difference is added linearly (AddTranslationEasingFunc Linear).
+## The target: AGLS warps the clip's `attach` point onto FrontLedge (the
+## ledge origin); the exported `attach` track is the root itself, so the root
+## target at a window's end is taken from the clip's own geometry: the hang
+## transform minus the clip's root motion from that time to its end.
+func _warped_step(a: Dictionary, t: float) -> Vector3:
+	var clip: String = a["clip"]
+	var t0: float = a.get("prev_t", 0.0)
+	a["prev_t"] = t
+	var from: Transform3D = a["from"]
+	var to: Transform3D = a["to"]
+	var pos: Vector3 = a["pos"]
+	var d := from.basis * (root_at(clip, t) - root_at(clip, t0))
+	for w in a["warps"]:
+		var ws: float = w["start"]
+		var we: float = w["end"]
+		if t <= ws or t0 >= we:
+			continue
+		var target := to.origin - from.basis * (root_at(clip, float(a["dur"])) - root_at(clip, we))
+		var rem := from.basis * (root_at(clip, we) - root_at(clip, t0))
+		var want := target - pos
+		var out := d
+		if rem.length() > 1e-4:
+			var n := rem.normalized()
+			var along := d.dot(n)
+			out = (d - n * along) + want * (along / rem.length())
+		else:
+			out = d + (want - rem) * clampf((t - t0) / maxf(we - t0, 1e-4), 0.0, 1.0)
+		var clamp_r: float = w.get("max_speed_clamp_ratio", 0.0)
+		if clamp_r > 0.0 and d.length() > 1e-6 and out.length() > d.length() * clamp_r:
+			out = out.normalized() * d.length() * clamp_r
+		d = out
+		break
+	# the capsule (MOVE_Flying) sweeps and slides on what it hits, except in
+	# the montage's DisableCollision window (its NotifyBegin makes the capsule
+	# IgnoreComponentWhenMoving the ledge's component)
+	var sweep := true
+	for nc in a.get("nocol", []):
+		if t > float(nc[0]) and t0 < float(nc[1]):
+			sweep = false
+	if not sweep or d.length() < 1e-6:
+		return pos + d
+	var keep := hero.global_transform
+	hero.global_position = pos
+	var moved := Vector3.ZERO
+	var left := d
+	for _i in 3:
+		var col := hero.move_and_collide(left, true, 0.001)
+		if col == null:
+			moved += left
+			break
+		moved += col.get_travel()
+		left = col.get_remainder().slide(col.get_normal())
+		hero.global_position = pos + moved
+		if left.length() < 1e-5:
+			break
+	hero.global_transform = keep
+	return pos + moved
+
+
 ## The clip's root at time t, in the body's frame (the rig is turned 180).
 func root_at(clip: String, t: float) -> Vector3:
 	var a := model.anim.get_animation(clip)
@@ -122,7 +228,7 @@ func _hang_xform(l: Dictionary) -> Transform3D:
 ## Plays `clip` as a move to `to` (the body's transform, feet origin): the
 ## clip's root travel scaled per axis to land there (axes the clip hardly
 ## moves along take the difference in linearly); the turn eases across.
-func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate := 1.0) -> void:
+func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate := 1.0, start_t := 0.0) -> void:
 	if OS.get_cmdline_user_args().has("climblog"): print("CLIMBLOG %.2f %s rate=%.2f" % [Time.get_ticks_msec() / 1000.0, clip, rate])
 	var name := LIB + clip if not clip.contains("/") else clip
 	var a := model.anim.get_animation(name)
@@ -147,6 +253,15 @@ func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate :
 		free = not ledges.braced(AglsLedges.ledge_to_capsule(new_ledge["origin"]))
 	action = {"clip": name, "t": 0.0, "dur": a.length, "from": from, "to": to, "scale": scale, "add": add,
 		"next": next, "ledge": new_ledge, "rate": rate, "free": free, "fit0": hand_fit, "fit0f": hand_fit_fwd}
+	var wd := {} if OS.get_cmdline_user_args().has("motionwarp=off") else warp_data(clip.get_file())   # audit: the port before
+	if not wd.is_empty():
+		action["warps"] = wd["warps"]
+		action["nocol"] = wd.get("disable_collision", [])
+		action["pos"] = from.origin
+		# the montage starts where the motion match put it
+		action["t"] = clampf(start_t, 0.0, a.length)
+		action["prev_t"] = action["t"]
+		model.clip_time = action["t"]
 	shimmy_v = 0.0
 	model.clip_speed_scale = 1.0
 	state = "ACTION"
@@ -161,12 +276,20 @@ func _tick_action(delta: float) -> void:
 	a["t"] = minf(float(a["t"]) + delta * float(a["rate"]), float(a["dur"]))
 	var t: float = a["t"]
 	var u := t / maxf(0.001, float(a["dur"]))
-	var r := root_at(a["clip"], t) - root_at(a["clip"], 0.0)
-	var local := r * (a["scale"] as Vector3) + (a["add"] as Vector3) * smoothstep(0.0, 1.0, u)
 	var from: Transform3D = a["from"]
 	var to: Transform3D = a["to"]
 	var turn := smoothstep(0.15, 0.85, u)
-	hero.global_transform = Transform3D(from.basis.slerp(to.basis, turn).orthonormalized(), from.origin + from.basis * local)
+	if a.has("warps"):
+		a["pos"] = _warped_step(a, t)
+		if OS.get_cmdline_user_args().has("warplog"):
+			var sk: Skeleton3D = model.skel
+			var rf := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightFoot")).origin)
+			print("WARPLOG %s t %.3f pos %s rfoot %s fitf %.3f fit %.3f" % [a["clip"].get_file(), t, a["pos"], rf, hand_fit_fwd, hand_fit])
+		hero.global_transform = Transform3D(from.basis.slerp(to.basis, turn).orthonormalized(), a["pos"])
+	else:
+		var r := root_at(a["clip"], t) - root_at(a["clip"], 0.0)
+		var local := r * (a["scale"] as Vector3) + (a["add"] as Vector3) * smoothstep(0.0, 1.0, u)
+		hero.global_transform = Transform3D(from.basis.slerp(to.basis, turn).orthonormalized(), from.origin + from.basis * local)
 	model.clip_override = a["clip"]
 	model.clip_time = t
 	# the short ledge jump's hand IK (CMC_HandsIK_Global, alpha CMC-Hands_IK)
@@ -180,6 +303,8 @@ func _tick_action(delta: float) -> void:
 	if t >= float(a["dur"]) - 0.0001:
 		if hik:
 			hik.alpha = 0.0
+		if a.has("warps"):
+			warp_end_error = (a["pos"] as Vector3).distance_to(to.origin)
 		hero.global_transform = to
 		model.clip_time = -1.0
 		if a["next"] == "HANG":
@@ -212,7 +337,9 @@ func try_grab_from_ground() -> bool:
 			# cm/s; the montage plays at its own length
 			var sp := Vector2(hero.velocity.x, hero.velocity.z).length() * 100.0
 			var clip := "MM_Climb_FromGroundToLedge_Mid_" + ("Stand" if sp < 60.0 else ("Walk" if sp < 250.0 else "Run"))
-			_start(clip, _hang_xform(l), "HANG", l)
+			# then MotionMatch(ChoosedAnims, 'PoseHistory'): the start time in
+			# the montage's PoseSearchBranchIn window (PSD_ClimbLedgeAction)
+			_start(clip, _hang_xform(l), "HANG", l, 1.0, _match_start("MM_MA_Climb_FromGroundToLedge_Mid_" + clip.get_slice("_Mid_", 1)))
 			return true
 		h += 0.2
 	return false

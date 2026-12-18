@@ -196,6 +196,41 @@ func _ready() -> void:
 	await _press("drop")
 	await _until(func(): return hero.is_on_floor(), 90)
 
+	# --- walking at the wall: AGLS's traversal montage, motion-matched start,
+	# Motion Warping (SkewWarp to FrontLedge), the capsule swept outside the
+	# montage's DisableCollision window ------------------------------------------------
+	await _place(Vector3(0, 0, -7.0), 0.0)
+	hero.ctl["move"] = Vector2(0, 1)
+	await _until(func(): return hero.global_position.z < -9.2, 120)
+	await _press("jump")
+	var walk_clip: String = hero.climbing.last
+	var deepest := INF
+	var n_act := 0
+	var deep_bone := ""
+	var feet_deep := INF
+	var sk: Skeleton3D = hero.model.skel
+	while hero.climbing.state == "ACTION" and n_act < 200:
+		await sk.skeleton_updated
+		for bn in ["Hips", "Chest", "Head", "LeftFoot", "RightFoot"]:   # (the hands go onto the top)
+			var bz := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(bn)).origin).z - (-10.0)
+			if bn.ends_with("Foot"):
+				feet_deep = minf(feet_deep, bz)
+			elif bz < deepest:
+				deepest = bz
+				deep_bone = bn
+		n_act += 1
+		await _frames(1)
+	hero.ctl["move"] = Vector2.ZERO
+	_check("walking at the wall: AGLS's walk/run ledge montage, started where the pose matches",
+		walk_clip.begins_with("MM_Climb_FromGroundToLedge_Mid_Walk") or walk_clip.begins_with("MM_Climb_FromGroundToLedge_Mid_Run"),
+		"%s from %.2f s" % [walk_clip, hero.climbing.last_match_t])
+	_check("the body stays out of the wall (hips, chest, head)", deepest > -0.02,
+		"closest: %s %.2f m from the face; the feet step to %.2f m" % [deep_bone, deepest, feet_deep])
+	_check("the warp lands the root on the hang", hero.climbing.warp_end_error < 0.05 and hero.climbing.state == "HANG",
+		"%.3f m off, state %s" % [hero.climbing.warp_end_error, hero.climbing.state])
+	await _press("drop")
+	await _until(func(): return hero.is_on_floor(), 90)
+
 	# --- in the air: catch a ledge ---------------------------------------------------------
 	await _place(Vector3(0, 0, -8.2), 0.0)
 	hero.ctl["move"] = Vector2(0, 1)

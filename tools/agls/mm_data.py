@@ -188,6 +188,14 @@ def export_schema(name):
 
 # ---------------------------------------------------------------- databases
 
+_ALL = {}
+def all_files():
+    if not _ALL:
+        for p in glob.glob(CA + '/**/*.uasset', recursive=True):
+            _ALL.setdefault(os.path.basename(p)[:-7], p)
+    return _ALL
+
+
 def find_dbs():
     return {os.path.basename(p)[:-7]: p for p in glob.glob(CA + '/MannequinSkeleton/MatchingData/**/*.uasset', recursive=True)}
 
@@ -208,6 +216,11 @@ def export_db(path):
             if isinstance(nm, str) and nm.startswith('MMAM_'):
                 MONTAGES.setdefault(nm, None)
                 nm = 'MM_' + nm[len('MMAM_'):]
+            elif isinstance(nm, str) and '_MA_' in nm:
+                # traversal montages (MM_MA_*, PSD_ClimbLedgeAction): searched
+                # as the sequence their one segment plays
+                MONTAGES.setdefault(nm, None)
+                nm = montage_info(all_files()[nm])['sequence']
             # a PoseSearchBranchIn notify adds its own entry (BranchInId) next
             # to the plain one: one row set per clip
             if any(e['anim'] == nm for e in entries):
@@ -388,7 +401,7 @@ def is_loop(name):
 
 # ---------------------------------------------------------------- main
 
-EXTRA_DBS = ['PSD_Dense_Rolls']
+EXTRA_DBS = ['PSD_Dense_Rolls', 'PSD_ClimbLedgeAction']
 EXTRA_MONTAGES = ['MMAM_Neutral_Stand_Turn_%s' % a for a in ('045_L', '090_L', '135_L', '045_R', '090_R', '135_R')] \
     + ['MMAM_Neutral_Crouch_Turn_%s' % a for a in ('045_L', '090_L', '045_R', '090_R')] \
     + ['MMAM_Crawling_TurnInPlace_%s' % a for a in ('045_L', '090_L', '045_R', '090_R')]
@@ -434,7 +447,7 @@ def main():
     json.dump(dbs, open(OUT + '/databases.json', 'w'), indent=1)
     for m in EXTRA_MONTAGES:
         MONTAGES.setdefault(m, None)
-    mfiles = {os.path.basename(p)[:-7]: p for p in glob.glob(CA + '/AnimsMM/**/MMAM_*.uasset', recursive=True)}
+    mfiles = all_files()
     json.dump({m: montage_info(mfiles[m]) for m in sorted(MONTAGES) if m in mfiles},
               open(OUT + '/montages.json', 'w'), indent=1)
     schemas = {s: export_schema(s) for s in sorted({d['schema'] for d in dbs.values()})}
