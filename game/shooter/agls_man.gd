@@ -75,8 +75,15 @@ var _air_clip := ""
 static var _gait_cache := {}
 
 
+const NORTH := "res://game/art/survivor/North.glb"
+
+
 func build(_data: Dictionary = {}) -> void:
-	rig = (load(BODY) as PackedScene).instantiate()
+	# North (game/art/survivor) when the owner's local model is present: the
+	# GLB carries his likeness and stays out of the public repo (.gitignore)
+	var survivor := bool(_data.get("survivor", false)) and ResourceLoader.exists(NORTH)
+	var source := NORTH if survivor else BODY
+	rig = (load(source) as PackedScene).instantiate()
 	add_child(rig)
 	# glTF faces +Z; the body faces -Z (as the boy)
 	rig.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
@@ -104,8 +111,12 @@ func build(_data: Dictionary = {}) -> void:
 			var a := anim.get_animation(AglsMotionMatching.anim_key(n))
 			if a:
 				a.loop_mode = Animation.LOOP_LINEAR if d["clips"][n]["loop"] else Animation.LOOP_NONE
-	_dress()
-	_build_head()
+	if survivor:
+		# The portrait and hair are already weighted to Head in this skin.
+		_flash_mats.assign(preload("res://game/art/survivor/finish.gd").apply(rig))
+	else:
+		_dress()
+		_build_head()
 	hand_r = _attach("RightHand")
 	hand_l = _attach("LeftHand")
 	_build_dust()

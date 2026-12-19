@@ -15,3 +15,6 @@ tools/blender/__pycache__/
 game/art/third_party/agls/*
 !game/art/third_party/agls/CREDITS.md
 tools/agls/__pycache__/
+
+# North: the owner's likeness, kept local (game/art/survivor/README.md)
+game/art/survivor/North.glb

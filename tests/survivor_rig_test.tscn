@@ -1,0 +1,4 @@
+[gd_scene load_steps=2 format=3]
+[ext_resource type="Script" path="res://tests/survivor_rig_test.gd" id="1"]
+[node name="RigTest" type="Node"]
+script = ExtResource("1")

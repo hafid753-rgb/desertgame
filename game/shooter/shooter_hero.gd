@@ -144,7 +144,7 @@ func _ready() -> void:
 	model = AglsMan.new()
 	(model as AglsMan).mm_v2 = true
 	add_child(model)
-	model.build()
+	model.build({"survivor": not OS.get_cmdline_user_args().has("classic_hero")})
 	rifle = Rifle.new()
 	model.add_child(rifle)
 	rifle.top_level = true
