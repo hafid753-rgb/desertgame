@@ -499,6 +499,12 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 		"gait": int(info.get("gait", 1)), "direction": int(info.get("direction", 0)), "grounded": true,
 		"aim_yaw_rate": float(info.get("aim_yaw_rate", 0.0)),
 		"stance": int(info.get("stance", 0)), "movement_state": int(info.get("movement_state", 1))})
+	# the depth cap dropped a player still carrying weight: inertialize the
+	# cut instead of snapping to the remaining blend
+	if stack.dropped_weight > 0.02:
+		if inertia and use_inertia:
+			inertia.transition(0.12)
+		stack.dropped_weight = 0.0
 	# OffsetRootBone: the visual root's yaw against the capsule (translation
 	# radius 0: no positional offset)
 	rotation.y = angle_difference(cap_yaw, core.mesh_yaw)

@@ -35,6 +35,10 @@ var _pending_dt := 0.0
 ## This frame's blended root motion: yaw (rad) and root velocity (m/s, body).
 var root_dyaw := 0.0
 var root_velocity := Vector3.ZERO
+## Weight the depth cap cut out of the pose since the owner last read it:
+## MaxActiveBlends drops the oldest player whatever its weight, which would
+## snap the pose; the owner inertializes the cut instead (AglsMan).
+var dropped_weight := 0.0
 
 
 static func family_of(clip: String) -> String:
@@ -95,6 +99,8 @@ func push(clip: String, time: float, blend_time: float) -> void:
 			q["t"] = float(q["t"]) * player_depth_blend_in_time_multiplier
 	players.push_front(p)
 	if players.size() > MAX_ACTIVE_BLENDS:
+		for i in range(MAX_ACTIVE_BLENDS, players.size()):
+			dropped_weight += float(players[i]["w"])
 		players.resize(MAX_ACTIVE_BLENDS)
 
 
