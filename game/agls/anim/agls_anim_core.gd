@@ -94,6 +94,49 @@ func reset() -> void:
 		stack.clear()
 
 
+## Matching hands the pose to another system (a montage, climbing, the air):
+## only what belongs to the matching goes (the continuing pose, the stack,
+## a montage). The trajectory and the pose history describe the character,
+## not the matching, and keep running through observe() (UE's
+## CharacterTrajectory component and PoseHistory record whatever plays).
+func release() -> void:
+	montage = {}
+	matcher.reset()
+	if stack:
+		stack.clear()
+
+
+## Matching takes the pose back: the visual root continues from where the
+## outgoing animation left it (`visual_yaw`, world), not from the capsule.
+func resume(visual_yaw: float) -> void:
+	montage = {}
+	matcher.reset()
+	if stack:
+		stack.clear()
+	mesh_yaw = visual_yaw
+	offset = AglsOffsetRoot.new()
+	offset.reset(visual_yaw)
+
+
+## While another system plays: keep the trajectory and the pose history fed
+## with the character's real motion and the pose actually shown.
+func observe(dt: float, s: Dictionary, sk: Skeleton3D, to_body: Transform3D) -> void:
+	var input: Vector3 = s.get("input", Vector3.ZERO)
+	var cap: float = s["capsule_yaw"]
+	if (s.get("params", {}) as Dictionary).is_empty():
+		if sk:
+			history.update(dt, sk, to_body)
+		return
+	traj.update(dt, {"pos": s["pos"], "vel": s["vel"],
+		"accel": input.limit_length(1.0) * float(s.get("max_accel", 0.0)),
+		"capsule_yaw": cap, "mesh_yaw": s.get("visual_yaw", cap), "control_yaw": s.get("control_yaw", cap),
+		"orient_to_movement": int(s.get("rotation_mode", 0)) == AglsMovement.Mode.VELOCITY,
+		"params": s.get("params", {}), "analog": minf(input.length(), 1.0), "grounded": s.get("grounded", true),
+		"stance": stance, "crawling": movement_state == STATE_CRAWL, "gamepad": s.get("gamepad", false)})
+	if sk:
+		history.update(dt, sk, to_body)
+
+
 ## s: pos, vel, input (Vector3, |.| <= 1), params (AglsMovement.params()),
 ## max_accel, capsule_yaw, mesh_yaw, control_yaw, rotation_mode, gait,
 ## direction (AglsMovement.Dir), grounded, gamepad.

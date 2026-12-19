@@ -344,9 +344,22 @@ func animate(delta: float, info: Dictionary) -> void:
 			_cur_dir = ""
 		else:
 			_locomote(speed, sprinting, vel)
-	if core and anim_name != V2 and stack.active:
-		stack.active = false
-		core.reset()
+	if core and anim_name != V2:
+		if stack.active:
+			stack.active = false
+			core.release()
+		# the offset root releases to the capsule while another system owns
+		# the pose (UE OffsetRootBone Release mode): a roll, climb or mantle
+		# plays in the capsule's direction, and matching resumes from where the
+		# visual root actually is instead of snapping it back to 0
+		rotation.y *= exp(-8.0 * delta)
+		var body := (get_parent() as Node3D).global_transform if get_parent() is Node3D else global_transform
+		var cap_yaw: float = info.get("capsule_yaw", body.basis.get_euler().y)
+		core.observe(delta, {"pos": body.origin, "vel": vel, "input": info.get("move_input", Vector3.ZERO),
+			"params": info.get("move_params", {}), "max_accel": float(info.get("accel", 0.0)),
+			"capsule_yaw": cap_yaw, "visual_yaw": body.basis.get_euler().y + rotation.y,
+			"control_yaw": float(info.get("cam_yaw", cap_yaw)), "rotation_mode": int(info.get("rotation_mode", 0)),
+			"grounded": state == "MOVE"}, skel, stack.to_body)
 	if warp and anim_name != V2 and (mm == null or not anim_name.begins_with(AglsMotionMatching.LIB)):
 		warp.target = 0.0
 	if mm and not anim_name.begins_with(AglsMotionMatching.LIB):
@@ -464,7 +477,15 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 	var body := (get_parent() as Node3D).global_transform if get_parent() is Node3D else global_transform
 	var cap_yaw: float = info.get("capsule_yaw", body.basis.get_euler().y)
 	if anim_name != V2:
-		core.reset()
+		# continue from the shown pose: the visual root keeps its yaw (the
+		# offset root then blends it back), the trajectory and pose history
+		# carry on (fed by observe() while another system played)
+		if is_nan(core.mesh_yaw):
+			core.reset()
+		else:
+			# the model's world yaw as last drawn (the body node's yaw can differ
+			# from the capsule yaw the matching steers by, e.g. after a mantle)
+			core.resume(body.basis.get_euler().y + rotation.y)
 		anim_name = V2
 		anim.pause()
 		stack.active = true
