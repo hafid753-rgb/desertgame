@@ -31,7 +31,7 @@ void fragment(){
 	surface = mix(surface,vec3(0.016,0.013,0.011)*(0.3+chips),scorch);
 	if (asphalt) {
 		float wind = dust(pos.xz*vec2(0.031,0.135));
-		float sand = smoothstep(0.55,0.72,0.56*wind+0.3*cloud+0.14*chips+0.14*smoothstep(4.5,8.0,abs(pos.z+21.0)));
+		float sand = smoothstep(0.55,0.72,0.56*wind+0.3*cloud+0.14*chips+0.14*smoothstep(4.5,8.0,abs(pos.z+21.0) * (1.0-smoothstep(9.0,19.0,abs(pos.z+21.0)))));
 		surface = mix(surface*0.63,vec3(0.53,0.33,0.17)*grain*2.3,sand);
 	} else {
 		float base_dirt = 1.0-smoothstep(0.0,0.25+cloud*1.6,pos.y);

@@ -1434,3 +1434,22 @@ Next: the run → roll → run exit (23 cm at the MOVE re-entry; inertia offset 
     - The aimed walk reads as a deep lunge: the overlay leg additive over the matching loops; see `legs_weight`.
     - The run holds low-ready; the reference holds high-ready.
     - The sprint is AGLS's shoulder hold, not the reference's one-hand muzzle-up. That needs the owner's Cascadeur clip, which is not in AGLS.
+
+### Tevragh Zeina v2: the owner's MAP.patch, 2026-12-19
+
+These notes replace the first Zeina notes above.
+
+- **What it is:** a 1 km OSM district on GLO-30 terrain, with a hotel interior (stairs, 45 suites) and roof access. Details are in `docs/TEVRAGH_ZEINA.md`. The data comes from `game/shooter/zeina_map.json` (ODbL) and is rebuilt by `tools/terrain/bake_zeina.py`.
+- **How it was merged:** MAP.patch targets 9093141, so it was merged by hand.
+  - Its blend-stack rewind fix and blended warp curve were already in place (7198a88, 2a8b13d).
+  - Its North `build()` change was already in place (02420e2).
+  - Its shooter.gd behaviour is folded into the `map=zeina` path, which `tevragh_zeina.tscn` also selects with `tevragh_zeina = true`:
+    - the district's own terrain and `height_at`;
+    - the owner's light grade instead of Sky3D;
+    - covers scanned from StreetCover only;
+    - the owner's raider spots;
+    - a survey fallback when the AGLS export is missing.
+  - `district_survey.gd` moved to `game/shooter/`.
+- **Checks:**
+  - `tests/tevragh_test.tscn`: 16 ledges, 98 covers, 0 failures. `tests/shooter_blend_test.tscn` passes.
+  - zeina_reel `-- step=0`: kiosk, canopy, terrace and all 14 scaffold landings to the roof.

@@ -26,6 +26,8 @@ var climb_wall_top := 0.0
 var climb_tower_top := 0.0
 var ground_mat: Material
 @export var map := "ksar"
+## the owner's scene flag (game/shooter/tevragh_zeina.tscn): map = "zeina"
+@export var tevragh_zeina := false
 var district: Node3D
 
 
@@ -33,14 +35,21 @@ func _ready() -> void:
 	var args := _args()
 	var t0 := Time.get_ticks_msec()
 	realistic = not args.has("painted")
-	map = String(args.get("map", map))
+	map = String(args.get("map", "zeina" if tevragh_zeina else map))
 	_build_environment()
 	if map == "zeina":
 		_build_zeina()
+		# without the private AGLS export the map opens as a survey (MAP.patch)
+		if args.has("survey") or not ResourceLoader.exists("res://game/art/third_party/agls/agls_cover.glb"):
+			print("[Tevragh Zeina] Map survey. Shooter mode requires the private AGLS export.")
+			add_child(preload("res://game/shooter/district_survey.gd").new())
+			return
 	else:
 		_build_desert()
 	print("[shooter] %s %d ms" % [map, Time.get_ticks_msec() - t0])
-	if realistic:
+	if map == "zeina":
+		_zeina_light()
+	elif realistic:
 		_sky3d(float(args.get("time", "0.36")))
 	else:
 		day_night = DayNight.new()
@@ -54,7 +63,9 @@ func _ready() -> void:
 		add_child(clouds)
 	# cover points along every wall (AI); the hero finds walls by tracing
 	covers = CoverPoints.new()
-	if terrain:
+	if map == "zeina":
+		covers.terrain_height = district.height_at
+	elif terrain:
 		covers.terrain_height = terrain.height
 	add_child(covers)
 
@@ -104,7 +115,9 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	if map == "zeina":
-		covers.scan(district.get_children(), ZEINA_COVER_CENTER, 48.0)
+		# the street cover only (MAP.patch): the hotel and district bodies are
+		# structure for climbing, not AI cover
+		covers.scan(district.get_children().filter(func(n): return n.name == "StreetCover"), ZEINA_COVER_CENTER, 48.0)
 	else:
 		covers.scan(world.get_children(), ksar_center, 48.0)
 	print("[shooter] covers %d points, %d ms" % [covers.points.size(), Time.get_ticks_msec() - t0])
@@ -115,40 +128,43 @@ func _ready() -> void:
 		add_child(demo)
 
 
-## Tevragh Zeina (Nouakchott): the FASQ hotel district on flat ground, its
-## avenue, forecourt and street cover (TevraghZeina). Climbs: the valet kiosk
-## to the porte-cochère canopy and the terrace; the rear scaffold up to the roof.
-const ZEINA_START := Vector3(3.0, 0.0, -34.0)
-const ZEINA_COVER_CENTER := Vector3(0.0, 0.0, -12.0)
-## the raiders hold the forecourt: behind the planters, the checkpoint
-## barriers and the wrecks on the hotel's side of the avenue
-const ZEINA_RAIDERS := [Vector3(-9, 0, -9.6), Vector3(7, 0, -9.6), Vector3(21, 0, -9.6), Vector3(-16, 0, -18.0),
-	Vector3(17, 0, -18.0), Vector3(-28, 0, -9.6), Vector3(2, 0, -6.5), Vector3(23, 0, -18.0)]
+## Tevragh Zeina (Nouakchott): the FASQ hotel district, 1 km of OSM-mapped
+## streets and compounds on the GLO-30 terrain (TevraghZeina, owner's
+## MAP.patch). Climbs: the valet kiosk to the porte-cochère canopy and the
+## terrace; the rear scaffold up to the roof; the stairs inside.
+const ZEINA_START := Vector3(1.0, 0.0, -31.0)
+const ZEINA_COVER_CENTER := Vector3.ZERO
+## the raiders hold the forecourt and the porte-cochère (MAP.patch spots)
+const ZEINA_RAIDERS := [Vector3(-10, 0, -8), Vector3(7, 0, -8), Vector3(16, 0, -4), Vector3(-24, 0, -6),
+	Vector3(0, 0, 7), Vector3(32, 0, -6), Vector3(-31, 0, -8)]
 
 
 func _build_zeina() -> void:
 	ground_mat = PbrMaterials.sand() if realistic else _sand_material()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(800, 800)
-	plane.subdivide_width = 8
-	plane.subdivide_depth = 8
-	var floor_mesh := MeshInstance3D.new()
-	floor_mesh.name = "Ground"
-	floor_mesh.mesh = plane
-	floor_mesh.material_override = ground_mat
-	add_child(floor_mesh)
-	var ground := StaticBody3D.new()
-	ground.collision_layer = 1
-	ground.add_to_group("sand")
-	var cs := CollisionShape3D.new()
-	cs.shape = WorldBoundaryShape3D.new()
-	ground.add_child(cs)
-	add_child(ground)
+	# the district carries its own terrain (DistrictTerrain, 1024 m)
 	district = (load("res://game/shooter/tevragh_zeina.gd") as GDScript).new()
 	district.name = "TevraghZeina"
 	add_child(district)
 	district.call("build")
 	ksar_center = Vector3.ZERO
+
+
+## The owner's late-afternoon grade for the district (MAP.patch).
+func _zeina_light() -> void:
+	sun.rotation_degrees = Vector3(-17, -129, 0)
+	sun.light_color = Color("ffdbaf")
+	sun.light_energy = 1.39
+	sun.directional_shadow_max_distance = 110
+	env.ambient_light_color = Color("b8c8d8")
+	env.ambient_light_energy = 0.48
+	env.fog_light_color = Color("dfb994")
+	env.fog_depth_begin = 6
+	env.fog_depth_end = 535
+	env.fog_depth_curve = 1.3
+	env.fog_sky_affect = 0.32
+	env.adjustment_contrast = 1.09
+	sky_mat.sky_top_color = Color("355b74")
+	sky_mat.sky_horizon_color = Color("efcda5")
 
 
 func _build_desert() -> void:
@@ -168,8 +184,8 @@ func _build_desert() -> void:
 
 
 func _ground(p: Vector3) -> Vector3:
-	if terrain == null:
-		return Vector3(p.x, 0.0, p.z)
+	if map == "zeina":
+		return Vector3(p.x, district.height_at(p.x, p.z), p.z)
 	return Vector3(p.x, terrain.height(p.x, p.z), p.z)
 
 
