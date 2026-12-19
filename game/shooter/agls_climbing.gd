@@ -213,6 +213,36 @@ func root_at(clip: String, t: float) -> Vector3:
 	return Vector3(-r.x, r.y, -r.z)
 
 
+## The clip's root yaw (rad) at t: its Root rotation track (the man's
+## skeleton has no Root bone, so the capsule carries the turn).
+func root_yaw_at(clip: String, t: float) -> float:
+	var a := model.anim.get_animation(clip)
+	if a == null:
+		return 0.0
+	var key := "rot:" + clip
+	if not _root_tracks.has(key):
+		var idx := -1
+		for i in a.get_track_count():
+			if a.track_get_type(i) == Animation.TYPE_ROTATION_3D and str(a.track_get_path(i).get_concatenated_subnames()) == "Root":
+				idx = i
+		_root_tracks[key] = idx
+	var ri: int = _root_tracks[key]
+	if ri < 0:
+		return 0.0
+	return Basis(a.rotation_track_interpolate(ri, clampf(t, 0.0, a.length))).get_euler().y
+
+
+## How far through its turn the clip is at t (0..1), following the clip's own
+## root yaw; clips that hardly turn ease across (smoothstep).
+func turn_fraction(clip: String, t: float, dur: float) -> float:
+	var u := t / maxf(0.001, dur)
+	var y0 := root_yaw_at(clip, 0.0)
+	var total := angle_difference(y0, root_yaw_at(clip, dur))
+	if absf(total) < deg_to_rad(15.0):
+		return smoothstep(0.15, 0.85, u)
+	return clampf(angle_difference(y0, root_yaw_at(clip, t)) / total, 0.0, 1.0)
+
+
 func travel(clip: String) -> Vector3:
 	var a := model.anim.get_animation(clip)
 	return root_at(clip, a.length) - root_at(clip, 0.0)
@@ -251,7 +281,7 @@ func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate :
 	var free := false
 	if next == "HANG" and not new_ledge.is_empty():
 		free = not ledges.braced(AglsLedges.ledge_to_capsule(new_ledge["origin"]))
-		if not fit_known[free]:
+		if not fit_known[free] and not OS.get_cmdline_user_args().has("nofitpredict"):   # (A/B: the learned-only fit)
 			var pf := _predict_fit(free, to, new_ledge)
 			if not is_nan(pf.x):
 				if OS.get_cmdline_user_args().has("fitlog"):
@@ -286,7 +316,10 @@ func _tick_action(delta: float) -> void:
 	var u := t / maxf(0.001, float(a["dur"]))
 	var from: Transform3D = a["from"]
 	var to: Transform3D = a["to"]
-	var turn := smoothstep(0.15, 0.85, u)
+	# the capsule turns as the clip's root does (a fixed smoothstep lagged the
+	# outer corner's authored turn by up to 32 deg mid-move: the feet and
+	# hands swung on the wall)
+	var turn := turn_fraction(a["clip"], t, float(a["dur"]))
 	if a.has("warps"):
 		a["pos"] = _warped_step(a, t)
 		if OS.get_cmdline_user_args().has("warplog"):
