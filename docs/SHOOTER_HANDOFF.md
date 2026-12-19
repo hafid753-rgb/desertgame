@@ -119,6 +119,12 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   tilted to its slope, one Full Body IK. AglsPBIK is now a rigid-body
   solver. Details: AGENT_HANDOFF §4-pre.
 
+- Climbing feet (2026-12-19): AGLS's FootsIK_ClimbingMode ported
+  (AglsClimbFeetIK): wall traces per foot from the clip's Enable_FootIK
+  curves, feet set 19.5 cm off the face, two-bone legs. Also fixed: IK
+  layers vanished on scrubbed (climbing) clips because the zero-delta
+  re-evaluation skipped them (AglsPassCache). Details: AGENT_HANDOFF §4-pre.
+
 ## Owner's latest ask (2026-12-10)
 
 "Still weird and clunky: study how AGLS does it and replicate it" for the AK

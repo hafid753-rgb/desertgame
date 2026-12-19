@@ -53,6 +53,8 @@ var ledge := {}                # hanging: {"point", "into", "along"} in world
 var braced := false
 ## AGLS's crawl IK layer's alpha: this layer stands down under it.
 var crawl_weight := 0.0
+## AGLS's climbing feet (AglsClimbFeetIK) weight: the feet stand down to it.
+var climb_feet_weight := 0.0
 var forward := Vector3.FORWARD # the body's facing (world): a straight limb's bend side
 var exclude: Array[RID] = []
 
@@ -76,10 +78,25 @@ func _init() -> void:
 		_limb("rh", "RightUpperArm", "RightLowerArm", "RightHand", false)]
 
 
+var _cache := AglsPassCache.new()
+
+
 func _process_modification_with_delta(dt: float) -> void:
 	var sk := get_skeleton()
-	if sk == null or dt <= 0.0:
+	if sk == null:
 		return
+	if dt <= 0.0:   # a re-evaluation inside the frame: the frame's result again
+		_cache.replay(sk)
+		return
+	_cache.clear()
+	_pass(sk, dt)
+	var touched := []
+	for l in _limbs:
+		touched += l["ids"] as Array
+	_cache.record(sk, touched)
+
+
+func _pass(sk: Skeleton3D, dt: float) -> void:
 	if not _ready_ids:
 		for l in _limbs:
 			l["ids"] = (l["bones"] as Array).map(func(b): return sk.find_bone(b))
@@ -121,6 +138,8 @@ func _process_modification_with_delta(dt: float) -> void:
 		l["off"] = (l["off"] as Vector3).lerp(want if on else l["off"], k)
 		l["w"] = move_toward(float(l["w"]), 1.0 if on else 0.0, dt / (FADE * 0.35 if push != Vector3.ZERO else FADE))
 		var w := smoothstep(0.0, 1.0, float(l["w"])) * (1.0 - clampf(crawl_weight, 0.0, 1.0))
+		if l["foot"]:
+			w *= 1.0 - clampf(climb_feet_weight, 0.0, 1.0)
 		debug[l["name"]] = [w, (l["off"] as Vector3).length()]
 		if w <= 0.001:
 			if not on:

@@ -108,9 +108,16 @@ func _trace_offset(pos: Vector3, up: Vector3, root: Vector3, l: Array) -> Array:
 	return [d - bh - clampf(plane, 0.0, PLANE_CLAMP * CM), hit["normal"]]
 
 
+var _cache := AglsPassCache.new()
+
+
 func _process_modification_with_delta(dt: float) -> void:
 	var sk := get_skeleton()
-	if sk == null or dt <= 0.0 or alpha <= 1e-3 or trace == null:
+	if sk != null and dt <= 0.0:   # a re-evaluation inside the frame (AglsPassCache)
+		_cache.replay(sk)
+		return
+	_cache.clear()
+	if sk == null or alpha <= 1e-3 or trace == null:
 		_linked = false
 		return
 	if not _linked:
@@ -202,3 +209,4 @@ func _process_modification_with_delta(dt: float) -> void:
 		sk.set_bone_pose_rotation(i, sk.get_bone_pose_rotation(i).slerp(loc.basis.get_rotation_quaternion(), alpha))
 		if i == _ids["Hips"]:
 			sk.set_bone_pose_position(i, sk.get_bone_pose_position(i).lerp(loc.origin, alpha))
+	_cache.record(sk, out.keys())

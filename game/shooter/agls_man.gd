@@ -63,6 +63,8 @@ var stride: AglsStrideWarp
 var hands_ik: AglsHandsIK
 ## AGLS's crawl IK layer (ALS_IK_Control_Crawl: ALS_CrawlingFullBodyIK).
 var crawl_ik: AglsCrawlIK
+## AGLS's climbing feet (FootsIK_ClimbingMode).
+var climb_feet: AglsClimbFeetIK
 var stack: AglsBlendStack
 const V2 := "<agls_mm_v2>"
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
@@ -177,6 +179,9 @@ func build(_data: Dictionary = {}) -> void:
 	contact = AglsContactIK.new()
 	contact.name = "ContactIK"
 	skel.add_child(contact)
+	climb_feet = AglsClimbFeetIK.new()
+	climb_feet.name = "ClimbFeetIK"
+	skel.add_child(climb_feet)
 	_play(IDLE, 0.0)
 
 
@@ -206,7 +211,7 @@ func finish_stack() -> void:
 	if crawl_ik:
 		order.append(crawl_ik)
 	order += _faded([by_phase.get(AglsRifleLayer.Phase.HANDS)])
-	for n in [post, by_phase.get(AglsRifleLayer.Phase.GRIP), contact]:
+	for n in [post, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet]:
 		if n:
 			order.append(n)
 	var others := []
@@ -246,6 +251,12 @@ func contact_frame(body: CharacterBody3D, hang_ledge: Dictionary, is_braced: boo
 			crawl_ik.trace.sand = true
 		_crawl_inputs()
 		contact.crawl_weight = crawl_ik.alpha
+	if climb_feet:
+		if climb_feet.trace == null or climb_feet.trace.body != body:
+			climb_feet.trace = AglsTrace.new(body)
+		climb_feet.forward = -body.global_basis.z
+		_climb_feet_inputs()
+		contact.climb_feet_weight = climb_feet.weight
 	if hang_ledge.is_empty():
 		contact.ledge = {}
 	else:
@@ -505,6 +516,25 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 			var fs := stack.curve(["footspeed_l", "footspeed_r"][i])
 			var was: bool = float(_plant.contact_curve[i]) > 0.5
 			_plant.contact_curve[i] = 1.0 if fs < (90.0 if was else 60.0) else 0.0
+
+
+## FootsIK_ClimbingMode's curves, from the climbing clip playing (its
+## Enable_FootIK_L/R and BasePose_CMC_Climbing; the traversal ledge grabs
+## carry them). Off when the clip has none.
+func _climb_feet_inputs() -> void:
+	var clip := String(clip_override)
+	var cv := AglsLibrary.curves(clip) if clip != "" else {}
+	var keys := {}
+	for k in cv:
+		keys[str(k).to_lower()] = k
+	climb_feet.running = keys.has("enable_footik_l") and keys.has("basepose_cmc_climbing")
+	if not climb_feet.running:
+		return
+	var t := clip_time if clip_time >= 0.0 else anim.current_animation_position
+	var out := {}
+	for n in ["enable_footik_l", "enable_footik_r", "basepose_cmc_climbing", "cmc-narrowflooralpha", "cmc-corneralpha", "basepose_ladder"]:
+		out[n] = AglsLibrary.curve_at(clip, keys[n], t * 30.0) if keys.has(n) else 0.0
+	climb_feet.curves = out
 
 
 ## ALS_IK_Control_Crawl's inputs. The layer itself: AGLS_PlayerAnimBP's

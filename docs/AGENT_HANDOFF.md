@@ -564,7 +564,36 @@ each stage.
        (TryActivateTraversalAction), never for the start time: the start
        is the motion match alone, as ported. The montages also carry
        Enable_FootIK_L/R curves (not ported).
-   - **Next candidate: AGLS's climbing feet (FootsIK_ClimbingMode)**, the
+   - **Climbing feet: ported 2026-12-19 (AglsClimbFeetIK,
+     game/agls/anim/agls_climb_feet_ik.gd, last modifier).**
+     - Inputs: the playing climbing clip's curves (Enable_FootIK_L/R,
+       BasePose_CMC_Climbing, CMC-NarrowFloorAlpha, CMC-CornerAlpha,
+       BasePose_Ladder), read by AglsMan._climb_feet_inputs. Clips without
+       Enable_FootIK + BasePose_CMC_Climbing leave it off.
+     - Ported: ClimbingFootIK (C++; the floor-step branch never returns in
+       AGLS because HitResult3Floor is never filled, so it is skipped),
+       Climbing Foot IKTrace's reach clamp, SetFootOffsetsInClimbing
+       (VInterpTo 15 down / 10), ManualProcessFootsIK_ForClimbing and
+       FindOnlyIKPointInClimbing (ClimbFootsIK_Alpha), GetClimbingFootsIK_
+       RigAlpha into the TwoWayBlend (FInterpTo 8 / 4), SetClimbProcessAlpha
+       (clamp(BasePose_CMC_Climbing x (1 - NarrowFloor))), then a two-bone
+       IK per leg onto foot + offset x Enable_FootIK_X.
+     - Not ported: the rotation offsets (RInterpTo 30, ~0 on a vertical
+       wall), the knee-target nudges and the rig's Full Body IK pass.
+     - ContactIK's feet stand down by its weight (climb_feet_weight).
+     - Result (climb_test walking grab): in the hang both ankles sit 19.5 cm
+       off the face, as AGLS's target puts them (impact + normal x 19.5 cm).
+       The -0.15 m in "the feet step to" is the run-in step before
+       BasePose_CMC_Climbing rises (frames 2-6), so not this layer.
+     - Debug: `-- climbfeet_log` prints CLIMBFEET lines.
+   - **Zero-delta re-evaluation (found 2026-12-19, fixed).** The climbing
+     clips are scrubbed (BoyModel._scrub -> AnimationPlayer.seek(t, true)),
+     which re-evaluates the skeleton with delta 0, and that pass is the one
+     shown. ContactIK, CrawlIK and the new climbing feet returned early on
+     delta 0, so their output vanished from the final pose whenever a clip
+     was scrubbed (all climbing). They now replay the frame's result
+     (AglsPassCache). No other modifier in game/agls or game/shooter returns early on delta 0.
+   - **Climbing feet (decoding notes, kept):** FootsIK_ClimbingMode, the
      linked layer in AGLS_PlayerDefaultIK_Layer.Locomotion_ControlIK. It
      runs the Control Rig ALS_ControlRig_FootsIK (alpha 1 - BasePose_Ladder;
      Foot_L/R_Curve Enable_FootIK_L/R, which the ledge-grab montages carry)

@@ -215,6 +215,8 @@ func _ready() -> void:
 			var bz := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(bn)).origin).z - (-10.0)
 			if bn.ends_with("Foot"):
 				feet_deep = minf(feet_deep, bz)
+				if OS.get_cmdline_user_args().has("climbfeet_log"):
+					print("FEETDEPTH %s n=%d z=%.3f w=%.2f" % [bn, n_act, bz, hero.model.climb_feet.weight])
 			elif bz < deepest:
 				deepest = bz
 				deep_bone = bn
