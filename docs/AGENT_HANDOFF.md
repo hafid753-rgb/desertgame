@@ -1430,8 +1430,8 @@ Next: the run → roll → run exit (23 cm at the MOVE re-entry; inertia offset 
     - Combat carry: Ready while walking or running; AGLS Relaxed only for a sprint or jump, then back to Ready.
     - `-- relaxed_carry` gives AGLS's own timing.
     - `tools/rifle_reel.tscn` films it from the side.
-  - Still off against the reference:
-    - The aimed walk reads as a deep lunge: the overlay leg additive over the matching loops; see `legs_weight`.
+  - Still off against the reference (the lunge is fixed in Pass 3 below):
+    - ~~The aimed walk reads as a deep lunge: the overlay leg additive over the matching loops; see `legs_weight`.~~
     - The run holds low-ready; the reference holds high-ready.
     - The sprint is AGLS's shoulder hold, not the reference's one-hand muzzle-up. That needs the owner's Cascadeur clip, which is not in AGLS.
 
@@ -1470,3 +1470,58 @@ These notes replace the first Zeina notes above.
   - then `mm_build.py`, `mm_data.py` and `mm_runtime.py` with the same root;
   - and `montage_warps.py vendor/AGLS/Content`.
 - The generated `game/art/third_party/agls/` stays gitignored.
+
+### Pass 3 (2026-12-19): "it's still bad animations"
+
+Six causes found and fixed. Every number is from the same scripted moves before and after.
+
+1. **The aimed walk was a run start.**
+   - The hero always asked for the Run gait. Aiming at walking speed, the chooser searched the run databases, whose slowest poses are run starts: the matcher sat on `MM_Relaxed_Run_Start_F_Lfoot`, a hunched shuffle.
+   - `ShooterHero.desired_gait` now asks for Walk while aiming and on a stick tilted under 0.5. Shift still asks for a sprint; AGLS's GetAllowedGait turns it into a run while aiming.
+   - With no input, the gait asked for stays: AGLS's DesiredGait is a toggle that releasing the stick does not change.
+   - The aimed walk now plays PSD_Dense_Stand_Walk_Loops (`MM_Neutral_Walk_Start_F_Rfoot`, `MM_Neutral_Walk_Loop_F`).
+2. **AGLS's pose atlases are Step sequences and were sampled linearly.**
+   - `ALS_Props_Rifle_AK-47_Poses` and the crawl atlases use Step interpolation: an explicit time gives the frame it falls in.
+   - Sampled linearly, the aim-moving pose (0.18 s = frame 5.4) took 40 % of frame 6, the crouched relaxed pose.
+   - Fix: `AglsRifleLayer.step_time`. `-- linear_poses` restores the old sampling for A/B.
+3. **The overlay legs while moving.**
+   - Over AGLS's walk and run loops, the overlay's bent-knee stance plus the leg additive made a lunge.
+   - Moving, the legs and pelvis are now AGLS's own walk / run (`AglsRifleLayer.tick_legs`, gone by 1.2 m/s, the fade the raiders already had). Standing, they are the overlay's.
+   - Rolls and climbs keep AGLS's layering through their blend-out (`ShooterHero.LEGS_HOLD`, 0.35 s). Without that, the walk / run legs under the dead blend out of a roll sank a foot 5 cm into the ground and skated it 70 cm (audit run > roll > run).
+4. **The aim stance's feet floated 9 cm.**
+   - The overlay took the relaxed slot's hips while aiming. The aim pose's hips are 9 cm lower (0.910 against ALS_N_Pose's 1.0), so its bent knees lifted the feet, and FootPlacement kept them there.
+   - The aim slot's hips now blend in with `aiming`.
+5. **Stride warping cut off in one frame** (older bug, `AglsStrideWarp`).
+   - Under MinRootMotionSpeedThreshold (10 cm/s), the port stopped applying the warp at once, while the scale could still be near 0. That happens when the capsule has stopped but the stop clip's root still moves. The planted foot snapped 21 cm.
+   - UE only sets the target scale to 1 under the threshold; the StrideScaleModifier's interpolation does the rest. The port now eases the scale back along the last root-motion direction.
+   - It showed after the left-hand mantle (`AGLS_N_Mantle_1m_LH`): a 20 cm pop at the stand.
+6. **The hero crashed in every test without North.glb** (it is not in the export). `AglsMan.has_north()` falls back to the man.
+
+Gait numbers (knee bend avg / max, hip height in m, trunk lean from vertical):
+
+| Phase | Before | After |
+|---|---|---|
+| aimed walk | 137° / 172°, 0.47, 43° | 52° / 79°, 0.80, 26° |
+| run | 103° / 168°, 0.66, 36° | 77° / 109°, 0.75, 35° |
+| aimed stop | 71° | 63° / 73°, 0.76, 25° |
+
+anim_audit, with the hand side forced. The mantle and hurdle pick LH / RH with `randf()`, which moved identical runs by up to 9 cm. To force a side, change those `randf()` choices in `AglsTraversal.plan` by hand.
+
+| | Baseline | After |
+|---|---|---|
+| body-sum (LH / RH) | 195.3 / 194.3 | 196.2 / 194.3 |
+| run stance slide | 4.0 | 1.7 |
+| climb-up slide | 8.6 | 2.0 |
+| aimed side roll slide | 13.2 | 12.6 |
+| run > roll > run, rifle | 13.1 | 10.6 |
+| top > drop to ledge, body | 15.5 | 16.1 |
+
+Tests: shooter 35/35, climb 34/34, locomotion 24/24. tevragh: 16 ledges, 98 covers, 0 failures (30 ledges with the unpushed Interior.patch). The blend and camera tests pass, and so do AGLS movement, trajectory, features and blend stack.
+
+Still off against the owner's reference. These are AGLS as authored and were not changed:
+- **Run trunk lean, 35°.** It is AGLS's ready pose plus the relaxed run's own lean. The base run alone leans about 22°; the jog leans about 16°, but the player preset is Relaxed. The owner chose the lean as authored on 12-11.
+- **Standing ready / aim knee bend, about 55°.** It is AGLS's authored stance (44–53°), plus the idle additive and FootPlacement.
+- **Sprint.** It is AGLS's shoulder hold. The one-hand, muzzle-up sprint needs the owner's Cascadeur clip, which is not in AGLS.
+
+Recommendation: get the Cascadeur sprint as an FBX and add it as the sprint's overlay pose; it is the one item left that AGLS cannot supply.
+

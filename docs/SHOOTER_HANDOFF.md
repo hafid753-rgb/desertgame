@@ -125,6 +125,21 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   layers vanished on scrubbed (climbing) clips because the zero-delta
   re-evaluation skipped them (AglsPassCache). Details: AGENT_HANDOFF §4-pre.
 
+## Animation fixes (2026-12-19, "it's still bad animations")
+
+Details and numbers: AGENT_HANDOFF.md, Pass 3.
+- **Aimed walk:** upright now, instead of a crouched lunge. Knee bend went from 137° to 52°, trunk lean from 43° to 26°.
+  - He walks while aiming (AGLS's walk databases, not run starts).
+  - AGLS's Step pose atlas is sampled as Step.
+  - The legs are AGLS's own walk and run while moving.
+- **Aim stance:** the feet no longer float 9 cm.
+- **Stopping:** the planted foot no longer snaps 21 cm when a stop's root motion dies (stride warp eased instead of cut).
+- **Leaving a roll:** no foot skating out of a roll.
+- **Left as AGLS authored them:**
+  - the run's forward lean;
+  - the bent-knee ready stance;
+  - the shoulder-hold sprint. The one-hand sprint needs the owner's Cascadeur clip.
+
 ## Owner's latest ask (2026-12-10)
 
 "Still weird and clunky: study how AGLS does it and replicate it" for the AK

@@ -123,6 +123,10 @@ var _sling_xf := Transform3D.IDENTITY   # the slung rifle, from the drawn pose
 ## starts or the feet leave the ground); this one carries the difference
 ## across such a switch and lets it settle, as the first does for clips.
 var _post_inertia: BoyInertia
+## s of AGLS's leg layering kept after a roll or climb (its 0.25 s blend-out
+## and a little): see _animate
+const LEGS_HOLD := 0.35
+var _legs_hold := 0.0
 var _was := {}
 
 
@@ -669,12 +673,37 @@ func _cam_basis_move() -> Vector3:
 	return (f * mv.y + r * mv.x)
 
 
+## AGLS's player asks for its gait (DesiredGait: Running by default, the
+## IA_Walk toggle walks, IA_Sprint sprints); MovementParamsControlComponent
+## only passes it through (GetAllowedGait: aiming turns a sprint into a run).
+## The hero walks while aiming (the owner's reference: an upright aimed walk,
+## Shift still jogs) and on a lightly tilted stick. In the run gait he went
+## through the run databases, whose slowest poses are a run start's first
+## steps: aim-walking at 1.4 m/s the matcher sat on
+## MM_Relaxed_Run_Start_F_Lfoot, a hunched, leaning shuffle.
+## With no input the gait asked for stays (AGLS's DesiredGait is a toggle the
+## stick's release does not change): letting go of the stick does not ask
+## for a walk in the middle of a run's stop.
+const WALK_STICK := 0.5
+const NO_INPUT := 0.1
+
+static func desired_gait(sprint: bool, aiming: bool, stick: float,
+		last: AglsMovement.Gait) -> AglsMovement.Gait:
+	if sprint:
+		return AglsMovement.Gait.SPRINT
+	if aiming:
+		return AglsMovement.Gait.WALK
+	if stick < NO_INPUT:
+		return AglsMovement.Gait.RUN if last == AglsMovement.Gait.SPRINT else last
+	return AglsMovement.Gait.WALK if stick < WALK_STICK else AglsMovement.Gait.RUN
+
+
 func _move(delta: float) -> void:
 	var dir := _cam_basis_move().limit_length(1.0)
 	var aiming := aim_w > 0.15 or bool(ctl["aim"])
 	var cam_yaw := AglsMovement.yaw_of(cam.flat_forward())
 	movement.rotation_mode = AglsMovement.Mode.AIMING if aiming else AglsMovement.Mode.VELOCITY
-	movement.desired_gait = AglsMovement.Gait.SPRINT if bool(ctl["sprint"]) else AglsMovement.Gait.RUN
+	movement.desired_gait = desired_gait(bool(ctl["sprint"]), aiming, dir.length(), movement.desired_gait)
 	var am := model as AglsMan
 	var mods := am.curve_mods() if am else {}
 	# AGLS: MovementParamsControl tick, then the CMC (spec 4.1)
@@ -983,9 +1012,16 @@ func _animate(delta: float) -> void:
 		layer.in_air = 1.0 if state == "AIR" else 0.0
 		layer.move_speed = 0.0
 	layer.tick_alphas(delta)
-	# AGLS keeps the overlay's legs (Layering_Legs 1); FootPlacement holds
-	# the planted feet under them (AglsFootPlacement)
-	layer.legs_weight = 1.0
+	# AGLS keeps the overlay's legs (Layering_Legs 1) and FootPlacement holds
+	# the planted feet under them (AglsFootPlacement); moving, the legs are
+	# AGLS's own walk / run, as the raiders' are: the overlay's bent-knee
+	# stance plus the locomotion additive turned the aimed walk into a lunge
+	# (the owner's reference walks upright). Rolls and climbs keep AGLS's
+	# layering, through their blend-out too (LEGS_HOLD): the walk / run legs
+	# under the dead blend out of a roll put a foot 5 cm into the ground and
+	# skated it 70 cm (anim_audit run > roll > run)
+	_legs_hold = LEGS_HOLD if acting else maxf(0.0, _legs_hold - delta)
+	layer.tick_legs(delta, speed if _legs_hold <= 0.0 else 0.0)
 	# in cover the AGLS cover clip keeps the trunk; aiming takes it back
 	layer.spine_weight = lerpf(0.0, 1.0, aim_now) if state == "COVER" else 1.0
 	hands.left_ik = 0.0 if _reload_t >= 0.0 else 1.0

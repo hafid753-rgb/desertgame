@@ -250,7 +250,23 @@ func _slot_srcs(slot: int) -> Array:
 		out.append([POSES, 0.14, up * wn * (1.0 - g)])
 		out.append([POSES, 0.18, up * wn * g])
 		out.append([POSES, 0.28, up * (1.0 - wn)])
-	return out.filter(func(x): return float(x[2]) > 1e-4)
+	return out.filter(func(x): return float(x[2]) > 1e-4).map(
+		func(x): return [x[0], step_time(x[0], float(x[1])), x[2]])
+
+
+## AGLS's pose atlases are Step sequences (Interpolation =
+## EAnimInterpolationType::Step in ALS_Props_Rifle_AK-47_Poses.uasset, the
+## crawl atlas and MM_Crawling_BasePoses): a SequenceEvaluator's explicit
+## time gives the frame it falls in, never a mix of two neighbouring poses.
+## Sampled linearly, the aim-moving pose (0.18 s = frame 5.4) took 40 % of
+## frame 6, the crouched relaxed pose: the aimed walk's lunge.
+## (`-- linear_poses` samples them linearly again, for A/B.)
+const STEP_CLIPS := [POSES, POSES_CRAWL, BASE_POSE_CRAWL]
+static var _linear_poses := OS.get_cmdline_user_args().has("linear_poses")
+static func step_time(clip: String, t: float) -> float:
+	if _linear_poses or not STEP_CLIPS.has(clip):
+		return t
+	return floorf(t * FPS + 1e-3) / FPS
 
 
 ## MultiWayBlend's normalized BasePoseN weight (against BasePoseCLF).
@@ -322,6 +338,12 @@ var _a_speed := 0.0
 var _a_air := 0.0
 var _a_gait1 := 0.0
 var _a_gait2 := 0.0
+
+
+## legs_weight: the overlay's legs standing, AGLS's own walk / run legs
+## moving (gone by 1.2 m/s, over about a third of a second). Hero and raiders.
+func tick_legs(delta: float, speed: float) -> void:
+	legs_weight = move_toward(legs_weight, 1.0 - smoothstep(0.2, 1.2, speed), delta * 3.0)
 
 
 ## The blend nodes' FInputScaleBiasClamp (map range, bias, clamp, then
@@ -415,11 +437,12 @@ func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 	var sr := _slot_srcs(Slot.RELAXED)
 	var sy := _slot_srcs(Slot.READY)
 	var aim_local := {}
+	var sa := []
 	if aiming > 0.001:
 		if _order.is_empty():
 			_parents_first(sk)
 		var base := {}
-		var sa := _slot_srcs(Slot.AIM)
+		sa = _slot_srcs(Slot.AIM)
 		for b in _ids:
 			var qb = _mix_rot(sa, b)
 			base[b] = qb if qb != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
@@ -439,6 +462,12 @@ func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 				o = o.slerp(qx, action_w)
 		rot[b] = o
 	var hips := _mix_pos(sr, "Hips").lerp(_mix_pos(sy, "Hips"), ready_amount)
+	# the aim pose's own hips (9 cm under ALS_N_Pose's), as its rotations
+	# are: with the relaxed hips under the aim stance's bent knees the feet
+	# rose 9 cm off the ground, and Foot Placement (which keeps the clip's
+	# foot height over the ground) held them up there
+	if not sa.is_empty():
+		hips = hips.lerp(_mix_pos(sa, "Hips"), aiming)
 	return {"rot": rot, "hips": hips}
 
 

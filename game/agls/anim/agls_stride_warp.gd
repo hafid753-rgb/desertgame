@@ -30,6 +30,7 @@ var root_velocity := Vector3.ZERO
 var alpha_target := 0.0
 var stride_scale := 1.0
 var alpha := 0.0
+var _dir := Vector3.ZERO     # the last root-motion direction above the threshold
 var _legs := []
 
 
@@ -49,12 +50,16 @@ func _process_modification_with_delta(dt: float) -> void:
 	var target := 1.0
 	if rv.length() >= MIN_ROOT_SPEED:
 		target = clampf(locomotion_speed / rv.length(), 0.0, 1.0)
+		_dir = rv.normalized()
 	stride_scale = _interp(stride_scale, target, SCALE_UP, SCALE_DOWN, dt)
 	alpha = _interp(alpha, alpha_target, ALPHA_UP, ALPHA_DOWN, dt)
 	var s := lerpf(1.0, stride_scale, clampf(alpha, 0.0, 1.0))
-	if absf(s - 1.0) < 1e-3 or rv.length() < MIN_ROOT_SPEED:
+	# under the threshold the scale eases back to 1 (StrideScaleModifier's
+	# interp) along the last root-motion direction: cut there, a stop whose
+	# capsule had halted (scale 0) snapped the planted foot 21 cm back
+	if absf(s - 1.0) < 1e-3 or _dir == Vector3.ZERO:
 		return
-	var dir := rv.normalized()
+	var dir := _dir
 	for leg in _legs:
 		if leg[0] < 0 or leg[1] < 0 or leg[2] < 0:
 			continue

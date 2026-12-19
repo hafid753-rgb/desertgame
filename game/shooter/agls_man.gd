@@ -78,10 +78,25 @@ static var _gait_cache := {}
 const NORTH := "res://game/art/survivor/North.glb"
 
 
+## The owner's local North model is installed (its source GLB, or its
+## imported scene in an export), not just the committed .import file.
+static func has_north() -> bool:
+	if not ResourceLoader.exists(NORTH):
+		return false
+	if FileAccess.file_exists(NORTH):
+		return true
+	var cfg := ConfigFile.new()
+	if cfg.load(NORTH + ".import") != OK:
+		return false
+	return FileAccess.file_exists(String(cfg.get_value("remap", "path", "")))
+
+
 func build(_data: Dictionary = {}) -> void:
 	# North (game/art/survivor) when the owner's local model is present: the
 	# GLB carries his likeness and stays out of the public repo (.gitignore)
-	var survivor := bool(_data.get("survivor", false)) and ResourceLoader.exists(NORTH)
+	# (North.glb.import is committed, so ResourceLoader.exists() is true even
+	# where the GLB itself was never copied in: check the imported scene too)
+	var survivor := bool(_data.get("survivor", false)) and has_north()
 	var source := NORTH if survivor else BODY
 	rig = (load(source) as PackedScene).instantiate()
 	add_child(rig)
