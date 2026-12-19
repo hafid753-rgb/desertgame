@@ -564,6 +564,21 @@ each stage.
        (TryActivateTraversalAction), never for the start time: the start
        is the motion match alone, as ported. The montages also carry
        Enable_FootIK_L/R curves (not ported).
+   - **Next candidate: AGLS's climbing feet (FootsIK_ClimbingMode)**, the
+     linked layer in AGLS_PlayerDefaultIK_Layer.Locomotion_ControlIK. It
+     runs the Control Rig ALS_ControlRig_FootsIK (alpha 1 - BasePose_Ladder;
+     Foot_L/R_Curve Enable_FootIK_L/R, which the ledge-grab montages carry)
+     after ModifyBone nodes on VB ik_foot_X_Offset (additive, world space,
+     weight Enable_FootIK_X) and VB ik_knee_target_X (±20, ±30 cm, bone
+     space), blended in by ClimbFootsIK_Alpha (FInterpTo toward a bool from
+     wall traces per foot: ik_foot_X, root, TraceRightOffsetScale ∓6, Trace Up
+     Offset 2; interp 8 up / 4 down). Decoded rig:
+     docs/agls_graphs/rig_ALS_ControlRig_FootsIK.txt. Its
+     ProcessClimbFootsIK function is empty (Entry/Return only): the wall
+     placement comes from the layer's ModifyBone offsets fed by the event
+     graph's traces, then the rig's ProcessDefaultFootsIK / two-bone IK /
+     Full Body IK. Porting this would replace ContactIK's braced feet and
+     should keep the feet out of the wall in the run-up grab.
    - **Review reels (2026-12-18/19), all against the owner's recording of
      Jakub's AGLS v1.7 video:** AGLS_crawl_IK_side_by_side.mp4,
      AGLS_climbing_side_by_side.mp4 (loco: `climb_reel -- only=climb
