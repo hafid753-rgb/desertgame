@@ -615,6 +615,7 @@ func _roll_tick(delta: float) -> void:
 ## Ready stays up while moving (AGLS drops it to Relaxed after 3 s or on a
 ## sprint); -- relaxed_carry restores AGLS's own timing.
 var combat_carry := not OS.get_cmdline_user_args().has("relaxed_carry")
+var _carry_relaxed := false     # relaxed only for a sprint / jump: back to Ready after
 
 
 func _rifle_overlay_state(delta: float, speed: float, info: Dictionary) -> void:
@@ -625,6 +626,8 @@ func _rifle_overlay_state(delta: float, speed: float, info: Dictionary) -> void:
 		RifleState.RELAXED:
 			if aiming_mode:
 				next = RifleState.AIMING
+			elif combat_carry and _carry_relaxed and not info.get("sprinting", false) and info.get("state", "MOVE") != "AIR":
+				next = RifleState.READY      # the sprint is over: back to the carry
 		RifleState.AIMING:
 			if not aiming_mode:
 				next = RifleState.READY
@@ -636,16 +639,20 @@ func _rifle_overlay_state(delta: float, speed: float, info: Dictionary) -> void:
 			if aiming_mode:
 				next = RifleState.AIMING
 			elif combat_carry:
-				# combat carry (the owner's reference, 2026-12-19): on the move
-				# the rifle stays at the ready, across the chest, running or
-				# sprinting; it drops to AGLS's relaxed hold only after 3 s
-				# standing still or in the air
-				if info.get("state", "MOVE") == "AIR":
+				# combat carry (the owner's reference, 2026-12-19): walking and
+				# running the rifle stays at the ready, across the chest (AGLS
+				# drops it after 3 s); sprinting and in the air AGLS's relaxed
+				# hold takes over as authored (its sprint frame carries the
+				# rifle high at the shoulder, as the reference's sprint does);
+				# standing still 3 s it relaxes too
+				if info.get("sprinting", false) or info.get("state", "MOVE") == "AIR":
 					next = RifleState.RELAXED
+					_carry_relaxed = true
 				elif speed > 0.1:
 					_rifle_state_t = 0.0
 				elif _rifle_state_t > 3.0 and enable_transition >= 0.999:
 					next = RifleState.RELAXED
+					_carry_relaxed = false
 			elif info.get("sprinting", false) or info.get("state", "MOVE") == "AIR":
 				next = RifleState.RELAXED
 			elif _rifle_state_t > 3.0 and (enable_transition >= 0.999 or speed > 0.1):

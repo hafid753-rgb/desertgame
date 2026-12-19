@@ -1400,3 +1400,37 @@ Investigated, not defects (or not fixed yet):
 - **loco_probe "aimed strafe left" 62 cm slide** is not foot IK sliding. The probe starts the aimed strafe facing about 150° from the camera. No database pose fits that query (cost about 165, against about 3 normally). The matcher alternates `Start_FL_Lfoot` and `Start_FL_Rfoot` every search for 0.15 s, and the blended opposite-foot phases lift the foot 30 cm. The blended FootSpeed curve still reads "planted", so the probe counts it as slide. FootPlacement correctly refuses to lock. The real issue is matcher behaviour on out-of-distribution queries (UE has the same structure). Next step: compare with UE's chooser for an aim start while turning, or add an aim-turn montage first, as AGLS's TurnInPlaceWhenAiming does.
 
 Next: the run → roll → run exit (23 cm at the MOVE re-entry; inertia offset 1.77 at the roll's end), the hand-ledge gap on the ground grab (18.4 cm), and the corner foot pop (21.8 cm).
+
+### Pass 2 (2026-12-19)
+
+- **First-grab hand fit predicted.** `AglsClimbing._predict_fit` runs forward kinematics on the hang idle clip's first frame at the hang transform. Hands now arrive 4–6 cm from the edge and settle to 1–2 cm. Before, they arrived 18 cm short and slid up the wall.
+  - audit grab gap: 18.4 → 6.6 cm
+  - prediction 0.147 m vs 0.175 m learned
+  - `-- nofitpredict` gives the old behaviour for A/B.
+- **Frame-rate dependence found, not fixed.**
+  - loco_probe idle planted-foot slide: 0.5 cm at 60 fps, 12.8 cm at 120 fps. The raw stack pose stays at 0.2 cm.
+  - `nomod=@<inertia>` removes it, so BoyInertia (the hero's main inertialization) causes it. After the spawn V2-entry transition, its offset is 0.11 rad at 120 fps and 0 at 30.
+  - Tried and reverted:
+    - `Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS`: frame-rate independent (identical slide at 30/60/120), but it broke code that reads bones outside the tick. shooter fight test 33/35 (hero died), audit jump > land 80 cm.
+    - Velocity sampled between input changes in BoyInertia: no effect.
+  - Next: log BoyInertia's transition source/destination poses at 30 vs 120 for the first V2 entry.
+- **Rifle grip (loco_probe HANDS):** right wrist 0.0 cm; left mean ≤ 0.6 cm, max 4.0 cm at stops and aimed strafe. ContactIK and ClimbFeetIK do not move the hands off the gun: `nomod` gives the same numbers.
+- **Probe options:**
+  - `nomod=<name>` disables a modifier;
+  - `listmods` lists modifiers with their scripts;
+  - `slidelog slidemin=<cm>`;
+  - anim_audit `pendbg=<segment>` prints sole-penetration frames.
+- **Climbing turn:** the capsule turns with the clip's Root rotation track (`turn_fraction`) instead of a fixed smoothstep.
+  - corner: 22.2 → 11.2 cm
+  - wall frames: 20 → 14
+- **Rifle (owner's Cascadeur reference, 2026-12-19):**
+  - What it shows: an upright aimed walk; a high-ready run, rifle forward at the chest; a sprint holding the rifle muzzle-up in one hand.
+  - Changes:
+    - The right arm keeps the overlay's FK pose where AGLS's `Enable_HandIK_R` is 0, so the old chest-relative IK no longer tips the muzzle to the hip.
+    - Combat carry: Ready while walking or running; AGLS Relaxed only for a sprint or jump, then back to Ready.
+    - `-- relaxed_carry` gives AGLS's own timing.
+    - `tools/rifle_reel.tscn` films it from the side.
+  - Still off against the reference:
+    - The aimed walk reads as a deep lunge: the overlay leg additive over the matching loops; see `legs_weight`.
+    - The run holds low-ready; the reference holds high-ready.
+    - The sprint is AGLS's shoulder hold, not the reference's one-hand muzzle-up. That needs the owner's Cascadeur clip, which is not in AGLS.
