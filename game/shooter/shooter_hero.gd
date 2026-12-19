@@ -612,6 +612,11 @@ func _roll_tick(delta: float) -> void:
 		velocity = Vector3(keep.x, 0.0, keep.y)
 
 
+## Ready stays up while moving (AGLS drops it to Relaxed after 3 s or on a
+## sprint); -- relaxed_carry restores AGLS's own timing.
+var combat_carry := not OS.get_cmdline_user_args().has("relaxed_carry")
+
+
 func _rifle_overlay_state(delta: float, speed: float, info: Dictionary) -> void:
 	_rifle_state_t += delta
 	var aiming_mode := movement.rotation_mode == AglsMovement.Mode.AIMING
@@ -630,6 +635,17 @@ func _rifle_overlay_state(delta: float, speed: float, info: Dictionary) -> void:
 				enable_transition = am.stack.curve("enable_transition")
 			if aiming_mode:
 				next = RifleState.AIMING
+			elif combat_carry:
+				# combat carry (the owner's reference, 2026-12-19): on the move
+				# the rifle stays at the ready, across the chest, running or
+				# sprinting; it drops to AGLS's relaxed hold only after 3 s
+				# standing still or in the air
+				if info.get("state", "MOVE") == "AIR":
+					next = RifleState.RELAXED
+				elif speed > 0.1:
+					_rifle_state_t = 0.0
+				elif _rifle_state_t > 3.0 and enable_transition >= 0.999:
+					next = RifleState.RELAXED
 			elif info.get("sprinting", false) or info.get("state", "MOVE") == "AIR":
 				next = RifleState.RELAXED
 			elif _rifle_state_t > 3.0 and (enable_transition >= 0.999 or speed > 0.1):
@@ -1001,6 +1017,7 @@ func _animate(delta: float) -> void:
 	rifle.visible = not dead
 	hands.rifle_to = _sling_xf
 	hands.rifle_to_w = fade
+	hands.right_fk = move_toward(hands.right_fk, 1.0 if state == "MOVE" and not crawling else 0.0, delta / 0.2)
 
 
 ## The modified pose (inertia, IK, layers) is only readable during

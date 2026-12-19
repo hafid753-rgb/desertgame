@@ -122,6 +122,10 @@ var solved_hand := Vector3.ZERO      # the right wrist the weapon was placed on 
 ## the layer fades out for a climb or a roll).
 var rifle_to := Transform3D.IDENTITY
 var rifle_to_w := 0.0
+## How far the right arm may keep the overlay's own pose where AGLS's
+## Enable_HandIK_R is off (0: always IK to the retarget target). The hero sets
+## it on the ground (rolls, climbs and actions keep the IK hold).
+var right_fk := 0.0
 var source: AglsRifleLayer           # HANDS reads the overlay's blend from it
 
 var _ids := {}
@@ -701,8 +705,16 @@ func _hands(sk: Skeleton3D) -> void:
 		dbg_fk_off[2] += fk_l.distance_to(_want(uc, comp, tg, "l", k).origin)
 	var rw := float(_layer.get("Retarget_Hand_R_BlendToSource", 1.0)) if _layer.has("Retarget_Hand_R_BlendToSource") else 1.0
 	var rsh := (sk.global_transform * sk.get_bone_global_pose(_ids["RightUpperArm"])).origin
-	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * want_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
-	_set_global_basis(sk, _ids["RightHand"], want_r.basis)
+	# AGLS IKs the right hand only where its overlay's Enable_HandIK_R curve
+	# says so (aiming); at the ready and relaxed the right arm is the overlay's
+	# own (FK) pose, the gun riding it and the left hand IK'd onto the gun.
+	# Forcing the retarget target there (chest-relative, the chest pitched by
+	# the run's lean) tipped the muzzle down to the hip while running.
+	var fk_r := (sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
+	var ik_w := clampf(maxf(maxf(float(_layer.get("Enable_HandIK_R", 1.0)), smoothstep(0.0, 1.0, aiming)), 1.0 - right_fk), 0.0, 1.0)
+	var goal_r := Transform3D(Basis(fk_r.basis.get_rotation_quaternion().slerp(want_r.basis.get_rotation_quaternion(), ik_w)), fk_r.origin.lerp(want_r.origin, ik_w))
+	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * goal_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
+	_set_global_basis(sk, _ids["RightHand"], goal_r.basis)
 	var hand := sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])
 	var at := hand.orthonormalized() * socket
 	rifle.global_transform = at.interpolate_with(rifle_to, rifle_to_w) if rifle_to_w > 0.0 else at
