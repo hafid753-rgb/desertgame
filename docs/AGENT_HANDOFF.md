@@ -601,7 +601,7 @@ each stage.
      AGLS the rifle overlay stays layered over the roll and the rifle stays
      in his hands. Ours slings the rifle and fades the rifle layers out for
      ROLL (shooter_hero `acting`), an invention from 10 Dec. Asked the owner
-     before reverting it. Slot list: /tmp/slots.py pattern (AnimGraphNode_Slot
+     before reverting it. Slot list: tools/agls/study/slots.py <AnimBP.uasset> (AnimGraphNode_Slot
      Node.SlotName via read_tags).
    - **Climbing feet (decoding notes, kept):** FootsIK_ClimbingMode, the
      linked layer in AGLS_PlayerDefaultIK_Layer.Locomotion_ControlIK. It
