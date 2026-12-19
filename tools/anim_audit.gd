@@ -168,6 +168,8 @@ func _contact(pd: Dictionary, label: String) -> void:
 			var sole: float = p.y - ANKLE - (hit["position"] as Vector3).y
 			if not hanging:
 				c["pen"] = maxf(c["pen"], -sole)
+				if -sole > 0.03 and OS.get_cmdline_user_args().has("pendbg=" + seg.get_slice(" ", 0)):
+					print("PEN f%d %s %s %.1f cm under %s (hit %s)" % [frame, label, f, -sole * 100.0, p.snapped(Vector3.ONE * 0.01), (hit["position"] as Vector3).snapped(Vector3.ONE * 0.01)])
 			touching = sole < 0.012
 		# a stance: consecutive frames in contact; its travel is the slide
 		var pv: Array = _foot_prev.get(f, [])

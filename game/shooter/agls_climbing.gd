@@ -251,6 +251,14 @@ func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate :
 	var free := false
 	if next == "HANG" and not new_ledge.is_empty():
 		free = not ledges.braced(AglsLedges.ledge_to_capsule(new_ledge["origin"]))
+		if not fit_known[free]:
+			var pf := _predict_fit(free, to, new_ledge)
+			if not is_nan(pf.x):
+				if OS.get_cmdline_user_args().has("fitlog"):
+					print("FITPRED free=%s up %.3f fwd %.3f" % [free, pf.x, pf.y])
+				fit_mem[free] = pf.x
+				fit_mem_f[free] = pf.y
+				fit_known[free] = true
 	action = {"clip": name, "t": 0.0, "dur": a.length, "from": from, "to": to, "scale": scale, "add": add,
 		"next": next, "ledge": new_ledge, "rate": rate, "free": free, "fit0": hand_fit, "fit0f": hand_fit_fwd}
 	var wd := {} if OS.get_cmdline_user_args().has("motionwarp=off") else warp_data(clip.get_file())   # audit: the port before
@@ -589,6 +597,68 @@ func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3)
 ## second: the clip's blend in would feed back into it) and kept per hang
 ## type; a move eases from its own start value to the next state's: the
 ## known fit of the hang it ends in, or none for one that ends standing.
+## The model's lift and push toward the wall (Vector2: up, forward) that put
+## the hands on the ledge, from world points of the hands, head and feet with
+## the current fit (`fit`, `fit_f`) already applied.
+func _fit_from(pts: Dictionary, l: Dictionary, fit: float, fit_f: float) -> Vector2:
+	var lh: Vector3 = pts["LeftHand"]
+	var rh: Vector3 = pts["RightHand"]
+	var hy := (lh.y + rh.y) * 0.5 - fit
+	var want := clampf((l["origin"]["location"] as Vector3).y + 0.02 - hy, -0.4, 0.4)
+	var into: Vector3 = l["origin"]["normal"]
+	var edge: Vector3 = l["origin"]["location"]
+	var hands_d := (edge - (lh + rh) * 0.5).dot(into) + fit_f - WRIST_BACK
+	var head_d := (edge - (pts["Head"] as Vector3)).dot(into) + fit_f - HEAD_CLEAR
+	# braced feet stay outside the wall (AglsContactIK takes up ~10 cm by
+	# bending the knees more)
+	var feet_d := INF
+	for fb in ["LeftFoot", "RightFoot"]:
+		feet_d = minf(feet_d, (edge - (pts[fb] as Vector3)).dot(into) + fit_f - 0.07 + 0.1)
+	return Vector2(want, clampf(minf(minf(hands_d, head_d), feet_d), 0.0, 0.35))
+
+
+## Before the first hang of a kind (braced / free) the fit is not yet learned
+## from the live pose, and was found only after the hands had arrived short
+## of the ledge (then slid up the wall). Predict it instead: the hang idle
+## clip's first frame by forward kinematics, the body at the hang transform.
+func _predict_fit(free: bool, to: Transform3D, l: Dictionary) -> Vector2:
+	var a := model.anim.get_animation(LIB + HANG[free])
+	var sk := model.skel
+	if a == null or sk == null or l.is_empty():
+		return Vector2(NAN, NAN)
+	var local := {}
+	var want_b := ["LeftHand", "RightHand", "Head", "LeftFoot", "RightFoot"]
+	var glob := {}
+	var pts := {}
+	# skeleton -> hero (body) space with no fit: the model's own transform
+	# without its position, then every node down to the skeleton
+	var tb := Transform3D(model.transform.basis, Vector3.ZERO)
+	var nd: Node = sk
+	var chain := Transform3D.IDENTITY
+	while nd != model:
+		chain = (nd as Node3D).transform * chain
+		nd = nd.get_parent()
+	tb = tb * chain
+	for b in want_b:
+		var bi := sk.find_bone(b)
+		var g := Transform3D.IDENTITY
+		while bi >= 0:
+			var bn := sk.get_bone_name(bi)
+			var rest := sk.get_bone_rest(bi)
+			var pos := rest.origin
+			var rot := rest.basis.get_rotation_quaternion()
+			var pt := a.find_track(NodePath("%GeneralSkeleton:" + bn), Animation.TYPE_POSITION_3D)
+			var rt := a.find_track(NodePath("%GeneralSkeleton:" + bn), Animation.TYPE_ROTATION_3D)
+			if pt >= 0:
+				pos = a.position_track_interpolate(pt, 0.0)
+			if rt >= 0:
+				rot = a.rotation_track_interpolate(rt, 0.0)
+			g = Transform3D(Basis(rot).scaled(rest.basis.get_scale()), pos) * g
+			bi = sk.get_bone_parent(bi)
+		pts[b] = to * (tb * g).origin
+	return _fit_from(pts, l, 0.0, 0.0)
+
+
 func fit_hands(delta: float) -> float:
 	var target := 0.0
 	var target_f := 0.0
@@ -597,22 +667,14 @@ func fit_hands(delta: float) -> float:
 		_hang_t = _hang_t + delta if moving == 0 else 0.0
 		if _hang_t > 0.35 or not fit_known[free_hang]:
 			var sk := model.skel
-			var lh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftHand"))
-			var rh := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))
-			var hd := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head"))
-			var hy := (lh.origin.y + rh.origin.y) * 0.5 - hand_fit
-			var want := clampf((ledge["origin"]["location"] as Vector3).y + 0.02 - hy, -0.4, 0.4)
-			var into: Vector3 = ledge["origin"]["normal"]
-			var edge: Vector3 = ledge["origin"]["location"]
-			var hands_d := (edge - (lh.origin + rh.origin) * 0.5).dot(into) + hand_fit_fwd - WRIST_BACK
-			var head_d := (edge - hd.origin).dot(into) + hand_fit_fwd - HEAD_CLEAR
-			# braced feet stay outside the wall (AglsContactIK takes up ~10 cm
-			# by bending the knees more)
-			var feet_d := INF
-			for fb in ["LeftFoot", "RightFoot"]:
-				var fp := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(fb))
-				feet_d = minf(feet_d, (edge - fp.origin).dot(into) + hand_fit_fwd - 0.07 + 0.1)
-			var want_f := clampf(minf(minf(hands_d, head_d), feet_d), 0.0, 0.35)
+			var pts := {}
+			for b in ["LeftHand", "RightHand", "Head", "LeftFoot", "RightFoot"]:
+				pts[b] = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(b))).origin
+			var wf := _fit_from(pts, ledge, hand_fit, hand_fit_fwd)
+			var want: float = wf.x
+			var want_f: float = wf.y
+			if _hang_t > 0.35 and OS.get_cmdline_user_args().has("fitlog") and Engine.get_physics_frames() % 30 == 0:
+				print("FITLIVE free=%s up %.3f fwd %.3f (mem %.3f %.3f)" % [free_hang, want, want_f, fit_mem[free_hang], fit_mem_f[free_hang]])
 			if _hang_t > 0.35:
 				fit_mem[free_hang] = lerpf(fit_mem[free_hang], want, 1.0 - exp(-3.0 * delta)) if fit_known[free_hang] else want
 				fit_mem_f[free_hang] = lerpf(fit_mem_f[free_hang], want_f, 1.0 - exp(-3.0 * delta)) if fit_known[free_hang] else want_f
