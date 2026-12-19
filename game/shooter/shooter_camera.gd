@@ -2,7 +2,7 @@ class_name ShooterCamera
 extends Node3D
 ## Over-the-shoulder camera: orbits the hero on yaw/pitch, the pivot over the
 ## right shoulder (swappable), pulls in and narrows when aiming, never goes
-## through a wall (ray from the pivot), shakes on hits and shots. The aim
+## through a wall (sphere sweep from the pivot), shakes on hits and shots. The aim
 ## point is the first thing under the screen centre (the hero excluded).
 
 var target: Node3D
@@ -17,6 +17,10 @@ var aim_point := Vector3.ZERO
 var aim_collider: Object = null
 var _shoulder_s := 1.0
 var _shake := 0.0
+var _shake_phase := 0.0
+var _speed_zoom := 0.0
+var _clearance := INF
+var _sweep := PhysicsShapeQueryParameters3D.new()
 var _pivot_s := Vector3.INF
 var exclude: Array[RID] = []
 
@@ -29,6 +33,10 @@ const FOV_AIM := 44.0
 
 
 func _ready() -> void:
+	var probe := SphereShape3D.new()
+	probe.radius = 0.16
+	_sweep.shape = probe
+	_sweep.collision_mask = 1
 	camera = Camera3D.new()
 	camera.fov = FOV
 	camera.near = 0.05
@@ -75,16 +83,32 @@ func _process(delta: float) -> void:
 	var q := PhysicsRayQueryParameters3D.create(_pivot_s, want)
 	q.exclude = exclude
 	q.collision_mask = 1
+	# Keep the near plane off door frames even if the centre ray misses.
+	# Retain the ray for a pivot already overlapping the sweep volume.
+	var arm := want - _pivot_s
+	_sweep.transform = Transform3D(Basis.IDENTITY, _pivot_s)
+	_sweep.motion = arm
+	_sweep.exclude = exclude
+	var limit := arm.length() * space.cast_motion(_sweep)[0]
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty():
-		want = (hit["position"] as Vector3) + (_pivot_s - want).normalized() * 0.2
+		limit = minf(limit, maxf(0.0, _pivot_s.distance_to(hit.position) - 0.16))
+	_clearance = minf(_clearance, limit)
+	want = _pivot_s + arm.normalized() * _clearance
+	_clearance = lerpf(_clearance, arm.length(), 1.0 - exp(-12.0 * delta))
+	var speed := 0.0
+	var body := target.get_parent() as CharacterBody3D
+	if body:
+		speed = Vector2(body.velocity.x, body.velocity.z).length()
+	_speed_zoom = lerpf(_speed_zoom, smoothstep(3.3, 5.0, speed), 1.0 - exp(-5.0 * delta))
 	var sh := Vector3.ZERO
 	if _shake > 0.0:
-		sh = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0.0) * _shake * 0.06
+		_shake_phase += delta * 48.0
+		sh = Vector3(sin(_shake_phase), cos(1.37 * _shake_phase), 0.0) * _shake * 0.06
 		_shake = maxf(0.0, _shake - delta * 3.5)
 	global_transform = Transform3D(b, want)
 	camera.transform = Transform3D(Basis.from_euler(Vector3(sh.y * 0.5, sh.x * 0.5, 0.0)), Vector3.ZERO)
-	camera.fov = lerpf(FOV, FOV_AIM, aim_amount)
+	camera.fov = lerpf(FOV + 4.0 * _speed_zoom, FOV_AIM, aim_amount)
 	# what the crosshair is on
 	var from := camera.global_position
 	var dir := -camera.global_basis.z

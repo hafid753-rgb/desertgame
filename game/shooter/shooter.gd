@@ -39,6 +39,7 @@ func _ready() -> void:
 	_build_environment()
 	if map == "zeina":
 		_build_zeina()
+		_zeina_light()
 		# without the private AGLS export the map opens as a survey (MAP.patch)
 		if args.has("survey") or not ResourceLoader.exists("res://game/art/third_party/agls/agls_cover.glb"):
 			print("[Tevragh Zeina] Map survey. Shooter mode requires the private AGLS export.")
@@ -48,7 +49,7 @@ func _ready() -> void:
 		_build_desert()
 	print("[shooter] %s %d ms" % [map, Time.get_ticks_msec() - t0])
 	if map == "zeina":
-		_zeina_light()
+		pass                      # lit by zeina_light.gd, set up with the district
 	elif realistic:
 		_sky3d(float(args.get("time", "0.36")))
 	else:
@@ -149,22 +150,13 @@ func _build_zeina() -> void:
 	ksar_center = Vector3.ZERO
 
 
-## The owner's late-afternoon grade for the district (MAP.patch).
+## The district's light (zeina_light.gd, Shooter-Climb Interior.patch): late
+## afternoon or dusk, F7 switches, lamps on intact poles at dusk.
 func _zeina_light() -> void:
-	sun.rotation_degrees = Vector3(-17, -129, 0)
-	sun.light_color = Color("ffdbaf")
-	sun.light_energy = 1.39
+	var lighting := preload("res://game/shooter/zeina_light.gd").new()
+	add_child(lighting)
+	lighting.setup(sun, env)
 	sun.directional_shadow_max_distance = 110
-	env.ambient_light_color = Color("b8c8d8")
-	env.ambient_light_energy = 0.48
-	env.fog_light_color = Color("dfb994")
-	env.fog_depth_begin = 6
-	env.fog_depth_end = 535
-	env.fog_depth_curve = 1.3
-	env.fog_sky_affect = 0.32
-	env.adjustment_contrast = 1.09
-	sky_mat.sky_top_color = Color("355b74")
-	sky_mat.sky_horizon_color = Color("efcda5")
 
 
 func _build_desert() -> void:
