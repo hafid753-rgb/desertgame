@@ -559,6 +559,17 @@ each stage.
        capsule, and the skew keeps the forward part of the climb-up. AGLS
        triggers the grab within 60 cm too (TryCreateLedgeStructureC reach
        60), so UE should do the same; not verified in UE.
+     - Checked: AGLS reads the clips' Distance_From_Ledge curve only for
+       the BackLedge / BackFloor warp targets of vaults and hurdles
+       (TryActivateTraversalAction), never for the start time: the start
+       is the motion match alone, as ported. The montages also carry
+       Enable_FootIK_L/R curves (not ported).
+   - **Review reels (2026-12-18/19), all against the owner's recording of
+     Jakub's AGLS v1.7 video:** AGLS_crawl_IK_side_by_side.mp4,
+     AGLS_climbing_side_by_side.mp4 (loco: `climb_reel -- only=climb
+     behind`), AGLS_aim_turns_rolls_side_by_side.mp4 (`loco_probe --
+     script=aim`). Awaiting the owner's verdict on climbing, aimed turns
+     and rolls.
    - **ContactIK.** Invented, still used outside the crawl. AGLS's
      climbing layer `DLC_V3_Climbing` does that job when hanging.
    - **PostInertia and PoseFade.** Invented. UE requests inertialization on
