@@ -39,6 +39,7 @@ func _ready() -> void:
 	_arena()
 	await _stance()
 	await _crawl()
+	await _roll()
 	await _cover()
 	await _damage()
 	await _ai()
@@ -136,6 +137,31 @@ func _crawl() -> void:
 	await _frames(4)
 	h.ctl["drop"] = false
 	await _frames(80)
+
+
+
+## AGLS plays rolls in BaseLayer-LowerPriority under the rifle overlay: the
+## rifle stays in the right hand through the roll (not slung).
+func _roll() -> void:
+	var h: ShooterHero = s.hero
+	h.ctl["aim"] = false
+	await _frames(20)
+	h.ctl["roll"] = Vector2(0, 1)
+	await _frames(2)
+	h.ctl["roll"] = Vector2.ZERO
+	var rolled := false
+	var worst := 0.0
+	var n := 0
+	while h.state == "ROLL" and n < 240:
+		rolled = true
+		var grip = h.model.skel.get_node("RifleGrip")
+		var rh: Vector3 = grip.solved_hand
+		worst = maxf(worst, absf((h.rifle.global_transform.origin - rh).length() - h.hands.socket.origin.length()))
+		n += 1
+		await _frames(1)
+	_check("a roll keeps the rifle in the right hand (AGLS: the overlay stays layered)", rolled and worst < 0.05,
+		"rolled %s, worst %.3f m off the socket" % [rolled, worst])
+	await _frames(40)
 
 
 func _cover() -> void:

@@ -73,6 +73,17 @@ const AIM_SCRIPT := [
 	[1.0, Vector2.ZERO, false, "settle"],
 ]
 
+## user arg script=roll: rolls with the rifle (a short reel for the owner)
+const ROLL_SCRIPT := [
+	[1.0, Vector2.ZERO, false, "idle"],
+	[1.0, Vector2(0, 1), false, "run"],
+	[1.8, Vector2(0, 1), false, "roll forward", {"roll": Vector2(0, 1)}],
+	[1.0, Vector2.ZERO, false, "settle"],
+	[1.8, Vector2(1, 0), true, "aimed roll right", {"roll": Vector2(1, 0)}],
+	[1.8, Vector2(0, -1), true, "aimed roll back", {"roll": Vector2(0, -1)}],
+	[1.0, Vector2.ZERO, false, "settle"],
+]
+
 ## user arg script=stance: crouch and crawl (Left Alt taps and holds)
 const ALT := {"drop": true}
 const STANCE_SCRIPT := [
@@ -148,6 +159,8 @@ func _ready() -> void:
 			for x in a.trim_prefix("steps=").split(","):
 				only.append(int(x))
 	var script: Array = STANCE_SCRIPT if OS.get_cmdline_user_args().has("script=stance") else SCRIPT
+	if OS.get_cmdline_user_args().has("script=roll"):
+		script = ROLL_SCRIPT
 	if OS.get_cmdline_user_args().has("script=aim"):
 		script = AIM_SCRIPT
 	if OS.get_cmdline_user_args().has("script=crawl"):

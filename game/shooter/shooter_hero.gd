@@ -972,12 +972,17 @@ func _animate(delta: float) -> void:
 	# the step out past a high wall's end (the capsule stays in cover)
 	var along := AglsCover.right_of(AglsCover.normal_to_vector(cover_normal)) if cover_normal != Vector3.ZERO else Vector3.ZERO
 	model.position = model.mm_offset + global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta) + Vector3.FORWARD * climbing.hand_fit_fwd
-	# a move fades the rifle layers out (and the rifle onto the back) and back
+	# a climb fades the rifle layers out (and the rifle onto the back) and back
 	# in after; the grounded leg layers return more slowly, so the feet
 	# settle onto the sand instead of snapping to it
 	# slung fast (0.22 s), drawn back steadier (0.35 s): the support hand
 	# follows the rifle round from the back
-	_act_w = move_toward(_act_w, 1.0 if acting else 0.0, delta / (0.22 if acting else 0.35))
+	# AGLS plays rolls in BaseLayer-LowerPriority, under LayerBlending and the
+	# rifle overlay (AGLS_PlayerAnimBP; the roll clips carry no Layering_*
+	# curves): the rifle stays in his hands through a roll. Only climbing
+	# slings it.
+	var slung := state == "CLIMB"
+	_act_w = move_toward(_act_w, 1.0 if slung else 0.0, delta / (0.22 if slung else 0.35))
 	var fade := smoothstep(0.0, 1.0, _act_w)
 	# (in the air too: landing, the planted feet ease onto the sand)
 	var airborne := not is_on_floor() and _air_t > 0.1
