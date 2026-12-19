@@ -579,6 +579,35 @@ each stage.
      graph's traces, then the rig's ProcessDefaultFootsIK / two-bone IK /
      Full Body IK. Porting this would replace ContactIK's braced feet and
      should keep the feet out of the wall in the run-up grab.
+     - Decoded chain (Kismet: docs/agls_graphs/climb_feet_layer_kismet.txt,
+       climb_foot_iktrace_kismet.txt):
+       - ManualProcessFootsIK_ForClimbing runs while BasePose_CMC_Climbing
+         >= 0.4 and CMC-NarrowFloorAlpha <= 0.8. Per foot it calls
+         SetFootOffsetsInClimbing(Enable_FootIK_X, ik_foot_X, root,
+         TraceRightOffsetScale 6 / -6, Trace Up Offset 6 / 2).
+       - When Enable_FootIK_X > 0 the trace origin is (foot x, foot y,
+         root z + 35 - Trace Up Offset).
+       - Functions_Library_01 "Climbing Foot IKTrace" (radius 18,
+         TraceLength (8, 46), or (-10, 55) on a rope swing; foot ground
+         offset 24 for the right foot, 15 for the left) calls the C++
+         UHelpfulFunctionsBPLibrary::ClimbingFootIK. Its source is in the
+         AGLS repo, Plugins/HelpfulFunctions/.../HelpfulFunctionsBPLibrary.cpp:
+         a sphere trace, then line traces either side of the impact; it
+         accepts a wall (normal . dir < -0.65) or a floor step. Then
+         K2_TwoBoneIK (thigh, calf, foot; joint target = foot + normal x 20;
+         no stretch) gives the reachable end.
+       - Target offset = (impact + normal x 6 + normal x 13.5 + up(normal)
+         x 13.5) - (origin + Z x 13.5). It is approached by VInterpTo, 15 up
+         and 10 down; the rotation offset comes from the normal, by
+         RInterpTo 30.
+       - ClimbFootsIK_Alpha = FInterpTo_Constant(toward both feet detected,
+         Lerp(10, 0.2, CMC-CornerAlpha)) while Enable_FootIK_L + _R > 0.6.
+         The rig alpha is Lerp(it, 0, BasePose_Ladder).
+       - Anim graph: ModifyBone additive world offset on VB
+         ik_foot_X_Offset, knee targets ±(20, 30) cm. Then
+         ALS_ControlRig_FootsIK: two-bone IK per leg onto the VBs and a
+         Full Body IK. Then the TwoWayBlend with the no-IK pose (interp
+         8 up / 4 down).
    - **Review reels (2026-12-18/19), all against the owner's recording of
      Jakub's AGLS v1.7 video:** AGLS_crawl_IK_side_by_side.mp4,
      AGLS_climbing_side_by_side.mp4 (loco: `climb_reel -- only=climb

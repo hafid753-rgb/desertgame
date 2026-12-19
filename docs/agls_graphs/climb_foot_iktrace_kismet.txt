@@ -1,0 +1,54 @@
+    3  RightOffset = 6
+   49  ifnot(ForPickaxeClimb) goto 849
+   72  BreakVector2D(TraceLength, CallFunc_BreakVector2D_X, CallFunc_BreakVector2D_Y)
+  129  CallFunc_Multiply_DoubleDouble_ReturnValue = Multiply_DoubleDouble(CallFunc_BreakVector2D_Y, 1)
+  195  CallFunc_Multiply_DoubleDouble_ReturnValue_1 = Multiply_DoubleDouble(CallFunc_BreakVector2D_X, 0.5)
+  261  CallFunc_Conv_DoubleToVector_ReturnValue_1 = Conv_DoubleToVector(CallFunc_Multiply_DoubleDouble_ReturnValue)
+  318  CallFunc_Conv_DoubleToVector_ReturnValue_2 = Conv_DoubleToVector(CallFunc_Multiply_DoubleDouble_ReturnValue_1)
+  375  CallFunc_Multiply_VectorVector_ReturnValue = Multiply_VectorVector(Direction, CallFunc_Conv_DoubleToVector_ReturnValue_1)
+  449  CallFunc_Multiply_VectorVector_ReturnValue_1 = Multiply_VectorVector(Direction, CallFunc_Conv_DoubleToVector_ReturnValue_2)
+  523  CallFunc_Add_VectorVector_ReturnValue = Add_VectorVector(Center, CallFunc_Multiply_VectorVector_ReturnValue)
+  597  CallFunc_Add_VectorVector_ReturnValue_1 = Add_VectorVector(Center, CallFunc_Multiply_VectorVector_ReturnValue_1)
+  672  CallFunc_LineTraceSingle_ReturnValue = LineTraceSingle(Character, CallFunc_Add_VectorVector_ReturnValue_1, CallFunc_Add_VectorVector_ReturnValue, b0, false, Temp_object_Variable, DrawDebugType, CallFunc_LineTraceSingle_OutHit, true, LinearColor{1f, 0f, 0f, 1f}, LinearColor{0f, 1f, 0f, 1f}, 5f)
+  868  BreakHitResult(CallFunc_LineTraceSingle_OutHit, CallFunc_BreakHitResult_bBlockingHit, CallFunc_BreakHitResult_bInitialOverlap, CallFunc_BreakHitResult_Time, CallFunc_BreakHitResult_Distance, CallFunc_BreakHitResult_Location, CallFunc_BreakHitResult_ImpactPoint, CallFunc_BreakHitResult_Normal, CallFunc_BreakHitResult_Impac
+ 1198  ReturnValue = CallFunc_LineTraceSingle_ReturnValue
+ 1233  TargetImpact = CallFunc_BreakHitResult_Location
+ 1284  TargetNormal = CallFunc_BreakHitResult_Normal
+ 1336  goto 2287
+ 1341  CallFunc_Conv_ByteToInt_ReturnValue = Conv_ByteToInt(DrawDebugType)
+ 1399  CallFunc_ClimbingFootIK_TraceRadius_ImplicitCast = cast3(TraceRadius)
+ 1444  CallFunc_ClimbingFootIK_FootUpOffsetGround_ImplicitCast = cast3(FootGroundOffset)
+ 1489  ClimbingFootIK(Character, CallFunc_ClimbingFootIK_ReturnHit, CallFunc_ClimbingFootIK_ReturnLocation, CallFunc_ClimbingFootIK_ReturnNormal, Character, Center, Direction, 0f, CallFunc_ClimbingFootIK_TraceRadius_ImplicitCast, TraceLength, false, 'Thigh_L', 'calf_L', 'Foot_L', CallFunc_ClimbingFootIK_FootUpOffsetGround_Implic
+ 1718  ifnot(CallFunc_ClimbingFootIK_ReturnHit) goto 2148
+ 1743  ifnot(UseTwoBoneIK) goto 2220
+ 1766  Temp_name_Variable = 'Foot_R'
+ 1809  Temp_name_Variable_1 = 'Foot_L'
+ 1852  Temp_name_Variable_2 = 'calf_r'
+ 1895  Temp_name_Variable_3 = 'calf_l'
+ 1938  Temp_name_Variable_4 = 'Thigh_R'
+ 1981  Temp_name_Variable_5 = 'Thigh_L'
+ 2024  CallFunc_Conv_DoubleToVector_ReturnValue = Conv_DoubleToVector(20)
+ 2073  Temp_bool_Variable = ForRightFoot
+ 2108  Temp_bool_Variable_1 = ForRightFoot
+ 2143  Temp_bool_Variable_2 = ForRightFoot
+ 2178  CallFunc_GetSocketLocation_ReturnValue = Character->Mesh->GetSocketLocation(switch(Temp_bool_Variable){false:Temp_name_Variable_1, true:Temp_name_Variable; default:K2Node_Select_Default})
+ 2383  CallFunc_GetSocketLocation_ReturnValue_1 = Character->Mesh->GetSocketLocation(switch(Temp_bool_Variable_1){false:Temp_name_Variable_3, true:Temp_name_Variable_2; default:K2Node_Select_Default_1})
+ 2588  CallFunc_GetSocketLocation_ReturnValue_2 = Character->Mesh->GetSocketLocation(switch(Temp_bool_Variable_2){false:Temp_name_Variable_5, true:Temp_name_Variable_4; default:K2Node_Select_Default_2})
+ 2793  K2Node_MakeStruct_TwoVectors.v1 = CallFunc_ClimbingFootIK_ReturnLocation
+ 2861  K2Node_MakeStruct_TwoVectors.v2 = CallFunc_ClimbingFootIK_ReturnNormal
+ 2929  CallFunc_Multiply_VectorVector_ReturnValue_2 = Multiply_VectorVector(K2Node_MakeStruct_TwoVectors.v2, CallFunc_Conv_DoubleToVector_ReturnValue)
+ 3020  CallFunc_Add_VectorVector_ReturnValue_2 = Add_VectorVector(CallFunc_GetSocketLocation_ReturnValue, CallFunc_Multiply_VectorVector_ReturnValue_2)
+ 3094  K2_TwoBoneIK(CallFunc_GetSocketLocation_ReturnValue_2, CallFunc_GetSocketLocation_ReturnValue_1, CallFunc_GetSocketLocation_ReturnValue, CallFunc_Add_VectorVector_ReturnValue_2, K2Node_MakeStruct_TwoVectors.v1, CallFunc_K2_TwoBoneIK_OutJointPos, CallFunc_K2_TwoBoneIK_OutEndPos, false, 1f, 1.2f)
+ 3248  ReturnValue = true
+ 3267  TargetImpact = CallFunc_K2_TwoBoneIK_OutEndPos
+ 3318  TargetNormal = K2Node_MakeStruct_TwoVectors.v2
+ 3387  goto 2287
+ 3393  ReturnValue = false
+ 3412  TargetImpact = CallFunc_ClimbingFootIK_ReturnLocation
+ 3463  TargetNormal = CallFunc_ClimbingFootIK_ReturnNormal
+ 3515  goto 2287
+ 3521  ReturnValue = true
+ 3540  TargetImpact = CallFunc_ClimbingFootIK_ReturnLocation
+ 3591  TargetNormal = CallFunc_ClimbingFootIK_ReturnNormal
+ 3643  return ReturnValue
+ 3661  END
