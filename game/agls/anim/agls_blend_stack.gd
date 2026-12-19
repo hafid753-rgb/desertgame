@@ -87,9 +87,12 @@ func push(clip: String, time: float, blend_time: float) -> void:
 		p["total"] = top["total"]
 		players[0] = p
 		return
+	# deeper players blend in slower; elapsed time scales with the total so a
+	# blend in progress keeps its weight (scaling only the total rewound it)
 	for q in players:
 		if float(q["t"]) < float(q["total"]):
 			q["total"] = float(q["total"]) * player_depth_blend_in_time_multiplier
+			q["t"] = float(q["t"]) * player_depth_blend_in_time_multiplier
 	players.push_front(p)
 	if players.size() > MAX_ACTIVE_BLENDS:
 		players.resize(MAX_ACTIVE_BLENDS)
