@@ -144,6 +144,18 @@ func _ready() -> void:
 		r.visible = false
 	s.cam.yaw = h.rotation.y
 	h.model.skel.skeleton_updated.connect(_on_pose)
+	# nomod=<Name>: switch a skeleton modifier off for the whole run (isolates
+	# which layer causes a measured artifact); its influence is held at 0
+	if OS.get_cmdline_user_args().has("listmods"):
+		for c in h.model.skel.get_children():
+			print("mod: ", c.name, " ", c.get_class(), " ", c.get_script().resource_path if c.get_script() else "")
+	var nomod := _arg_or("nomod", "")
+	if nomod != "":
+		for c in h.model.skel.get_children():
+			if c is SkeletonModifier3D and String(c.name).contains(nomod):
+				print("nomod: ", c.name)
+				(c as SkeletonModifier3D).process_mode = Node.PROCESS_MODE_DISABLED
+				(c as SkeletonModifier3D).influence = 0.0
 	if OS.get_cmdline_user_args().has("layers"):
 		_hook_layers(h.model.skel)
 	if OS.get_cmdline_user_args().has("crawlik") and h.model.get("crawl_ik"):
@@ -307,11 +319,11 @@ func _measure_slide() -> void:
 				if _plant_at[i] == Vector3.INF:
 					_plant_at[i] = f
 				var d := Vector2(f.x - _plant_at[i].x, f.z - _plant_at[i].z).length() * 100.0
-				if d > 20.0 and d > _slide.get(_step, 0.0) and OS.get_cmdline_user_args().has("slidelog"):
+				if d > float(_arg_or("slidemin", "20")) and d > _slide.get(_step, 0.0) and OS.get_cmdline_user_args().has("slidelog"):
 					var c2: AglsAnimCore = h.model.get("core")
 					var tb := sk.find_bone(["LeftToes", "RightToes"][i])
 					var ballw := sk.global_transform * sk.get_bone_global_pose(tb).origin
-					print("   SLIDE+ %.2f foot %d %.1f cm clip %s v=%.2f lock %s ball_lock %s final_ball %s model_pos %s hero %s" % [t, i, d, c2.stack.top_clip() if c2 else "", Vector2(h.velocity.x, h.velocity.z).length(), pl._lock[i], (pl._ball_lock[i] as Vector3).snappedf(0.01), ballw.snappedf(0.01), h.model.position.snappedf(0.01), h.global_position.snappedf(0.01)])
+					print("   SLIDE+ %.2f foot %d %.1f cm clip %s v=%.2f lock %s ball_lock %s final_ball %s model_pos %s roty %.1f hero %s" % [t, i, d, c2.stack.top_clip() if c2 else "", Vector2(h.velocity.x, h.velocity.z).length(), pl._lock[i], (pl._ball_lock[i] as Vector3).snappedf(0.01), ballw.snappedf(0.01), h.model.position.snappedf(0.01), rad_to_deg(h.model.rotation.y), h.global_position.snappedf(0.01)])
 				_slide[_step] = maxf(_slide.get(_step, 0.0), d)
 			else:
 				_plant_at[i] = Vector3.INF
@@ -479,3 +491,10 @@ func _on_crawl_ik() -> void:
 		var hit := c.trace.line(o + Vector3.UP, o + Vector3.DOWN)
 		print("CRAWLROOT %-22s root above ground %.1f cm  capsule-bottom above ground %.1f cm  fl %.1f fr %.1f" % [_step,
 			(o.y - (hit["impact"] as Vector3).y) * 100.0, (h.global_position.y - (hit["impact"] as Vector3).y) * 100.0, c.debug["foot_l"][0] * 100.0, c.debug["foot_r"][0] * 100.0])
+
+
+func _arg_or(k: String, d: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with(k + "="):
+			return a.substr(k.length() + 1)
+	return d
