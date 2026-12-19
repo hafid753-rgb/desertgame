@@ -1350,3 +1350,53 @@ is in `docs/SHOOTER_HANDOFF.md`.
   - kiosk (2.2 m) → canopy (4.4 m) → terrace: AGLS traversal `Climb_Start_2_5`;
   - rear scaffold, 14 landings to the roof (27.2 m): traversal, then `ALS_N_Mantle_2m`.
 - The same script renders the reel; `-- stills` saves four frames.
+
+## Animation overhaul pass 1 (2026-12-19): continuity
+
+Root causes confirmed, with fixes:
+
+1. **AglsBlendStack.push rewound blends in progress.**
+   - `PlayerDepthBlendInTimeMultiplier` scaled `total` but not `t`, so a weight dropped from 0.500 to 0.432 with no time passing.
+   - Fix: scale both. `tools/agls_blend_stack_test.gd` fails 2/8 on the old code and passes 8/8 now.
+2. **Warp and steering read the newest clip's curves.**
+   - Affected: orientation-warp alpha, SteeringTargetTime and RotationAmount. Root motion came from the weighted stack, so a correction could lead its pose.
+   - Fix: they now read `AglsBlendStack.curve`. The Steering node's future root yaw stays on the dominant clip.
+3. **`core.reset()` on every hand-off into and out of matching.**
+   - It wiped the trajectory, pose history, offset root and mesh yaw.
+   - The model also kept its last offset-root yaw (seen at 45°) through rolls, climbs and mantles, then snapped to the capsule on re-entry. The first search after re-entry used a pose history left over from the last matched frame.
+   - Fix:
+     - `release()` drops only the continuing pose, the stack and any montage;
+     - `observe()` keeps the trajectory and pose history fed while another system plays;
+     - the offset root releases (`rotation.y *= exp(-8 dt)`, as v1 did);
+     - `resume(drawn yaw)` restarts matching from the drawn yaw.
+
+4. **MaxActiveBlends dropped the oldest player whatever its weight.**
+   - Seen at 0.80 at a mantle exit: the pose snapped.
+   - Fix: the stack records `dropped_weight`, and AglsMan inertializes the cut (0.12 s).
+   - Mantle exit: 49.5 → 11.6 cm.
+
+**AGLS data must be rebuilt after 86d4c4d.** Run `tools/agls/montage_warps.py <AGLS>/Content`, then `mm_data.py` and `mm_runtime.py`. With stale data the ledge grab holds the T-pose (rest pose). Never point a git worktree's AGLS folder at this checkout's: its `--import` rewrites the shared `.import` files.
+
+Measured on rebuilt data, same code paths. Before = 7a736dc, after = this pass.
+
+| Measure | Before | After |
+|---|---|---|
+| body-sum | 234.3 cm | 209.1 cm |
+| drop to ledge (body) | 31.9 cm | 14.9 cm |
+| let-go rifle | 28.2 cm | 12.3 cm |
+| run > roll > run | 23.1 cm | 19.9 cm |
+| wall frames | 24 | 21 |
+| planted slide (loco_probe) | 164.8 cm | 151.7 cm |
+
+Regressed, open:
+- run > hurdle > run stance slide: 5.1 → 16.1 cm (left foot, about 4 frames after the landing).
+- drop-to-ledge sole penetration: 0 → 13.3 cm.
+
+Tests: climb 34/34, shooter 35/35.
+
+Investigated, not defects (or not fixed yet):
+
+- **"aim > side roll" 36 cm** (`MM_Neutral_Roll_Run_RL`): the authored dive roll. The feet go 1.1 m overhead at 0.25 m per 30 fps frame. It is fast motion the second-difference metric cannot tell apart from a pop. The roll's root velocity is piecewise constant (3.62 → 5.26 → 4.36 m/s steps): `climbing.root_at` samples a sparse root track. Worth smoothing.
+- **loco_probe "aimed strafe left" 62 cm slide** is not foot IK sliding. The probe starts the aimed strafe facing about 150° from the camera. No database pose fits that query (cost about 165, against about 3 normally). The matcher alternates `Start_FL_Lfoot` and `Start_FL_Rfoot` every search for 0.15 s, and the blended opposite-foot phases lift the foot 30 cm. The blended FootSpeed curve still reads "planted", so the probe counts it as slide. FootPlacement correctly refuses to lock. The real issue is matcher behaviour on out-of-distribution queries (UE has the same structure). Next step: compare with UE's chooser for an aim start while turning, or add an aim-turn montage first, as AGLS's TurnInPlaceWhenAiming does.
+
+Next: the run → roll → run exit (23 cm at the MOVE re-entry; inertia offset 1.77 at the roll's end), the hand-ledge gap on the ground grab (18.4 cm), and the corner foot pop (21.8 cm).
