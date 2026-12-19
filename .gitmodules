@@ -1,0 +1,3 @@
+[submodule "vendor/AGLS"]
+	path = vendor/AGLS
+	url = https://github.com/hafid753-rgb/agls.git

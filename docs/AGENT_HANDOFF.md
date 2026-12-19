@@ -1453,3 +1453,20 @@ These notes replace the first Zeina notes above.
 - **Checks:**
   - `tests/tevragh_test.tscn`: 16 ledges, 98 covers, 0 failures. `tests/shooter_blend_test.tscn` passes.
   - zeina_reel `-- step=0`: kiosk, canopy, terrace and all 14 scaffold landings to the roof.
+
+### AGLS as a submodule (2026-12-19)
+
+- `vendor/AGLS` is the owner's private repo `hafid753-rgb/agls`, added as a git submodule. The public repo holds only a pointer, so AGLS's paid Patreon assets are not published. Collaborators with access to the private repo get the full project.
+- Fetch it with:
+  ```
+  git submodule update --init --depth 1 vendor/AGLS
+  cd vendor/AGLS
+  git lfs pull
+  ```
+  The LFS pull is about 5 GB.
+- Godot does not scan it: `vendor/.gdignore` keeps it out of the project.
+- To rebuild the Godot export, pass the submodule as the AGLS root:
+  - `python3 tools/agls/build.py vendor/AGLS`
+  - then `mm_build.py`, `mm_data.py` and `mm_runtime.py` with the same root;
+  - and `montage_warps.py vendor/AGLS/Content`.
+- The generated `game/art/third_party/agls/` stays gitignored.
