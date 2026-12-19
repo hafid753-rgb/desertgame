@@ -208,7 +208,9 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 	if stack and not stack.players.is_empty():
 		var top := stack.top_clip()
 		var tt := stack.top_time()
-		var stt := clampf(data.curve(top, "steeringtargettime", tt), 0.0, 1.0)
+		# curves from the blended pose (UE GetCurveValue); the future root yaw
+		# from the dominant clip (the Steering node's current asset)
+		var stt := clampf(stack.curve("steeringtargettime"), 0.0, 1.0)
 		var aiming := int(s.get("rotation_mode", 0)) == AglsMovement.Mode.AIMING
 		mesh_yaw = offset.update(dt, float(s["capsule_yaw"]), stack.root_dyaw, {
 			"target": traj.yaw_at(lerpf(0.6, 1.2, stt)),
@@ -217,7 +219,7 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 			"root_speed": stack.root_velocity.length(),
 			"proc_time": lerpf(0.3, 0.6, stt) * (0.5 if aiming else 1.0),
 			"loco_on": pred["is_moving"],
-			"tip_on": db_tags.has("TurnInPlace") and absf(data.curve(top, "rotationamount", tt)) > 2.0})
+			"tip_on": db_tags.has("TurnInPlace") and absf(stack.curve("rotationamount")) > 2.0})
 	last = r
 	search_us = Time.get_ticks_usec() - t0
 	return r

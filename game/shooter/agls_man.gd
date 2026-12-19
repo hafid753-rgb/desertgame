@@ -486,8 +486,9 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 	# locomotion direction (LastNonZeroVelocity), alpha from the playing clip's
 	# Enable_OrientationWarping curve; under 10 cm/s of root motion it rests
 	if warp:
-		var top := stack.top_clip()
-		var alpha := AglsMMData.get_data().curve(top, "enable_orientationwarping", stack.top_time()) if top != "" else 0.0
+		# the blend stack's curve (UE reads it from the blended pose), so the
+		# warp follows the pose it is applied to, not the clip still blending in
+		var alpha := stack.curve("enable_orientationwarping") if not stack.players.is_empty() else 0.0
 		var clip_v := stack.root_velocity
 		var move_v := Basis(Vector3.UP, core.mesh_yaw).inverse() * core.traj.last_non_zero_velocity
 		var a := 0.0
