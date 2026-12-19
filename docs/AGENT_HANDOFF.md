@@ -1333,3 +1333,20 @@ The commits on `shooter-realism`, newest first:
 
 Details for each system are in `docs/SHOOTER.md`; the human-facing summary
 is in `docs/SHOOTER_HANDOFF.md`.
+
+## Tevragh Zeina map (FASQ hotel district), 2026-12-19
+
+- Owner's standalone map (`FASQ-Walkthrough.zip`) brought into the shooter:
+  - `game/shooter/tevragh_zeina.gd` and `zeina_weather.gdshader`, unchanged;
+  - `tools/district_survey.gd` is the free-flight camera.
+- How to run it: `map=zeina` after `--`, or open `game/shooter/zeina.tscn` (shooter.gd with `map = "zeina"`).
+- What changes in `zeina` mode:
+  - flat ground (WorldBoundary) and the district replace the dunes and the ksar;
+  - Sky3D and the realism materials are the same as the ksar's;
+  - `_ground()` returns y = 0;
+  - cover points are scanned from the district's `StreetCover` and `HotelAndDistrict` bodies;
+  - raiders spawn on the forecourt (`ZEINA_RAIDERS`), the hero across the avenue (`ZEINA_START`).
+- Climb routes are checked headless by `tools/zeina_reel.tscn` (`-- step=0` runs the whole scaffold):
+  - kiosk (2.2 m) → canopy (4.4 m) → terrace: AGLS traversal `Climb_Start_2_5`;
+  - rear scaffold, 14 landings to the roof (27.2 m): traversal, then `ALS_N_Mantle_2m`.
+- The same script renders the reel; `-- stills` saves four frames.

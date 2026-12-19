@@ -7,7 +7,9 @@ extends "res://game/journey/journey.gd"
 ##
 ## Command-line (after --): demo (scripted run for reels and tests),
 ## time=<0..1>, enemies=<n>, seed=<n>, painted (the owner's painted
-## materials instead of the photoscanned CC0 ones, see PbrMaterials).
+## materials instead of the photoscanned CC0 ones, see PbrMaterials),
+## map=zeina (Tevragh Zeina: the FASQ hotel district, TevraghZeina, in place
+## of the ksar; also game/shooter/zeina.tscn).
 
 const ARENA_R := 170.0
 
@@ -23,28 +25,21 @@ var realistic := true
 var climb_wall_top := 0.0
 var climb_tower_top := 0.0
 var ground_mat: Material
+@export var map := "ksar"
+var district: Node3D
 
 
 func _ready() -> void:
 	var args := _args()
 	var t0 := Time.get_ticks_msec()
 	realistic = not args.has("painted")
+	map = String(args.get("map", map))
 	_build_environment()
-	terrain = JourneyTerrain.new()
-	add_child(terrain)
-	sand_mat = _sand_material()
-	ground_mat = PbrMaterials.sand() if realistic else sand_mat
-	_build_local_terrain()
-	print("[shooter] terrain %d ms" % (Time.get_ticks_msec() - t0))
-	world = JourneyWorld.new()
-	add_child(world)
-	world.plan(terrain)
-	_build_ksar()
-	_far_dunes()
-	if realistic:
-		# the horizon ring too (last node _far_dunes added)
-		(get_child(get_child_count() - 1) as MeshInstance3D).material_override = ground_mat
-	print("[shooter] ksar %d ms" % (Time.get_ticks_msec() - t0))
+	if map == "zeina":
+		_build_zeina()
+	else:
+		_build_desert()
+	print("[shooter] %s %d ms" % [map, Time.get_ticks_msec() - t0])
 	if realistic:
 		_sky3d(float(args.get("time", "0.36")))
 	else:
@@ -59,13 +54,18 @@ func _ready() -> void:
 		add_child(clouds)
 	# cover points along every wall (AI); the hero finds walls by tracing
 	covers = CoverPoints.new()
-	covers.terrain_height = terrain.height
+	if terrain:
+		covers.terrain_height = terrain.height
 	add_child(covers)
 
 	hero = ShooterHero.new()
 	hero.autopilot = args.has("demo") or args.has("auto")
-	# north of the ksar, facing south: the ruins ahead, the fortress beyond
-	hero.position = _ground(ksar_center + Vector3(3, 0, -52)) + Vector3.UP * 0.2
+	if map == "zeina":
+		# across the avenue from the hotel, facing it (+z)
+		hero.position = _ground(ZEINA_START) + Vector3.UP * 0.2
+	else:
+		# north of the ksar, facing south: the ruins ahead, the fortress beyond
+		hero.position = _ground(ksar_center + Vector3(3, 0, -52)) + Vector3.UP * 0.2
 	hero.rotation.y = PI
 	add_child(hero)
 	cam = ShooterCamera.new()
@@ -81,6 +81,8 @@ func _ready() -> void:
 	rng.seed = int(args.get("seed", "7"))
 	# the raiders hold the camp, between its walls and the ksar's north wall
 	var spots := [Vector3(-11, 0, -20.2), Vector3(-1, 0, -20.0), Vector3(9, 0, -20.4), Vector3(16.5, 0, -20.6), Vector3(4, 0, -19.8), Vector3(-17, 0, -21), Vector3(19.5, 0, -25.0), Vector3(-6, 0, -19.6)]
+	if map == "zeina":
+		spots = ZEINA_RAIDERS
 	for i in n:
 		var r := Raider.new()
 		var s: Vector3 = spots[i % spots.size()] + Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1))
@@ -101,7 +103,10 @@ func _ready() -> void:
 	# the walls' collision is in the physics space after one physics frame
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	covers.scan(world.get_children(), ksar_center, 48.0)
+	if map == "zeina":
+		covers.scan(district.get_children(), ZEINA_COVER_CENTER, 48.0)
+	else:
+		covers.scan(world.get_children(), ksar_center, 48.0)
 	print("[shooter] covers %d points, %d ms" % [covers.points.size(), Time.get_ticks_msec() - t0])
 	ready_for_play = true
 	if args.has("demo"):
@@ -110,7 +115,61 @@ func _ready() -> void:
 		add_child(demo)
 
 
+## Tevragh Zeina (Nouakchott): the FASQ hotel district on flat ground, its
+## avenue, forecourt and street cover (TevraghZeina). Climbs: the valet kiosk
+## to the porte-cochère canopy and the terrace; the rear scaffold up to the roof.
+const ZEINA_START := Vector3(3.0, 0.0, -34.0)
+const ZEINA_COVER_CENTER := Vector3(0.0, 0.0, -12.0)
+## the raiders hold the forecourt: behind the planters, the checkpoint
+## barriers and the wrecks on the hotel's side of the avenue
+const ZEINA_RAIDERS := [Vector3(-9, 0, -9.6), Vector3(7, 0, -9.6), Vector3(21, 0, -9.6), Vector3(-16, 0, -18.0),
+	Vector3(17, 0, -18.0), Vector3(-28, 0, -9.6), Vector3(2, 0, -6.5), Vector3(23, 0, -18.0)]
+
+
+func _build_zeina() -> void:
+	ground_mat = PbrMaterials.sand() if realistic else _sand_material()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(800, 800)
+	plane.subdivide_width = 8
+	plane.subdivide_depth = 8
+	var floor_mesh := MeshInstance3D.new()
+	floor_mesh.name = "Ground"
+	floor_mesh.mesh = plane
+	floor_mesh.material_override = ground_mat
+	add_child(floor_mesh)
+	var ground := StaticBody3D.new()
+	ground.collision_layer = 1
+	ground.add_to_group("sand")
+	var cs := CollisionShape3D.new()
+	cs.shape = WorldBoundaryShape3D.new()
+	ground.add_child(cs)
+	add_child(ground)
+	district = (load("res://game/shooter/tevragh_zeina.gd") as GDScript).new()
+	district.name = "TevraghZeina"
+	add_child(district)
+	district.call("build")
+	ksar_center = Vector3.ZERO
+
+
+func _build_desert() -> void:
+	terrain = JourneyTerrain.new()
+	add_child(terrain)
+	sand_mat = _sand_material()
+	ground_mat = PbrMaterials.sand() if realistic else sand_mat
+	_build_local_terrain()
+	world = JourneyWorld.new()
+	add_child(world)
+	world.plan(terrain)
+	_build_ksar()
+	_far_dunes()
+	if realistic:
+		# the horizon ring too (last node _far_dunes added)
+		(get_child(get_child_count() - 1) as MeshInstance3D).material_override = ground_mat
+
+
 func _ground(p: Vector3) -> Vector3:
+	if terrain == null:
+		return Vector3(p.x, 0.0, p.z)
 	return Vector3(p.x, terrain.height(p.x, p.z), p.z)
 
 
