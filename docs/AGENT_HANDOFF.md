@@ -589,7 +589,7 @@ each stage.
          root z + 35 - Trace Up Offset).
        - Functions_Library_01 "Climbing Foot IKTrace" (radius 18,
          TraceLength (8, 46), or (-10, 55) on a rope swing; foot ground
-         offset 24 for the right foot, 15 for the left) calls the C++
+         offset 15 for the right foot, 24 for the left) calls the C++
          UHelpfulFunctionsBPLibrary::ClimbingFootIK. Its source is in the
          AGLS repo, Plugins/HelpfulFunctions/.../HelpfulFunctionsBPLibrary.cpp:
          a sphere trace, then line traces either side of the impact; it
