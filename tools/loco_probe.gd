@@ -54,6 +54,25 @@ const CRAWL_SCRIPT := [
 	[1.8, Vector2.ZERO, false, "crawl out to crouch"],
 ]
 
+## user arg script=aim: aimed movement, aimed turns in place, rolls (a reel
+## for the owner's review)
+const AIM_SCRIPT := [
+	[1.0, Vector2.ZERO, false, "idle"],
+	[1.2, Vector2.ZERO, true, "aim idle"],
+	[1.8, Vector2(-1, 0), true, "aimed strafe left"],
+	[1.8, Vector2(1, 0), true, "aimed strafe right"],
+	[1.0, Vector2.ZERO, true, "stop aimed"],
+	[2.2, Vector2.ZERO, true, "aim turn stand", {"look": Vector2(1.6, 0)}],
+	[0.1, Vector2.ZERO, false, "alt tap: crouch", {"drop": true}],
+	[1.0, Vector2.ZERO, true, "crouch aim idle"],
+	[2.2, Vector2.ZERO, true, "aim turn crouch", {"look": Vector2(-1.6, 0)}],
+	[0.1, Vector2.ZERO, false, "alt tap: stand", {"drop": true}],
+	[1.0, Vector2(0, 1), false, "run"],
+	[1.6, Vector2(0, 1), false, "roll forward", {"roll": Vector2(0, 1)}],
+	[1.8, Vector2(1, 0), true, "aimed roll right", {"roll": Vector2(1, 0)}],
+	[1.0, Vector2.ZERO, false, "settle"],
+]
+
 ## user arg script=stance: crouch and crawl (Left Alt taps and holds)
 const ALT := {"drop": true}
 const STANCE_SCRIPT := [
@@ -129,6 +148,8 @@ func _ready() -> void:
 			for x in a.trim_prefix("steps=").split(","):
 				only.append(int(x))
 	var script: Array = STANCE_SCRIPT if OS.get_cmdline_user_args().has("script=stance") else SCRIPT
+	if OS.get_cmdline_user_args().has("script=aim"):
+		script = AIM_SCRIPT
 	if OS.get_cmdline_user_args().has("script=crawl"):
 		script = CRAWL_SCRIPT
 	for si in script.size():
