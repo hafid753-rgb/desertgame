@@ -21,6 +21,9 @@ var _pivot_s := Vector3.INF
 var exclude: Array[RID] = []
 ## Extra pull-back (m) for review reels (tools/climb_reel.gd); 0 in play.
 var extra_dist := 0.0
+## The body's own move of the pivot (AGLS: the pivot is the average of the
+## head and root sockets); the hero sets it in a roll.
+var body_offset := Vector3.ZERO
 
 const DIST := 3.4
 const DIST_AIM := 1.55
@@ -64,7 +67,7 @@ func _process(delta: float) -> void:
 		return
 	_shoulder_s = lerpf(_shoulder_s, shoulder, 1.0 - exp(-10.0 * delta))
 	var b := _basis()
-	var pivot := target.get_global_transform_interpolated().origin + Vector3.UP * lerpf(lerpf(1.58, 1.05, crouch_amount), 0.6, crawl_amount)
+	var pivot := target.get_global_transform_interpolated().origin + Vector3.UP * lerpf(lerpf(1.58, 1.05, crouch_amount), 0.6, crawl_amount) + body_offset
 	if _pivot_s == Vector3.INF:
 		_pivot_s = pivot
 	# a soft follow (no jitter from the foot planting), tighter when aiming

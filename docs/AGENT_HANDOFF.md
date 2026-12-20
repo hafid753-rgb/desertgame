@@ -703,7 +703,7 @@ each stage.
          well as by sequence, plus blend in/out and the blend-out window.
        - Rebuild order: montage_warps.py, mm_data.py, mm_runtime.py,
          `--import`. The private repo's `godot-export` branch (Codex setup)
-         still has the old export.
+         has it since 2026-12-20 (dc79cc7).
      - **PlayAdditiveJumpEnding (2026-12-20):** when a ledge jump's
        CMC_SoundsFX curve drops below -0.8 (the hands hit the ledge),
        CMC_Climb_JumpEndAdditive_R / _L (by the reaching hand) or _D (a jump
@@ -1310,6 +1310,37 @@ choosers, montages), values ported, probe, tests, video.
   (bWarpTranslation false): the clip's travel (root 0.1 -> 0.3 s) turned
   onto the camera-relative input within the MotionWarping window. Hands back
   at BP_NotifyState_MontageBlendOut (1.08 s for the 2 s rolls) with 0.25 s.
+  That notify (Content/Blueprints/AnimNotifies) switches on
+  E_TraversalBlendOutCondition: the rolls leave it at 0 = Force Blend Out
+  (1 with input, 2 falling, 3 no input, 4 accel > 20, 5 ALS move axes), so
+  Montage_Stop(0.25) runs at the window's start whatever the input. The
+  montages' BlendModeOut is the default Standard, BlendOut Linear (Stand_Idle
+  Sinusoidal): a 0.25 s crossfade with the roll still playing under the
+  returning locomotion. The port used to inertialize instead (halflife 0.25:
+  the kneel lingered ~0.75 s); now `AglsMan.blend_out_montage` crossfades
+  through the ClipMix groups (`montageout=inertia` = the old way).
+  Overlay during the roll (2026-12-20): every MMAM_Neutral_Roll_* montage
+  carries OverlayOverride_NotifyState (OverlayOverrideState 2 over
+  [0.331, 1.167] s; Run_B [0.666, 1.503]). BPI_SetOverlayOverrideState sets
+  the anim instance's OverlayOverrideStateC; ALS_OverlayState_Rifle's Loop
+  state has a BlendListByInt on it (pins: 0.3 s blends): pose 2 is
+  ALS_Props_Rifle_Poses at 0.31 s through a ModifyCurve that zeroes
+  Layering_Arm_L_Add / _R_Add. With no arm additive, JWAN LayerBlending's
+  mesh-space arm passes keep the pose's arms in component space through the
+  roll, and the pose has no Enable_HandIK_R (right arm FK, left hand on the
+  gun). Port: `AglsRifleLayer.override_state` / `_ovr_w` (AK-47 set's same
+  frame), the hero sets it from the montage window; `rolloverride=off`.
+  anim_audit `rolls_only`: run > roll > run body pops 33.7 -> 19.0 cm once
+  the right arm was FK (the IK pole flipped upside down).
+  Camera: AGLS's camera director (ST_CameraDirectorStates) picks rigs by
+  RotationMode / Stance / Gait, never MovementAction, and a roll does not
+  change the rotation mode: an aimed roll keeps GCR_Aiming_*. The port's
+  camera pulled out to the normal view for the roll and back in after;
+  it now stays on the aim view while aim is held (`rollcam=out`). AGLS's
+  pivot (BCN_PivotInitialPosition) is the average of the mesh's head and
+  root sockets (TLerp 0.75 to the actor when climbing), per-axis
+  FInterpTo lag in the camera's yaw frame (BCN_PivotLagControl); the port's
+  pivot is the capsule plus a stance height (not ported).
   Deviation: AGLS's back-left vector is a copy of back-right (-1, 1), so
   back-left would roll forward; corrected to (-1, -1).
 - **Climbing timing** (BP_DynamicClimbingComponent_v2, now LFS-pulled):

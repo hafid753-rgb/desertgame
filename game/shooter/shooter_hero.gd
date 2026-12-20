@@ -253,8 +253,14 @@ func _physics_process(delta: float) -> void:
 	if state in ["CLIMB", "ROLL"]:
 		aim_w = 0.0
 	# the camera eases between the aim and the normal view (it used to snap
-	# out at a roll's start and back at its end)
-	_cam_aim = move_toward(_cam_aim, smoothstep(0.0, 1.0, aim_w), delta * 4.0)
+	# out at a roll's start and back at its end). AGLS's camera director picks
+	# its rig by the rotation mode (GCR_Aiming_* while Aiming), which a roll
+	# does not change: an aimed roll keeps the aiming camera while the aim is
+	# held (it pulled out and back in). Audit: -- rollcam=out.
+	var cam_aim := smoothstep(0.0, 1.0, aim_w)
+	if state == "ROLL" and want_aim and _reload_t < 0.0 and not OS.get_cmdline_user_args().has("rollcam=out"):
+		cam_aim = 1.0
+	_cam_aim = move_toward(_cam_aim, cam_aim, delta * 4.0)
 	cam.aim_amount = _cam_aim
 	if _pressed("cover") and state in ["MOVE", "COVER"] and not crawling and (not crouched or _try_uncrouch()):
 		if state == "COVER":
@@ -1040,6 +1046,7 @@ func _animate(delta: float) -> void:
 	_crawl_cam = move_toward(_crawl_cam, 1.0 if crawling else 0.0, delta * 2.0)
 	cam.crouch_amount = _crouch
 	cam.crawl_amount = smoothstep(0.0, 1.0, _crawl_cam)
+	_roll_camera(delta)
 	# the step out past a high wall's end (the capsule stays in cover)
 	var along := AglsCover.right_of(AglsCover.normal_to_vector(cover_normal)) if cover_normal != Vector3.ZERO else Vector3.ZERO
 	model.position = model.mm_offset + global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta) + Vector3.FORWARD * climbing.hand_fit_fwd
@@ -1082,6 +1089,33 @@ func _on_pose() -> void:
 	_sling_xf = _sling()
 	if not hands.active and not dead:
 		rifle.global_transform = _sling_xf
+	var sk := model.skel
+	var hd := sk.find_bone("Head")
+	var rt := sk.find_bone("Root")
+	if hd >= 0:
+		var root_p := sk.global_transform * (sk.get_bone_global_pose(rt).origin if rt >= 0 else Vector3.ZERO)
+		_head_root = ((sk.global_transform * sk.get_bone_global_pose(hd).origin) + root_p) * 0.5
+
+
+## AGLS's camera pivot (BCN_PivotInitialPosition) is the average of the
+## mesh's head and root sockets, so it goes down and along with the body in a
+## roll. The port's pivot is the capsule plus a stance height; during a roll
+## it is moved by how far that average has gone from where it was at the
+## roll's start (relative to the capsule), and eases back after.
+## Audit: -- rollcam=capsule.
+var _head_root := Vector3.ZERO
+var _cam_ref := Vector3.INF
+var _cam_dev := Vector3.ZERO
+func _roll_camera(delta: float) -> void:
+	var rel := _head_root - global_position
+	if state == "ROLL" and not OS.get_cmdline_user_args().has("rollcam=capsule"):
+		if _cam_ref == Vector3.INF:
+			_cam_ref = rel
+		_cam_dev = rel - _cam_ref
+	else:
+		_cam_ref = Vector3.INF
+		_cam_dev *= exp(-8.0 * delta)
+	cam.body_offset = _cam_dev
 
 
 ## Climbing and rolling: the AK slung across his back (muzzle up over the

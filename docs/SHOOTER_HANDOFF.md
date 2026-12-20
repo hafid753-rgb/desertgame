@@ -145,6 +145,20 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   slot alpha; the shimmy as AGLS's ShortMove (the capsule chases the ledge
   18 cm ahead at a speed that follows the hands' steps, the move-cycle blend
   spaces played at its rate).
+- Corners, jump back, air grab, drop to ledge (2026-12-20): AGLS's
+  StartCorner / StartJumpBack and ChooseInterpolationMethod's branches
+  (corner curves, the jump back's 180 turn, the Action-None grab: the
+  clips' Extract_Root curves with RotationBlendingCurvesP2).
+- Rolls (2026-12-20): AGLS's OverlayOverride during every roll (the rifle
+  overlay switches to its in-air pose frame, arms in component space, right
+  arm FK) and the hand-back as UE's Montage_Stop (a 0.25 s crossfade with
+  the roll still playing; it was an inertialization that left him kneeling
+  ~0.75 s). An aimed roll keeps the aim camera (AGLS picks camera rigs by
+  rotation mode, which a roll keeps). Details: AGENT_HANDOFF §4 Roll.
+- The private repo's `godot-export` branch was updated (2026-12-20,
+  dc79cc7) with that day's data (mm/, traversal database, montage warps,
+  blend spaces, curve_assets.json); its older agls_mm_curves.json /
+  agls_mm_index.json and .import files were kept.
 
 ## Owner's latest ask (2026-12-10)
 
