@@ -142,8 +142,9 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
 - Climbing layer (2026-12-20): the feet IK now runs in the hang and jumps
   (it never did: BasePose_CMC_Climbing), AGLS's hand IK onto the ledge
   (AglsClimbHandsIK), the head correction additive, the jump-end additive's
-  slot alpha. The shimmy is still the old move cycles (AGLS uses blend
-  spaces driven by its ShortMove action): next.
+  slot alpha; the shimmy as AGLS's ShortMove (the capsule chases the ledge
+  18 cm ahead at a speed that follows the hands' steps, the move-cycle blend
+  spaces played at its rate).
 
 ## Owner's latest ask (2026-12-10)
 

@@ -800,12 +800,24 @@ each stage.
          (the IK goals' height, read from the hands before the IK:
          `AglsClimbHandsIK.pre_ik`), not 2 cm over the ledge: fit 0.15 ->
          0.06 m on the 3 m wall. `climbfit=old` restores it.
-       - Found, not ported yet: AGLS v2.0.2's shimmy (MoveLeft/Right) is not
-         the MoveCycle clips at an input speed. Braced: blend spaces
-         CMC_Climb_Short_MoveCycle_L / _R at (|MoveDirectionWithStride.X| x
-         side, .Y) with PlayRate = NormalizedAnimPlayTime; free hang:
-         Stride_40Frames_FH against MoveCycle_FH_LH_L / FH_RH_R. Driven by the
-         component's ShortMove action (b1). Next to port.
+     - **Shimmy = AGLS's ShortMove (2026-12-20).** Was the MoveCycle clip at
+       a play rate tied to an eased input speed, the body moved at that
+       speed. AGLS v2.0.2 (`AglsClimbing._shimmy`, `climbshimmy=old` audit):
+       every hang tick CheckLedgeWhenClimibing finds the ledge again 18 cm
+       (ConstMovementL/R-Offset) along the right axis (UpdateLedgePerFrameC,
+       slope scale (1, 0.4)); CheckCanMovingLeftOrRight (|right| > 0.5,
+       |forward| < 0.4, a 12 cm capsule sweep that way clear);
+       StartMoveLeft/Right TInterpTo's the capsule onto that target at 6 x
+       clamp(|AxisValuesInterp.Y| x 1.2, 0.25, 1) x MapRangeClamped(the
+       pose's CMC-MovingOffsetScale, 0.8..1 -> 0.3..1) (so the body moves
+       with the hands' steps), and sets MovementDirectionWithStride and
+       AnimNormalizedFrameTime (the cycle's play rate: 2 -> 1.2 as the input
+       eases in; AxisValuesInterp = FInterpTo 12). The MoveLeft/Right state:
+       braced, blend space players CMC_Climb_Short_MoveCycle_L / _R at
+       (-|X| / |X|, Y) of MovementDirectionWithStride (the stride pose at X
+       0), at that rate; free hang, Stride_40Frames_FH against
+       MoveCycle_FH_LH_L / FH_RH_R by |X|. Corners: checked when holding
+       sideways and not moving (the ledge ahead gone or the way blocked).
      - The probe's SLIDE metric over-counts (it keeps the first contact
        point across lock changes); judge turns by video.
      - The shooter test's scripted fight is flaky (died once, cleared twice

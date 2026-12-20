@@ -1165,6 +1165,177 @@ func _tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3
 			if l["valid"]:
 				_jump_to(l)
 		return
+	if OS.get_cmdline_user_args().has("climbshimmy=old"):   # audit: the shimmy before the port
+		_shimmy_old(delta, ax)
+		return
+	_shimmy(delta, axis, ax)
+
+
+## BP_DynamicClimbingComponent_v2's shimmy (Action ShortMove), every hang tick:
+##  CheckLedgeWhenClimibing: with CanMoveLeftRightOnLedge (last tick's
+##    StartMoveLeft/Right), UpdateLedgePerFrameC(SlopeScale (1, 0.4),
+##    ConstMovementL/R-Offset 18 cm, InputLock Shift): the ledge again 18 cm
+##    along the right axis; the capsule target = ConvertLedgeToCapPositionC
+##    of it. None found: Action None, and the corner check runs.
+##  CheckCanMovingLeftOrRight: |right| > 0.5, |forward| < 0.4 and a capsule
+##    (radius x 0.55, half height x 0.65) swept 12 cm that way hits nothing.
+##  StartMoveLeft/Right: the capsule TInterpTo's the target at
+##    InterpolatedMovementSpeed 6 x clamp(|AxisValuesInterp.Y| x 1.2, 0.25, 1)
+##    x MapRangeClamped(the pose's CMC-MovingOffsetScale, 0.8..1 -> 0.3..1)
+##    (AxisValuesInterp: FInterpTo 12 of the input); MovementDirectionWithStride
+##    = (clamp(MapRangeClamped(|rel Y|, 10..40 cm -> 0.15..0.95) x clamp(rel Y,
+##    -1, 1) x MapRangeClamped(6, 2..8 -> 1..6), -1, 1), clamp(MapRangeClamped(
+##    rel Z, -8..8 -> -1..1))) x StrideScaleByInputStart (MapRangeClamped(
+##    |AxisValuesInterp.Y|, 0.9..1, MapRangeClamped(this tick's capsule step
+##    (cm) x MapRangeClamped(18 x 6, 20..320 -> 1..0.1), 0.3..1 -> 0.7..1), 1)
+##    x MapRangeClamped(|right|, 0.2..0.8 -> 0.1..1)), rel = the target
+##    against the actor; AnimNormalizedFrameTime = MapRangeClamped(
+##    |AxisValuesInterp.Y|, 0..1 -> (right held 2, else 0.5)..1.2) x
+##    MapRangeClamped(18, 25..50 -> 1..1.5) (the cycle's play rate);
+##    MovementDirection by the sign of rel Y.
+## DLC_V3_Climbing MoveLeft/Right: braced, CMC_Climb_Short_MoveCycle_L / _R
+## (BlendListByEnum MovingDirection, 0.1 s) at (-|X| / |X|, Y) of
+## MovementDirectionWithStride, a blend space player at NormalizedAnimPlayTime;
+## free hang, TwoWayBlend (alpha |X|) of CMC_Climb_Stride_40Frames_FH and
+## MoveCycle_FH_LH_L / FH_RH_R at that rate; ModifyCurve Enable_HandIK 0,
+## Enable_FootIK 1. Conduit <-> MoveLeft/Right: 0.2 s.
+const SHIMMY_SPACES := ["CMC_Climb_Short_MoveCycle_L", "CMC_Climb_Short_MoveCycle_R"]
+const SHIMMY_FH := ["CMC_Climb_MoveCycle_FH_LH_L", "CMC_Climb_MoveCycle_FH_RH_R"]
+const MOVE_OFFSET := 0.18           # ConstMovementL/R-Offset
+const MOVE_SPEED := 6.0             # InterpolatedMovementSpeed
+var _axis_interp := Vector2.ZERO    # AxisValuesInterpC (x forward, y right)
+var _can_move_lr := false           # CanMoveLeftRightOnLedge
+var _mdws := Vector2.ZERO           # MovementDirectionWithStride
+var _shimmy_rate := 1.0             # AnimNormalizedFrameTime while moving
+var _move_dir := 1                  # MovementDirection: 0 left, 1 right
+var _move_r := 1.0                  # BlendListByEnum: the right player's weight
+var _phase := [0.0, 0.0]            # the two blend space players' normalized time
+var _fh_t := [0.0, 0.0, 0.0]        # free hang players: cycle L, cycle R, stride
+var _shimmy_mix := []               # [clip, time, pose w, curve w, group]
+func _shimmy(delta: float, axis: Vector2, ax: Vector2) -> void:
+	_axis_interp = Vector2(AglsClimbFeetIK.finterp_to(_axis_interp.x, axis.x, delta, 12.0),
+		AglsClimbFeetIK.finterp_to(_axis_interp.y, axis.y, delta, 12.0))
+	var right_axis := clampf(axis.y, -1.0, 1.0)
+	var right := AglsTrace.right_of(-hero.global_basis.z)
+	# CheckLedgeWhenClimibing
+	var valid := true
+	if _can_move_lr:
+		var nl := ledges.update_per_frame(ledge, Vector2(0, right_axis), false, Vector2(1.0, 0.4), MOVE_OFFSET)
+		if nl["valid"]:
+			ledge = nl
+		else:
+			valid = false
+	var target := _hang_xform(ledge)
+	var moved := false
+	if valid:
+		# CheckCanMovingLeftOrRight + StartMoveLeft/Right
+		var center := hero.global_position + Vector3.UP * CENTER
+		var can: bool = absf(axis.y) > 0.5 and absf(axis.x) < 0.4 \
+			and not bool(hero_trace().capsule(center, center + right * right_axis * 0.12, AglsLedges.CAP_RADIUS * 0.55, AglsLedges.CAP_HALF * 0.65)["hit"])
+		_can_move_lr = can
+		if can:
+			moved = true
+			var curve := _nz(_mix_curve(_shimmy_mix, "CMC-MovingOffsetScale"))
+			var spd := MOVE_SPEED * clampf(absf(_axis_interp.y * 1.2), 0.25, 1.0) * clampf(remap(curve, 0.8, 1.0, 0.3, 1.0), 0.3, 1.0)
+			var k := clampf(delta * spd, 0.0, 1.0)
+			var before := hero.global_position
+			hero.global_transform = Transform3D(hero.global_basis.slerp(target.basis, k).orthonormalized(), hero.global_position.lerp(target.origin, k))
+			var step := before.distance_to(hero.global_position) * 100.0
+			var input_start := clampf(remap(clampf(absf(_axis_interp.y), 0.9, 1.0), 0.9, 1.0,
+				clampf(remap(clampf(step * clampf(remap(MOVE_OFFSET * 100.0 * MOVE_SPEED, 20.0, 320.0, 1.0, 0.1), 0.1, 1.0), 0.3, 1.0), 0.3, 1.0, 0.7, 1.0), 0.7, 1.0), 1.0), 0.0, 1.0) \
+				* clampf(remap(clampf(absf(right_axis), 0.2, 0.8), 0.2, 0.8, 0.1, 1.0), 0.1, 1.0)
+			var rel := hero.global_basis.inverse() * (target.origin - before) * 100.0
+			var mx := clampf(remap(clampf(absf(rel.x), 10.0, 40.0), 10.0, 40.0, 0.15, 0.95) * clampf(rel.x, -1.0, 1.0) * remap(MOVE_SPEED, 2.0, 8.0, 1.0, 6.0), -1.0, 1.0)
+			var my := clampf(remap(clampf(rel.y, -8.0, 8.0), -8.0, 8.0, -1.0, 1.0), -1.0, 1.0)
+			_mdws = Vector2(mx, my) * input_start
+			_shimmy_rate = remap(clampf(absf(_axis_interp.y), 0.0, 1.0), 0.0, 1.0, 2.0 if right_axis != 0.0 else 0.5, 1.2)
+			_move_dir = 1 if rel.x > 0.0 else 0
+	else:
+		_can_move_lr = false
+	if not moved and ax.y != 0.0 and ax.x == 0.0:
+		# the corner check (CheckCanStartCornerC; StartCorner)
+		var c := ledges.check_corner(ledge, Vector2(0, ax.y))
+		if c["corner"]:
+			var side := "L" if ax.y < 0.0 else "R"
+			var key := ("outer_" if c["outer"] else "inner_") + side + ("_FH" if free_hang and c["outer"] else "")
+			# StartCorner: CornerTimeDuration x (outer 1, inner 0.8..0.9 at random)
+			var cseq := CORNER_TIME * (1.0 if c["outer"] else randf_range(0.8, 0.9))
+			_shimmy_mix = []
+			moving = 0
+			_start(CORNER[key], _hang_xform(c["ledge"]), "HANG", c["ledge"], _rate_for(CORNER[key], cseq))
+			return
+	var was := moving
+	moving = (1 if _move_dir == 1 else -1) if moved else 0
+	if moving == 0:
+		_shimmy_mix = []
+		model.clip_override = LIB + HANG[free_hang]
+		model.clip_time = -1.0
+		model.clip_speed_scale = 1.0
+		_idle_layer(true, delta)
+		return
+	if was == 0:
+		# the state (re)entered: its players start over
+		_phase = [0.0, 0.0]
+		_fh_t = [0.0, 0.0, 0.0]
+		_move_r = 1.0 if _move_dir == 1 else 0.0
+	_move_r = move_toward(_move_r, 1.0 if _move_dir == 1 else 0.0, delta / 0.1)
+	_shimmy_mix = _shimmy_pose(delta)
+	model.clip_override = LIB + CYCLE[free_hang][_move_dir]
+	model.clip_time = -1.0
+	model.clip_speed_scale = 1.0
+	_idle_layer(false, delta)
+	var cm = model.get("clip_mix")
+	if cm:
+		var src := []
+		for e in _shimmy_mix:
+			if float(e[2]) > 1e-4:
+				src.append([model.anim.get_animation(e[0]), e[1], e[2]])
+		cm.sources = src
+
+
+## The MoveLeft/Right pose this tick: [clip, time, pose w, curve w, group].
+func _shimmy_pose(delta: float) -> Array:
+	var out := []
+	var wr := _ease_in_out(_move_r, 3.0)   # BlendListByEnum (Cubic)
+	if not free_hang:
+		for side in 2:
+			var w := wr if side == 1 else 1.0 - wr
+			var p := Vector2(absf(_mdws.x) * (1.0 if side == 1 else -1.0), _mdws.y)
+			var tmp := []
+			_bs_into(tmp, SHIMMY_SPACES[side], p, 0.0, 1.0, 1.0, "cycle")
+			# a blend space player: its normalized time advances by
+			# rate / (its samples' lengths, weighted)
+			var length := 0.0
+			for e in tmp:
+				length += float(e[2]) * model.anim.get_animation(e[0]).length
+			_phase[side] = fposmod(float(_phase[side]) + delta * _shimmy_rate / maxf(length, 0.01), 1.0)
+			if w <= 1e-4:
+				continue
+			for e in tmp:
+				var a := model.anim.get_animation(e[0])
+				out.append([e[0], float(_phase[side]) * a.length, float(e[2]) * w, float(e[3]) * w, "cycle"])
+		return out
+	var ax := clampf(absf(_mdws.x), 0.0, 1.0)
+	var stride := model.anim.get_animation(LIB + JNL_STRIDE_FH)
+	if stride:
+		_fh_t[2] = fposmod(float(_fh_t[2]) + delta, stride.length)
+		out.append([LIB + JNL_STRIDE_FH, _fh_t[2], 1.0 - ax, 1.0 - ax, "stride"])
+	for side in 2:
+		var a := model.anim.get_animation(LIB + SHIMMY_FH[side])
+		if a == null:
+			continue
+		_fh_t[side] = fposmod(float(_fh_t[side]) + delta * _shimmy_rate, a.length)
+		var w := (wr if side == 1 else 1.0 - wr) * ax
+		if w > 1e-4:
+			out.append([LIB + SHIMMY_FH[side], _fh_t[side], w, w, "cycle"])
+	return out
+
+
+func hero_trace() -> AglsTrace:
+	return ledges.tr
+
+
+func _shimmy_old(delta: float, ax: Vector2) -> void:
 	# shimmy along the ledge: the speed eases in and out (a quarter second) and
 	# the move cycle plays at the rate of the speed, so the hands don't slide
 	var dir := int(ax.y)
@@ -1206,6 +1377,8 @@ func _tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3
 	model.clip_time = -1.0
 	model.clip_speed_scale = clampf(absf(shimmy_v) / maxf(speed, 0.01), 0.3, 1.0) if moving != 0 else 1.0
 	_idle_layer(moving == 0, delta)
+
+
 
 
 ## DLC_V3_Climbing (NORMAL) Locomotion, state Idle (not aiming above the
