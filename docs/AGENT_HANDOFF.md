@@ -636,6 +636,16 @@ each stage.
        limits). Now a new turn can start over the last one's tail.
        `loco_probe -- script=aimturn` (steady 120 deg/s camera turns, camera
        above; `aimturnlog` prints AIMTURN lines).
+     - **Aimed-turn root (2026-12-20):** a Grounded Slot montage's root turn
+       is now weighted by its blend weight (the stack's root_dyaw), as UE
+       blends montage root motion; the full turn during the 0.25 s blend-in
+       swung the still-idle feet round. `montageroot=full` restores the old
+       way. Probe DRIFT lines (summed frame-to-frame motion of planted balls;
+       `driftlog` per frame): stand turn 56 -> 18 cm; crouch/crawl about the
+       same. `topcam` renders the probe from a fixed camera above.
+     - Owner 2026-12-20 (v2 videos): climbing hang, jumps and grab/climb-over
+       still wrong; rolls rifle / getting up / back-roll camera wrong; aimed
+       turns: standing right, crouched and prone feet still slide.
      - The probe's SLIDE metric over-counts (it keeps the first contact
        point across lock changes); judge turns by video.
      - The shooter test's scripted fight is flaky (died once, cleared twice

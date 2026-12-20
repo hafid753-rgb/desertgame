@@ -22,6 +22,8 @@ var _step := ""
 var _hands := {}
 var _last_hands := Vector2.ZERO
 var _slide := {}               # step -> max planted-foot slide (cm)
+var _slide2 := {}              # step -> summed frame-to-frame drift of planted balls (cm)
+var _prev_ball := [Vector3.INF, Vector3.INF]
 var _raw_slide := {}           # same on the blend stack's output, before IK
 var _raw_at := [Vector3.INF, Vector3.INF]
 var _plant_at := [Vector3.INF, Vector3.INF]
@@ -214,6 +216,17 @@ func _ready() -> void:
 			await get_tree().physics_frame
 			h.ctl["roll"] = Vector2.ZERO
 		var lr: Vector2 = (step[4] as Dictionary).get("look_rate", Vector2.ZERO) if step.size() > 4 else Vector2.ZERO
+		if OS.get_cmdline_user_args().has("topcam"):
+			# a fixed camera straight above the hero (the turns seen against
+			# the ground, not from the turning aim camera)
+			var tc: Camera3D = get_node_or_null("TopCam")
+			if tc == null:
+				tc = Camera3D.new()
+				tc.name = "TopCam"
+				tc.fov = 40.0
+				add_child(tc)
+			tc.global_transform = Transform3D(Basis.from_euler(Vector3(-PI / 2.0 + 0.35, 0.0, 0.0)), h.global_position + Vector3(0, 3.4, 1.2))
+			tc.make_current()
 		if step.size() > 4 and (step[4] as Dictionary).has("pitch"):
 			s.cam.pitch = float(step[4]["pitch"])
 			s.cam.extra_dist = float((step[4] as Dictionary).get("dist", 0.0))
@@ -237,6 +250,8 @@ func _ready() -> void:
 		tot += _slide[k]
 		tot_raw += _raw_slide.get(k, 0.0)
 	print("SLIDE total %.1f cm (before IK %.1f cm)" % [tot, tot_raw])
+	for k in _slide2:
+		print("DRIFT %-24s planted balls moved %5.1f cm in all (frame to frame)" % [k, _slide2[k]])
 	for k in _warp:
 		var wa: Array = _warp[k]
 		print("WARP %-24s mean %4.1f deg  max %4.1f deg" % [k, wa[1] / wa[0], wa[2]])
@@ -340,6 +355,13 @@ func _measure_slide() -> void:
 			# the ball (toes bone): AGLS's lock type is PivotAroundBall, so the
 			# ankle swings about a fixed ball by design
 			var f := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftToes", "RightToes"][i])).origin
+			if float(pl.contact_curve[i]) > 0.5 and _prev_ball[i] != Vector3.INF:
+				var dd := Vector2(f.x - _prev_ball[i].x, f.z - _prev_ball[i].z).length() * 100.0
+				_slide2[_step] = float(_slide2.get(_step, 0.0)) + dd
+				if dd > 0.4 and OS.get_cmdline_user_args().has("driftlog"):
+					var c3: AglsAnimCore = h.model.get("core")
+					print("   DRIFT+ %.2f foot %d %.2f cm clip %s face %.1f model_roty %.2f modelpos %s lock %s" % [t, i, dd, c3.stack.top_clip() if c3 else "", rad_to_deg(h._face_yaw), rad_to_deg(h.model.rotation.y), h.model.position.snappedf(0.001), pl._lock[i]])
+			_prev_ball[i] = f if float(pl.contact_curve[i]) > 0.5 else Vector3.INF
 			if float(pl.contact_curve[i]) > 0.5:
 				if _plant_at[i] == Vector3.INF:
 					_plant_at[i] = f

@@ -201,8 +201,14 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 	if not montage.is_empty() and stack:
 		var mt: float = montage["t"]
 		var nt := mt + dt * float(montage["rate"])
-		montage_dyaw = data.root_yaw_at(String(montage["clip"]), nt) - data.root_yaw_at(String(montage["clip"]), mt)
+		# UE weights a montage's root motion by its blend weight (the slot's
+		# root motion blend): during the 0.25 s blend-in the pose is still
+		# mostly the idle, so the full root turn there swung the planted feet
+		# round (worst on the short crouch / crawl turns). The stack's root
+		# turn is that weighted sum over its players.
+		var full_dyaw := data.root_yaw_at(String(montage["clip"]), nt) - data.root_yaw_at(String(montage["clip"]), mt)
 		stack.advance(dt, float(montage["rate"]))
+		montage_dyaw = full_dyaw if OS.get_cmdline_user_args().has("montageroot=full") else stack.root_dyaw
 		montage["t"] = nt
 		mesh_yaw = float(s["capsule_yaw"]) + montage_dyaw
 		offset.yaw = mesh_yaw        # the visual root rides the turned capsule
