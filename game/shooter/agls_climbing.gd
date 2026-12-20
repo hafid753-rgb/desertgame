@@ -393,6 +393,8 @@ func _tick_action(delta: float) -> void:
 			var rf := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightFoot")).origin)
 			print("WARPLOG %s t %.3f pos %s rfoot %s fitf %.3f fit %.3f" % [a["clip"].get_file(), t, a["pos"], rf, hand_fit_fwd, hand_fit])
 		hero.global_transform = Transform3D(from.basis.slerp(to.basis, turn).orthonormalized(), a["pos"])
+	elif a.has("prep"):
+		hero.global_transform = _prep_capsule(a, t, u)
 	else:
 		var r := root_at(a["clip"], t) - root_at(a["clip"], 0.0)
 		var local := r * (a["scale"] as Vector3) + (a["add"] as Vector3) * smoothstep(0.0, 1.0, u)
@@ -490,6 +492,8 @@ func try_grab_in_air(dir: Vector3) -> bool:
 	var clip: String = GRAB_CLIPS[kind]
 	hero.velocity = Vector3.ZERO
 	_start(clip, to, "HANG", l, _rate_for(clip, GRAB_TIMES[kind]))
+	if not OS.get_cmdline_user_args().has("climbprep=old"):
+		action["prep"] = {"turn180": false}
 	return true
 
 
@@ -519,7 +523,41 @@ func try_drop_to_ledge() -> bool:
 	if not l["valid"]:
 		return false
 	_start("CMC_Climb_Drop_To_Ledge_01", _hang_xform(l), "HANG", l, _rate_for("CMC_Climb_Drop_To_Ledge_01", DROP_TO_LEDGE_TIME))
+	# StartDropToLedge: PrepareAnimType 6 (the 180 turn), Action None
+	if not OS.get_cmdline_user_args().has("climbprep=old"):
+		action["prep"] = {"turn180": true}
 	return true
+
+
+## ChooseInterpolationMethod, Action None while the sequence timer runs (a
+## grab in the air, a drop to the ledge; not from traversal):
+## ExtractedTransformsInterpolation(start, target, the clip's
+## Extract_Root-Loc_X, _Y, _Z (the time itself without them), rotation
+## Lerp(Extract_Root-Rot_Yaw, 1, CMC_RotationBlendingCurvesP2.Y), location
+## alpha P2.Y, the 180 variant (through the target's yaw + 90) when
+## PrepareAnimType is 6), all at the normalized time.
+func _prep_capsule(a: Dictionary, t: float, nt: float) -> Transform3D:
+	var clip: String = a["clip"]
+	var cv := AglsLibrary.curves(clip)
+	var f := t * 30.0
+	var c := Vector3(nt, nt, nt)
+	if cv.has("Extract_Root-Loc_X") and cv.has("Extract_Root-Loc_Y") and cv.has("Extract_Root-Loc_Z"):
+		c = Vector3(AglsLibrary.curve_at(clip, "Extract_Root-Loc_X", f), AglsLibrary.curve_at(clip, "Extract_Root-Loc_Y", f), AglsLibrary.curve_at(clip, "Extract_Root-Loc_Z", f))
+	var p2y := AglsCurveAsset.value("CMC_RotationBlendingCurvesP2", 1, nt)
+	var rot := lerpf(AglsLibrary.curve_at(clip, "Extract_Root-Rot_Yaw", f), 1.0, p2y)
+	var from: Transform3D = a["from"]
+	var to: Transform3D = a["to"]
+	var d := from.basis.inverse() * (to.origin - from.origin)
+	var p := from.origin + from.basis * Vector3(d.x * c.x, d.y * c.z, d.z * c.y)
+	p = p.lerp(to.origin, clampf(p2y, 0.0, 1.0))
+	var b: Basis
+	rot = clampf(rot, 0.0, 1.0)
+	if (a["prep"] as Dictionary).get("turn180", false):
+		var mid := (Basis(Vector3.UP, deg_to_rad(-90.0)) * to.basis).orthonormalized()
+		b = from.basis.slerp(mid, rot / 0.5) if rot < 0.5 else mid.slerp(to.basis, (rot - 0.5) / 0.5)
+	else:
+		b = from.basis.slerp(to.basis, rot)
+	return Transform3D(b.orthonormalized(), p)
 
 
 ## The play rate that fits a clip into AGLS's SequencePlayTime.
