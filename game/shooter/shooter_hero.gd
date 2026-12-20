@@ -297,19 +297,27 @@ const AIM_TURNS := {
 	"crawl": [[70.0, "045"], [180.0, "090"]],
 }
 var _aim_turn := {}
+var _aim_turn_t := 0.0      # TurnInPlaceRetrigger timer (s left)
 static var _AIMTURN_LOG := OS.get_cmdline_user_args().has("aimturnlog")
 
 
 func _try_aim_turn(dir: Vector3, cam_yaw: float, mesh_yaw: float) -> bool:
 	var am := model as AglsMan
-	if am == null or am.core == null or not am.core.montage.is_empty() or am.stack == null or not am.stack.active:
+	if am == null or am.core == null or am.stack == null or not am.stack.active:
+		return false
+	# IsTurnInPlaceAimingC: set on a trigger, cleared by the TurnInPlaceRetrigger
+	# timer 0.6 / play rate later (not at the montage's end: a turn can follow
+	# while the last one's tail still plays)
+	if _aim_turn_t > 0.0:
 		return false
 	if movement.rotation_mode != AglsMovement.Mode.AIMING or state != "MOVE" or not is_on_floor():
 		return false
 	if dir.length() > 0.01 or Vector2(velocity.x, velocity.z).length() > 0.1:
 		return false
 	var delta := -rad_to_deg(angle_difference(mesh_yaw, cam_yaw))   # UE sign: + right
-	if absf(delta) <= 42.0 or absf(am.stack.curve("rotationamount")) >= 0.5:
+	# |RotationAmount| / clamp(Grounded Slot montage weight, 0.05, 1) < 0.5
+	var slot_w := clampf(1.0 if not am.core.montage.is_empty() else 0.0, 0.05, 1.0)
+	if absf(delta) <= 42.0 or absf(am.stack.curve("rotationamount")) / slot_w >= 0.5:
 		return false
 	var kind := "crawl" if crawling else ("crouch" if crouched else "stand")
 	var ang := clampf(absf(delta) + 30.0, 0.0, 180.0)
@@ -329,6 +337,7 @@ func _try_aim_turn(dir: Vector3, cam_yaw: float, mesh_yaw: float) -> bool:
 	var length: float = mi["length"]
 	_aim_turn = {"montage": mname, "early": mi["windows"].get("EarlyBlendOut_NotifyState_C", [])}
 	am.core.play_montage(String(mi["sequence"]), 0.0, rate, maxf(length - 0.25, 0.05), 0.25, 0.25)
+	_aim_turn_t = 0.6 / rate
 	return true
 
 
@@ -576,6 +585,10 @@ func _start_roll(_input: Vector2) -> void:
 		"target": target, "blend_out": float(mi.get("blend_out_time", 0.25))}
 	climbing.last = clip.get_file()
 	state = "ROLL"
+	_roll["p0"] = global_position
+	_roll["yaw0"] = data.root_yaw_at(seq, t0)
+	if OS.get_cmdline_user_args().has("rolllog"):
+		print("ROLL start %s t0 %.2f end %.2f axes %s want(cam fwd,right)=%s" % [seq, t0, float(bo[0]), axes, Vector2(want.dot(cf), want.dot(cr))])
 
 
 func _roll_tick(delta: float) -> void:
@@ -593,7 +606,12 @@ func _roll_tick(delta: float) -> void:
 		_face_yaw += err * clampf((t1 - t0) / maxf(we - t0, 1e-4), 0.0, 1.0)
 	_face_yaw = wrapf(_face_yaw + anim_turn, -PI, PI)
 	rotation.y = _face_yaw
+	# UE root motion: the step is taken in the clip root's own frame at t0
+	# (ExtractRootMotion: Inverse(Prev) * Curr), then turned by the actor,
+	# which already carries the clip's turn so far. Without this a clip that
+	# turns (Run_B turns 180 deg mid-roll) walked its path back on itself.
 	var d := climbing.root_at(_roll["clip"], t1) - climbing.root_at(_roll["clip"], t0)
+	d = Basis(Vector3.UP, data.root_yaw_at(seq, t0) - float(_roll["yaw0"])).inverse() * d
 	var world := global_basis * d
 	velocity.x = world.x / maxf(delta, 0.001)
 	velocity.z = world.z / maxf(delta, 0.001)
@@ -603,6 +621,10 @@ func _roll_tick(delta: float) -> void:
 	model.clip_override = _roll["clip"]
 	model.clip_time = t1
 	if t1 >= float(_roll["end"]) - 0.0001:
+		if OS.get_cmdline_user_args().has("rolllog"):
+			var mv := global_position - (_roll["p0"] as Vector3)
+			var cf2 := cam.flat_forward()
+			print("ROLL end moved %.2f m (cam fwd %.2f, right %.2f) facing %.0f deg from cam" % [Vector2(mv.x, mv.z).length(), mv.dot(cf2), mv.dot(cf2.cross(Vector3.UP)), rad_to_deg(angle_difference(AglsMovement.yaw_of(cf2), _face_yaw))])
 		state = "MOVE"
 		model.clip_override = ""
 		model.clip_time = -1.0
@@ -671,6 +693,7 @@ func _cam_basis_move() -> Vector3:
 
 
 func _move(delta: float) -> void:
+	_aim_turn_t = maxf(0.0, _aim_turn_t - delta)
 	var dir := _cam_basis_move().limit_length(1.0)
 	var aiming := aim_w > 0.15 or bool(ctl["aim"])
 	var cam_yaw := AglsMovement.yaw_of(cam.flat_forward())
@@ -712,6 +735,7 @@ func _move(delta: float) -> void:
 		if dir.length() > 0.1 and not ew.is_empty() and mt >= float(ew[0]) and mt <= float(ew[1]):
 			core.stop_montage(0.25)
 		movement.target_yaw = _face_yaw
+		_try_aim_turn(dir, cam_yaw, mesh_yaw)
 	elif _try_aim_turn(dir, cam_yaw, mesh_yaw):
 		pass
 	elif crawling:

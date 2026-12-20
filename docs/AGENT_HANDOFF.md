@@ -622,6 +622,22 @@ each stage.
        IdleHandIK_L/R ModifyBone + CMC_HandsIK_Global). Candidate fix.
      - North.glb (the owner's local hero) is not in this workspace;
        AglsMan.build now falls back to the original body when it won't load.
+     - **Rolls (2026-12-20):** the roll's root step is now taken in the
+       clip root's own frame (UE ExtractRootMotion: Inverse(Prev) * Curr),
+       then turned by the actor. Run_B turns 180 deg mid-roll; it used to
+       walk its path back on itself (0.75 m sideways), now 3.9 m back.
+       `loco_probe -- script=roll rolllog` prints ROLL start/end lines.
+     - **Aimed turns (2026-12-20):** TurnInPlaceWhenAiming decoded with
+       kismet.py: the condition is |RotationAmount| / clamp(Grounded Slot
+       montage weight, 0.05, 1) < 0.5 and not IsTurnInPlaceAimingC, which the
+       TurnInPlaceRetrigger timer clears 0.6 / rate s after a trigger. The
+       port waited for the whole montage to end (1.2 s), so during a camera
+       turn the body lagged and the rifle dropped (aim past the layer's
+       limits). Now a new turn can start over the last one's tail.
+       `loco_probe -- script=aimturn` (steady 120 deg/s camera turns, camera
+       above; `aimturnlog` prints AIMTURN lines).
+     - The probe's SLIDE metric over-counts (it keeps the first contact
+       point across lock changes); judge turns by video.
      - The shooter test's scripted fight is flaky (died once, cleared twice
        on the same code).
    - **Rolls and the rifle (decoded 2026-12-19, not changed).** The roll

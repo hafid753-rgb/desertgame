@@ -84,6 +84,23 @@ const ROLL_SCRIPT := [
 	[1.0, Vector2.ZERO, false, "settle"],
 ]
 
+## user arg script=aimturn: aimed turns in place standing, crouched and
+## prone, the camera turned at a steady 120 deg/s (as a player turns), seen
+## from above to show the feet
+const AIMTURN_SCRIPT := [
+	[1.0, Vector2.ZERO, true, "aim idle", {"pitch": -0.8, "dist": 1.8}],
+	[1.5, Vector2.ZERO, true, "aim turn stand", {"look_rate": Vector2(2.1, 0)}],
+	[1.2, Vector2.ZERO, true, "settle"],
+	[0.1, Vector2.ZERO, false, "alt tap: crouch", {"drop": true}],
+	[1.2, Vector2.ZERO, true, "crouch aim idle", {"pitch": -0.8, "dist": 1.8}],
+	[1.5, Vector2.ZERO, true, "aim turn crouch", {"look_rate": Vector2(-2.1, 0)}],
+	[1.2, Vector2.ZERO, true, "settle crouch"],
+	[0.7, Vector2.ZERO, false, "alt hold: crawl", {"drop": true}],
+	[2.0, Vector2.ZERO, true, "crawl aim idle", {"pitch": -0.8, "dist": 1.8}],
+	[1.5, Vector2.ZERO, true, "aim turn crawl", {"look_rate": Vector2(2.1, 0)}],
+	[1.5, Vector2.ZERO, true, "settle crawl"],
+]
+
 ## user arg script=stance: crouch and crawl (Left Alt taps and holds)
 const ALT := {"drop": true}
 const STANCE_SCRIPT := [
@@ -171,6 +188,8 @@ func _ready() -> void:
 			for x in a.trim_prefix("steps=").split(","):
 				only.append(int(x))
 	var script: Array = STANCE_SCRIPT if OS.get_cmdline_user_args().has("script=stance") else SCRIPT
+	if OS.get_cmdline_user_args().has("script=aimturn"):
+		script = AIMTURN_SCRIPT
 	if OS.get_cmdline_user_args().has("script=roll"):
 		script = ROLL_SCRIPT
 	if OS.get_cmdline_user_args().has("script=aim"):
@@ -194,7 +213,13 @@ func _ready() -> void:
 			h.ctl["roll"] = step[4]["roll"]
 			await get_tree().physics_frame
 			h.ctl["roll"] = Vector2.ZERO
+		var lr: Vector2 = (step[4] as Dictionary).get("look_rate", Vector2.ZERO) if step.size() > 4 else Vector2.ZERO
+		if step.size() > 4 and (step[4] as Dictionary).has("pitch"):
+			s.cam.pitch = float(step[4]["pitch"])
+			s.cam.extra_dist = float((step[4] as Dictionary).get("dist", 0.0))
 		while t < end:
+			if lr != Vector2.ZERO:
+				h.ctl["look"] = lr / Engine.physics_ticks_per_second   # a steady turn (rad/s)
 			await get_tree().physics_frame
 		total = end
 	for k in _gun:
