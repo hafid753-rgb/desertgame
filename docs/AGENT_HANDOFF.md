@@ -656,8 +656,13 @@ each stage.
        PSD_ClimbLedgeAction. The port's ground grab took the floor rows
        (FromGroundToLedge, a braced grab, knees to a wall that isn't there)
        for every ledge; now `_match_best` over the FreeHangHold rows
-       (`fhgrab=old` = the old way). Not ported: the same rows for air grabs
-       (they need GetMappedSpeed). Climb test: beam F (free hang, shimmy,
+       (`fhgrab=old` = the old way). Air grabs too: PrepareAndStartLedgeClimbing
+       tries the traversal component first (CanStartUsingTraversalComp: true,
+       BlockLedgeHoldStartUsingMM is off in the CDO); the chooser's Speed is
+       VSizeXY (cm/s), so a free hang caught at <= 80 cm/s takes the
+       FreeHangHold rows and a braced ledge caught with no horizontal speed
+       the SafeLand rows (0..0); anything else the component's own
+       Fall_To_Climb clips as before (`airgrab=old`). Climb test: beam F (free hang, shimmy,
        let go) and the jump back across D-E. `tools/jumpback_reel.tscn`
        (`freehang` for the beam).
      - **Planted feet (2026-12-20, evening):** two layers were moving the

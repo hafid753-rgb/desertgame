@@ -177,6 +177,17 @@ const FREE_HANG_HOLDS := [
 ]
 
 
+## ... and its rows for ObstacleDepth 0 (a braced ledge caught in the air).
+const SAFE_LANDS := [
+	["MM_MA_Climb_FallToLedgeHold_SafeLand_01", 0.0, 0.0],
+	["MM_MA_Climb_FallToLedgeHold_SafeLand_02", 0.0, 0.0],
+	["MM_MA_Climb_FallToLedgeHold_SafeLand_03", 0.0, 0.0],
+	["MM_MA_Climb_FallToLedgeHold_SafeLand_04", 0.0, 0.0],
+	["MM_MA_Climb_JumpToLedgeHold_SafeLand_01", 0.0, 0.0],
+	["MM_MA_Climb_JumpToLedgeHold_SafeLand_02", 0.0, 0.0],
+]
+
+
 ## MotionMatch(ChoosedAnims, PoseHistory) over several montages: the best
 ## {clip (sequence), time, montage} in their PoseSearchBranchIn windows.
 func _match_best(montages: Array) -> Dictionary:
@@ -536,6 +547,22 @@ func try_grab_in_air(dir: Vector3) -> bool:
 	var to := _hang_xform(l)
 	var hard := remap(clampf(hero.velocity.length() * 100.0, 100.0, 600.0), 100.0, 600.0, 0.0, 1.0) > 0.75
 	var free := not ledges.braced(AglsLedges.ledge_to_capsule(l["origin"]))
+	# CanStartUsingTraversalComp (true: BlockLedgeHoldStartUsingMM is off):
+	# TryActivateTraversalForClimb first. ObstacleDepth 1.1 for a free hang,
+	# else 0 in the air; ALS_TraversalAnims' LedgeHold rows by Speed
+	# (VSizeXY, cm/s): FreeHangHold (0..0 / 0..80), SafeLand (0..0). None
+	# fits: the component's own clips below. Audit: -- airgrab=old.
+	if not OS.get_cmdline_user_args().has("airgrab=old"):
+		var sp := Vector2(hero.velocity.x, hero.velocity.z).length() * 100.0
+		var rows: Array = FREE_HANG_HOLDS if free else SAFE_LANDS
+		var fit := rows.filter(func(r): return sp >= float(r[1]) - 0.5 and sp <= float(r[2]) + 0.5).map(func(r): return r[0])
+		if not fit.is_empty():
+			var lin: Vector3 = l["origin"]["normal"]
+			_set_interaction((l["origin"]["location"] as Vector3) + Vector3.DOWN * 0.90, AglsTrace.right_of(lin), Vector3.UP, lin)
+			var m := _match_best(fit)
+			if not m.is_empty():
+				_start(String(m["clip"]), to, "HANG", l, 1.0, float(m["time"]), String(m["montage"]))
+				return true
 	var kind := (0 if hard else 1)
 	if free:
 		kind = (3 if hard else 4) if _hit_wall(to) else 2
