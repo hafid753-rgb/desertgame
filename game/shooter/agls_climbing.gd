@@ -371,6 +371,9 @@ func _tick_action(delta: float) -> void:
 	if a.has("jnl"):
 		_tick_jnl(a, delta)
 		return
+	if a.has("corner"):
+		_tick_corner(a, delta)
+		return
 	a["t"] = minf(float(a["t"]) + delta * float(a["rate"]), float(a["dur"]))
 	var t: float = a["t"]
 	var u := t / maxf(0.001, float(a["dur"]))
@@ -1021,7 +1024,10 @@ func _normal_climbing_post(delta: float) -> void:
 		var m: Array = action["mix"]
 		fik = Vector2(maxf(_nz(_mix_curve(m, "Enable_FootIK_L")), 0.0), maxf(_nz(_mix_curve(m, "Enable_FootIK_R")), 0.0))
 		hik = Vector2(_nz(_mix_curve(m, "Enable_HandIK_L")), _nz(_mix_curve(m, "Enable_HandIK_R")))
-		if (action["jnl"] as Dictionary).get("short", false):
+		corner = maxf(_nz(_mix_curve(m, "CMC-CornerAlpha")), 0.0)
+		if action.has("corner") and (action["corner"] as Dictionary)["outer"] and free_hang:
+			fik = Vector2.ZERO   # CornerOuter's free-hang ModifyCurve: Enable_FootIK_L/R 0
+		if (action.get("jnl", {}) as Dictionary).get("short", false):
 			# GrabAnimTransitionForShortDistance's ModifyCurve: Enable_HandIK_L/R 1
 			# in PlayAnimWithoutIK, 0 in PlayAnimWithIK (blended in over 0.15 s)
 			hik = Vector2.ONE * (1.0 - _ease_in_out(float(action["t"]) / 0.15, 3.0))
@@ -1123,6 +1129,8 @@ func _tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3
 		# there is input and no action
 		var hd_to := Vector2(clampf(axis.y, -1.0, 1.0), clampf(axis.x, -1.0, 1.0)) if state == "HANG" and axis != Vector2.ZERO else Vector2.ZERO
 		hand_dir = _v2_interp_to(hand_dir, hd_to, delta, 6.0)
+		if state == "ACTION":   # SequencePlayer: VInterpTo(HandDirection, 0, 10) in a move
+			hand_dir = _v2_interp_to(hand_dir, Vector2.ZERO, delta, 10.0)
 	if state == "ACTION":
 		_tick_action(delta)
 		return
@@ -1256,13 +1264,9 @@ func _shimmy(delta: float, axis: Vector2, ax: Vector2) -> void:
 		# the corner check (CheckCanStartCornerC; StartCorner)
 		var c := ledges.check_corner(ledge, Vector2(0, ax.y))
 		if c["corner"]:
-			var side := "L" if ax.y < 0.0 else "R"
-			var key := ("outer_" if c["outer"] else "inner_") + side + ("_FH" if free_hang and c["outer"] else "")
-			# StartCorner: CornerTimeDuration x (outer 1, inner 0.8..0.9 at random)
-			var cseq := CORNER_TIME * (1.0 if c["outer"] else randf_range(0.8, 0.9))
 			_shimmy_mix = []
 			moving = 0
-			_start(CORNER[key], _hang_xform(c["ledge"]), "HANG", c["ledge"], _rate_for(CORNER[key], cseq))
+			_start_corner(c, ax.y > 0.0)
 			return
 	var was := moving
 	moving = (1 if _move_dir == 1 else -1) if moved else 0
@@ -1331,6 +1335,103 @@ func _shimmy_pose(delta: float) -> Array:
 	return out
 
 
+## BP_DynamicClimbingComponent_v2.StartCorner: Action CornerOuter (b2) /
+## CornerInner (b3), SequencePlayTime = CornerTimeDuration x (outer 1, inner
+## 0.8..0.9 at random); the start (SavedCapsuleTransformWS) and the target
+## (the corner ledge's capsule); MovementDirection: outer, by the side the
+## target lies; inner, by the right axis.
+func _start_corner(c: Dictionary, right_held: bool) -> void:
+	var outer: bool = c["outer"]
+	var side := "R" if right_held else "L"
+	var key := ("outer_" if outer else "inner_") + side + ("_FH" if free_hang and outer else "")
+	var to := _hang_xform(c["ledge"])
+	var cseq := CORNER_TIME * (1.0 if outer else randf_range(0.8, 0.9))
+	if OS.get_cmdline_user_args().has("climbcorner=old"):   # audit: the corner clip, travel-scaled
+		_start(CORNER[key], to, "HANG", c["ledge"], _rate_for(CORNER[key], cseq))
+		return
+	var right := right_held
+	if outer:
+		right = (hero.global_basis.inverse() * (to.origin - hero.global_position)).x > 0.0
+	_start(CORNER[key], to, "HANG", c["ledge"], 1.0)
+	action["clip_len"] = action["dur"]
+	action["dur"] = cseq
+	action["corner"] = {"outer": outer, "right": right}
+	_tick_corner(action, 0.0)
+
+
+## A corner's frame. The capsule (ChooseInterpolationMethod): outer,
+## TLerp by FreeHangAlpha (FInterpTo 8 of FreeHang) of
+##   braced ExtractedTransformsInterpolation(start, target, X, Y, Z of
+##     CMC_CornerOuterCurve, rotation CMC_RotationBlendingCurvesP2.Y, 90)
+##   free hang (Y, X, Z of CMC_CornerOuterFH_Curve, rotation its X)
+## inner, (Y, X, Z of CMC_CornerInnerCurve, rotation P2.X, location alpha
+## P2.Z); all at the normalized time. The pose (CornerOuter / CornerInner
+## states): braced, CMC_Corner_Animations at (+-0.7 by MovementDirection,
+## outer -1 / inner +1) at the normalized time (70 % the corner clip, 30 % the
+## stride pose); free hang outer, CMC_Corner_FH_Animations at (+-1, -1);
+## BlendListByBool FreeHang 0.25 s.
+func _tick_corner(a: Dictionary, delta: float) -> void:
+	var cn: Dictionary = a["corner"]
+	a["t"] = minf(float(a["t"]) + delta, float(a["dur"]))
+	var t: float = a["t"]
+	var nt := clampf(t / maxf(0.001, float(a["dur"])), 0.0, 1.0)
+	_fh_alpha_c = AglsClimbFeetIK.finterp_to(_fh_alpha_c, 1.0 if free_hang else 0.0, delta, 8.0)
+	var from: Transform3D = a["from"]
+	var to: Transform3D = a["to"]
+	var tr: Transform3D
+	if cn["outer"]:
+		var c := AglsCurveAsset.vector("CMC_CornerOuterCurve", nt)
+		var r := AglsCurveAsset.vector("CMC_RotationBlendingCurvesP2", nt)
+		var fh := AglsCurveAsset.vector("CMC_CornerOuterFH_Curve", nt)
+		var braced_t := _extracted_interp(from, to, c.x, c.y, c.z, r.y, 0.0)
+		var fh_t := _extracted_interp(from, to, fh.y, fh.x, fh.z, fh.x, 0.0)
+		tr = Transform3D(braced_t.basis.slerp(fh_t.basis, _fh_alpha_c).orthonormalized(), braced_t.origin.lerp(fh_t.origin, _fh_alpha_c))
+	else:
+		var c := AglsCurveAsset.vector("CMC_CornerInnerCurve", nt)
+		var r := AglsCurveAsset.vector("CMC_RotationBlendingCurvesP2", nt)
+		tr = _extracted_interp(from, to, c.y, c.x, c.z, r.x, r.z)
+	hero.global_transform = tr
+	# the pose
+	var mix := []
+	var x := 0.7 if cn["right"] else -0.7
+	if cn["outer"] and free_hang:
+		_bs_into(mix, "CMC_Corner_FH_Animations", Vector2(1.0 if cn["right"] else -1.0, -1.0), nt, 1.0, 1.0, "corner")
+	else:
+		_bs_into(mix, "CMC_Corner_Animations", Vector2(x, -1.0 if cn["outer"] else 1.0), nt, 1.0, 1.0, "corner")
+	a["mix"] = mix
+	model.clip_override = a["clip"]
+	model.clip_time = nt * float(a.get("clip_len", 0.0))
+	_idle_layer(false, delta)
+	var cm = model.get("clip_mix")
+	if cm:
+		var src := []
+		for e in mix:
+			if float(e[2]) > 1e-4:
+				src.append([model.anim.get_animation(e[0]), e[1], e[2]])
+		cm.sources = src
+	if t >= float(a["dur"]) - 0.0001:
+		hero.global_transform = to
+		model.clip_time = -1.0
+		ledge = a["ledge"]
+		free_hang = a["free"]
+		state = "HANG"
+		_hang_t = 0.0
+		action = {}
+
+
+## Functions_Library_01.ExtractedTransformsInterpolation (no 180 turn): in
+## the start's frame forward follows vy, right vx, up vz; then lerped onto
+## the target by alpha; the rotation RLerp (shortest) by rot.
+static func _extracted_interp(a: Transform3D, b: Transform3D, vx: float, vy: float, vz: float, rot: float, alpha: float) -> Transform3D:
+	var d := a.basis.inverse() * (b.origin - a.origin)   # x right, y up, z back
+	var p := a.origin + a.basis * Vector3(d.x * vx, d.y * vz, d.z * vy)
+	p = p.lerp(b.origin, clampf(alpha, 0.0, 1.0))
+	return Transform3D(a.basis.slerp(b.basis, clampf(rot, 0.0, 1.0)).orthonormalized(), p)
+
+
+var _fh_alpha_c := 0.0   # the component's FreeHangAlpha
+
+
 func hero_trace() -> AglsTrace:
 	return ledges.tr
 
@@ -1365,11 +1466,7 @@ func _shimmy_old(delta: float, ax: Vector2) -> void:
 			hero.global_position = keep
 			var c := ledges.check_corner(ledge, Vector2(0, moving))
 			if c["corner"]:
-				var side := "L" if moving < 0 else "R"
-				var key := ("outer_" if c["outer"] else "inner_") + side + ("_FH" if free_hang and c["outer"] else "")
-				# StartCorner: CornerTimeDuration x (outer 1, inner 0.8..0.9 at random)
-				var cseq := CORNER_TIME * (1.0 if c["outer"] else randf_range(0.8, 0.9))
-				_start(CORNER[key], _hang_xform(c["ledge"]), "HANG", c["ledge"], _rate_for(CORNER[key], cseq))
+				_start_corner(c, moving > 0)
 				return
 			moving = 0
 			shimmy_v = 0.0
