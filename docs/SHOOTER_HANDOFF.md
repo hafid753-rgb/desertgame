@@ -132,6 +132,10 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   (ledge position/heading from the InteractionTransform), DataPreprocessor
   None, per-database normalization, PSD_TraversalAction. Details:
   AGENT_HANDOFF §4-pre (2026-12-20 notes).
+- Jumps between holds (2026-12-20): AGLS's JumpNextLedge, the blend of its
+  jump blend spaces by SmoothJumpDirection / JumpLength / free-hang alpha,
+  the capsule moved by the blended Extract_Root curves
+  (ExtractedTransformsInterpolation). Details: AGENT_HANDOFF §4-pre.
 
 ## Owner's latest ask (2026-12-10)
 

@@ -43,6 +43,9 @@ func _process_modification() -> void:
 	if sk == null or (sources.is_empty() and ms_additives.is_empty()):
 		return
 	var hips := sk.find_bone("Hips")
+	# the Root is the player's root motion track (AnimationMixer root_motion_track:
+	# never posed by the clips; UE: bForceRootLock on these sequences)
+	var root := sk.find_bone("Root")
 	var n := sk.get_bone_count()
 	var acc: Array[Quaternion] = []
 	acc.resize(n)
@@ -59,7 +62,7 @@ func _process_modification() -> void:
 		var tm := _track_map(a, sk)
 		for bi in tm:
 			var e: Array = tm[bi]
-			if e[0] >= 0:
+			if e[0] >= 0 and bi != root:
 				var q := a.rotation_track_interpolate(e[0], t)
 				if wsum[bi] > 0.0 and acc[bi].dot(q) < 0.0:
 					q = -q

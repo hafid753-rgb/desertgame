@@ -23,7 +23,11 @@ def _weight_at(g, order, pos, clip):
     return sum(w for i, w in zip(el['i'], el['w']) if i >= 0 and g['samples'][i]['clip'] == clip)
 
 
-names = sorted(set(re.findall(r'"BlendSpace": "obj:([^"]+)"', open(GRAPH).read())))
+# + the spaces the graph switches to at run time: SetJumpBlendSpaceLH / RH
+# (the long-jump evaluators' BecomeRelevant functions) set the huge-jump
+# spaces when UseHugeJumpAnim
+RUNTIME = ['CMC_Climb_HugeJump_LUD', 'CMC_Climb_HugeJump_RUD']
+names = sorted(set(re.findall(r'"BlendSpace": "obj:([^"]+)"', open(GRAPH).read())) | set(RUNTIME))
 out = {}
 for n in names:
     hits = glob.glob(ROOT + '/Content/**/' + n + '.uasset', recursive=True)

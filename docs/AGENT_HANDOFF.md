@@ -714,6 +714,43 @@ each stage.
      - `_start` showed the clip's first frame for one frame before a matched
        start time (clip_time 0); fixed. `AglsMan.clip_blend`: the blend
        into a scrubbed move (the mantle uses its montage's 0.25 s).
+     - **Jumps between holds = AGLS's JumpNextLedge (2026-12-20).** Was one
+       clip (the JUMPS entry whose root travel was nearest) scaled onto the
+       target. Now `AglsClimbing._jump_to` / `_jnl_mix` / `_tick_jnl` port
+       BP_DynamicClimbingComponent_v2.StartJumpNextLedge and the
+       DLC_V3_Climbing JumpNextLedge1/2 states:
+       - JumpDirection = (MapRangeClamped(rel Y, -40..40 cm), (rel Z,
+         -65..65)); for JumpType (the short leap) X =
+         MapRangeClamped(|rel Y|, 20..65 -> 0.3..1) x side. JumpLength =
+         JumpLengthNotRound x (0.75 at 0.5 or less). MovementDirection by
+         the sign of rel Y (random within 0.8 cm). PlayHugeJumps' 1-in-4 is
+         RandomInteger(4) == 1 (was 1 in 5). SmoothJumpDirection =
+         Vector2DInterpTo(.., JumpDirection, 12) every climbing tick; both
+         persist between jumps (`jump_dir`, `smooth_jdir`).
+       - Pose (AglsClipMix sources, every blend space at SmoothJumpDirection
+         and NormalizedAnimPlayTime, samples phase-locked): TwoWayBlend by
+         FreeHangBlendingAlpha (BlendingWithFreeHang 0/X/1-X/1 of
+         CMC_BlendingWithFreeHangCurve, flat to 0.4, cubic step to 1 at 0.6,
+         clamped 0.04..0.98) of A braced = short leap (Leap_Short_L/R) or
+         LayeredBoneBlend(TwoWay by JumpLength of Shimmy_Short_*UD and
+         Shimmy_Long_*UD / HugeJump_*UD, Stride_30Frames_NoCurves at 0 s
+         weight 0.2..0) and B free hang = the same over Short and
+         Long_FH, Stride_40Frames_FH 0.3..0. Curves blend with the bones,
+         the stride layers add none (UseBasePose / no curves).
+       - Capsule (ChooseInterpolationMethod b5 -> ExtractedTransformsInterpolation):
+         blended Extract_Root-Loc X/Y/Z x MapRangeClamped(t, 0..0.05);
+         forward by Y, right by X, up by Z in the start's frame; lerp to the
+         target over 0.85..1; rotation Ease(EaseInOut 2) over 0.2..0.6.
+       - Short leap hand IK only on the leap path: CMC-Hands_IK of the leap
+         samples x the PlayAnimWithIK state's 0.15 s CubicInOut blend-in
+         (the old code ran it on every jump clip with the curve).
+       - The end additive reads the blended CMC_SoundsFX and
+         SmoothJumpDirection. AglsClipMix leaves the Root bone alone (it is
+         the player's root motion track). Audit: `climbjump=old`.
+       - Data: blendspaces.json now also exports CMC_Climb_HugeJump_LUD/RUD
+         (set at run time by SetJumpBlendSpaceLH/RH). The state machine:
+         Conduit -> JumpNextLedge 0.1 s HermiteCubic in, 0.2 s out.
+       - Video: AGLS_climb_jumps_v4.mp4 (AGLS v1.7 footage 153-175 s left).
      - The probe's SLIDE metric over-counts (it keeps the first contact
        point across lock changes); judge turns by video.
      - The shooter test's scripted fight is flaky (died once, cleared twice

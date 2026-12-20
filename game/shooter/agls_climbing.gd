@@ -12,9 +12,11 @@ extends RefCounted
 ##           CheckFootIkValidC decides; the hands fitted to the ledge
 ##   shimmy: the move cycles along the ledge, the ledge found again every
 ##           frame (UpdateLedgePerFrameC); corners at its ends (CheckCanStartCornerC)
-##   jumps:  Space + direction to the next ledge (Shimmy_Long, Short_Leap_Move,
-##           Huge_Jump: the clip whose travel is nearest), Space + back with the
-##           camera turned away to a ledge behind (CheckCanJumpBackC, Leap_Back)
+##   jumps:  Space + direction to the next ledge (StartJumpNextLedge and the
+##           JumpNextLedge states: AGLS's jump blend spaces blended by jump
+##           direction, length and free hang, the capsule moved by the blended
+##           Extract_Root curves), Space + back with the camera turned away to
+##           a ledge behind (CheckCanJumpBackC, Leap_Back)
 ##   leave:  Space + forward with room on top climbs up (CheckAndTryStartMantle:
 ##           AGLS's mantle, MAM_Neutral_Mantle_2m), Left Alt lets go
 ##
@@ -34,6 +36,18 @@ const JUMPS := {false: ["CMC_Shimmy_Long_LH_L", "CMC_Shimmy_Long_LH_U", "CMC_Shi
 		"CMC_Climb_Huge_Jump_LH_LU", "CMC_Climb_Huge_Jump_RH_RU", "CMC_Climb_Huge_Jump_LH_LD", "CMC_Climb_Huge_Jump_RH_RD"],
 	true: ["CMC_Shimmy_Long_FH_LH_L", "CMC_Shimmy_Long_FH_LH_U", "CMC_Shimmy_Long_FH_LH_D", "CMC_Shimmy_Long_FH_LH_UL",
 		"CMC_Shimmy_Long_FH_LH_LD", "CMC_Shimmy_Long_FH_RH_UR", "CMC_Shimmy_Long_FH_RH_RD"]}
+## DLC_V3_Climbing JumpNextLedge1 / JumpNextLedge2 (the two states hold the
+## same graph; the state machine alternates them by JumpNextLedgeSwitch, so a
+## jump right after a jump enters a freshly initialized state). Index 0 the
+## left pose, 1 the right (BlendListByEnum on MovingDirection: NewEnumerator1
+## the right, every other value the left).
+const JNL_SHORT := ["CMC_Climb_Shimmy_Short_LUD", "CMC_Climb_Shimmy_Short_RUD"]
+const JNL_LONG := ["CMC_Climb_Shimmy_Long_LUD", "CMC_Climb_Shimmy_Long_RUD_V2"]
+const JNL_HUGE := ["CMC_Climb_HugeJump_LUD", "CMC_Climb_HugeJump_RUD"]   # SetJumpBlendSpaceLH / RH
+const JNL_LONG_FH := ["CMC_Climb_Shimmy_Long_FH_LUD", "CMC_Climb_Shimmy_Long_FH_RUD"]
+const JNL_LEAP := ["CMC_Climb_Leap_Short_L", "CMC_Climb_Leap_Short_R"]
+const JNL_STRIDE := "CMC_Climb_Stride_30Frames_NoCurves"
+const JNL_STRIDE_FH := "CMC_Climb_Stride_40Frames_FH"
 const CORNER := {"outer_L": "CMC_Climb_Corner_Outer_L2", "outer_R": "CMC_Climb_Corner_Outer_R",
 	"outer_L_FH": "CMC_Climb_Corner_Outer_L_FH", "outer_R_FH": "CMC_Climb_Corner_Outer_R_FH",
 	"inner_L": "CMC_Climb_Corner_Inner_L", "inner_R": "CMC_Climb_Corner_Inner_R"}
@@ -91,6 +105,13 @@ var _root_tracks := {}
 static var _warps := {}
 var warp_end_error := 0.0         # m, the warped root against the hang at the end (tests)
 var _axis := Vector2.ZERO         # the movement input this tick (x forward, y right)
+## BP_DynamicClimbingComponent_v2 JumpDirection (set by StartJumpNextLedge,
+## kept after the jump) and DLC_V3_Climbing SmoothJumpDirection
+## (DoWhenClimbing: Vector2DInterpTo towards JumpDirection, speed 12, every
+## update while climbing): the jump blend spaces' input.
+var jump_dir := Vector2.ZERO
+var smooth_jdir := Vector2.ZERO
+var _spaces := {}
 
 
 func _init(p_hero: CharacterBody3D, p_model: BoyModel) -> void:
@@ -347,6 +368,9 @@ func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate :
 
 func _tick_action(delta: float) -> void:
 	var a: Dictionary = action
+	if a.has("jnl"):
+		_tick_jnl(a, delta)
+		return
 	a["t"] = minf(float(a["t"]) + delta * float(a["rate"]), float(a["dur"]))
 	var t: float = a["t"]
 	var u := t / maxf(0.001, float(a["dur"]))
@@ -550,12 +574,50 @@ func _jump_to(l: Dictionary) -> void:
 		and absf(jdir.x) > 0.2 and not next_free \
 		and not (absf(jdir.x) < 0.5 and absf(absf(jdir.y) - 1.0) <= 0.4)
 	# PlayHugeJumps: far and level (distance over 148..152 cm, or over 140 cm
-	# one time in four) or far down to the side
+	# one time in four: RandomInteger(4) == 1) or far down to the side
 	var dist := to.origin.distance_to(hero.global_position) * 100.0
 	var huge: bool = (rel_z < -80.0 and absf(rel_y) > 110.0) or ((dist > randf_range(148.0, 152.0) \
-		or (dist > 140.0 and randi_range(0, 4) == 1)) and absf(jdir.x) > 0.75 and absf(jdir.y) < 0.35)
+		or (dist > 140.0 and randi() % 4 == 1)) and absf(jdir.x) > 0.75 and absf(jdir.y) < 0.35)
 	if huge:
 		short = false
+	# SequencePlayTime = ConstJumpNextLedgeTime x MapRangeClamped(JumpLength,
+	# 0.2, 1, 0.65, 1.15) x (short ? 0.9 : 1)
+	var seq := JUMP_NEXT_LEDGE_TIME * remap(clampf(jl, 0.2, 1.0), 0.2, 1.0, 0.65, 1.15) * (0.9 if short else 1.0)
+	if OS.get_cmdline_user_args().has("climbjump=old"):   # audit: the port before (one clip, travel-scaled)
+		_jump_to_old(l, to, want, jdir, short, huge, seq)
+		return
+	# the short leap's own JumpDirection: MapRangeClamped(|Y|, 20, 65, 0.3, 1)
+	# towards the side, the height as before
+	if short:
+		jdir.x = remap(clampf(absf(rel_y), 20.0, 65.0), 20.0, 65.0, 0.3, 1.0) * (1.0 if rel_y > 0.0 else -1.0)
+	# MovementDirection: NewEnumerator1 (the right) when the target is to the
+	# right, NewEnumerator2 when not; either at random within 0.8 cm of level
+	var side := 1 if rel_y > 0.0 else 0
+	if absf(rel_y) <= 0.8:
+		side = randi() % 2
+	# DLC_V3_Climbing PrapareToJumpNextLedge: JumpLength (x 0.75 at half the
+	# range or less), UseGrabTransitionAsJump = JumpType, UseHugeJumpAnim =
+	# (AnimsIndex == 1), BlendingWithFreeHang (0 braced to braced, 1 braced
+	# to free hang, 2 free hang to braced, 3 free hang to free hang)
+	var fh_mode := (3 if next_free else 2) if free_hang else (1 if next_free else 0)
+	jump_dir = jdir
+	var j := {"side": side, "length": jl * (1.0 if jl > 0.5 else 0.75), "short": short, "huge": huge, "fh_mode": fh_mode}
+	# the move is named after the sample that weighs most at the jump's own
+	# direction (the tests, the logs); the clip player holds it under the mix
+	var rep := _jnl_dominant(j, jdir)
+	_start(rep, to, "HANG", l, 1.0)
+	action["clip_len"] = action["dur"]
+	action["dur"] = seq
+	action["jnl"] = j
+	action["hand"] = side
+	action["jump"] = "next"
+	action["jdir"] = jdir
+	if OS.get_cmdline_user_args().has("climblog"):
+		print("CLIMBLOG jump next: rel (%.0f, %.0f) cm, JumpDirection %s, JumpLength %.2f, short %s, huge %s, free %d, %.2f s" % [rel_y, rel_z, jdir, float(j["length"]), short, huge, fh_mode, seq])
+	_tick_jnl(action, 0.0)
+
+
+func _jump_to_old(l: Dictionary, to: Transform3D, want: Vector3, jdir: Vector2, short: bool, huge: bool, seq: float) -> void:
 	var pool: Array = []
 	for c in JUMPS[free_hang]:
 		var is_short: bool = "Short_Leap" in c
@@ -574,14 +636,201 @@ func _jump_to(l: Dictionary) -> void:
 		if d < best_d:
 			best_d = d
 			best = c
-	# SequencePlayTime = ConstJumpNextLedgeTime x MapRangeClamped(JumpLength,
-	# 0.2, 1, 0.65, 1.15) x (short ? 0.9 : 1)
-	var seq := JUMP_NEXT_LEDGE_TIME * remap(clampf(jl, 0.2, 1.0), 0.2, 1.0, 0.65, 1.15) * (0.9 if short else 1.0)
 	_start(best, to, "HANG", l, _rate_for(best, seq))
-	# MovingDirection: the reaching hand is the one on the jump's side
 	action["hand"] = 0 if want.x < 0.0 else 1
 	action["jump"] = "next"
 	action["jdir"] = jdir
+
+
+func _space(n: String) -> AglsBlendSpace:
+	if not _spaces.has(n):
+		_spaces[n] = AglsBlendSpace.load_space(n)
+	return _spaces[n]
+
+
+## A blend space evaluator's samples (UE: samples without sync markers run
+## phase-locked, each at the normalized time of its own length), appended to
+## `out` as [clip, time (s), pose weight, curve weight, group]: the sample's
+## weight at p times the weights the graph above it gives the pose and its
+## curves.
+func _bs_into(out: Array, bs_name: String, p: Vector2, nt: float, pose_w: float, curve_w: float, group: String) -> void:
+	if pose_w <= 1e-5 and curve_w <= 1e-5:
+		return
+	var bs := _space(bs_name)
+	if bs == null:
+		push_warning("AGLS blend space missing: " + bs_name)
+		return
+	for sw in bs.weights(p.x, p.y):
+		var s: Dictionary = bs.samples[int(sw[0])]
+		var clip := LIB + String(s["clip"])
+		var a := model.anim.get_animation(clip)
+		if a == null:
+			continue
+		out.append([clip, nt * a.length, pose_w * float(sw[1]), curve_w * float(sw[1]), group])
+
+
+## DLC_V3_Climbing JumpNextLedge1 / 2, every blend space at (SmoothJumpDirection,
+## NormalizedAnimPlayTime):
+##   TwoWayBlend, alpha FreeHangBlendingAlpha:
+##     A (braced): BlendListByBool UseGrabTransitionAsJump
+##       true:  GrabAnimTransitionForShortDistance, CMC_Climb_Leap_Short_L / _R
+##              (the reaching hand's IK: CMC_HandsIK_Global, alpha curve
+##              CMC-Hands_IK; the state with it blends in over 0.15 s)
+##       false: LayeredBoneBlend (from root, local space, the base's curves)
+##              base TwoWayBlend (alpha JumpLength) Shimmy_Short_LUD / _RUD and
+##              Shimmy_Long_LUD / _RUD_V2 (HugeJump_LUD / _RUD with
+##              UseHugeJumpAnim), layer CMC_Climb_Stride_30Frames_NoCurves at
+##              0 s, weight MapRange(JumpLength, 0..1 -> 0.2..0)
+##     B (free hang): the same over Shimmy_Short_* and Shimmy_Long_FH_*, layer
+##       CMC_Climb_Stride_40Frames_FH at 0 s, MapRange(.. -> 0.3..0) (no curves)
+##   (ModifyCurve FootLock_L / _R and Weight_Gait: curves the port has no use for)
+func _jnl_mix(j: Dictionary, p: Vector2, nt: float) -> Array:
+	var side := int(j["side"])
+	var jl: float = j["length"]
+	var fh := _free_hang_alpha(int(j["fh_mode"]), nt)
+	var out := []
+	if j["short"]:
+		_bs_into(out, JNL_LEAP[side], p, nt, 1.0 - fh, 1.0 - fh, "leap")
+	else:
+		var ws := remap(jl, 0.0, 1.0, 0.2, 0.0)
+		_bs_into(out, JNL_SHORT[side], p, nt, (1.0 - fh) * (1.0 - ws) * (1.0 - jl), (1.0 - fh) * (1.0 - jl), "short")
+		_bs_into(out, (JNL_HUGE if j["huge"] else JNL_LONG)[side], p, nt, (1.0 - fh) * (1.0 - ws) * jl, (1.0 - fh) * jl, "long")
+		if (1.0 - fh) * ws > 1e-5:
+			out.append([LIB + JNL_STRIDE, 0.0, (1.0 - fh) * ws, 0.0, "stride"])
+	var wf := remap(jl, 0.0, 1.0, 0.3, 0.0)
+	_bs_into(out, JNL_SHORT[side], p, nt, fh * (1.0 - wf) * (1.0 - jl), fh * (1.0 - jl), "fh_short")
+	_bs_into(out, JNL_LONG_FH[side], p, nt, fh * (1.0 - wf) * jl, fh * jl, "fh_long")
+	if fh * wf > 1e-5:
+		out.append([LIB + JNL_STRIDE_FH, 0.0, fh * wf, 0.0, "stride"])
+	return out
+
+
+## The sample clip weighing most in the jump at direction p (mid-jump).
+func _jnl_dominant(j: Dictionary, p: Vector2) -> String:
+	var best := ""
+	var best_w := -1.0
+	for s in _jnl_mix(j, p, 0.5):
+		if s[4] != "stride" and float(s[2]) > best_w:
+			best_w = float(s[2])
+			best = String(s[0]).get_file()
+	return best
+
+
+## FreeHangBlendingAlpha: by BlendingWithFreeHang 0, X, 1 - X or 1, X being
+## CMC_BlendingWithFreeHangCurve at the normalized time (0 up to 0.4, a cubic
+## step with flat tangents to 1 at 0.6, 1 after), clamped 0.04..0.98.
+static func _free_hang_alpha(mode: int, nt: float) -> float:
+	var x := smoothstep(0.4, 0.6, nt)
+	var v := 0.0
+	match mode:
+		1:
+			v = x
+		2:
+			v = 1.0 - x
+		3:
+			v = 1.0
+	return clampf(v, 0.04, 0.98)
+
+
+## A curve of a mix (UE blends a pose's curves with its bones: a source
+## without the curve adds nothing); NAN when no source in it has the curve
+## (UAnimInstance::GetCurveValue finds none). `group` limits it to one part.
+static func _mix_curve(mix: Array, n: String, group := "") -> float:
+	var v := 0.0
+	var found := false
+	for s in mix:
+		if float(s[3]) <= 1e-5 or (group != "" and s[4] != group):
+			continue
+		var cv := AglsLibrary.curves(s[0])
+		if not cv.has(n):
+			continue
+		found = true
+		v += float(s[3]) * AglsLibrary.curve_at(s[0], n, float(s[1]) * 30.0)
+	return v if found else NAN
+
+
+## FMath::InterpEaseInOut(0, 1, a, exp) (UE Ease EaseInOut; EAlphaBlendOption
+## CubicInOut with exp 3).
+static func _ease_in_out(a: float, e: float) -> float:
+	a = clampf(a, 0.0, 1.0)
+	return 0.5 * pow(2.0 * a, e) if a < 0.5 else 1.0 - 0.5 * pow(2.0 * (1.0 - a), e)
+
+
+## UKismetMathLibrary::Vector2DInterpTo.
+static func _v2_interp_to(cur: Vector2, target: Vector2, dt: float, speed: float) -> Vector2:
+	if speed <= 0.0:
+		return target
+	var d := target - cur
+	if d.length_squared() < 1e-4:
+		return target
+	return cur + d * clampf(dt * speed, 0.0, 1.0)
+
+
+## A JumpNextLedge action's frame. BP_DynamicClimbingComponent_v2 runs the
+## move on AnimNormalizedFrameTime (the timer over SequencePlayTime) and moves
+## the capsule in ChooseInterpolationMethod, JumpNextLedge branch: the pose's
+## Extract_Root-Loc_X / _Y / _Z curves (all three, or the time itself when the
+## pose has none of them) x MapRangeClamped(time, 0, 0.05 -> 0, 1) into
+## Functions_Library_01 ExtractedTransformsInterpolation(start, target): in
+## the start's frame forward follows the Y curve, right the X curve, up the Z
+## curve; then lerped onto the target by MapRangeClamped(time, 0.85, 1); the
+## rotation RLerp by Ease(MapRangeClamped(time, 0.2, 0.6), EaseInOut, exp 2).
+## A step of a metre or more from the capsule is not taken.
+func _tick_jnl(a: Dictionary, delta: float) -> void:
+	var j: Dictionary = a["jnl"]
+	a["t"] = minf(float(a["t"]) + delta, float(a["dur"]))
+	var t: float = a["t"]
+	var nt := clampf(t / maxf(0.001, float(a["dur"])), 0.0, 1.0)
+	var mix := _jnl_mix(j, smooth_jdir, nt)
+	a["mix"] = mix
+	var c := Vector3(_mix_curve(mix, "Extract_Root-Loc_X"), _mix_curve(mix, "Extract_Root-Loc_Y"), _mix_curve(mix, "Extract_Root-Loc_Z"))
+	if is_nan(c.x) or is_nan(c.y) or is_nan(c.z):
+		c = Vector3(nt, nt, nt)
+	c *= clampf(nt / 0.05, 0.0, 1.0)
+	var from: Transform3D = a["from"]
+	var to: Transform3D = a["to"]
+	var d := from.basis.inverse() * (to.origin - from.origin)   # x right, y up, z back
+	var p := from.origin + from.basis * Vector3(d.x * c.x, d.y * c.z, d.z * c.y)
+	p = p.lerp(to.origin, clampf((nt - 0.85) / 0.15, 0.0, 1.0))
+	var rot := _ease_in_out((nt - 0.2) / 0.4, 2.0)
+	if p.distance_to(hero.global_position) < 1.0:
+		hero.global_transform = Transform3D(from.basis.slerp(to.basis, rot).orthonormalized(), p)
+	model.clip_override = a["clip"]
+	model.clip_time = nt * float(a.get("clip_len", 0.0))
+	_check_end_additive()
+	_idle_layer(false, delta)
+	var cm = model.get("clip_mix")
+	if cm:
+		var src := []
+		for s in mix:
+			if float(s[2]) > 1e-4:
+				src.append([model.anim.get_animation(s[0]), s[1], s[2]])
+		cm.sources = src
+	# the short leap's hand IK: the rig's alpha is the leap pose's CMC-Hands_IK,
+	# its state (PlayAnimWithIK) blending in from PlayAnimWithoutIK over 0.15 s
+	# CubicInOut once the latter has weight (at once), all under the braced
+	# side's weight
+	var hik: AglsHandsIK = model.get("hands_ik")
+	if hik:
+		var ik := 0.0
+		if j["short"]:
+			var hc := _mix_curve(mix, "CMC-Hands_IK", "leap")
+			ik = maxf(hc, 0.0) * _ease_in_out(t / 0.15, 3.0) if not is_nan(hc) else 0.0
+		hik.alpha = ik
+		hik.target_ledge = a["ledge"]
+		hik.hand = int(j["side"])
+	if OS.get_cmdline_user_args().has("climblog") and Engine.get_physics_frames() % 6 == 0:
+		print("CLIMBLOG jnl t %.2f nt %.2f smooth %s curves %s pos %s" % [t, nt, smooth_jdir, c, hero.global_position])
+	if t >= float(a["dur"]) - 0.0001:
+		if hik:
+			hik.alpha = 0.0
+		hero.global_transform = to
+		model.clip_time = -1.0
+		ledge = a["ledge"]
+		free_hang = a["free"]
+		state = "HANG"
+		_hang_t = 0.0
+		action = {}
 
 
 ## BP_DynamicClimbingComponent_v2.CheckAndTryStartMantle (Space with the
@@ -722,6 +971,8 @@ func _climb_up_old() -> bool:
 ## cam_fwd for the jump-back check (the camera turned away from the wall).
 func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3) -> void:
 	_axis = axis
+	if state != "":
+		smooth_jdir = _v2_interp_to(smooth_jdir, jump_dir, delta, 12.0)
 	if state == "ACTION":
 		_tick_action(delta)
 		return
@@ -857,13 +1108,14 @@ func _check_end_additive() -> void:
 	if _end_add_done:
 		return
 	var clip: String = action["clip"]
-	var fx := AglsLibrary.curve_at(clip, "CMC_SoundsFX", float(action["t"]) * 30.0)
-	if fx >= -0.8:
+	# the pose's curve (the jump's blend of clips, else the clip's)
+	var fx := _mix_curve(action["mix"], "CMC_SoundsFX") if action.has("mix") else AglsLibrary.curve_at(clip, "CMC_SoundsFX", float(action["t"]) * 30.0)
+	if is_nan(fx) or fx >= -0.8:
 		return
 	_end_add_done = true
 	var key := "D"
 	if action["jump"] == "next":
-		var jd: Vector2 = action.get("jdir", Vector2.ZERO)
+		var jd: Vector2 = smooth_jdir if action.has("jnl") else action.get("jdir", Vector2.ZERO)
 		if not (absf(jd.x) < 0.2 and jd.y < -0.4):
 			key = "R" if int(action.get("hand", 1)) == 1 else "L"
 	var a := model.anim.get_animation(LIB + String(END_ADD[key][0]))
