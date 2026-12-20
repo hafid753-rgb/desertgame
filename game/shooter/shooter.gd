@@ -24,6 +24,7 @@ var ready_for_play := false
 var realistic := true
 var climb_wall_top := 0.0
 var climb_tower_top := 0.0
+var ledge_wall_base := 0.0
 var ground_mat: Material
 @export var map := "ksar"
 ## the owner's scene flag (game/shooter/tevragh_zeina.tscn): map = "zeina"
@@ -320,6 +321,40 @@ func _build_climb() -> void:
 	# the stone ledge: a flat lintel stone along the north face
 	world._box("masonry", Vector3(tp.x, tg + t[4] - 0.05, tp.z - t[2] * 0.5 - 0.12), Vector3(t[2] - 0.3, 0.1, 0.24), 0.0, Color.WHITE, "rock")
 	climb_tower_top = tg + t[3]
+	_build_ledge_wall()
+
+
+## A copy of the climbing wall in AGLS's demo map (owner's request
+## 2026-12-19, for like-for-like comparison with the AGLS v1.7 video at
+## 2:32-2:55): a tall flat wall covered in small rectangular holds sticking
+## out of its face, climbed from the ground to the top. Holds: [x along the
+## wall (m, from its centre), height above the ground (m), width (m)].
+const LEDGE_WALL := [34.0, -46.0, 10.0, 8.0, 1.2]       # dx, dz, length, height, thickness
+const LEDGE_HOLDS := [
+	# the route (the climber faces -z, so his right is +x): up, across to his
+	# right, up the right-hand holds to the top
+	[-0.6, 2.0, 1.2], [-0.6, 3.0, 0.8], [1, 3.1, 0.8], [1, 4.0, 1.0],
+	[1.1, 5.0, 0.9], [0.9, 5.9, 1.0], [1, 6.8, 1.0],
+	# the rest of the face
+	[3.2, 1.9, 1.0], [-3, 2.2, 0.9], [3.6, 3.0, 0.7], [-2.4, 3.2, 0.8],
+	[-1.6, 4.1, 0.9], [3.4, 4.2, 0.8], [-3.6, 4.0, 0.7], [-0.9, 5.2, 0.8],
+	[3.3, 5.1, 0.9], [-2.8, 5.0, 1.0], [-1.4, 6.1, 1.1], [3, 6.2, 0.8],
+	[-3.4, 6.0, 0.7], [-0.6, 7.1, 0.9], [3.4, 7.0, 0.9], [-2.6, 7.1, 0.8],
+]
+
+
+func _build_ledge_wall() -> void:
+	var c := ksar_center
+	var w := LEDGE_WALL
+	var wp := Vector3(c.x + w[0], 0.0, c.z + w[1])
+	var g := minf(terrain.height(wp.x - w[2] * 0.5, wp.z), terrain.height(wp.x + w[2] * 0.5, wp.z))
+	ledge_wall_base = g
+	world._box("mud", Vector3(wp.x, g + (w[3] - 0.4) * 0.5, wp.z), Vector3(w[2], w[3] + 0.4, w[4]), 0.0, Color(0.78, 0.42, 0.3), "rock", g - 0.4)
+	var face := wp.z + float(w[4]) * 0.5   # the south face, in the sun as the demo wall is lit
+	for hd in LEDGE_HOLDS:
+		# 20 cm proud of the face, 25 cm tall (as the demo wall's grey blocks): a
+		# flat top the hands hold
+		world._box("masonry", Vector3(wp.x + float(hd[0]), g + float(hd[1]) - 0.125, face + 0.1), Vector3(float(hd[2]), 0.25, 0.2), 0.0, Color(0.35, 0.36, 0.4), "rock")
 
 
 ## JourneyTerrain.build, limited to the arena: 1 m chunks near the ksar,

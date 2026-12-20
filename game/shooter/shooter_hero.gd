@@ -297,6 +297,7 @@ const AIM_TURNS := {
 	"crawl": [[70.0, "045"], [180.0, "090"]],
 }
 var _aim_turn := {}
+static var _AIMTURN_LOG := OS.get_cmdline_user_args().has("aimturnlog")
 
 
 func _try_aim_turn(dir: Vector3, cam_yaw: float, mesh_yaw: float) -> bool:
@@ -721,6 +722,8 @@ func _move(delta: float) -> void:
 		_face_yaw = movement.update_rotation(delta, _face_yaw, velocity, dir, cam_yaw,
 				Vector2(velocity.x, velocity.z).length() > 0.01, mesh_yaw)
 	rotation.y = _face_yaw
+	if _AIMTURN_LOG and movement.rotation_mode == AglsMovement.Mode.AIMING and dir.length() < 0.01:
+		print("AIMTURN cam %.1f face %.1f mesh %.1f montage %s ra %.2f" % [rad_to_deg(cam_yaw), rad_to_deg(_face_yaw), rad_to_deg(mesh_yaw), core.montage.get("clip", "") if core and not core.montage.is_empty() else "-", am.stack.curve("rotationamount") if am and am.stack and am.stack.active else 0.0])
 	_stance_tick(delta)
 	_crouch = move_toward(_crouch, 1.0 if crouched else 0.0, delta * 3.0)
 	_peek = move_toward(_peek, 0.0, delta * 3.0)

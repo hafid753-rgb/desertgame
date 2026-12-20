@@ -19,6 +19,8 @@ var _shoulder_s := 1.0
 var _shake := 0.0
 var _pivot_s := Vector3.INF
 var exclude: Array[RID] = []
+## Extra pull-back (m) for review reels (tools/climb_reel.gd); 0 in play.
+var extra_dist := 0.0
 
 const DIST := 3.4
 const DIST_AIM := 1.55
@@ -68,7 +70,7 @@ func _process(delta: float) -> void:
 	# a soft follow (no jitter from the foot planting), tighter when aiming
 	_pivot_s = _pivot_s.lerp(pivot, 1.0 - exp(-lerpf(14.0, 30.0, aim_amount) * delta))
 	var side := lerpf(SIDE, SIDE_AIM, aim_amount) * _shoulder_s
-	var dist := lerpf(DIST, DIST_AIM, aim_amount)
+	var dist := lerpf(DIST, DIST_AIM, aim_amount) + extra_dist
 	var shoulder_pt := _pivot_s + b.x * side
 	var want := shoulder_pt + b.z * dist
 	var space := get_world_3d().direct_space_state

@@ -106,6 +106,9 @@ func _shot(dx: float, dz: float, yaw: float, cam_turn := 0.55) -> void:
 
 
 func _run() -> void:
+	if OS.get_cmdline_user_args().has("only=wall"):
+		await _ledge_wall()
+		return
 	var w: Array = s.CLIMB_WALL
 	var t: Array = s.CLIMB_TOWER
 	var face_z: float = w[1] - w[4] * 0.5
@@ -141,6 +144,7 @@ func _run() -> void:
 	await _secs(0.5)
 	await _press("jump")
 	await _wait(func(): return h.state == "MOVE")
+	print("WALL top %s %s y %.2f" % [h.state, h.climbing.last, h.global_position.y - s.ledge_wall_base])
 	h.ctl["move"] = Vector2.ZERO
 	await _secs(1.0)
 	if OS.get_cmdline_user_args().has("only=climb"):   # the climbing shots only
@@ -175,3 +179,51 @@ func _run() -> void:
 	h.ctl["fire"] = false
 	h.ctl["aim"] = false
 	await _secs(0.4)
+
+
+## user arg "only=wall": the copy of AGLS's demo climbing wall, filmed as the
+## AGLS v1.7 video films it (behind him, above, looking down at the wall):
+## walk up, grab the first hold, climb hold to hold up the wall with one
+## move across, and over the top.
+func _ledge_wall() -> void:
+	var w: Array = s.LEDGE_WALL
+	var face_z: float = w[1] + w[4] * 0.5
+	await _shot(w[0] - 0.6, face_z + 3.0, 0.0)
+	s.cam.yaw = 0.0
+	s.cam.pitch = -0.45
+	s.cam.extra_dist = 1.6
+	await _secs(0.4)
+	await _run_to_wall(0.9)
+	h.ctl["move"] = Vector2.ZERO
+	await _press("jump")
+	await _wait(func(): return h.climbing.state == "HANG")
+	print("WALL grab %s %s y %.2f" % [h.climbing.state, h.climbing.last, h.global_position.y - s.ledge_wall_base])
+	await _secs(0.6)
+	# up, across to the right, up four holds and onto the top edge, then over
+	for mv in [Vector2(0, 1), Vector2(1, 0), Vector2(0, 1), Vector2(0, 1), Vector2(0, 1), Vector2(0, 1), Vector2(0, 1)]:
+		h.ctl["move"] = mv
+		await _press("jump")
+		await _wait(func(): return h.climbing.state == "ACTION", 1.0)
+		await _wait(func(): return h.climbing.state == "HANG")
+		print("WALL move %s -> %s %s y %.2f x %.2f z %.2f" % [mv, h.climbing.state, h.climbing.last, h.global_position.y - s.ledge_wall_base, h.global_position.x - s.ksar_center.x - float(s.LEDGE_WALL[0]), h.global_position.z - s.ksar_center.z])
+		h.ctl["move"] = Vector2.ZERO
+		s.cam.yaw = 0.0
+		await _secs(0.5)
+	if OS.get_cmdline_user_args().has("walldbg"):
+		var L = h.climbing.ledges
+		var f: Array = L.finding_origin()
+		for k in 9:
+			var d := 0.5 + 0.15 * k
+			var p: Vector3 = f[0] + Vector3.UP * d - (f[1] as Vector3) * 0.1
+			var sph: bool = L.tr.sphere(p, p + f[1] * 0.6, 0.18)["hit"]
+			var r: Dictionary = L.find_line(p, f[1], 0.0, 0.6, false)
+			var l: Dictionary = L.find_line(p, f[1], 0.0, 0.6, true)
+			var v1: bool = L.valid_p1(l, r, 0.25) if r["valid"] and l["valid"] else false
+			var v2: bool = L.valid_p2(l, r) if r["valid"] and l["valid"] else false
+			print("WALLDBG d %.2f y %.2f sphere %s r %s l %s p1 %s p2 %s" % [d, p.y - s.ledge_wall_base, sph, r["valid"], l["valid"], v1, v2])
+	h.ctl["move"] = Vector2(0, 1)
+	await _press("jump")
+	await _wait(func(): return h.state == "MOVE")
+	print("WALL top %s %s y %.2f" % [h.state, h.climbing.last, h.global_position.y - s.ledge_wall_base])
+	h.ctl["move"] = Vector2.ZERO
+	await _secs(1.0)
