@@ -141,7 +141,8 @@ func _ready() -> void:
 	await _frames(4)
 	hero.ctl["move"] = Vector2(0, 1)
 	await _press("jump")
-	_check("Space + W climbs up", hero.climbing.last.begins_with("CMC_Climb_To_Standing"), hero.climbing.last)
+	# AGLS: CheckAndTryStartMantle -> MantleStart (a hang is a HighMantle: the 2 m mantle montage)
+	_check("Space + W climbs up (AGLS mantle)", hero.climbing.last.ends_with("MM_Neutral_Mantle_2m"), hero.climbing.last)
 	ok = await _until(func(): return hero.state == "MOVE", 150)
 	_check("stands on the top", ok and absf(hero.global_position.y - 3.0) < 0.1, str(hero.global_position))
 	hero.ctl["move"] = Vector2.ZERO

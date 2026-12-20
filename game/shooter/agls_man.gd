@@ -327,7 +327,7 @@ func animate(delta: float, info: Dictionary) -> void:
 	var speed := Vector2(vel.x, vel.z).length()
 	if clip_override != "":
 		if clip_time >= 0.0:
-			_scrub(clip_override, clip_time, 0.1)
+			_scrub(clip_override, clip_time, clip_blend)
 		else:
 			_play(clip_override, 0.2, clip_speed_scale)
 	elif state == "AIR":
@@ -483,6 +483,9 @@ func _matched(delta: float, info: Dictionary) -> void:
 ## The blend time of the next switch back to motion matching (a montage's
 ## blend-out sets it, e.g. the rolls' BP_NotifyState_MontageBlendOut 0.25 s).
 var next_blend := 0.18
+## The blend time into the next scrubbed clip_override (the climbing moves;
+## a montage's BlendIn when it is one, e.g. the climb up's 0.25 s).
+var clip_blend := 0.1
 
 
 ## Grounded locomotion by the AGLS rewrite (spec phase 4): AglsAnimCore runs

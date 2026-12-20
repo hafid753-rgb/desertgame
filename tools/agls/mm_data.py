@@ -129,16 +129,33 @@ def export_chooser():
 # ---------------------------------------------------------------- schemas
 
 FLAG = {1: 'vel', 2: 'pos', 4: 'veldir', 8: 'facing', 16: 'velxy', 32: 'posxy', 64: 'veldirxy', 128: 'facingxy'}
+STRIP_DIMS = {'None': 3, 'StripZ': 2, 'StripXY': 1}
+# AGLS Blueprint feature channels (Data/PoseSearch/PSC_*): Position / Heading
+# channels that implement BP_GetWorldPosition / BP_GetWorldRotation, so UE
+# sets bUseBlueprintQueryOverride and builds their query from it. All three
+# return the anim instance's InteractionTransform (TraversalInteractionInterface
+# BPI_Get_InteractionTransform): its location, or its rotation. The database
+# side is the plain channel on their bone ('attach').
+BP_POSITION = ('PSC_Traversal_Pos_C', 'PSC_PredictableJumpPosition_C')
+BP_HEADING = ('PSC_Traversal_Head_C',)
 
 
 def export_schema(name):
     raw = decode(PSDIR + name + '.uasset')
     sub = []                      # sub-channels: {kind, ..., dims, weight, norm}
+    pre = 'NormalizeWithCommonSchema'
 
     def add(**kw):
         sub.append(kw)
     for ename, (cls, d) in raw.items():
-        if cls == 'PoseSearchFeatureChannel_Trajectory':
+        query = ''
+        if cls in BP_POSITION:
+            cls, query = 'PoseSearchFeatureChannel_Position', 'interaction'
+        elif cls in BP_HEADING:
+            cls, query = 'PoseSearchFeatureChannel_Heading', 'interaction'
+        if cls == 'PoseSearchSchema':
+            pre = str(d.get('DataPreprocessor', 'EPoseSearchDataPreprocessor::NormalizeWithCommonSchema')).split('::')[-1]
+        elif cls == 'PoseSearchFeatureChannel_Trajectory':
             cw = d.get('Weight', 1.0)
             for k, s in enumerate(d.get('Samples') or []):
                 fl = s.get('Flags', 0); t = s.get('Offset', 0.0); w = cw * s.get('Weight', 1.0)
@@ -150,8 +167,10 @@ def export_schema(name):
         elif cls == 'PoseSearchFeatureChannel_Position':
             bone = d['Bone']['BoneName'] if isinstance(d.get('Bone'), dict) else d.get('Bone')
             org = (d.get('OriginBone') or {}).get('BoneName', 'root')
+            # UE GetChannelCardinality: the stripped components are not stored
+            st = str(d.get('ComponentStripping', 'None')).split('::')[-1]
             add(kind='bone_pos', bone=bone.lower(), origin=org.lower(), t=d.get('SampleTimeOffset', 0.0),
-                strip=str(d.get('ComponentStripping', 'None')).split('::')[-1], dims=3,
+                strip=st, dims=STRIP_DIMS[st], query=query,
                 weight=d.get('Weight', 1.0), norm=d.get('NormalizationGroup') or 'pos_' + ename,
                 group=d.get('NormalizationGroup') or None)
         elif cls == 'PoseSearchFeatureChannel_Velocity':
@@ -165,7 +184,8 @@ def export_schema(name):
             bone = d['Bone']['BoneName'] if isinstance(d.get('Bone'), dict) else d.get('Bone')
             st = str(d.get('ComponentStripping', 'None')).split('::')[-1]
             add(kind='heading', bone=bone.lower(), axis=str(d.get('HeadingAxis', 'X')).split('::')[-1],
-                strip=st, dims=2 if st == 'StripZ' else 3, weight=d.get('Weight', 1.0), norm='heading_' + ename)
+                strip=st, dims=2 if st == 'StripZ' else 3, weight=d.get('Weight', 1.0), norm='heading_' + ename,
+                query=query)
         elif cls == 'PoseSearchFeatureChannel_Pose':
             for k, sb in enumerate(d.get('SampledBones') or []):
                 bone = sb['Reference']['BoneName'].lower(); fl = sb.get('Flags', 2); w = sb.get('Weight', 1.0)
@@ -183,7 +203,7 @@ def export_schema(name):
     off = 0
     for s in sub:
         s['offset'] = off; off += s['dims']
-    return {'subchannels': sub, 'dims': off, 'sample_rate': FPS}
+    return {'subchannels': sub, 'dims': off, 'sample_rate': FPS, 'preprocessor': pre}
 
 
 # ---------------------------------------------------------------- databases
@@ -194,6 +214,18 @@ def all_files():
         for p in glob.glob(CA + '/**/*.uasset', recursive=True):
             _ALL.setdefault(os.path.basename(p)[:-7], p)
     return _ALL
+
+
+_IS_MONTAGE = {}
+def is_montage(nm):
+    if nm not in _IS_MONTAGE:
+        p = all_files().get(nm)
+        if p:
+            pk = Package(p)
+            _IS_MONTAGE[nm] = any(pk.class_name(e) == 'AnimMontage' for e in pk.exports)
+        else:
+            _IS_MONTAGE[nm] = False
+    return _IS_MONTAGE[nm]
 
 
 def find_dbs():
@@ -216,9 +248,10 @@ def export_db(path):
             if isinstance(nm, str) and nm.startswith('MMAM_'):
                 MONTAGES.setdefault(nm, None)
                 nm = 'MM_' + nm[len('MMAM_'):]
-            elif isinstance(nm, str) and '_MA_' in nm:
-                # traversal montages (MM_MA_*, PSD_ClimbLedgeAction): searched
-                # as the sequence their one segment plays
+            elif isinstance(nm, str) and is_montage(nm):
+                # other montages (MM_MA_* in PSD_ClimbLedgeAction, MAM_* in
+                # PSD_TraversalAction, *_Montage_* in PSD_MantleAction):
+                # searched as the sequence their one segment plays
                 MONTAGES.setdefault(nm, None)
                 nm = montage_info(all_files()[nm])['sequence']
             # a PoseSearchBranchIn notify adds its own entry (BranchInId) next
@@ -348,7 +381,9 @@ class Clip:
                 t = t0 + sc['t']
                 pb, _ = self._bone_at(sc['bone'], t)
                 po = self._bone_at(sc['origin'], t)[0] if sc['origin'] != 'root' else self._at(self.pos, t)
-                out[o:o + 3] = to_body(loc(pb - po))
+                v = to_body(loc(pb - po))
+                st = sc.get('strip', 'None')
+                out[o:o + sc['dims']] = [v[0], v[2]] if st == 'StripZ' else ([v[1]] if st == 'StripXY' else v)
             elif k == 'bone_vel':
                 t = t0 + sc['t']
 
@@ -401,7 +436,7 @@ def is_loop(name):
 
 # ---------------------------------------------------------------- main
 
-EXTRA_DBS = ['PSD_Dense_Rolls', 'PSD_ClimbLedgeAction']
+EXTRA_DBS = ['PSD_Dense_Rolls', 'PSD_ClimbLedgeAction', 'PSD_TraversalAction']
 EXTRA_MONTAGES = ['MMAM_Neutral_Stand_Turn_%s' % a for a in ('045_L', '090_L', '135_L', '045_R', '090_R', '135_R')] \
     + ['MMAM_Neutral_Crouch_Turn_%s' % a for a in ('045_L', '090_L', '045_R', '090_R')] \
     + ['MMAM_Crawling_TurnInPlace_%s' % a for a in ('045_L', '090_L', '045_R', '090_R')]
@@ -418,8 +453,13 @@ def montage_info(path):
         if cls == 'AnimMontage':
             seg = d['SlotAnimTracks'][0]['AnimTrack']['AnimSegments'][0]
             out['sequence'] = strip(seg['AnimReference'])
-            out['length'] = float(seg['CachedPlayLength'])
+            out['length'] = float(seg.get('CachedPlayLength') or
+                                  (float(seg.get('AnimEndTime', 0.0)) - float(seg.get('AnimStartTime', 0.0))))
             out['slot'] = d['SlotAnimTracks'][0]['SlotName']
+            # FAlphaBlend defaults: 0.25 s, Linear
+            for key, field in (('blend_in', 'BlendIn'), ('blend_out', 'BlendOut')):
+                b = d.get(field) or {}
+                out[key] = [float(b.get('BlendTime', 0.25)), str(b.get('BlendOption', 'Linear')).split('::')[-1]]
             for n in d.get('Notifies', []):
                 cls_n = strip(str(n.get('NotifyStateClass') or n.get('Notify') or ''))
                 end = float(n.get('EndLink', {}).get('LinkValue', 0.0))
@@ -428,6 +468,12 @@ def montage_info(path):
     for name, (cls, d) in raw.items():
         if cls == 'BP_NotifyState_MontageBlendOut_C':
             out['blend_out_time'] = float(d.get('BlendOutTime', 0.25))
+            # E_TraversalBlendOutCondition: Force Blend Out, With Movement
+            # Input, If Falling, With Not Movement Input, With Acceleration,
+            # With Input Axis (NewEnumerator0..5)
+            out['blend_out_condition'] = int(str(d.get('BlendOutCondition', 'NewEnumerator0')).split('NewEnumerator')[-1] or 0)
+        if cls == 'AnimNotifyState_PoseSearchBranchIn':
+            out['branch_db'] = strip(d.get('Database'))
         if cls.startswith('RootMotionModifier'):
             out['warp'] = {'modifier': cls, 'target': d.get('WarpTargetName'),
                 'translation': d.get('bWarpTranslation', True), 'rotation': d.get('bWarpRotation', True)}
@@ -438,9 +484,11 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     ch = export_chooser()
     json.dump(ch, open(OUT + '/chooser.json', 'w'), indent=1)
-    # + databases searched outside the locomotion chooser: the roll montages'
-    # branch-in (AnimNotifyState_PoseSearchBranchIn -> PSD_Dense_Rolls,
-    # TryPlayRollMontage's MotionMatch)
+    # + databases searched outside the locomotion chooser, through a
+    # montage's branch-in (AnimNotifyState_PoseSearchBranchIn): PSD_Dense_Rolls
+    # (TryPlayRollMontage's MotionMatch), PSD_ClimbLedgeAction (the ledge
+    # grabs, TryActivateTraversalAction) and PSD_TraversalAction (the climb up
+    # from a hang, MantleStart -> MAM_Neutral_Mantle_2m)
     dbnames = sorted({r['db'] for t in ch['tables'].values() for r in t['rows'] if r and 'db' in r} | set(EXTRA_DBS))
     allp = find_dbs()
     dbs = {n: export_db(allp[n]) for n in dbnames}
@@ -501,14 +549,19 @@ def main():
             return (ns, cls, sc['dims'], 'group', sc['group'])
         return (ns, cls, sc['dims'], sc['kind'].startswith('traj_'), sc.get('bone', 'root'), sc.get('origin', 'root'),
                 round(float(sc.get('t', 0.0)), 4), sc.get('strip', ''), sc.get('xy', ''), sc.get('axis', ''), sc.get('curve', ''))
+    # A database without a NormalizationSet is normalized with itself only;
+    # a schema whose DataPreprocessor is None is not normalized at all
+    # (UE: deviations of 1, the weights alone).
+    def nset(dn):
+        return dbs[dn]['norm_set'] or '#' + dn
     cols = {}            # key -> list of column blocks (n x dims)
     for dn in dbnames:
         d = dbs[dn]; sch = schemas[d['schema']]
-        if not meta[dn]:
+        if not meta[dn] or sch.get('preprocessor') == 'None':
             continue
         F = np.concatenate([raw_by_key[(dn, e['anim'])] for e in meta[dn]])
         for sc in sch['subchannels']:
-            cols.setdefault(norm_key(d['norm_set'], sc), []).append(F[:, sc['offset']:sc['offset'] + sc['dims']])
+            cols.setdefault(norm_key(nset(dn), sc), []).append(F[:, sc['offset']:sc['offset'] + sc['dims']])
     keydev = {}
     for k, blocks in cols.items():
         A = np.concatenate(blocks)
@@ -517,14 +570,14 @@ def main():
     dev = {}
     for dn in dbnames:
         d = dbs[dn]; sch = schemas[d['schema']]
-        dv = dev.setdefault('%s|%s' % (d['norm_set'], d['schema']), {})
+        dv = dev.setdefault('%s|%s' % (nset(dn), d['schema']), {})
         for sc in sch['subchannels']:
-            dv[sc['norm']] = keydev.get(norm_key(d['norm_set'], sc), 1.0)
+            dv[sc['norm']] = 1.0 if sch.get('preprocessor') == 'None' else keydev.get(norm_key(nset(dn), sc), 1.0)
 
     # normalised + weighted rows
     index = {'fps': FPS, 'dbs': {}, 'clips': {}, 'deviations': dev}
     for dn in dbnames:
-        d = dbs[dn]; sch = schemas[d['schema']]; dv = dev.get('%s|%s' % (d['norm_set'], d['schema']), {})
+        d = dbs[dn]; sch = schemas[d['schema']]; dv = dev.get('%s|%s' % (nset(dn), d['schema']), {})
         scale = np.ones(sch['dims'], np.float32)
         for sc in sch['subchannels']:
             scale[sc['offset']:sc['offset'] + sc['dims']] = math.sqrt(max(sc['weight'], 0.0)) / dv.get(sc['norm'], 1.0)

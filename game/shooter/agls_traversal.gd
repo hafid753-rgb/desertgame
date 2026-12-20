@@ -129,6 +129,73 @@ func check(dir: Vector3) -> Dictionary:
 	return out
 
 
+## CALS_MantleType
+const HIGH_MANTLE := 0
+const LOW_MANTLE := 1
+const FALLING_CATCH := 2
+
+## UCpp_TraversalActionComponent::CheckMantle. `s`: FTraversalTraceSettings
+## in metres {max, min, reach, fwd_r, down_r, iters}; the capsule scales and
+## VelocityOffsetScale are the caller's (ALS_Base_CharacterBP
+## PBPI_RunMantleCheck passes 0.85, 0.9, 0.5). `dir`: the checking direction
+## (UseAxisAsForward: the actor's forward, else the movement input).
+##   1. an upright capsule (the ledge height range) swept forward from 30 cm
+##      behind the feet over ReachDistance + the speed offset: a face that is
+##      not walkable
+##   2. from 15 cm inside that face (then 6 cm steps outward), a sphere down
+##      from above the highest ledge (FindGapBySphereTrace): a walkable top
+##   3. MantleHeight: the capsule standing there against the capsule now
+##      (top minus feet); room for the capsule there (CapsuleHaveRoomWithIgnore)
+##   4. MantleType: FallingCatch when falling, else HighMantle over 1.25 m
+## Returns the capsule transform on the top (MantleCapsuleWS: facing into
+## the face), the top point, the height, the type and the top's collider.
+## (The ledge point for the warp that CheckMantle also finds, MantleLedgeWS,
+## is not part of it: PBPI_RunMantleCheck hands on the capsule transform.)
+func check_mantle(s: Dictionary, dir: Vector3, falling: bool, cap_h_scale := 0.85, cap_r_scale := 0.9,
+		vel_offset_scale := 0.5) -> Dictionary:
+	var out := {"valid": false}
+	var d := Vector3(dir.x, 0.0, dir.z)
+	if d.length() < 0.1:
+		return out
+	d = d.normalized()
+	var feet := body.global_position
+	# GetReachOffset: MapRangeClamped(|velocity xy|, 0, 500 cm/s, 0, 75 cm)
+	var speed := Vector2(body.velocity.x, body.velocity.z).length()
+	var reach: float = float(s["reach"]) + AglsTrace.map_clamped(speed, 0.0, 5.0, 0.0, 0.75) * vel_offset_scale
+	var off: float = (float(s["max"]) + float(s["min"])) * 0.5
+	var hh: float = (float(s["max"]) - float(s["min"])) * 0.5
+	var ts := feet + d * -0.30 + Vector3.UP * off
+	var vh := tr.capsule(ts, ts + d * reach, float(s["fwd_r"]), hh)
+	if not vh["hit"] or vh["start_pen"] or _walkable(vh):
+		return out
+	# a physics object moving faster than 10 cm/s is not a ledge
+	if vh["collider"] is RigidBody3D and (vh["collider"] as RigidBody3D).linear_velocity.length() > 0.1:
+		return out
+	var imp: Vector3 = vh["impact"]
+	var n: Vector3 = vh["normal"]
+	var dh := {}
+	for i in int(s["iters"]):
+		var start := Vector3(imp.x, feet.y, imp.z) + n * (-0.15 + i * 0.06)
+		var end := start + Vector3.UP * (float(s["max"]) + float(s["down_r"]))
+		dh = tr.find_gap_sphere(end, start, float(s["down_r"]))
+		if dh["hit"] and _walkable(dh):
+			break
+	if dh.is_empty() or not dh["hit"] or not _walkable(dh):
+		return out
+	var top: Vector3 = dh["impact"]
+	var cap := top + Vector3.UP * half
+	# CapsuleHaveRoomWithIgnore: a sphere of radius x CapRadiusScale swept
+	# over the capsule's half height without the caps x CapHeightScale
+	if not tr.capsule_has_room(cap, radius * cap_r_scale, (half - radius) * cap_h_scale + radius * cap_r_scale):
+		return out
+	var into := Vector3(-n.x, 0.0, -n.z)
+	var height := top.y - feet.y
+	out = {"valid": true, "height": height, "top": top, "into": into.normalized(),
+		"capsule": Transform3D(AglsTrace.face(into), cap), "collider": dh["collider"],
+		"type": FALLING_CATCH if falling else (HIGH_MANTLE if height > 1.25 else LOW_MANTLE)}
+	return out
+
+
 ## ChooseTraversalActionState: the first state whose flags and ranges match.
 static func choose(r: Dictionary, grounded: bool) -> int:
 	for s in (STATES_GROUNDED if grounded else STATES_IN_AIR):

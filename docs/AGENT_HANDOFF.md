@@ -646,6 +646,74 @@ each stage.
      - Owner 2026-12-20 (v2 videos): climbing hang, jumps and grab/climb-over
        still wrong; rolls rifle / getting up / back-roll camera wrong; aimed
        turns: standing right, crouched and prone feet still slide.
+     - **Climb over the top = AGLS's mantle (2026-12-20).** AGLS v2.0.2 has
+       no Blueprint that plays CMC_Climb_To_Standing (nor
+       MAM_M_Climb_LedgeHoldToStand). Space + W at a top runs
+       BP_DynamicClimbingComponent_v2.CheckAndTryStartMantle:
+       - ALS_Base_CharacterBP.PBPI_RunMantleCheck = CheckMantle (C++, ported
+         as `AglsTraversal.check_mantle`) with the component's
+         MantleTraceSettings (240/100/70/30/30 cm, 3 iterations), along the
+         actor's forward. MantleHeight = top - feet: 1.5 m from a hang, so
+         HighMantle (> 1.25 m; MOVE_None while climbing, never FallingCatch).
+       - Then the top must be < 1.8 m above the feet; PBPI_RunMantleStart
+         passes the capsule transform lowered by its half height (the top
+         point, MakeRotFromX(into the face)) to MantleStart.
+       - MantleStart: ALS_MantleAssetChooser row 1 -> MantleAsset_Falling
+         -> MAM_Neutral_Mantle_2m (Default overlay: climbing switches the
+         rifle overlay to Default). MotionMatch in its branch-in database
+         PSD_TraversalAction, clamped to 0.1..0.45 s; play rate 1 clamped to
+         1.2..1.35; SkewWarp (attach -> FrontLedge, two windows); the capsule
+         ignores the top's collider while it plays; blend in 0.25 s; blend
+         out in BP_NotifyState_MontageBlendOut 2.11..2.67 s "With Movement
+         Input" (decoded), else 0.25 s before the end. The match reads the
+         InteractionTransform the last traversal action left (MantleStart
+         sets its own after matching), so it lands at 0.45 s.
+       - `climbup=old` = the CMC_Climb_To_Standing port; `climblog` prints
+         CLIMBLOG mantle lines.
+       - **The owner's footage is AGLS v1.7.0** (title in his recording:
+         "UNREAL ENGINE 5.7 - AGLS V1.7.0 | Retarget To UE5_Manny..."). There
+         the climb up pops him onto the top in about 0.2 s and he walks off;
+         v2.0.2's 2 m mantle pulls up as fast but then gets up from a crouch
+         (stands about 1.4 s after the press). Video:
+         AGLS_climb_over_top_v3.mp4. Which version to match is the owner's
+         call.
+     - **Motion-matching export fixes (2026-12-20, `tools/agls/mm_data.py`).**
+       - AGLS Blueprint feature channels were dropped: PSC_Traversal_Pos /
+         _Head (ALS_PSS_Traversal, ALS_PSS_TraversalWithLedgeClimb, weights
+         15/10 and 10/8) and PSC_PredictableJumpPosition (ALS_PSS_PredictedJump,
+         the rolls). Their BP_GetWorldPosition / BP_GetWorldRotation return
+         the anim instance's InteractionTransform (UE sets
+         bUseBlueprintQueryOverride when a BP implements them). Exported now
+         with `query: interaction`; the matcher builds them from
+         ctx.interaction (`AglsAnimCore.interaction`, set by
+         `AglsClimbing._set_interaction`: the ledge grab sets FrontLedge 90 cm
+         down with MakeRotFromZ(forward) before matching, as
+         TryActivateTraversalAction does). The grab and roll clips keep
+         'attach' constant, so their start times do not move; the mantle's
+         attach is animated.
+       - Position channels honour ComponentStripping (cardinality 1/2/3).
+       - A schema with DataPreprocessor None (ALS_PSS_PredictedJump: the
+         rolls) is not normalized (weights only).
+       - A database without a NormalizationSet is normalized alone (was:
+         all such databases together).
+       - Any montage in a database is searched as its sequence
+         (`is_montage`); montages.json records `branch_db`, blend in/out and
+         the blend-out condition. PSD_TraversalAction added.
+       - `montage_warps.py`: MAM_* montages too, entries by montage name as
+         well as by sequence, plus blend in/out and the blend-out window.
+       - Rebuild order: montage_warps.py, mm_data.py, mm_runtime.py,
+         `--import`. The private repo's `godot-export` branch (Codex setup)
+         still has the old export.
+     - **PlayAdditiveJumpEnding (2026-12-20):** when a ledge jump's
+       CMC_SoundsFX curve drops below -0.8 (the hands hit the ledge),
+       CMC_Climb_JumpEndAdditive_R / _L (by the reaching hand) or _D (a jump
+       back, or a jump mostly down) plays once as a mesh-space additive from
+       0.1 s, fading in over 0.2 s and out over its last 0.25 s
+       (`AglsClimbing._check_end_additive` / `_end_additive`; `jumpend=off`
+       for the audit). `climbfeet=off` turns the climbing feet IK off.
+     - `_start` showed the clip's first frame for one frame before a matched
+       start time (clip_time 0); fixed. `AglsMan.clip_blend`: the blend
+       into a scrubbed move (the mantle uses its montage's 0.25 s).
      - The probe's SLIDE metric over-counts (it keeps the first contact
        point across lock changes); judge turns by video.
      - The shooter test's scripted fight is flaky (died once, cleared twice

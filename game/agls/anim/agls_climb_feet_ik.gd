@@ -52,6 +52,7 @@ var detected := [false, false]
 var debug := {}
 var _cache := AglsPassCache.new()
 static var _LOG := OS.get_cmdline_user_args().has("climbfeet_log")
+static var _OFF := OS.get_cmdline_user_args().has("climbfeet=off")   # audit
 
 
 func _c(n: String) -> float:
@@ -102,7 +103,7 @@ func _process_modification_with_delta(dt: float) -> void:
 		_cache.replay(sk)
 		return
 	_cache.clear()
-	if sk == null or trace == null:
+	if sk == null or trace == null or _OFF:
 		return
 	var target_blend := 0.0
 	var gx := sk.global_transform

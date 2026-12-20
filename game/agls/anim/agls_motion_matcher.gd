@@ -353,6 +353,25 @@ func _query(dn: String, ctx: Dictionary) -> PackedFloat32Array:
 	return q
 
 
+## The InteractionTransform's axes before anything sets it (an identity
+## rotation; UE X, Y, Z in the body convention the export uses).
+const INTERACTION_AXES := [Vector3(-1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)]
+
+
+## FFeatureVectorHelper::EncodeVector with ComponentStripping: StripZ keeps
+## the level components, StripXY the vertical one (Godot body space).
+static func _write_stripped(out: PackedFloat32Array, o: int, v: Vector3, strip: String, dims: int) -> void:
+	if strip == "StripXY" or dims == 1:
+		out[o] = v.y
+	elif strip == "StripZ" or dims == 2:
+		out[o] = v.x
+		out[o + 1] = v.z
+	else:
+		out[o] = v.x
+		out[o + 1] = v.y
+		out[o + 2] = v.z
+
+
 static func build_raw_query(sch: Dictionary, ctx: Dictionary) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(int(sch["dims"]))
@@ -361,11 +380,27 @@ static func build_raw_query(sch: Dictionary, ctx: Dictionary) -> PackedFloat32Ar
 	var origin: Vector3 = ctx.get("origin", tr.position_at(0.0))
 	var inv := Basis(Vector3.UP, yaw0).inverse()
 	var pose: Dictionary = ctx.get("pose", {})
+	# the anim instance's InteractionTransform, for the channels that query it
+	# (AGLS PSC_Traversal_Pos / _Head, PSC_PredictableJumpPosition):
+	# {origin: world position, axes: [UE X, Y, Z] as world directions}
+	var it: Dictionary = ctx.get("interaction", {})
 	for s in sch["subchannels"]:
 		var k := String(s["kind"])
 		var o := int(s["offset"])
 		var v := Vector3.ZERO
 		var xy := bool(s.get("xy", false))
+		if String(s.get("query", "")) == "interaction":
+			# bUseBlueprintQueryOverride: BP_GetWorldPosition / BP_GetWorldRotation,
+			# relative to the root bone as the database side is
+			if k == "bone_pos":
+				v = inv * (Vector3(it.get("origin", Vector3.ZERO)) - origin)
+			else:
+				var axes: Array = it.get("axes", INTERACTION_AXES)
+				v = inv * Vector3(axes[{"X": 0, "Y": 1, "Z": 2}[String(s.get("axis", "X"))]])
+				if String(s.get("strip", "None")) == "StripZ":
+					v.y = 0.0
+			_write_stripped(out, o, v, String(s.get("strip", "None")), int(s["dims"]))
+			continue
 		match k:
 			"traj_pos":
 				v = inv * (tr.position_at(float(s["t"])) - origin)
@@ -382,9 +417,7 @@ static func build_raw_query(sch: Dictionary, ctx: Dictionary) -> PackedFloat32Ar
 				var ps: Dictionary = pose.get("pos", {})
 				var org := String(s["origin"])
 				v = Vector3(ps.get(String(s["bone"]), Vector3.ZERO)) - (Vector3.ZERO if org == "root" else Vector3(ps.get(org, Vector3.ZERO)))
-				out[o] = v.x
-				out[o + 1] = v.y
-				out[o + 2] = v.z
+				_write_stripped(out, o, v, String(s.get("strip", "None")), int(s.get("dims", 3)))
 				continue
 			"bone_vel":
 				var vs: Dictionary = pose.get("vel", {})

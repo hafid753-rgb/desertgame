@@ -124,6 +124,14 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   curves, feet set 19.5 cm off the face, two-bone legs. Also fixed: IK
   layers vanished on scrubbed (climbing) clips because the zero-delta
   re-evaluation skipped them (AglsPassCache). Details: AGENT_HANDOFF §4-pre.
+- Climb over the top (2026-12-20): AGLS v2.0.2's own path,
+  CheckAndTryStartMantle -> CheckMantle -> MantleStart (MAM_Neutral_Mantle_2m
+  from a hang, motion matched, warped, blended out on input). The owner's
+  reference video is AGLS v1.7.0, whose climb up is quicker; which to match
+  is his call. Motion-matching export: AGLS's Blueprint feature channels
+  (ledge position/heading from the InteractionTransform), DataPreprocessor
+  None, per-database normalization, PSD_TraversalAction. Details:
+  AGENT_HANDOFF §4-pre (2026-12-20 notes).
 
 ## Owner's latest ask (2026-12-10)
 

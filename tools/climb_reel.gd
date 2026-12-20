@@ -58,7 +58,7 @@ func _press(k: String) -> void:
 
 ## Run along the hero's facing (the camera sits at an angle, and the move
 ## input is camera-relative) until the wall ahead is within `stop` m.
-func _run_to_wall(stop: float, max_s := 4.0) -> void:
+func _run_to_wall(stop: float, max_s := 4.0, speed := 1.0) -> void:
 	var fwd := -h.global_basis.z
 	fwd.y = 0.0
 	fwd = fwd.normalized()
@@ -69,7 +69,7 @@ func _run_to_wall(stop: float, max_s := 4.0) -> void:
 		cf.y = 0.0
 		cf = cf.normalized()
 		var cr := cf.cross(Vector3.UP)
-		h.ctl["move"] = Vector2(fwd.dot(cr), fwd.dot(cf)).normalized()
+		h.ctl["move"] = Vector2(fwd.dot(cr), fwd.dot(cf)).normalized() * speed
 		var from := h.global_position + Vector3.UP * 1.2
 		var q := PhysicsRayQueryParameters3D.create(from, from + fwd * 6.0)
 		q.exclude = [h.get_rid()]
@@ -108,6 +108,9 @@ func _shot(dx: float, dz: float, yaw: float, cam_turn := 0.55) -> void:
 func _run() -> void:
 	if OS.get_cmdline_user_args().has("only=wall"):
 		await _ledge_wall()
+		return
+	if OS.get_cmdline_user_args().has("only=mantle"):
+		await _mantle_shot()
 		return
 	var w: Array = s.CLIMB_WALL
 	var t: Array = s.CLIMB_TOWER
@@ -181,6 +184,32 @@ func _run() -> void:
 	await _secs(0.4)
 
 
+## user arg "only=mantle": the climb over the top of the 3 m wall (AGLS's
+## CheckAndTryStartMantle -> MantleStart), W held through it and on as the
+## AGLS video does; the camera behind him (as the video), or "side".
+func _mantle_shot() -> void:
+	var w: Array = s.CLIMB_WALL
+	var face_z: float = w[1] - w[4] * 0.5
+	await _shot(w[0] - 1.0, face_z - 1.6, PI)
+	var side := OS.get_cmdline_user_args().has("side")
+	s.cam.yaw = PI + (1.35 if side else 0.15)
+	s.cam.pitch = -0.12 if side else -0.2
+	await _run_to_wall(0.7, 3.0, 0.5)
+	h.ctl["move"] = Vector2.ZERO
+	await _secs(0.2)
+	await _press("jump")
+	await _wait(func(): return h.climbing.state == "HANG")
+	await _secs(1.0)
+	h.ctl["move"] = Vector2(0, 1)
+	await _press("jump")
+	var t0 := Time.get_ticks_msec()
+	await _wait(func(): return h.state == "MOVE")
+	print("MANTLE done %s after %.2f s, y %.2f" % [h.climbing.last, (Time.get_ticks_msec() - t0) / 1000.0, h.global_position.y])
+	await _secs(1.0)
+	h.ctl["move"] = Vector2.ZERO
+	await _secs(0.6)
+
+
 ## user arg "only=wall": the copy of AGLS's demo climbing wall, filmed as the
 ## AGLS v1.7 video films it (behind him, above, looking down at the wall):
 ## walk up, grab the first hold, climb hold to hold up the wall with one
@@ -188,13 +217,16 @@ func _run() -> void:
 func _ledge_wall() -> void:
 	var w: Array = s.LEDGE_WALL
 	var face_z: float = w[1] + w[4] * 0.5
+	# (as the AGLS video: he walks up to the wall, stops and jumps for the
+	# first hold; the camera close behind and above)
 	await _shot(w[0] - 0.6, face_z + 3.0, 0.0)
 	s.cam.yaw = 0.0
-	s.cam.pitch = -0.45
-	s.cam.extra_dist = 0.0
+	s.cam.pitch = -0.38
+	s.cam.extra_dist = -1.0
 	await _secs(0.4)
-	await _run_to_wall(0.9)
+	await _run_to_wall(0.75, 6.0, 0.35)
 	h.ctl["move"] = Vector2.ZERO
+	await _secs(0.3)
 	await _press("jump")
 	await _wait(func(): return h.climbing.state == "HANG")
 	print("WALL grab %s %s y %.2f" % [h.climbing.state, h.climbing.last, h.global_position.y - s.ledge_wall_base])
@@ -203,6 +235,10 @@ func _ledge_wall() -> void:
 		s.cam.pitch = -0.05
 		s.cam.yaw = 1.1
 		s.cam.extra_dist = -0.8
+		if OS.get_cmdline_user_args().has("behind"):   # from behind, as AGLS films it
+			s.cam.pitch = -0.3
+			s.cam.yaw = 0.0
+			s.cam.extra_dist = -1.4
 		await _secs(1.2)
 		return
 	# up, across to the right, up four holds and onto the top edge, then over
@@ -214,7 +250,8 @@ func _ledge_wall() -> void:
 		print("WALL move %s -> %s %s y %.2f x %.2f z %.2f" % [mv, h.climbing.state, h.climbing.last, h.global_position.y - s.ledge_wall_base, h.global_position.x - s.ksar_center.x - float(s.LEDGE_WALL[0]), h.global_position.z - s.ksar_center.z])
 		h.ctl["move"] = Vector2.ZERO
 		s.cam.yaw = 0.0
-		await _secs(0.5)
+		# the AGLS video chains its moves; "pause" waits half a second
+		await _secs(0.5 if OS.get_cmdline_user_args().has("pause") else 0.08)
 	if OS.get_cmdline_user_args().has("walldbg"):
 		var L = h.climbing.ledges
 		var f: Array = L.finding_origin()
@@ -231,5 +268,8 @@ func _ledge_wall() -> void:
 	await _press("jump")
 	await _wait(func(): return h.state == "MOVE")
 	print("WALL top %s %s y %.2f" % [h.state, h.climbing.last, h.global_position.y - s.ledge_wall_base])
+	# W held through the mantle (its blend out "With Movement Input") and on,
+	# as the AGLS video walks away from the edge
+	await _secs(0.8)
 	h.ctl["move"] = Vector2.ZERO
-	await _secs(1.0)
+	await _secs(0.8)

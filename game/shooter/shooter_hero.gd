@@ -565,7 +565,8 @@ func _start_roll(_input: Vector2) -> void:
 			and not am.core.history.pose.is_empty():
 		var c := am.core
 		var r := c.matcher.branch_in(ROLL_DB, windows, {"traj": c.traj, "pose": c.history.pose,
-			"mesh_yaw": c.mesh_yaw if not is_nan(c.mesh_yaw) else _face_yaw, "origin": c.traj.position_at(0.0)})
+			"mesh_yaw": c.mesh_yaw if not is_nan(c.mesh_yaw) else _face_yaw, "origin": c.traj.position_at(0.0),
+			"interaction": c.interaction})
 		if not r.is_empty():
 			seq = String(r["clip"])
 			t0 = float(r["time"])

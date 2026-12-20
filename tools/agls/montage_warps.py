@@ -1,7 +1,9 @@
 """Exports AGLS montages' Motion Warping windows (AnimNotifyState_MotionWarping
-with their RootMotionModifier settings) and DisableCollision windows, keyed by
-the montage's sequence name, to game/art/third_party/agls/montage_warps.json
-(AGLS data: gitignored). Usage: python3 montage_warps.py <AGLS Content dir>"""
+with their RootMotionModifier settings), DisableCollision windows, blend in /
+out and BP_NotifyState_MontageBlendOut window, keyed by the montage's sequence
+name and by the montage's own name, to
+game/art/third_party/agls/montage_warps.json (AGLS data: gitignored).
+Usage: python3 montage_warps.py <AGLS Content dir>"""
 import os, sys, json
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'study'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,7 +14,7 @@ root = sys.argv[1]
 out = {}
 for dp, _, fs in os.walk(root):
     for f in fs:
-        if not f.endswith('.uasset') or ('_MA_' not in f and 'Montage' not in f):
+        if not f.endswith('.uasset') or ('_MA_' not in f and 'Montage' not in f and not f.startswith('MAM_')):
             continue
         path = os.path.join(dp, f)
         try:
@@ -36,6 +38,7 @@ for dp, _, fs in os.walk(root):
         seg = segs[0]
         seq = str(seg['AnimReference']).replace('obj:', '')
         warps, nocol = [], []
+        blend_out_window, blend_out_cond, blend_out_time = None, 0, 0.25
         for n in m.get('Notifies', []):
             cls = str(n.get('NotifyStateClass') or '').replace('obj:', '')
             o = objs.get(cls)
@@ -55,10 +58,29 @@ for dp, _, fs in os.walk(root):
                     'max_speed_clamp_ratio': float(mod.get('MaxSpeedClampRatio', 0.0))})
             elif o and o[0] == 'AnimNotify_PlayMontageNotifyWindow' and str(o[1].get('NotifyName')) == 'DisableCollision':
                 nocol.append([s0, s0 + d])
+            elif o and o[0] == 'BP_NotifyState_MontageBlendOut_C':
+                # E_TraversalBlendOutCondition: Force Blend Out, With Movement
+                # Input, If Falling, With Not Movement Input, With
+                # Acceleration, With Input Axis (NewEnumerator0..5)
+                blend_out_window = [s0, s0 + d]
+                blend_out_cond = int(str(o[1].get('BlendOutCondition', 'NewEnumerator0')).split('NewEnumerator')[-1] or 0)
+                blend_out_time = float(o[1].get('BlendOutTime', 0.25))
         if warps or nocol:
-            out[seq] = {'montage': f[:-7], 'length': float(m.get('SequenceLength', 0.0)),
+            # FAlphaBlend defaults: 0.25 s, Linear
+            bi, bo = m.get('BlendIn') or {}, m.get('BlendOut') or {}
+            rec = {'montage': f[:-7], 'sequence': seq, 'length': float(m.get('SequenceLength', 0.0)),
                 'anim_start': float(seg.get('AnimStartTime', 0.0)), 'rate': float(seg.get('AnimPlayRate', 1.0)),
-                'warps': sorted(warps, key=lambda w: w['start']), 'disable_collision': nocol}
+                'warps': sorted(warps, key=lambda w: w['start']), 'disable_collision': nocol,
+                'slot': str(ms[0]['SlotAnimTracks'][0].get('SlotName', '')),
+                'blend_in': [float(bi.get('BlendTime', 0.25)), str(bi.get('BlendOption', 'Linear')).split('::')[-1]],
+                'blend_out': [float(bo.get('BlendTime', 0.25)), str(bo.get('BlendOption', 'Linear')).split('::')[-1]]}
+            if blend_out_window:
+                rec.update({'blend_out_window': blend_out_window, 'blend_out_condition': blend_out_cond,
+                            'blend_out_time': blend_out_time})
+            # by sequence (several montages can play one sequence: the last
+            # one read wins) and by the montage's own name
+            out[seq] = rec
+            out[f[:-7]] = rec
 dst = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'game', 'art', 'third_party', 'agls', 'montage_warps.json')
 json.dump(out, open(dst, 'w'), indent=1, sort_keys=True)
 print(len(out), 'montages with warp windows ->', os.path.normpath(dst))

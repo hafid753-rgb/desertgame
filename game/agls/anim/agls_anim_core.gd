@@ -22,6 +22,11 @@ var stack: AglsBlendStack
 var history := AglsPoseHistory.new()
 var offset := AglsOffsetRoot.new()
 var mesh_yaw := NAN                       # offset-root (visual) yaw, world
+## TraversalInteractionInterface InteractionTransform (BPI_Set_ /
+## BPI_Get_InteractionTransform): set by the traversal actions and mantles,
+## read by the feature channels that query it. {origin: world position,
+## axes: [UE X, Y, Z] as world directions}; {} until something sets it.
+var interaction := {}
 # AnimBP state
 var gait := 1
 var gait_last_frame := 1

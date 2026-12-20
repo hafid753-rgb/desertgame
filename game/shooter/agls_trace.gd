@@ -83,6 +83,36 @@ func sphere(from: Vector3, to: Vector3, radius: float) -> Dictionary:
 	return _sweep(s, from, to)
 
 
+## UHelpfulFunctionsBPLibrary::FindGapBySphereTrace: a sphere trace that,
+## when it starts inside something (the hit at the trace start), tries again
+## from points further along (the half way point, then steps toward the end,
+## then steps between the start and the half way point) until one hits
+## from open space.
+func find_gap_sphere(from: Vector3, to: Vector3, radius: float, max_iter := 6) -> Dictionary:
+	var h := sphere(from, to, radius)
+	if not h["hit"] or not _at_start(h):
+		return h
+	var mid := from.lerp(to, 0.5)
+	h = sphere(mid, to, radius)
+	if h["hit"] and not _at_start(h):
+		return h
+	if _at_start(h):
+		for i in max_iter:
+			h = sphere(mid.lerp(to, map_clamped(i, 0.0, max_iter, 0.1, 0.9)), to, radius)
+			if h["hit"] and not _at_start(h):
+				return h
+	for i in max_iter:
+		h = sphere(from.lerp(mid, map_clamped(i, 0.0, max_iter, 0.1, 0.9)), to, radius)
+		if h["hit"] and not _at_start(h):
+			return h
+	return h
+
+
+## EqualEqual_VectorVector(Location, TraceStart, 0.08 cm)
+static func _at_start(h: Dictionary) -> bool:
+	return h["hit"] and (h["location"] as Vector3).distance_to(h["trace_start"]) <= 0.0008
+
+
 ## UE capsules are upright, half height including the caps.
 func capsule(from: Vector3, to: Vector3, radius: float, half_height: float) -> Dictionary:
 	var c := CapsuleShape3D.new()

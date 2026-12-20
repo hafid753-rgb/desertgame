@@ -15,8 +15,8 @@ extends RefCounted
 ##   jumps:  Space + direction to the next ledge (Shimmy_Long, Short_Leap_Move,
 ##           Huge_Jump: the clip whose travel is nearest), Space + back with the
 ##           camera turned away to a ledge behind (CheckCanJumpBackC, Leap_Back)
-##   leave:  Space + forward with room on top climbs up (CMC_Climb_To_Standing),
-##           Left Alt lets go
+##   leave:  Space + forward with room on top climbs up (CheckAndTryStartMantle:
+##           AGLS's mantle, MAM_Neutral_Mantle_2m), Left Alt lets go
 ##
 ## Each move plays the clip from its own root travel, warped so it ends on
 ## the ledge found (AGLS warps its montages onto the ledge the same way).
@@ -44,6 +44,23 @@ const CENTER := 0.85              # the hero's capsule centre above his feet
 const JUMP_NEXT_LEDGE_TIME := 1.05     # ConstJumpNextLedgeTime
 const CORNER_TIME := 1.0               # CornerTimeDuration
 const DROP_TO_LEDGE_TIME := 1.0        # StartDropToLedge: AllSequencesTimeMultiply x 1
+## BP_DynamicClimbingComponent_v2 MantleTraceSettings (Mantle_TraceSettings,
+## cm in the asset): MaxLedgeHeight 240, MinLedgeHeight 100, ReachDistance 70,
+## ForwardTraceRadius 30, DownwardTraceRadius 30; PBPI_RunMantleCheck adds
+## MaxForwarIterations 3.
+const MANTLE_TRACE := {"max": 2.40, "min": 1.00, "reach": 0.70, "fwd_r": 0.30, "down_r": 0.30, "iters": 3}
+## ALS_MantleAssetChooser (MantleType, MantleHeight, vertical speed) rows a
+## mantle that is not a falling catch can reach, and the MantleAssetData each
+## returns, for the Default overlay (climbing turns the rifle overlay to
+## Default: "Fix Rifle Overlay When Climbing"):
+##   HighMantle (0) -> MantleAsset_Falling: MAM_Neutral_Mantle_2m, start
+##     0.1..0.45 s, play rate 1.2..1.35
+##   LowMantle (1) -> MantleAsset_GroundLow: AGLS_N_Mantle_1m_Montage_Default,
+##     start 0..0.45 s, play rate 1..1.2 (MinAnimStartAt / MinPlayRate defaults)
+const MANTLE_ASSETS := {
+	0: {"montage": "MAM_Neutral_Mantle_2m", "start": Vector2(0.1, 0.45), "rate": Vector2(1.2, 1.35)},
+	1: {"montage": "AGLS_N_Mantle_1m_Montage_Default", "start": Vector2(0.0, 0.45), "rate": Vector2(1.0, 1.2)},
+}
 
 var hero: CharacterBody3D
 var model: BoyModel
@@ -73,6 +90,7 @@ var _root_tracks := {}
 ## SkewWarp to FrontLedge), keyed by the sequence name.
 static var _warps := {}
 var warp_end_error := 0.0         # m, the warped root against the hang at the end (tests)
+var _axis := Vector2.ZERO         # the movement input this tick (x forward, y right)
 
 
 func _init(p_hero: CharacterBody3D, p_model: BoyModel) -> void:
@@ -102,9 +120,11 @@ func _root_track(a: Animation) -> int:
 	return idx
 
 
-## TryActivateTraversalAction's MotionMatch over the chosen montage: the
-## best pose of PSD_ClimbLedgeAction inside the montage's PoseSearchBranchIn
-## window, against the character's trajectory and pose history. 0 without
+## MotionMatch(AnimInstance, [montage], 'PoseHistory') as TryActivateTraversalAction
+## and MantleStart call it: the best pose of the database the montage's
+## PoseSearchBranchIn names (PSD_ClimbLedgeAction for the ledge grabs,
+## PSD_TraversalAction for the mantle) inside that window, against the
+## character's trajectory, pose history and InteractionTransform. 0 without
 ## the matcher.
 var last_match_t := -1.0
 func _match_start(montage: String) -> float:
@@ -116,14 +136,23 @@ func _match_start(montage: String) -> float:
 		return 0.0
 	var bi: Array = mi["windows"].get("AnimNotifyState_PoseSearchBranchIn", [0.0, 0.0])
 	var c := am.core
-	var r := c.matcher.branch_in("PSD_ClimbLedgeAction", {String(mi["sequence"]): Vector2(bi[0], bi[1])},
+	var r := c.matcher.branch_in(String(mi.get("branch_db", "PSD_ClimbLedgeAction")), {String(mi["sequence"]): Vector2(bi[0], bi[1])},
 		{"traj": c.traj, "pose": c.history.pose, "mesh_yaw": c.mesh_yaw if not is_nan(c.mesh_yaw) else hero.rotation.y,
-		"origin": c.traj.position_at(0.0)})
+		"origin": c.traj.position_at(0.0), "interaction": c.interaction})
 	if r.is_empty():
 		return 0.0
 	last_match_t = float(r["time"])
 	if OS.get_cmdline_user_args().has("climblog"): print("CLIMBLOG match %s t=%.3f cost %.2f (window %.2f..%.2f)" % [r["clip"], last_match_t, r["cost"], bi[0], bi[1]])
 	return last_match_t
+
+
+## BPI_Set_InteractionTransform on the anim instance: origin and the
+## rotation's UE axes as world directions (the feature channels that query
+## it read them). `x`, `y`, `z`: the UE X, Y, Z axes.
+func _set_interaction(origin: Vector3, x: Vector3, y: Vector3, z: Vector3) -> void:
+	var am := model as AglsMan
+	if am and am.core:
+		am.core.interaction = {"origin": origin, "axes": [x, y, z]}
 
 
 ## AGLS's warp windows for a sequence ({} if its montage has none).
@@ -258,7 +287,7 @@ func _hang_xform(l: Dictionary) -> Transform3D:
 ## Plays `clip` as a move to `to` (the body's transform, feet origin): the
 ## clip's root travel scaled per axis to land there (axes the clip hardly
 ## moves along take the difference in linearly); the turn eases across.
-func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate := 1.0, start_t := 0.0) -> void:
+func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate := 1.0, start_t := 0.0, montage := "") -> void:
 	if OS.get_cmdline_user_args().has("climblog"): print("CLIMBLOG %.2f %s rate=%.2f" % [Time.get_ticks_msec() / 1000.0, clip, rate])
 	var name := LIB + clip if not clip.contains("/") else clip
 	var a := model.anim.get_animation(name)
@@ -267,6 +296,7 @@ func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate :
 		hero.global_transform = to
 		state = next
 		return
+	_end_add_done = false
 	_idle_layer(false, 0.0)
 	var from := hero.global_transform
 	var want := from.basis.inverse() * (to.origin - from.origin)
@@ -292,7 +322,9 @@ func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate :
 				fit_known[free] = true
 	action = {"clip": name, "t": 0.0, "dur": a.length, "from": from, "to": to, "scale": scale, "add": add,
 		"next": next, "ledge": new_ledge, "rate": rate, "free": free, "fit0": hand_fit, "fit0f": hand_fit_fwd}
-	var wd := {} if OS.get_cmdline_user_args().has("motionwarp=off") else warp_data(clip.get_file())   # audit: the port before
+	# the warp windows of the montage that plays (several montages can play
+	# one sequence), else of the sequence
+	var wd := {} if OS.get_cmdline_user_args().has("motionwarp=off") else warp_data(montage if montage != "" else clip.get_file())   # audit: the port before
 	if not wd.is_empty():
 		action["warps"] = wd["warps"]
 		action["nocol"] = wd.get("disable_collision", [])
@@ -303,11 +335,14 @@ func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate :
 		model.clip_time = action["t"]
 	shimmy_v = 0.0
 	model.clip_speed_scale = 1.0
+	model.set("clip_blend", 0.1)
 	state = "ACTION"
 	last = clip
 	moving = 0
 	model.clip_override = name
-	model.clip_time = 0.0
+	# the first frame shows the start time (0 showed the clip's first pose for
+	# a frame before a matched start)
+	model.clip_time = float(action["t"])
 
 
 func _tick_action(delta: float) -> void:
@@ -334,6 +369,8 @@ func _tick_action(delta: float) -> void:
 		hero.global_transform = Transform3D(from.basis.slerp(to.basis, turn).orthonormalized(), from.origin + from.basis * local)
 	model.clip_override = a["clip"]
 	model.clip_time = t
+	_check_end_additive()
+	_idle_layer(false, delta)
 	# the short ledge jump's hand IK (CMC_HandsIK_Global, alpha CMC-Hands_IK)
 	var hik: AglsHandsIK = model.get("hands_ik")
 	if hik:
@@ -342,9 +379,13 @@ func _tick_action(delta: float) -> void:
 		if jump:
 			hik.target_ledge = a["ledge"]
 			hik.hand = int(a["hand"])
+	if a.has("mantle") and _mantle_blend_out(a):
+		return
 	if t >= float(a["dur"]) - 0.0001:
 		if hik:
 			hik.alpha = 0.0
+		if a.has("mantle"):
+			_mantle_stop(a)
 		if a.has("warps"):
 			warp_end_error = (a["pos"] as Vector3).distance_to(to.origin)
 		hero.global_transform = to
@@ -357,6 +398,7 @@ func _tick_action(delta: float) -> void:
 		else:
 			state = ""
 			model.clip_override = ""
+			_idle_layer(false, 0.0)
 		action = {}
 
 
@@ -379,6 +421,11 @@ func try_grab_from_ground() -> bool:
 			# cm/s; the montage plays at its own length
 			var sp := Vector2(hero.velocity.x, hero.velocity.z).length() * 100.0
 			var clip := "MM_Climb_FromGroundToLedge_Mid_" + ("Stand" if sp < 60.0 else ("Walk" if sp < 250.0 else "Run"))
+			# BPI_Set_InteractionTransform before the match: FrontLedge (the
+			# ledge origin) 90 cm down for a LedgeHold, MakeRotFromZ(its
+			# forward): UE X right, Y up, Z into the face
+			var lin: Vector3 = l["origin"]["normal"]
+			_set_interaction((l["origin"]["location"] as Vector3) + Vector3.DOWN * 0.90, AglsTrace.right_of(lin), Vector3.UP, lin)
 			# then MotionMatch(ChoosedAnims, 'PoseHistory'): the start time in
 			# the montage's PoseSearchBranchIn window (PSD_ClimbLedgeAction)
 			_start(clip, _hang_xform(l), "HANG", l, 1.0, _match_start("MM_MA_Climb_FromGroundToLedge_Mid_" + clip.get_slice("_Mid_", 1)))
@@ -454,6 +501,8 @@ func _rate_for(clip: String, seq_time: float) -> float:
 func let_go() -> void:
 	if state != "":
 		no_grab_until = Engine.get_physics_frames() + int(0.9 * Engine.physics_ticks_per_second)
+	if action.has("mantle"):
+		_mantle_stop(action)
 	state = ""
 	action = {}
 	moving = 0
@@ -531,9 +580,131 @@ func _jump_to(l: Dictionary) -> void:
 	_start(best, to, "HANG", l, _rate_for(best, seq))
 	# MovingDirection: the reaching hand is the one on the jump's side
 	action["hand"] = 0 if want.x < 0.0 else 1
+	action["jump"] = "next"
+	action["jdir"] = jdir
 
 
+## BP_DynamicClimbingComponent_v2.CheckAndTryStartMantle (Space with the
+## forward axis >= 0 and |right| < 0.5, no action running, not holding a
+## beam): ALS_Base_CharacterBP PBPI_RunMantleCheck (CheckMantle with the
+## component's MantleTraceSettings, along the actor's forward: UseOnlyForwardAxis)
+## and the top less than 1.8 m above the feet (LedgeWS.Z - actor Z < 180 cm,
+## LedgeWS being the capsule standing on the top); the climbing then ends
+## (IsClimbingC off, Action None, the overlay unlocked) and
+## PBPI_RunMantleStart passes MantleStart the capsule transform lowered by
+## its half height (the top point, facing into the face) as MantleLedgeWS.
+## CMC_Climb_To_Standing is not used by AGLS (no Blueprint plays it).
 func _climb_up() -> bool:
+	if OS.get_cmdline_user_args().has("climbup=old"):   # audit: the port before
+		return _climb_up_old()
+	var trv: AglsTraversal = hero.get("traversal")
+	if trv == null:
+		return false
+	# MOVE_Flying while climbing: never a falling catch
+	var m := trv.check_mantle(MANTLE_TRACE, -hero.global_basis.z, false)
+	if OS.get_cmdline_user_args().has("climblog"):
+		print("CLIMBLOG mantle check %s" % str({"valid": m["valid"], "height": m.get("height", 0.0), "type": m.get("type", -1)}))
+	if not m["valid"] or float(m["height"]) >= 1.80:
+		return false
+	return _mantle_start(m)
+
+
+## BP_TraversalActionsComponent.MantleStart:
+##   ALS_MantleAssetChooser (MantleType, Speed = velocity Z) -> MantleAssetData
+##   -> the montage for the overlay; BPI_Set_InteractionTransform(MantleLedgeWS);
+##   MotionMatch over that montage ('PoseHistory'), its time clamped to
+##   [MinAnimStartAt, MaxAnimStartAt] and its WantedPlayRate (1: no future
+##   properties) to [MinPlayRate, MaxPlayRate]; warp target FrontLedge =
+##   MantleLedgeWS; PlayTraversalAnimAction: the capsule ignores the top's
+##   component while the montage plays (IgnoreComponentWhenMoving), MOVE_Flying,
+##   MovementState Mantling; MantleStop when it blends out.
+func _mantle_start(m: Dictionary) -> bool:
+	var row: Dictionary = MANTLE_ASSETS.get(int(m["type"]), {})
+	if row.is_empty():
+		return false
+	var montage: String = row["montage"]
+	var wd := warp_data(montage)
+	var clip := "agls_traversal/" + String(wd.get("sequence", ""))
+	if wd.is_empty() or model.anim.get_animation(clip) == null:
+		push_warning("AGLS mantle montage missing: " + montage)
+		return false
+	var into: Vector3 = m["into"]
+	var top: Vector3 = m["top"]
+	var st: Vector2 = row["start"]
+	var rr: Vector2 = row["rate"]
+	var t0 := clampf(_match_start(montage), st.x, st.y)
+	var rate := clampf(1.0, rr.x, rr.y)
+	# MantleStart sets the InteractionTransform after its MotionMatch (the
+	# match reads the one the last traversal action left): MantleLedgeWS,
+	# rotation MakeRotFromX(into the face): UE X into, Y right, Z up
+	_set_interaction(top, into, AglsTrace.right_of(into), Vector3.UP)
+	_start(clip, Transform3D(AglsTrace.face(into), top), "", {}, rate, t0, montage)
+	if state != "ACTION":
+		return false
+	action["mantle"] = {"montage": montage, "window": wd.get("blend_out_window", []),
+		"condition": int(wd.get("blend_out_condition", 0)), "time": float(wd.get("blend_out_time", 0.25)),
+		"auto": float((wd.get("blend_out", [0.25]) as Array)[0]), "collider": m["collider"]}
+	# PlayTraversalAnimAction: CapsuleComponent->IgnoreComponentWhenMoving(FrontLedge component)
+	if m["collider"] is PhysicsBody3D:
+		hero.add_collision_exception_with(m["collider"])
+	model.set("clip_blend", float((wd.get("blend_in", [0.25]) as Array)[0]))   # the montage's BlendIn
+	if OS.get_cmdline_user_args().has("climblog"):
+		print("CLIMBLOG mantle %s height %.2f start %.3f (match %.3f) rate %.2f" % [montage, float(m["height"]), t0, last_match_t, rate])
+	return true
+
+
+## The mantle montage hands back to locomotion, and MantleStop runs: inside
+## its BP_NotifyState_MontageBlendOut window when the condition holds
+## (Montage_Stop over BlendOutTime), else at the montage's own blend out
+## (BlendOut before its end).
+func _mantle_blend_out(a: Dictionary) -> bool:
+	var m: Dictionary = a["mantle"]
+	var t: float = a["t"]
+	var blend := -1.0
+	var w: Array = m["window"]
+	if w.size() == 2 and t >= float(w[0]) and t <= float(w[1]) and _blend_out_condition(int(m["condition"])):
+		blend = float(m["time"])
+	elif t >= float(a["dur"]) - float(m["auto"]) - 0.0001:
+		blend = float(m["auto"])
+	if blend < 0.0:
+		return false
+	_mantle_stop(a)
+	model.set("next_blend", blend)
+	model.clip_time = -1.0
+	model.clip_override = ""
+	state = ""
+	action = {}
+	_idle_layer(false, 0.0)
+	return true
+
+
+## BP_NotifyState_MontageBlendOut.Received_NotifyTick, E_TraversalBlendOutCondition.
+func _blend_out_condition(c: int) -> bool:
+	var moving_input := _axis.length() > 0.1
+	match c:
+		0:
+			return true                      # Force Blend Out
+		1:
+			return moving_input              # With Movement Input: GetLastInputVector != 0
+		2:
+			return not hero.is_on_floor()    # If Falling
+		3:
+			return not moving_input          # With Not Movement Input
+		4:
+			return moving_input              # With Acceleration: |CurrentAcceleration| > 20 cm/s2
+		5:
+			return _axis != Vector2.ZERO     # With Input Axis: forward or right axis != 0
+	return false
+
+
+## MantleStop: the capsule collides with the top's component again.
+func _mantle_stop(a: Dictionary) -> void:
+	var col = a["mantle"].get("collider")
+	if col is PhysicsBody3D and is_instance_valid(col):
+		hero.remove_collision_exception_with(col)
+
+
+func _climb_up_old() -> bool:
 	var o: Dictionary = ledge["origin"]
 	var into: Vector3 = o["normal"]
 	var top := (o["location"] as Vector3) + into * 0.38
@@ -550,6 +721,7 @@ func _climb_up() -> bool:
 ## While hanging. axis: x forward (W), y right (D); jump: Space; drop: Left Alt;
 ## cam_fwd for the jump-back check (the camera turned away from the wall).
 func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3) -> void:
+	_axis = axis
 	if state == "ACTION":
 		_tick_action(delta)
 		return
@@ -577,6 +749,7 @@ func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3)
 				var la := model.anim.get_animation(LIB + "CMC_Leap_Back_01")
 				var jseq := (la.length if la else 1.0) * remap(clampf(dist / 10.0, 5.0, 18.0), 5.0, 18.0, 0.85, 1.03) * 0.92
 				_start("CMC_Leap_Back_01", jto, "HANG", jb["ledge"], _rate_for("CMC_Leap_Back_01", jseq))
+				action["jump"] = "back"
 				return
 		if ax != Vector2.ZERO:
 			var l := _find_toward(Vector2(ax.y, ax.x))
@@ -641,20 +814,79 @@ func _idle_layer(on: bool, delta: float) -> void:
 	var cm = model.get("clip_mix")
 	if cm == null:
 		return
-	if not on or OS.get_cmdline_user_args().has("climbidle=old"):
+	if state == "":
+		_end_add = {}
 		cm.sources = []
 		cm.ms_additives = []
+		return
+	var end_add := _end_additive(delta)
+	if not on or OS.get_cmdline_user_args().has("climbidle=old"):
+		cm.sources = []
+		cm.ms_additives = end_add
 		return
 	var poses := model.anim.get_animation(LIB + "CMC_Climb_Hanging_Idle_Poses")
 	var ad: Array = IDLE_ADD[free_hang]
 	var add := model.anim.get_animation(LIB + String(ad[0]))
 	if poses == null or add == null:
 		cm.sources = []
-		cm.ms_additives = []
+		cm.ms_additives = end_add
 		return
 	_idle_t = fposmod(_idle_t + delta * float(ad[2]), add.length)
 	cm.sources = [[poses, IDLE_POSE[free_hang], 1.0]]
-	cm.ms_additives = [[add, _idle_t, 0.0, float(ad[1])]]
+	cm.ms_additives = [[add, _idle_t, 0.0, float(ad[1])]] + end_add
+
+
+## DLC_V3_Climbing EventGraph, PlayAdditiveJumpEnding (kismet: ubergraph
+## 22246-23341): in a JumpNextLedge or JumpBackToNextLedge action, the first
+## frame the clip's CMC_SoundsFX curve is below -0.8 (the hands landing on
+## the next ledge; DoOnce, reset outside those actions) plays
+## CMC_Climb_JumpEndAdditive_D for a jump back or a jump straight down
+## (|SmoothJumpDirection.X| < 0.2 and .Y < -0.4), else _R / _L by
+## MovingDirection, as a dynamic montage on the ClimbAddtiveLayer slot: from
+## 0.1 s, rate 1, blend in 0.2 s, out 0.25 s. The clips are
+## AAT_RotationOffsetMeshSpace against their own frame 40 (R), 43 (L), 44 (D).
+const END_ADD := {"R": ["CMC_Climb_JumpEndAdditive_R", 40], "L": ["CMC_Climb_JumpEndAdditive_L", 43], "D": ["CMC_Climb_JumpEndAdditive_D", 44]}
+var _end_add := {}            # {anim, t, ref}
+var _end_add_done := false    # the DoOnce
+
+
+func _check_end_additive() -> void:
+	if action.is_empty() or not action.has("jump"):
+		_end_add_done = false
+		return
+	if _end_add_done:
+		return
+	var clip: String = action["clip"]
+	var fx := AglsLibrary.curve_at(clip, "CMC_SoundsFX", float(action["t"]) * 30.0)
+	if fx >= -0.8:
+		return
+	_end_add_done = true
+	var key := "D"
+	if action["jump"] == "next":
+		var jd: Vector2 = action.get("jdir", Vector2.ZERO)
+		if not (absf(jd.x) < 0.2 and jd.y < -0.4):
+			key = "R" if int(action.get("hand", 1)) == 1 else "L"
+	var a := model.anim.get_animation(LIB + String(END_ADD[key][0]))
+	if a == null:
+		return
+	_end_add = {"anim": a, "t": 0.1, "ref": float(END_ADD[key][1]) / 30.0}
+	if OS.get_cmdline_user_args().has("climblog"):
+		print("CLIMBLOG jump end additive %s at %.2f of %s" % [key, float(action["t"]), String(action["clip"]).get_file()])
+
+
+## The end additive's entry for AglsClipMix this frame (advanced by delta),
+## with the montage's blend in / out as its alpha.
+func _end_additive(delta: float) -> Array:
+	if _end_add.is_empty() or OS.get_cmdline_user_args().has("jumpend=off"):
+		return []
+	var a: Animation = _end_add["anim"]
+	var t: float = float(_end_add["t"]) + delta
+	if t >= a.length:
+		_end_add = {}
+		return []
+	_end_add["t"] = t
+	var w := clampf((t - 0.1) / 0.2, 0.0, 1.0) * clampf((a.length - t) / 0.25, 0.0, 1.0)
+	return [[a, t, float(_end_add["ref"]), w]]
 
 
 ## The model's height offset that brings the hands onto the ledge (AGLS's
