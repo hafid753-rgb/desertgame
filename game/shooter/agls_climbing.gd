@@ -167,6 +167,48 @@ func _match_start(montage: String) -> float:
 	return last_match_t
 
 
+## ALS_TraversalAnims, LedgeHold rows for ObstacleDepth 1..2 (a free hang):
+## [montage, Speed min, max] (cm/s, inclusive).
+const FREE_HANG_HOLDS := [
+	["MM_MA_Climb_FallToLedgeHold_FreeHangHold_01", 0.0, 0.0],
+	["MM_MA_Climb_JumpToLedgeHold_FreeHangHold_01", 0.0, 0.0],
+	["MM_MA_Climb_FallToLedgeHold_FreeHangHold_02", 0.0, 80.0],
+	["MM_MA_Climb_JumpToLedgeHold_FreeHangHold_02", 0.0, 80.0],
+]
+
+
+## MotionMatch(ChoosedAnims, PoseHistory) over several montages: the best
+## {clip (sequence), time, montage} in their PoseSearchBranchIn windows.
+func _match_best(montages: Array) -> Dictionary:
+	var am := model as AglsMan
+	var data := AglsMMData.get_data()
+	var windows := {}
+	var by_seq := {}
+	var db := "PSD_ClimbLedgeAction"
+	for mn in montages:
+		var mi := data.montage(mn)
+		if mi.is_empty():
+			continue
+		var bi: Array = mi["windows"].get("AnimNotifyState_PoseSearchBranchIn", [0.0, 0.0])
+		windows[String(mi["sequence"])] = Vector2(bi[0], bi[1])
+		by_seq[String(mi["sequence"])] = mn
+		db = String(mi.get("branch_db", db))
+	if windows.is_empty():
+		return {}
+	var seq := String(windows.keys()[0])
+	var t := 0.0
+	if am and am.core and am.core.traj.times.size() >= 2 and not am.core.history.pose.is_empty():
+		var c := am.core
+		var r := c.matcher.branch_in(db, windows, {"traj": c.traj, "pose": c.history.pose,
+			"mesh_yaw": c.mesh_yaw if not is_nan(c.mesh_yaw) else hero.rotation.y,
+			"origin": c.traj.position_at(0.0), "interaction": c.interaction})
+		if not r.is_empty():
+			seq = String(r["clip"])
+			t = float(r["time"])
+			if OS.get_cmdline_user_args().has("climblog"): print("CLIMBLOG match %s t=%.3f cost %.2f of %s" % [seq, t, r["cost"], windows.keys()])
+	return {"clip": seq, "time": t, "montage": by_seq[seq]}
+
+
 ## BPI_Set_InteractionTransform on the anim instance: origin and the
 ## rotation's UE axes as world directions (the feature channels that query
 ## it read them). `x`, `y`, `z`: the UE X, Y, Z axes.
@@ -458,6 +500,14 @@ func try_grab_from_ground() -> bool:
 			# forward): UE X right, Y up, Z into the face
 			var lin: Vector3 = l["origin"]["normal"]
 			_set_interaction((l["origin"]["location"] as Vector3) + Vector3.DOWN * 0.90, AglsTrace.right_of(lin), Vector3.UP, lin)
+			# PrepareAndStartLedgeClimbing passes HasBackLedge = the ledge's free
+			# hang, which makes the chooser's ObstacleDepth 1.1: the FreeHangHold
+			# rows (by speed), motion matched across them
+			if not ledges.braced(AglsLedges.ledge_to_capsule(l["origin"])) and not OS.get_cmdline_user_args().has("fhgrab=old"):
+				var m := _match_best(FREE_HANG_HOLDS.filter(func(r): return sp >= float(r[1]) and sp <= float(r[2])).map(func(r): return r[0]))
+				if not m.is_empty():
+					_start(String(m["clip"]), _hang_xform(l), "HANG", l, 1.0, float(m["time"]), String(m["montage"]))
+					return true
 			# then MotionMatch(ChoosedAnims, 'PoseHistory'): the start time in
 			# the montage's PoseSearchBranchIn window (PSD_ClimbLedgeAction)
 			_start(clip, _hang_xform(l), "HANG", l, 1.0, _match_start("MM_MA_Climb_FromGroundToLedge_Mid_" + clip.get_slice("_Mid_", 1)))

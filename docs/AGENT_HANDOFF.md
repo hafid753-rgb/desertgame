@@ -646,6 +646,20 @@ each stage.
      - Owner 2026-12-20 (v2 videos): climbing hang, jumps and grab/climb-over
        still wrong; rolls rifle / getting up / back-roll camera wrong; aimed
        turns: standing right, crouched and prone feet still slide.
+     - **Free-hang grab (2026-12-20, evening):** AGLS's
+       PrepareAndStartLedgeClimbing passes HasBackLedge = the ledge's free
+       hang to BP_TraversalActionsComponent.TryActivateTraversalForClimb,
+       whose ObstacleDepth is then 1.1 (else -1 within 20 cm of the floor,
+       0 in the air, 2.1 swimming). ALS_TraversalAnims' LedgeHold rows at
+       depth 1..2 are the four FreeHangHold montages (Fall/JumpToLedgeHold
+       _01 at Speed 0..0, _02 at 0..80), motion matched together in
+       PSD_ClimbLedgeAction. The port's ground grab took the floor rows
+       (FromGroundToLedge, a braced grab, knees to a wall that isn't there)
+       for every ledge; now `_match_best` over the FreeHangHold rows
+       (`fhgrab=old` = the old way). Not ported: the same rows for air grabs
+       (they need GetMappedSpeed). Climb test: beam F (free hang, shimmy,
+       let go) and the jump back across D-E. `tools/jumpback_reel.tscn`
+       (`freehang` for the beam).
      - **Planted feet (2026-12-20, evening):** two layers were moving the
        feet after AGLS's FootPlacement + leg IK. (1) AglsContactIK (the old,
        invented correction layer) still pinned and stepped the feet while
