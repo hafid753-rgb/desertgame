@@ -1339,7 +1339,9 @@ choosers, montages), values ported, probe, tests, video.
   carries OverlayOverride_NotifyState (OverlayOverrideState 2 over
   [0.331, 1.167] s; Run_B [0.666, 1.503]). BPI_SetOverlayOverrideState sets
   the anim instance's OverlayOverrideStateC; ALS_OverlayState_Rifle's Loop
-  state has a BlendListByInt on it (pins: 0.3 s blends): pose 2 is
+  state has a BlendListByInt on it (0.3 s blends: the pins and the compiled
+  class default hold 0.3, 0.3, 0.3, 0; the graph node's own struct a stale
+  0.1 x4): pose 2 is
   ALS_Props_Rifle_Poses at 0.31 s through a ModifyCurve that zeroes
   Layering_Arm_L_Add / _R_Add. With no arm additive, JWAN LayerBlending's
   mesh-space arm passes keep the pose's arms in component space through the
