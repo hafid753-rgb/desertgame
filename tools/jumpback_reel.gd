@@ -66,6 +66,10 @@ func _ready() -> void:
 	sun.light_energy = 0.55
 	add_child(sun)
 	_box(Vector3(0, -0.5, 0), Vector3(80, 1, 80), Color(0.42, 0.34, 0.25))
+	if OS.get_cmdline_user_args().has("freehang"):
+		await _free_hang()
+		get_tree().quit()
+		return
 	_box(Vector3(0, 1.5, -10.5), Vector3(3, 3, 1), Color(0.55, 0.30, 0.18))     # D: face z=-10, top 3
 	_box(Vector3(0, 1.3, -7.9), Vector3(3, 2.6, 1), Color(0.45, 0.42, 0.40))    # E: face z=-8.4, top 2.6
 	hero = ShooterHero.new()
@@ -97,3 +101,35 @@ func _ready() -> void:
 	hero.ctl["move"] = Vector2.ZERO
 	await _frames(60)
 	get_tree().quit()
+
+
+## user arg "freehang": the climb test's beam F (2.5-3 m, nothing under it):
+## he grabs it and hangs free (AGLS's free-hang pose), shimmies along it on
+## the free-hang move cycles, and lets go.
+func _free_hang() -> void:
+	_box(Vector3(0, 2.75, -10.5), Vector3(5, 0.5, 1), Color(0.50, 0.32, 0.20))
+	hero = ShooterHero.new()
+	hero.autopilot = true
+	add_child(hero)
+	cam = ShooterCamera.new()
+	cam.target = hero.model
+	add_child(cam)
+	hero.cam = cam
+	cam.exclude = [hero.get_rid()]
+	await _frames(10)
+	hero.global_position = Vector3(-1.2, 0, -9.3)
+	hero.rotation.y = 0.0
+	hero._face_yaw = 0.0
+	cam.yaw = 0.55
+	cam.pitch = -0.08
+	await _frames(30)
+	await _press("jump")
+	await _until(func(): return hero.climbing.state == "HANG", 150)
+	await _frames(50)
+	hero.ctl["move"] = Vector2(1, 0)
+	await _frames(110)
+	hero.ctl["move"] = Vector2.ZERO
+	await _frames(40)
+	await _press("drop")
+	await _until(func(): return hero.is_on_floor() and hero.state == "MOVE", 120)
+	await _frames(30)

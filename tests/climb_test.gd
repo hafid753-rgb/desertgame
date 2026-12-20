@@ -79,6 +79,7 @@ func _ready() -> void:
 	_box(Vector3(25.3, 2.55, -9.88), Vector3(2.4, 0.1, 0.24))     # C's right strip, x 24.1..26.5
 	_box(Vector3(36, 1.5, -10.5), Vector3(6, 3, 1))               # D: face z=-10, top 3
 	_box(Vector3(36, 1.3, -7.9), Vector3(6, 2.6, 1))              # E behind it: face z=-8.4 (facing D), top 2.6
+	_box(Vector3(-36, 2.75, -10.5), Vector3(4, 0.5, 1))           # F: a beam at 2.5-3 m, nothing under it (free hang)
 	hero = ShooterHero.new()
 	hero.autopilot = true
 	add_child(hero)
@@ -221,6 +222,23 @@ func _ready() -> void:
 	cam.yaw = 0.0
 	await _press("drop")
 	await _until(func(): return hero.is_on_floor(), 90)
+
+	# a free hang: F's face is only 0.5 m deep, his feet find no wall
+	await _place(Vector3(-36.8, 0, -9.3), 0.0)
+	await _press("jump")
+	ok = await _until(func(): return hero.climbing.state == "HANG", 150)
+	_check("grabs the beam and hangs free (no wall under his feet)", ok and hero.climbing.free_hang and absf(hero.global_position.y - 1.5) < 0.08,
+		str(hero.global_position) + " free=" + str(hero.climbing.free_hang))
+	await _frames(20)
+	var hx := hero.global_position.x
+	hero.ctl["move"] = Vector2(1, 0)
+	await _frames(45)
+	_check("shimmies along it hanging free (AGLS's free-hang move cycles)", hero.climbing.state == "HANG" and hero.global_position.x - hx > 0.3
+		and hero.climbing.free_hang, "%.2f m" % (hero.global_position.x - hx))
+	hero.ctl["move"] = Vector2.ZERO
+	await _press("drop")
+	ok = await _until(func(): return hero.is_on_floor() and hero.state == "MOVE", 120)
+	_check("lets go of the beam and lands", ok)
 
 	# --- walking at the wall: AGLS's traversal montage, motion-matched start,
 	# Motion Warping (SkewWarp to FrontLedge), the capsule swept outside the
