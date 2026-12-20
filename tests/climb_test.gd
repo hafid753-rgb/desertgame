@@ -77,6 +77,8 @@ func _ready() -> void:
 	_box(Vector3(24, 2.1, -10.5), Vector3(6, 4.2, 1))             # C: face z=-10, top 4.2
 	_box(Vector3(22.4, 2.55, -9.88), Vector3(2.4, 0.1, 0.24))     # C's left strip, x 21.2..23.6
 	_box(Vector3(25.3, 2.55, -9.88), Vector3(2.4, 0.1, 0.24))     # C's right strip, x 24.1..26.5
+	_box(Vector3(36, 1.5, -10.5), Vector3(6, 3, 1))               # D: face z=-10, top 3
+	_box(Vector3(36, 1.3, -7.9), Vector3(6, 2.6, 1))              # E behind it: face z=-8.4 (facing D), top 2.6
 	hero = ShooterHero.new()
 	hero.autopilot = true
 	add_child(hero)
@@ -194,6 +196,29 @@ func _ready() -> void:
 	_check("the reaching hand's IK runs (CMC-Hands_IK)", hik_max > 0.5, "max alpha %.2f" % hik_max)
 	_check("hangs on the right strip", hero.climbing.state == "HANG" and hero.global_position.x > 24.0, str(hero.global_position))
 	hero.ctl["move"] = Vector2.ZERO
+	await _press("drop")
+	await _until(func(): return hero.is_on_floor(), 90)
+
+	# a jump back across a 1.6 m gap (AGLS StartJumpBack): the camera turned
+	# away from the wall, S held, Space, onto the facing wall's lower ledge
+	await _place(Vector3(36, 0, -9.3), 0.0)
+	await _press("jump")
+	ok = await _until(func(): return hero.climbing.state == "HANG", 150)
+	_check("grabs D's ledge", ok and absf(hero.global_position.y - 1.5) < 0.06, str(hero.global_position))
+	cam.yaw = PI
+	hero.ctl["move"] = Vector2(0, -1)
+	await _frames(20)
+	_check("looking away with S held, he leans toward the wall behind (JumpBackPoseAlphaC)", hero.climbing.jump_back_alpha.x > 0.5,
+		str(hero.climbing.jump_back_alpha))
+	await _press("jump")
+	_check("Space: jumps back (AGLS StartJumpBack)", hero.climbing.state == "ACTION" and String(hero.climbing.action.get("jump", "")) == "back",
+		hero.climbing.last)
+	ok = await _until(func(): return hero.climbing.state == "HANG", 150)
+	var fb := -hero.global_basis.z
+	_check("hangs on the wall behind, turned round", ok and fb.dot(Vector3.BACK) > 0.9 and absf(hero.global_position.z - (-8.7)) < 0.08
+		and absf(hero.global_position.y - 1.1) < 0.08, "fwd " + str(fb.snapped(Vector3.ONE * 0.01)) + " at " + str(hero.global_position.snapped(Vector3.ONE * 0.01)))
+	hero.ctl["move"] = Vector2.ZERO
+	cam.yaw = 0.0
 	await _press("drop")
 	await _until(func(): return hero.is_on_floor(), 90)
 

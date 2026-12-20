@@ -250,7 +250,11 @@ func _physics_process(delta: float) -> void:
 	# after a climb or a roll (the grip would swing between relaxed and aimed)
 	var raise_rate := lerpf(7.0, 2.5, smoothstep(0.0, 1.0, _act_w))
 	aim_w = move_toward(aim_w, 1.0 if want_aim and _reload_t < 0.0 else 0.0, delta * (raise_rate if want_aim else 5.0))
-	if state in ["CLIMB", "ROLL"]:
+	# a roll keeps AGLS's rotation mode, so the rifle overlay stays in its aim
+	# state while the aim is held: the roll's OverlayOverride window (0.33 to
+	# 1.17 s) is what takes the arms, blending in and back out over 0.3 s.
+	# Climbing slings the rifle. Audit: -- rollaim=off (aim dropped for rolls).
+	if state == "CLIMB" or (state == "ROLL" and OS.get_cmdline_user_args().has("rollaim=off")):
 		aim_w = 0.0
 	# the camera eases between the aim and the normal view (it used to snap
 	# out at a roll's start and back at its end). AGLS's camera director picks
