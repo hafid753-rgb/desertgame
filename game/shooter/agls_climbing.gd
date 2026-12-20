@@ -815,7 +815,8 @@ func _tick_jnl(a: Dictionary, delta: float) -> void:
 		var ik := 0.0
 		if j["short"]:
 			var hc := _mix_curve(mix, "CMC-Hands_IK", "leap")
-			ik = maxf(hc, 0.0) * _ease_in_out(t / 0.15, 3.0) if not is_nan(hc) else 0.0
+			# the rig's AlphaScaleBiasClamp (max 0.9), then the state's weight
+			ik = clampf(hc, 0.0, AglsHandsIK.ALPHA_MAX) * _ease_in_out(t / 0.15, 3.0) if not is_nan(hc) else 0.0
 		hik.alpha = ik
 		hik.target_ledge = a["ledge"]
 		hik.hand = int(j["side"])
@@ -970,9 +971,158 @@ func _climb_up_old() -> bool:
 ## While hanging. axis: x forward (W), y right (D); jump: Space; drop: Left Alt;
 ## cam_fwd for the jump-back check (the camera turned away from the wall).
 func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3) -> void:
+	_tick(delta, axis, jump, drop, cam_fwd)
+	_normal_climbing_post(delta)
+
+
+## DLC_V3_Climbing NormalClimbing, after its (NORMAL) Locomotion state
+## machine: the ClimbAddtiveLayer slot (the jump-end additive) as a mesh-space
+## additive at AddtiveAnimSlotAlpha (interpolated at speed 8: free hang 0;
+## no action or past 0.65 of one, MapRangeClamped(HandIKAlpha_L + _R, 0..1 ->
+## 0.1..0.8); a short move 0.6; else 0), then CMC_Climb_HeadPoseCorrect at
+## 0.1 s as a mesh-space additive (alpha 1), and ModifyCurve
+## BasePose_CMC_Climbing = 1 (the climbing feet IK's alpha). HandIKAlpha_X =
+## the pose's Enable_HandIK_X clamped 0..1 while the IK ledge's middle is
+## within 80 cm of the capsule centre (UpdateHandsIK), else 0. The ledge
+## grabs from the ground and the mantle are main-graph montages: not this.
+const HEAD_POSE := "CMC_Climb_HeadPoseCorrect"
+var _slot_alpha := 0.0
+var _hand_ik_alpha := Vector2.ZERO
+var _ik_ls := {}        # TargetIK_LedgeLS: {left, right, left_n, right_n}
+var _ik_ledge := {}     # TargetIK_LedgeWS (eased)
+var _fh_smooth := 0.0   # FreeHangSmoothBlend
+
+
+static func _ledge_points(l: Dictionary) -> Dictionary:
+	return {"left": l["left"]["location"], "right": l["right"]["location"],
+		"left_n": l["left"]["normal"], "right_n": l["right"]["normal"]}
+func _normal_climbing_post(delta: float) -> void:
+	var on := state == "HANG" or (state == "ACTION" and not String(action.get("clip", "")).begins_with("agls_traversal/"))
+	var chik: AglsClimbHandsIK = model.get("climb_hands")
+	if not on or OS.get_cmdline_user_args().has("climbpost=off"):   # audit: the layer before
+		model.set("climb_curves", {})
+		_slot_alpha = 0.0
+		_ik_ledge = {}
+		_ik_ls = {}
+		if chik:
+			chik.alpha_target = Vector2.ZERO
+			chik.hold = true
+		return
+	# the pose's curves this frame
+	var fik := Vector2.ONE
+	var hik := Vector2.ZERO
+	var corner := 0.0
+	if state == "HANG":
+		if moving == 0:
+			# Idle: ModifyCurve Enable_FootIK_L/R 1; the hands' curves from its mix
+			hik = Vector2(_curve_of_sources(_idle_srcs, "Enable_HandIK_L"), _curve_of_sources(_idle_srcs, "Enable_HandIK_R"))
+		# (MoveLeft/Right: ModifyCurve Enable_HandIK_L/R 0, Enable_FootIK_L/R 1)
+	elif action.has("mix"):
+		var m: Array = action["mix"]
+		fik = Vector2(maxf(_nz(_mix_curve(m, "Enable_FootIK_L")), 0.0), maxf(_nz(_mix_curve(m, "Enable_FootIK_R")), 0.0))
+		hik = Vector2(_nz(_mix_curve(m, "Enable_HandIK_L")), _nz(_mix_curve(m, "Enable_HandIK_R")))
+		if (action["jnl"] as Dictionary).get("short", false):
+			# GrabAnimTransitionForShortDistance's ModifyCurve: Enable_HandIK_L/R 1
+			# in PlayAnimWithoutIK, 0 in PlayAnimWithIK (blended in over 0.15 s)
+			hik = Vector2.ONE * (1.0 - _ease_in_out(float(action["t"]) / 0.15, 3.0))
+	else:
+		var clip: String = action.get("clip", "")
+		var f := float(action.get("t", 0.0)) * 30.0
+		fik = Vector2(AglsLibrary.curve_at(clip, "Enable_FootIK_L", f), AglsLibrary.curve_at(clip, "Enable_FootIK_R", f))
+		hik = Vector2(AglsLibrary.curve_at(clip, "Enable_HandIK_L", f), AglsLibrary.curve_at(clip, "Enable_HandIK_R", f))
+		corner = AglsLibrary.curve_at(clip, "CMC-CornerAlpha", f)
+	model.set("climb_curves", {"basepose_cmc_climbing": 1.0, "enable_footik_l": fik.x, "enable_footik_r": fik.y, "cmc-corneralpha": corner})
+	# the IK ledge (TryCreateLedgeForHandsIK): in a move with a ledge to end on,
+	# from 0.15 of its time TLerp(IK ledge, the new ledge, MapRangeClamped(time,
+	# 0.15, 0.3)) every frame; else the ledge held; then TInterpTo 6
+	var want := {}
+	if state == "ACTION" and not (action.get("ledge", {}) as Dictionary).is_empty():
+		var nt2 := float(action.get("t", 0.0)) / maxf(0.001, float(action.get("dur", 1.0)))
+		if _ik_ls.is_empty():
+			_ik_ls = _ledge_points(ledge if not ledge.is_empty() else action["ledge"])
+		if nt2 > 0.15:
+			var np := _ledge_points(action["ledge"])
+			var k := clampf((nt2 - 0.15) / 0.15, 0.0, 1.0)
+			for side in ["left", "right"]:
+				_ik_ls[side] = (_ik_ls[side] as Vector3).lerp(np[side], k)
+				_ik_ls[side + "_n"] = (_ik_ls[side + "_n"] as Vector3).lerp(np[side + "_n"], k).normalized()
+		want = _ik_ls
+	elif not ledge.is_empty():
+		_ik_ls = _ledge_points(ledge)
+		want = _ik_ls
+	if want.is_empty():
+		_ik_ledge = {}
+	elif _ik_ledge.is_empty():
+		_ik_ledge = want.duplicate()
+	else:
+		for side in ["left", "right"]:
+			_ik_ledge[side] = AglsClimbFeetIK.vinterp_to(_ik_ledge[side], want[side], delta, 6.0)
+			_ik_ledge[side + "_n"] = AglsClimbFeetIK.vinterp_to(_ik_ledge[side + "_n"], want[side + "_n"], delta, 6.0).normalized()
+	# IdleHandIK_X (UpdateHandsIK): the point lowered by HandsConstOffsetZ
+	# (Lerp(7, 10, FreeHangSmoothBlend) cm) and moved along its forward by
+	# -4 cm (left) / HandRightOffsetF (Lerp(-7, -3, ..)) (right);
+	# FreeHangSmoothBlend = FInterpTo(.., FreeHang, 6)
+	_fh_smooth = AglsClimbFeetIK.finterp_to(_fh_smooth, 1.0 if free_hang else 0.0, delta, 6.0)
+	var near := false
+	if not _ik_ledge.is_empty():
+		var z_off := lerpf(0.07, 0.10, _fh_smooth)
+		var goals := []
+		for i in 2:
+			var side: String = ["left", "right"][i]
+			var f_off := -0.04 if i == 0 else lerpf(-0.07, -0.03, _fh_smooth)
+			goals.append((_ik_ledge[side] as Vector3) - Vector3.UP * z_off + AglsTrace.normal_to_vector(_ik_ledge[side + "_n"]) * f_off)
+		# HandIKAlpha only while the goals' middle is within 80 cm of the capsule centre
+		near = (((goals[0] as Vector3) + (goals[1] as Vector3)) * 0.5).distance_to(hero.global_position + Vector3.UP * 0.9) < 0.8
+		if chik:
+			chik.targets = goals
+	if chik:
+		# out of reach (or no ledge): IdleHandIK_X = the hand sockets themselves
+		chik.hold = _ik_ledge.is_empty() or not near
+	_hand_ik_alpha = Vector2(clampf(hik.x, 0.0, 1.0), clampf(hik.y, 0.0, 1.0)) if near else Vector2.ZERO
+	if chik:
+		# the short leap's own rig (AglsHandsIK) takes the reaching hand there
+		chik.alpha_target = _hand_ik_alpha
+	# AddtiveAnimSlotAlpha, interpolated (AlphaScaleBiasClamp InterpSpeed 8)
+	var target := 0.0
+	if not free_hang:
+		var act := 0 if state == "HANG" else (5 if action.get("jump", "") == "next" else -1)
+		var nt := float(action.get("t", 0.0)) / maxf(0.001, float(action.get("dur", 1.0))) if state == "ACTION" else 0.0
+		if act == 0 or nt > 0.65:
+			target = remap(clampf(_hand_ik_alpha.x + _hand_ik_alpha.y, 0.0, 1.0), 0.0, 1.0, 0.1, 0.8)
+	_slot_alpha = AglsClimbFeetIK.finterp_to(_slot_alpha, target, delta, 8.0)
+	# CMC_Climb_HeadPoseCorrect over everything
+	var cm2 = model.get("clip_mix")
+	var hp := model.anim.get_animation(LIB + HEAD_POSE)
+	if cm2 and hp:
+		var adds := []
+		for e in cm2.ms_additives:
+			if e[0] != hp:
+				adds.append(e)
+		cm2.ms_additives = adds + [[hp, 0.1, 0.0, 1.0]]
+
+
+static func _nz(v: float) -> float:
+	return 0.0 if is_nan(v) else v
+
+
+## A curve over [clip name, time, -, weight] entries (missing adds nothing).
+static func _curve_of_sources(srcs: Array, n: String) -> float:
+	var v := 0.0
+	for s in srcs:
+		if String(s[0]) == "" or float(s[3]) <= 1e-5:
+			continue
+		v += float(s[3]) * AglsLibrary.curve_at(s[0], n, float(s[1]) * 30.0)
+	return v
+
+
+func _tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3) -> void:
 	_axis = axis
 	if state != "":
 		smooth_jdir = _v2_interp_to(smooth_jdir, jump_dir, delta, 12.0)
+		# UpdateWhenClimbing: HandDirection towards (Right, Forward) while
+		# there is input and no action
+		var hd_to := Vector2(clampf(axis.y, -1.0, 1.0), clampf(axis.x, -1.0, 1.0)) if state == "HANG" and axis != Vector2.ZERO else Vector2.ZERO
+		hand_dir = _v2_interp_to(hand_dir, hd_to, delta, 6.0)
 	if state == "ACTION":
 		_tick_action(delta)
 		return
@@ -982,6 +1132,14 @@ func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3)
 		let_go()
 		return
 	var ax := Vector2(signf(axis.x) if absf(axis.x) > 0.4 else 0.0, signf(axis.y) if absf(axis.y) > 0.4 else 0.0)
+	# CheckCanJumpBackC runs every hang tick he isn't shimmying (its pose
+	# alpha: JumpBackPoseAlphaC)
+	if moving == 0:
+		var jb_to := Vector2.ZERO
+		if cam_fwd.dot(-hero.global_basis.z) < 0.22 and ax.x != 0.0 and ax.y == 0.0:
+			if float(ledges.check_jump_back(Vector2(ax.x, 0.0), false)["lean"]) > 0.0:
+				jb_to = Vector2(1.0, remap(clampf(axis.x, -1.0, 1.0), -1.0, 1.0, 0.0, 1.0))
+		jump_back_alpha = _v2_interp_to(jump_back_alpha, jb_to, delta, 8.0)
 	if jump:
 		if ax.x > 0.0 and ax.y == 0.0:
 			var up := _find_toward(Vector2(0, 1))
@@ -1050,17 +1208,43 @@ func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3)
 	_idle_layer(moving == 0, delta)
 
 
-## DLC_V3_Climbing (NORMAL) Locomotion, state Idle, with no hand direction
-## input (HandDirection 0) and not aiming above the ledge: braced, the
-## Hanging_Idle_Poses frame at 0.00 s under CMC_Climb_Additive_Hang (mesh
-## space, alpha 0.8: the alpha is bound to the ladder pose alpha, 0 on a
-## wall, mapped 0..1 -> 0.8..0.1); free hang, the frame at 0.53 s under
-## CMC_Climb_Additive_FreeHang (alpha 1, play rate 0.84). Both additives are
-## AAT_RotationOffsetMeshSpace against their own frame 0. The idle loop the
-## clip player holds stays under it (inertialization keys off its changes).
+## DLC_V3_Climbing (NORMAL) Locomotion, state Idle (not aiming above the
+## ledge; the DynamicClimbingSlot montages are not used):
+##   braced: TwoWayBlend (alpha JumpBackPoseAlpha.X) of
+##       A: TwoWayBlend (alpha HandDirectionBlending: Ease(EaseInOut 2) of
+##          |HandDirection| clamped to 1) of the Hanging_Idle_Poses frame at
+##          0.00 s and, by BlendListByBool HandDirection.X > 0 (0.1 s linear),
+##          CMC_Climb_DirectionBlend_RH / _LH at HandDirection under
+##          CMC_Climb_Additive_Hang_Reach_RH / _LH (mesh space, alpha 0.3,
+##          playing at 0.9)
+##       B: CMC_Climb_PrepareJumpBack_Poses at 0.24 s under Reach_RH (alpha 0.08)
+##     under CMC_Climb_Additive_Hang (mesh space, alpha MapRange(
+##     JumpBackPoseAlpha.X, 0..1 -> 0.8..0.1))
+##   free hang: TwoWayBlend (alpha HandDirectionBlending) of the Idle_Poses
+##     frame at 0.53 s and a MultiWayBlend (normalized) of the frames at
+##     0.53 s (1), 0.58 s (HandDirection.Y clamped 0..1) and 0.62 / 0.64 s
+##     (blended by HandDirection.X; weight |X| x 2 clamped 0..1), under
+##     CMC_Climb_Additive_FreeHang (alpha 1, play rate 0.84).
+## The additives are AAT_RotationOffsetMeshSpace against their own frame 0.
+## The idle loop the clip player holds stays under it (inertialization keys
+## off its changes).
 const IDLE_POSE := {false: 0.0, true: 0.53}
 const IDLE_ADD := {false: ["CMC_Climb_Additive_Hang", 0.8, 1.0], true: ["CMC_Climb_Additive_FreeHang", 1.0, 0.84]}
+const HAND_BLEND := ["CMC_Climb_DirectionBlend_LH", "CMC_Climb_DirectionBlend_RH"]
+const HAND_REACH := ["CMC_Climb_Additive_Hang_Reach_LH", "CMC_Climb_Additive_Hang_Reach_RH"]
 var _idle_t := 0.0
+## BP_DynamicClimbingComponent_v2 UpdateWhenClimbing: HandDirection, the
+## input (x right, y forward) eased in at VInterpTo speed 6 while there is
+## input and no action, else eased back to 0.
+var hand_dir := Vector2.ZERO
+## UCpp_DynamicClimbingComponent JumpBackPoseAlphaC (CheckCanJumpBackC):
+## towards (1, MapRangeClamped(forward axis, -1..1 -> 0..1)) at speed 8
+## while the camera looks away from the wall (dot < 0.22), only forward /
+## back is held and the capsule trace behind finds a wall; else towards 0.
+var jump_back_alpha := Vector2.ZERO
+var _hd_rh := 0.0                        # BlendListByBool: the right hand branch's weight
+var _idle_srcs := []                     # the Idle pose's clips [name, time, -, weight] (its curves)
+var _reach_t := [0.0, 0.0, 0.0]          # the three Reach players (LH, RH, the jump back's)
 func _idle_layer(on: bool, delta: float) -> void:
 	var cm = model.get("clip_mix")
 	if cm == null:
@@ -1068,9 +1252,11 @@ func _idle_layer(on: bool, delta: float) -> void:
 	if state == "":
 		_end_add = {}
 		cm.sources = []
+		cm.groups = []
 		cm.ms_additives = []
 		return
 	var end_add := _end_additive(delta)
+	cm.groups = []
 	if not on or OS.get_cmdline_user_args().has("climbidle=old"):
 		cm.sources = []
 		cm.ms_additives = end_add
@@ -1083,8 +1269,52 @@ func _idle_layer(on: bool, delta: float) -> void:
 		cm.ms_additives = end_add
 		return
 	_idle_t = fposmod(_idle_t + delta * float(ad[2]), add.length)
-	cm.sources = [[poses, IDLE_POSE[free_hang], 1.0]]
-	cm.ms_additives = [[add, _idle_t, 0.0, float(ad[1])]] + end_add
+	if OS.get_cmdline_user_args().has("climbhand=off"):   # audit: the hang before the HandDirection port
+		_idle_srcs = [[LIB + "CMC_Climb_Hanging_Idle_Poses", IDLE_POSE[free_hang], 0.0, 1.0, ""]]
+		cm.sources = [[poses, IDLE_POSE[free_hang], 1.0]]
+		cm.ms_additives = [[add, _idle_t, 0.0, float(ad[1])]] + end_add
+		return
+	var hdb := _ease_in_out(clampf(hand_dir.length(), 0.0, 1.0), 2.0)   # HandDirectionBlending
+	var pn := LIB + "CMC_Climb_Hanging_Idle_Poses"
+	if free_hang:
+		var w1 := clampf(hand_dir.y, 0.0, 1.0)
+		var w2 := clampf(absf(hand_dir.x) * 2.0, 0.0, 1.0)
+		var ws := 1.0 + w1 + w2
+		var ax := clampf(hand_dir.x, 0.0, 1.0)
+		cm.sources = [[poses, 0.53, 1.0 - hdb + hdb / ws], [poses, 0.58, hdb * w1 / ws],
+			[poses, 0.62, hdb * w2 / ws * (1.0 - ax)], [poses, 0.64, hdb * w2 / ws * ax]]
+		_idle_srcs = []
+		for e in cm.sources:
+			_idle_srcs.append([pn, e[1], 0.0, e[2], ""])
+		cm.ms_additives = [[add, _idle_t, 0.0, float(ad[1])]] + end_add
+		return
+	_hd_rh = move_toward(_hd_rh, 1.0 if hand_dir.x > 0.0 else 0.0, delta / 0.1)
+	var jbx := clampf(jump_back_alpha.x, 0.0, 1.0)
+	var w0 := (1.0 - hdb) * (1.0 - jbx)
+	var groups := [[[[poses, 0.0, 1.0]], [], w0]]
+	_idle_srcs = [[pn, 0.0, 0.0, w0, ""]]
+	for side in 2:
+		var w := hdb * (_hd_rh if side == 1 else 1.0 - _hd_rh) * (1.0 - jbx)
+		var reach := model.anim.get_animation(LIB + HAND_REACH[side])
+		if w <= 1e-5 or reach == null:
+			continue
+		_reach_t[side] = fposmod(_reach_t[side] + delta * 0.9, reach.length)
+		var named := []
+		_bs_into(named, HAND_BLEND[side], hand_dir, 0.0, 1.0, 1.0, "")
+		var src := []
+		for e in named:
+			src.append([model.anim.get_animation(e[0]), e[1], e[2]])
+			_idle_srcs.append([e[0], e[1], 0.0, float(e[3]) * w, ""])
+		groups.append([src, [[reach, _reach_t[side], 0.0, 0.3]], w])
+	var jb_pose := model.anim.get_animation(LIB + "CMC_Climb_PrepareJumpBack_Poses")
+	var jb_reach := model.anim.get_animation(LIB + HAND_REACH[1])
+	if jbx > 1e-5 and jb_pose and jb_reach:
+		_reach_t[2] = fposmod(_reach_t[2] + delta * 0.9, jb_reach.length)
+		groups.append([[[jb_pose, 0.24, 1.0]], [[jb_reach, _reach_t[2], 0.0, 0.08]], jbx])
+		_idle_srcs.append([LIB + "CMC_Climb_PrepareJumpBack_Poses", 0.24, 0.0, jbx, ""])
+	cm.sources = []
+	cm.groups = groups
+	cm.ms_additives = [[add, _idle_t, 0.0, remap(jbx, 0.0, 1.0, 0.8, 0.1)]] + end_add
 
 
 ## DLC_V3_Climbing EventGraph, PlayAdditiveJumpEnding (kismet: ubergraph
@@ -1138,6 +1368,9 @@ func _end_additive(delta: float) -> Array:
 		return []
 	_end_add["t"] = t
 	var w := clampf((t - 0.1) / 0.2, 0.0, 1.0) * clampf((a.length - t) / 0.25, 0.0, 1.0)
+	# the ClimbAddtiveLayer slot's additive node alpha (AddtiveAnimSlotAlpha)
+	if not OS.get_cmdline_user_args().has("climbpost=off"):
+		w *= _slot_alpha
 	return [[a, t, float(_end_add["ref"]), w]]
 
 
@@ -1155,7 +1388,13 @@ func _fit_from(pts: Dictionary, l: Dictionary, fit: float, fit_f: float) -> Vect
 	var lh: Vector3 = pts["LeftHand"]
 	var rh: Vector3 = pts["RightHand"]
 	var hy := (lh.y + rh.y) * 0.5 - fit
-	var want := clampf((l["origin"]["location"] as Vector3).y + 0.02 - hy, -0.4, 0.4)
+	# the hands' height AGLS's hand IK puts them at (IdleHandIK: the ledge's
+	# points less HandsConstOffsetZ, 7 cm braced, 10 cm free): the body takes
+	# the difference our proportions make, the IK the rest per hand
+	var goal_y := ((l["left"]["location"] as Vector3).y + (l["right"]["location"] as Vector3).y) * 0.5 - lerpf(0.07, 0.10, _fh_smooth)
+	if OS.get_cmdline_user_args().has("climbfit=old"):   # audit: the fit before the hand IK port
+		goal_y = (l["origin"]["location"] as Vector3).y + 0.02
+	var want := clampf(goal_y - hy, -0.4, 0.4)
 	var into: Vector3 = l["origin"]["normal"]
 	var edge: Vector3 = l["origin"]["location"]
 	var hands_d := (edge - (lh + rh) * 0.5).dot(into) + fit_f - WRIST_BACK
@@ -1221,6 +1460,11 @@ func fit_hands(delta: float) -> float:
 			var pts := {}
 			for b in ["LeftHand", "RightHand", "Head", "LeftFoot", "RightFoot"]:
 				pts[b] = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(b))).origin
+			# the hands as the animation has them (before the hand IK moves them)
+			var chik: AglsClimbHandsIK = model.get("climb_hands")
+			if chik and not OS.get_cmdline_user_args().has("climbfit=old"):
+				pts["LeftHand"] = chik.pre_ik[0]
+				pts["RightHand"] = chik.pre_ik[1]
 			var wf := _fit_from(pts, ledge, hand_fit, hand_fit_fwd)
 			var want: float = wf.x
 			var want_f: float = wf.y

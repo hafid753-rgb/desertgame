@@ -751,6 +751,61 @@ each stage.
          (set at run time by SetJumpBlendSpaceLH/RH). The state machine:
          Conduit -> JumpNextLedge 0.1 s HermiteCubic in, 0.2 s out.
        - Video: AGLS_climb_jumps_v4.mp4 (AGLS v1.7 footage 153-175 s left).
+     - **Hang pose: the Idle state's HandDirection (2026-12-20).** The hang
+       now reaches where the player holds (W up, at a ledge end A/D):
+       BP_DynamicClimbingComponent_v2 UpdateWhenClimbing eases HandDirection
+       towards (Right, Forward) of the input at VInterpTo 6 (0 in an action
+       or without input); DLC_V3_Climbing Idle blends by
+       HandDirectionBlending (Ease EaseInOut 2 of |HandDirection|) from the
+       Hanging_Idle_Poses frame to CMC_Climb_DirectionBlend_RH / _LH at
+       HandDirection (BlendListByBool X > 0, 0.1 s) under
+       CMC_Climb_Additive_Hang_Reach_RH / _LH (mesh space, 0.3, rate 0.9);
+       free hang: a normalized MultiWayBlend of the Idle_Poses frames 0.53 /
+       0.58 / 0.62-0.64 s by HandDirection. The jump-back preparation
+       (UCpp_DynamicClimbingComponent::CheckCanJumpBackC's JumpBackPoseAlphaC,
+       camera turned away + forward/back held + a wall behind, Vector2DInterpTo
+       8): CMC_Climb_PrepareJumpBack_Poses at 0.24 s under Reach_RH 0.08, and
+       Additive_Hang's alpha MapRange(X, 0.8..0.1). Branches with their own
+       additives: `AglsClipMix.groups`. Audit: `climbhand=off`.
+       Not ported: AimAboveLedgeStates (aiming while hanging), the
+       DynamicClimbingSlot montages. climb_reel `hold`: the direction held
+       0.8 s before each Space, as the AGLS video's player does.
+     - **NormalClimbing's own layer (2026-12-20).** The climbing state
+       (ClimbingLocomotion > NormalClimbing) wraps the (NORMAL) Locomotion
+       machine in: ClimbAddtiveLayer slot (the jump-end additive) as a
+       mesh-space additive at AddtiveAnimSlotAlpha (free hang 0; no action or
+       past 0.65 of one: MapRangeClamped(HandIKAlpha_L + _R, 0..1 -> 0.1..0.8);
+       ShortMove 0.6; else 0; FInterpTo 8), Inertialization,
+       CMC_Climb_HeadPoseCorrect at 0.1 s (mesh-space additive, alpha 1),
+       ModifyCurve BasePose_CMC_Climbing = 1, then the hand IK. Ported in
+       `AglsClimbing._normal_climbing_post` (`climbpost=off` audit).
+       - The climbing feet IK never ran in the hang: it needs
+         BasePose_CMC_Climbing, which no hang/shimmy/jump clip carries (only
+         the grab montages). Now `AglsMan.climb_curves` feeds it: base pose 1,
+         Enable_FootIK_L/R 1 in Idle and MoveLeft/Right (their ModifyCurve),
+         the jump's blended curves, a move clip's own.
+       - Hand IK (`AglsClimbHandsIK`, after inertia): ModifyBone ik_hand_X
+         to IdleHandIK_X and TwoBoneIK per arm (elbow keeps its plane, no
+         stretch, the hand keeps its rotation), alpha HandIKAlpha_X = the
+         pose's Enable_HandIK_X (0 in MoveLeft/Right and in the short leap's
+         PlayAnimWithIK) while the goals' middle is within 80 cm of the
+         capsule centre, FInterpTo 10. IdleHandIK_X (UpdateHandsIK) = the IK
+         ledge's X point - HandsConstOffsetZ (Lerp(7, 10,
+         FreeHangSmoothBlend) cm) + its forward x (-4 cm left, Lerp(-7, -3)
+         right). IK ledge (TryCreateLedgeForHandsIK): the ledge held, in a
+         move TLerp towards the new ledge from 0.15 to 0.3 of its time, then
+         TInterpTo 6. Out of reach the goals are the hands themselves.
+         `climbhandik=off` audit, `climbhands_log` prints goal errors.
+       - `fit_hands` now lifts the body only to where the IK puts the hands
+         (the IK goals' height, read from the hands before the IK:
+         `AglsClimbHandsIK.pre_ik`), not 2 cm over the ledge: fit 0.15 ->
+         0.06 m on the 3 m wall. `climbfit=old` restores it.
+       - Found, not ported yet: AGLS v2.0.2's shimmy (MoveLeft/Right) is not
+         the MoveCycle clips at an input speed. Braced: blend spaces
+         CMC_Climb_Short_MoveCycle_L / _R at (|MoveDirectionWithStride.X| x
+         side, .Y) with PlayRate = NormalizedAnimPlayTime; free hang:
+         Stride_40Frames_FH against MoveCycle_FH_LH_L / FH_RH_R. Driven by the
+         component's ShortMove action (b1). Next to port.
      - The probe's SLIDE metric over-counts (it keeps the first contact
        point across lock changes); judge turns by video.
      - The shooter test's scripted fight is flaky (died once, cleared twice

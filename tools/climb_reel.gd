@@ -244,6 +244,10 @@ func _ledge_wall() -> void:
 	# up, across to the right, up four holds and onto the top edge, then over
 	for mv in [Vector2(0, 1), Vector2(1, 0), Vector2(0, 1), Vector2(0, 1), Vector2(0, 1), Vector2(0, 1), Vector2(0, 1)]:
 		h.ctl["move"] = mv
+		# "hold": the direction held a moment before Space, as the AGLS video's
+		# player does (the hang reaches that way: HandDirection)
+		if OS.get_cmdline_user_args().has("hold"):
+			await _secs(0.8)
 		await _press("jump")
 		await _wait(func(): return h.climbing.state == "ACTION", 1.0)
 		await _wait(func(): return h.climbing.state == "HANG")

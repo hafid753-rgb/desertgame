@@ -65,6 +65,7 @@ var hands_ik: AglsHandsIK
 var crawl_ik: AglsCrawlIK
 ## AGLS's climbing feet (FootsIK_ClimbingMode).
 var climb_feet: AglsClimbFeetIK
+var climb_hands: AglsClimbHandsIK
 var stack: AglsBlendStack
 const V2 := "<agls_mm_v2>"
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
@@ -195,6 +196,10 @@ func build(_data: Dictionary = {}) -> void:
 	contact = AglsContactIK.new()
 	contact.name = "ContactIK"
 	skel.add_child(contact)
+	# DLC_V3_Climbing NormalClimbing's hand IK (IdleHandIK + TwoBoneIK)
+	climb_hands = AglsClimbHandsIK.new()
+	climb_hands.name = "ClimbHandsIK"
+	skel.add_child(climb_hands)
 	climb_feet = AglsClimbFeetIK.new()
 	climb_feet.name = "ClimbFeetIK"
 	skel.add_child(climb_feet)
@@ -214,7 +219,7 @@ func finish_stack() -> void:
 			by_phase[(c as AglsRifleLayer).phase] = c
 	var post: Node = skel.get_node_or_null("PostInertia")
 	var order := []
-	for n in [stack, clip_mix, hands_ik, stride, warp, inertia]:
+	for n in [stack, clip_mix, hands_ik, stride, warp, inertia, climb_hands]:
 		if n:
 			order.append(n)
 	if OS.get_cmdline_user_args().has("audit_ik_first"):   # audit only
@@ -565,10 +570,25 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 			_plant.contact_curve[i] = 1.0 if fs < (90.0 if was else 60.0) else 0.0
 
 
-## FootsIK_ClimbingMode's curves, from the climbing clip playing (its
-## Enable_FootIK_L/R and BasePose_CMC_Climbing; the traversal ledge grabs
-## carry them). Off when the clip has none.
+## Set by the climbing while DLC_V3_Climbing's NormalClimbing state plays:
+## the curves its graph gives the pose ({lower-case curve name: value}):
+## BasePose_CMC_Climbing 1 (NormalClimbing's ModifyCurve), Enable_FootIK_L/R
+## 1 in the Idle and MoveLeft/Right states (their ModifyCurve), a jump's
+## blended clips', a move's clip's. Empty: the playing clip's own curves.
+var climb_curves := {}
+
+
+## FootsIK_ClimbingMode's curves: the climbing layer's (climb_curves), else
+## the clip playing (its Enable_FootIK_L/R and BasePose_CMC_Climbing; the
+## traversal ledge grabs carry them). Off when the clip has none.
 func _climb_feet_inputs() -> void:
+	if not climb_curves.is_empty():
+		climb_feet.running = true
+		var cc := {}
+		for n in ["enable_footik_l", "enable_footik_r", "basepose_cmc_climbing", "cmc-narrowflooralpha", "cmc-corneralpha", "basepose_ladder"]:
+			cc[n] = float(climb_curves.get(n, 0.0))
+		climb_feet.curves = cc
+		return
 	var clip := String(clip_override)
 	var cv := AglsLibrary.curves(clip) if clip != "" else {}
 	var keys := {}

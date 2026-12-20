@@ -136,6 +136,14 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   jump blend spaces by SmoothJumpDirection / JumpLength / free-hang alpha,
   the capsule moved by the blended Extract_Root curves
   (ExtractedTransformsInterpolation). Details: AGENT_HANDOFF §4-pre.
+- Hang pose (2026-12-20): the Idle state's HandDirection reach (the hang
+  leans and reaches toward the held direction, AGLS's DirectionBlend blend
+  spaces and Reach additives) and the jump-back preparation pose.
+- Climbing layer (2026-12-20): the feet IK now runs in the hang and jumps
+  (it never did: BasePose_CMC_Climbing), AGLS's hand IK onto the ledge
+  (AglsClimbHandsIK), the head correction additive, the jump-end additive's
+  slot alpha. The shimmy is still the old move cycles (AGLS uses blend
+  spaces driven by its ShortMove action): next.
 
 ## Owner's latest ask (2026-12-10)
 

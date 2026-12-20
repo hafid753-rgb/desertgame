@@ -16,6 +16,12 @@ var sources: Array = []
 ## component-space rotation scaled by alpha (slerp from identity), children
 ## keep their own.
 var ms_additives: Array = []
+## Branches blended by weight, each a mix of its own clips with its own
+## mesh-space additives laid on it first (UE: a TwoWayBlend / BlendList over
+## branches that end in an ApplyMeshSpaceAdditive each): [[sources,
+## ms_additives, weight], ...]. Used instead of `sources` when not empty;
+## `ms_additives` then go over the blend.
+var groups: Array = []
 var _tracks := {}      # Animation -> {bone index: [rot track, pos track]}
 
 
@@ -40,8 +46,19 @@ func _track_map(a: Animation, sk: Skeleton3D) -> Dictionary:
 
 func _process_modification() -> void:
 	var sk := get_skeleton()
-	if sk == null or (sources.is_empty() and ms_additives.is_empty()):
+	if sk == null or (sources.is_empty() and groups.is_empty() and ms_additives.is_empty()):
 		return
+	if not groups.is_empty():
+		_blend_groups(sk)
+	else:
+		_write_mix(sk, sources)
+	for ad in ms_additives:
+		_apply_ms_additive(sk, ad[0], float(ad[1]), float(ad[2]), float(ad[3]))
+
+
+## Writes a weighted mix of clips over the skeleton's pose: [[Animation,
+## time (s), weight], ...].
+func _write_mix(sk: Skeleton3D, srcs: Array) -> void:
 	var hips := sk.find_bone("Hips")
 	# the Root is the player's root motion track (AnimationMixer root_motion_track:
 	# never posed by the clips; UE: bForceRootLock on these sequences)
@@ -53,7 +70,7 @@ func _process_modification() -> void:
 	wsum.resize(n)
 	var hip_p := Vector3.ZERO
 	var hip_w := 0.0
-	for s in sources:
+	for s in srcs:
 		var a: Animation = s[0]
 		var w: float = s[2]
 		if a == null or w <= 1e-5:
@@ -76,8 +93,48 @@ func _process_modification() -> void:
 			sk.set_bone_pose_rotation(bi, acc[bi].normalized())
 	if hip_w > 0.0:
 		sk.set_bone_pose_position(hips, hip_p / hip_w)
-	for ad in ms_additives:
-		_apply_ms_additive(sk, ad[0], float(ad[1]), float(ad[2]), float(ad[3]))
+
+
+## `groups`: each branch from the pose under the mix (the clip player's), its
+## clips mixed and its own mesh-space additives laid on, then the branches
+## blended by weight (local rotations, the Hips position).
+func _blend_groups(sk: Skeleton3D) -> void:
+	var n := sk.get_bone_count()
+	var hips := sk.find_bone("Hips")
+	var base_r: Array[Quaternion] = []
+	base_r.resize(n)
+	for bi in n:
+		base_r[bi] = sk.get_bone_pose_rotation(bi)
+	var base_hp := sk.get_bone_pose_position(hips)
+	var acc: Array[Quaternion] = []
+	acc.resize(n)
+	var wsum := 0.0
+	var hp := Vector3.ZERO
+	for g in groups:
+		var w: float = g[2]
+		if w <= 1e-5:
+			continue
+		for bi in n:
+			sk.set_bone_pose_rotation(bi, base_r[bi])
+		sk.set_bone_pose_position(hips, base_hp)
+		_write_mix(sk, g[0])
+		for ad in g[1]:
+			_apply_ms_additive(sk, ad[0], float(ad[1]), float(ad[2]), float(ad[3]))
+		for bi in n:
+			var q := sk.get_bone_pose_rotation(bi)
+			if wsum > 0.0 and acc[bi].dot(q) < 0.0:
+				q = -q
+			acc[bi] = (acc[bi] + q * w) if wsum > 0.0 else q * w
+		hp += sk.get_bone_pose_position(hips) * w
+		wsum += w
+	if wsum <= 0.0:
+		for bi in n:
+			sk.set_bone_pose_rotation(bi, base_r[bi])
+		sk.set_bone_pose_position(hips, base_hp)
+		return
+	for bi in n:
+		sk.set_bone_pose_rotation(bi, acc[bi].normalized())
+	sk.set_bone_pose_position(hips, hp / wsum)
 
 
 ## The clip's component-space rotations at time t (bones without a track
