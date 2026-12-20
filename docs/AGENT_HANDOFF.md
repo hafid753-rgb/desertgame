@@ -818,6 +818,28 @@ each stage.
        0), at that rate; free hang, Stride_40Frames_FH against
        MoveCycle_FH_LH_L / FH_RH_R by |X|. Corners: checked when holding
        sideways and not moving (the ledge ahead gone or the way blocked).
+     - **Corners and the jump back = AGLS's (2026-12-20).** Were one clip
+       each, travel-scaled with a turn fraction. Now (`_start_corner` /
+       `_tick_corner`, `_start_jump_back` / `_tick_jump_back`; audits
+       `climbcorner=old`, `climbjumpback=old`): the capsule by
+       ChooseInterpolationMethod's branches through
+       ExtractedTransformsInterpolation: outer corner with
+       CMC_CornerOuterCurve (X, Y, Z) and CMC_RotationBlendingCurvesP2.Y,
+       TLerp'd by FreeHangAlpha (FInterpTo 8) to the free-hang version
+       (CMC_CornerOuterFH_Curve Y, X, Z, rotation X); inner corner
+       CMC_CornerInnerCurve (Y, X, Z), rotation P2.X, location alpha P2.Z;
+       jump back with the pose's Extract_Root curves, Rot_Yaw for the turn
+       (through the target's yaw +90, the 180 variant) and a location alpha
+       of time^8. Poses: CornerOuter / CornerInner sample
+       CMC_Corner_Animations at (+-0.7, -1 / +1) (70 % the corner clip, 30 %
+       the stride pose; free hang CMC_Corner_FH_Animations at (+-1, -1));
+       JumpBack samples CMC_Climb_Jump_Back at 0 / 0.75 / 0.5 / 0.25 by
+       JumpBackType (free now / next). StartJumpBack's JumpBackDuration
+       (1.1, 1.7, 2.5, 2.54) replaces the clip length. Curve assets:
+       `tools/agls/curve_assets.py` -> curve_assets.json (gitignored),
+       `AglsCurveAsset` evaluates them as FRichCurve (linear, constant,
+       cubic Bezier). The jump back has no test (no facing walls in the
+       arena).
      - The probe's SLIDE metric over-counts (it keeps the first contact
        point across lock changes); judge turns by video.
      - The shooter test's scripted fight is flaky (died once, cleared twice

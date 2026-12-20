@@ -374,6 +374,9 @@ func _tick_action(delta: float) -> void:
 	if a.has("corner"):
 		_tick_corner(a, delta)
 		return
+	if a.has("jb"):
+		_tick_jump_back(a, delta)
+		return
 	a["t"] = minf(float(a["t"]) + delta * float(a["rate"]), float(a["dur"]))
 	var t: float = a["t"]
 	var u := t / maxf(0.001, float(a["dur"]))
@@ -1158,7 +1161,10 @@ func _tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3
 			return
 		if ax.x < 0.0 and ax.y == 0.0 and cam_fwd.dot(-hero.global_basis.z) < 0.22:
 			var jb := ledges.check_jump_back(Vector2(-1, 0), true)
-			if jb["valid"]:
+			if jb["valid"] and not OS.get_cmdline_user_args().has("climbjumpback=old"):
+				_start_jump_back(jb["ledge"])
+				return
+			if jb["valid"]:   # audit: the port before (Leap_Back_01 travel-scaled)
 				# StartJumpBack: JumpAnimDuration x MapRangeClamped(distance / 10,
 				# 5, 18 -> 0.85, 1.03) x 0.92
 				var jto := _hang_xform(jb["ledge"])
@@ -1430,6 +1436,91 @@ static func _extracted_interp(a: Transform3D, b: Transform3D, vx: float, vy: flo
 
 
 var _fh_alpha_c := 0.0   # the component's FreeHangAlpha
+
+
+## BP_DynamicClimbingComponent_v2.StartJumpBack: Action JumpBackToNextLedge
+## (b6); JumpBackType = free hang now ? (free next ? 3 : 2) : (free next ? 1
+## : 0) (next: a 20 cm sphere from the target capsule 39 cm down, 55 cm
+## along its forward, finds no wall); JumpLength = MapRangeClamped(the
+## target's flat distance / 10, 5..18 -> 0..1); SequencePlayTime =
+## JumpBackDuration (braced 1.1, -> free 1.7, free 2.5, free -> free 2.54)
+## x MapRangeClamped(JumpLength, 0..1 -> 0.85..1.03) x 0.92; MovementDirection
+## NewEnumerator3 (the 180 turn's middle yaw +90). The JumpBack state:
+## CMC_Climb_Jump_Back at X (0, 0.75, 0.5, 0.25 by the type: Leap_Back_01,
+## 04, 03, 02) at the normalized time.
+const JUMP_BACK_TIME := [1.1, 1.7, 2.5, 2.54]
+const JUMP_BACK_X := [0.0, 0.75, 0.5, 0.25]
+func _start_jump_back(l: Dictionary) -> void:
+	var to := _hang_xform(l)
+	var next_free := not ledges.braced(AglsLedges.ledge_to_capsule(l["origin"]))
+	var type := (3 if next_free else 2) if free_hang else (1 if next_free else 0)
+	var flat := Vector2(to.origin.x - hero.global_position.x, to.origin.z - hero.global_position.z).length() * 100.0
+	var jl := clampf((flat / 10.0 - 5.0) / 13.0, 0.0, 1.0)
+	var seq := float(JUMP_BACK_TIME[type]) * remap(jl, 0.0, 1.0, 0.85, 1.03) * 0.92
+	var mix := []
+	_bs_into(mix, "CMC_Climb_Jump_Back", Vector2(float(JUMP_BACK_X[type]), 0.0), 0.5, 1.0, 1.0, "jumpback")
+	var rep := "CMC_Leap_Back_01"
+	var best := -1.0
+	for e in mix:
+		if float(e[2]) > best:
+			best = float(e[2])
+			rep = String(e[0]).get_file()
+	_start(rep, to, "HANG", l, 1.0)
+	action["clip_len"] = action["dur"]
+	action["dur"] = seq
+	action["jump"] = "back"
+	action["jb"] = {"x": float(JUMP_BACK_X[type])}
+	_tick_jump_back(action, 0.0)
+
+
+## A jump back's frame (ChooseInterpolationMethod, JumpBackToNextLedge):
+## ExtractedTransformsInterpolation(start, target, the pose's
+## Extract_Root-Loc_X, _Y, _Z, rotation its Extract_Root-Rot_Yaw, location
+## alpha clamp(time^8), the turn through the target's yaw + 90 (UE; the
+## 180 variant: the first half to that middle, the second on to the target).
+func _tick_jump_back(a: Dictionary, delta: float) -> void:
+	a["t"] = minf(float(a["t"]) + delta, float(a["dur"]))
+	var t: float = a["t"]
+	var nt := clampf(t / maxf(0.001, float(a["dur"])), 0.0, 1.0)
+	var mix := []
+	_bs_into(mix, "CMC_Climb_Jump_Back", Vector2(float(a["jb"]["x"]), 0.0), nt, 1.0, 1.0, "jumpback")
+	a["mix"] = mix
+	var cx := _nz(_mix_curve(mix, "Extract_Root-Loc_X"))
+	var cy := _nz(_mix_curve(mix, "Extract_Root-Loc_Y"))
+	var cz := _nz(_mix_curve(mix, "Extract_Root-Loc_Z"))
+	var rot := clampf(_nz(_mix_curve(mix, "Extract_Root-Rot_Yaw")), 0.0, 1.0)
+	var from: Transform3D = a["from"]
+	var to: Transform3D = a["to"]
+	var d := from.basis.inverse() * (to.origin - from.origin)
+	var p := from.origin + from.basis * Vector3(d.x * cx, d.y * cz, d.z * cy)
+	p = p.lerp(to.origin, clampf(pow(nt, 8.0), 0.0, 1.0))
+	# the middle: the target's yaw + 90 in UE (clockwise from above)
+	var mid := (Basis(Vector3.UP, deg_to_rad(-90.0)) * to.basis).orthonormalized()
+	var b: Basis
+	if rot < 0.5:
+		b = from.basis.slerp(mid, rot / 0.5)
+	else:
+		b = mid.slerp(to.basis, (rot - 0.5) / 0.5)
+	hero.global_transform = Transform3D(b.orthonormalized(), p)
+	model.clip_override = a["clip"]
+	model.clip_time = nt * float(a.get("clip_len", 0.0))
+	_check_end_additive()
+	_idle_layer(false, delta)
+	var cm = model.get("clip_mix")
+	if cm:
+		var src := []
+		for e in mix:
+			if float(e[2]) > 1e-4:
+				src.append([model.anim.get_animation(e[0]), e[1], e[2]])
+		cm.sources = src
+	if t >= float(a["dur"]) - 0.0001:
+		hero.global_transform = to
+		model.clip_time = -1.0
+		ledge = a["ledge"]
+		free_hang = a["free"]
+		state = "HANG"
+		_hang_t = 0.0
+		action = {}
 
 
 func hero_trace() -> AglsTrace:
