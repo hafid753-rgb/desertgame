@@ -155,6 +155,11 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   the roll still playing; it was an inertialization that left him kneeling
   ~0.75 s). An aimed roll keeps the aim camera (AGLS picks camera rigs by
   rotation mode, which a roll keeps). Details: AGENT_HANDOFF §4 Roll.
+- Planted feet (2026-12-20): the old contact layer stopped pinning feet
+  under AGLS's FootPlacement, and the leg IK keeps the foot's animated
+  rotation (UE LegIK). Planted-ball drift: crouched aim turn 46.5 -> 5.9 cm,
+  run start 28.8 -> 7.2 cm, standing aim turn 18.3 -> 3.1 cm. Prone turns
+  unchanged (AGLS has foot IK off while crawling; the crawl IK has them).
 - The private repo's `godot-export` branch was updated (2026-12-20,
   dc79cc7) with that day's data (mm/, traversal database, montage warps,
   blend spaces, curve_assets.json); its older agls_mm_curves.json /
