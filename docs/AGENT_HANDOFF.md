@@ -646,6 +646,22 @@ each stage.
      - Owner 2026-12-20 (v2 videos): climbing hang, jumps and grab/climb-over
        still wrong; rolls rifle / getting up / back-roll camera wrong; aimed
        turns: standing right, crouched and prone feet still slide.
+     - **Planted feet (2026-12-20, evening):** two layers were moving the
+       feet after AGLS's FootPlacement + leg IK. (1) AglsContactIK (the old,
+       invented correction layer) still pinned and stepped the feet while
+       FootPlacement had them (`feet_on` only gated its height fixes): a
+       crouched aim turn's planted ankle ended 3-12 cm off FootPlacement's
+       target. It now leaves the feet alone then (`contactpin=on` = old).
+       (2) UE's LegIK sets the foot to the IK foot transform, whose rotation
+       FootPlacement leaves at the animated one; BoyLimbIK let the foot ride
+       the shin, so the PivotAroundBall-pinned ball swung round the ankle.
+       `BoyLimbIK.keep_end_rotation` (on for the man; `footrot=shin` = old).
+       loco_probe DRIFT (planted balls, cm), old -> new: run start 28.8 ->
+       7.2, stop 19.7 -> 7.2, turn in place 21.0 -> 5.7, aim turn stand 18.3
+       -> 3.1, aim turn crouch 46.5 -> 5.9, settle crouch 43.9 -> 0.1;
+       crawl turns unchanged (51: the crawl IK has the feet). anim_audit's
+       "slide" measures the ankle, which PivotAroundBall swings by design
+       (run baseline 4.0 -> 6.8 there).
      - **Climb over the top = AGLS's mantle (2026-12-20).** AGLS v2.0.2 has
        no Blueprint that plays CMC_Climb_To_Standing (nor
        MAM_M_Climb_LedgeHoldToStand). Space + W at a top runs

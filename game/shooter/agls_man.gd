@@ -181,6 +181,10 @@ func build(_data: Dictionary = {}) -> void:
 		skel.remove_child(foot_keep)
 		foot_keep.free()
 		foot_keep = null
+	# UE LegIK sets the foot to the IK foot transform, whose rotation Foot
+	# Placement leaves at the animated one. Audit: -- footrot=shin.
+	if _ik and not OS.get_cmdline_user_args().has("footrot=shin"):
+		_ik.keep_end_rotation = true
 	# AGLS's ledge-jump hand IK (CMC_HandsIK_Global Full Body IK)
 	hands_ik = AglsHandsIK.new()
 	hands_ik.name = "HandsIK"

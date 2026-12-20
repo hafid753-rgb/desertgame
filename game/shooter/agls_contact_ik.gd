@@ -163,7 +163,14 @@ func _foot(l: Dictionary, p: Vector3, space: PhysicsDirectSpaceState3D, dt: floa
 	var off := Vector3.ZERO
 	var on := false
 	var n := Vector3.UP
-	if ledge.is_empty():
+	if not feet_on and not OS.get_cmdline_user_args().has("contactpin=on"):
+		# AGLS's FootPlacement has the feet: its plant and lock are the only
+		# planting (this layer's own pin and step fought it: in aimed turns
+		# the planted foot ended 3-12 cm off FootPlacement's target, a slide).
+		# Audit: -- contactpin=on.
+		l["pin"] = Vector3.INF
+		l["step_t"] = -1.0
+	elif ledge.is_empty():
 		var hit := _ray(space, p + Vector3.UP * 0.25, p + Vector3.DOWN * 0.2)
 		if not hit.is_empty():
 			var gy: float = (hit["position"] as Vector3).y

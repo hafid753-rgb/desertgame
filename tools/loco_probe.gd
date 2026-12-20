@@ -158,6 +158,12 @@ func _ready() -> void:
 		await get_tree().process_frame
 	h = s.hero
 	h.autopilot = true
+	if OS.get_cmdline_user_args().has("driftlog"):
+		var names := []
+		for c in h.model.skel.get_children():
+			if c is SkeletonModifier3D:
+				names.append("%s(%s)" % [c.name, c.get_script().get_global_name() if c.get_script() else c.get_class()])
+		print("MODIFIERS ", " > ".join(names))
 	for r in s.raiders:
 		r.set_physics_process(false)
 		r.visible = false
@@ -360,7 +366,12 @@ func _measure_slide() -> void:
 				_slide2[_step] = float(_slide2.get(_step, 0.0)) + dd
 				if dd > 0.4 and OS.get_cmdline_user_args().has("driftlog"):
 					var c3: AglsAnimCore = h.model.get("core")
-					print("   DRIFT+ %.2f foot %d %.2f cm clip %s face %.1f model_roty %.2f modelpos %s lock %s" % [t, i, dd, c3.stack.top_clip() if c3 else "", rad_to_deg(h._face_yaw), rad_to_deg(h.model.rotation.y), h.model.position.snappedf(0.001), pl._lock[i]])
+					var ank := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftFoot", "RightFoot"][i])).origin
+					var tg: Vector3 = (pl.targets[i] as Node3D).global_position
+					var hipb := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftUpperLeg", "RightUpperLeg"][i])).origin
+					var kneb := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftLowerLeg", "RightLowerLeg"][i])).origin
+					var reach := hipb.distance_to(kneb) + kneb.distance_to(ank)
+					print("   DRIFT+ %.2f foot %d %.2f cm clip %s face %.1f lock %s fade %.2f ik_off %.1f cm hip->tgt %.1f / leg %.1f cm  pel %s post %.3f crawlik %s/%.2f" % [t, i, dd, c3.stack.top_clip() if c3 else "", rad_to_deg(h._face_yaw), pl._lock[i], h._fade_ground.weight, ank.distance_to(tg) * 100.0, hipb.distance_to(tg) * 100.0, reach * 100.0, (pl.debug.get("pelvis", Vector3.ZERO) as Vector3).snappedf(0.001), h._post_inertia.debug_offset, h.model.crawl_ik.active, h.model.crawl_ik.alpha])
 			_prev_ball[i] = f if float(pl.contact_curve[i]) > 0.5 else Vector3.INF
 			if float(pl.contact_curve[i]) > 0.5:
 				if _plant_at[i] == Vector3.INF:

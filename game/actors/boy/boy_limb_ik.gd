@@ -23,6 +23,11 @@ extends SkeletonModifier3D
 ## (SkeletonModifier3D) blends the solve with the input pose.
 
 var _set: Array[Dictionary] = []
+## UE LegIK: the end bone takes the IK target's rotation, which Foot
+## Placement leaves at the FK (animated) one, so the foot keeps its animated
+## world rotation through the solve instead of riding the shin (a planted
+## foot's ball, pinned by PivotAroundBall, swung round the ankle).
+var keep_end_rotation := false
 
 
 func set_setting_count(n: int) -> void:
@@ -70,7 +75,11 @@ func _process_modification_with_delta(_dt: float) -> void:
 		if tn == null:
 			continue
 		var pn := get_node_or_null(s["pole"]) as Node3D
+		var end_rot := sk.get_bone_global_pose(ids[2]).basis.get_rotation_quaternion()
 		_solve(sk, ids[0], ids[1], ids[2], inv * tn.global_position, inv * pn.global_position if pn else Vector3.INF)
+		if keep_end_rotation:
+			var pg := sk.get_bone_global_pose(ids[1]).basis.get_rotation_quaternion()
+			sk.set_bone_pose_rotation(ids[2], (pg.inverse() * end_rot).normalized())
 
 
 static func _solve(sk: Skeleton3D, ri: int, mi: int, ei: int, t: Vector3, pole: Vector3) -> void:
