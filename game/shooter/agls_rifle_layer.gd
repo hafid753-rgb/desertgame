@@ -117,6 +117,8 @@ var action_t := 0.0
 var action_w := 0.0
 var left_ik := 1.0
 var socket := Transform3D.IDENTITY   # hand_RifleSocket relative to RightHand
+## His hand for the mannequin's: T_man = T_mannequin * palm[side] (palm_fix).
+var palm := {"r": Transform3D.IDENTITY, "l": Transform3D.IDENTITY}
 var solved_left := Vector3.ZERO      # the left wrist after the hands IK (tests)
 var solved_hand := Vector3.ZERO      # the right wrist the weapon was placed on (tests)
 ## Blends the rifle from the hand to this transform (slung on the back while
@@ -141,6 +143,35 @@ func _ready() -> void:
 		_ids[n] = i
 		if n.contains("Thumb") or n.contains("Index") or n.contains("Middle") or n.contains("Ring") or n.contains("Little"):
 			_fingers.append(n)
+	palm = {"r": palm_fix(sk, "r"), "l": palm_fix(sk, "l")}
+	# the gun on his palm as on the mannequin's
+	if phase == Phase.HANDS:
+		socket = (palm["r"] as Transform3D).affine_inverse() * socket
+
+
+## His palm where the mannequin's was. AGLS's hand targets (ik_hand_r /
+## ik_hand_l) and its gun socket are the UE mannequin's hands; his are a fifth
+## smaller (wrist to knuckles 9.6 cm against 12.1) and, at the same hand bone
+## frame, his palm is turned about 19 degrees about the bone from the
+## mannequin's (tools/_palm_probe). So a hand target taken as is held the gun
+## off his palm. With P the palm frame (Handcraft's adapter axes, the frame it
+## aligns fingers by; HandcraftFingers.palm) in its hand bone's frame at
+## rest: palm_fix = P_mannequin * P_man^-1, and a hand transform T authored
+## for the mannequin is T * palm_fix for him: his palm and knuckles where the
+## mannequin's were. Procedural correction on AGLS's targets, as the IK is.
+static func palm_fix(sk: Skeleton3D, side: String) -> Transform3D:
+	var s := "Left" if side == "l" else "Right"
+	var names := [s + "Hand", s + "IndexProximal", s + "MiddleProximal", s + "RingProximal", s + "LittleProximal"]
+	var mp := []
+	var hp := []
+	for n in names:
+		if sk.find_bone(n) < 0:
+			return Transform3D.IDENTITY
+		mp.append(AglsLibrary.ue_rest(n).origin)
+		hp.append(sk.get_bone_global_rest(sk.find_bone(n)).origin)
+	var pm := AglsLibrary.ue_rest(names[0]).affine_inverse() * HandcraftFingers.palm(mp)
+	var ph := sk.get_bone_global_rest(sk.find_bone(names[0])).affine_inverse() * HandcraftFingers.palm(hp)
+	return pm * ph.affine_inverse()
 
 
 func _anim(clip: String) -> Animation:
@@ -648,7 +679,9 @@ func _overlay(sk: Skeleton3D) -> void:
 			l = region_l[n]
 		final_local[n] = l
 		final_g[n] = pgq * l
-	# the hands' fingers: the overlay's by Layering_Hand_X
+	# the hands' fingers: the overlay's by Layering_Hand_X (in AGLS's own
+	# terms, as every clip's: HandcraftFingers retargets them all onto his
+	# hands at the end of the stack)
 	for side in [["Left", cur["Layering_Hand_L"]], ["Right", cur["Layering_Hand_R"]]]:
 		var w: float = side[1]
 		if w > 0.001:
@@ -748,6 +781,9 @@ func _hands(sk: Skeleton3D) -> void:
 	var fk_r := (sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
 	var ik_w := clampf(maxf(maxf(float(_layer.get("Enable_HandIK_R", 1.0)), smoothstep(0.0, 1.0, aiming)), 1.0 - right_fk), 0.0, 1.0)
 	var goal_r := Transform3D(Basis(fk_r.basis.get_rotation_quaternion().slerp(want_r.basis.get_rotation_quaternion(), ik_w)), fk_r.origin.lerp(want_r.origin, ik_w))
+	# his palm where the mannequin's was (the gun stays where AGLS has it:
+	# the socket carries the inverse)
+	goal_r = goal_r * (palm["r"] as Transform3D)
 	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * goal_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
 	_set_global_basis(sk, _ids["RightHand"], goal_r.basis)
 	var hand := sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])
@@ -755,7 +791,7 @@ func _hands(sk: Skeleton3D) -> void:
 	rifle.global_transform = at.interpolate_with(rifle_to, rifle_to_w) if rifle_to_w > 0.0 else at
 	solved_hand = hand.origin
 	if left_ik > 0.001:
-		var want_l := _want(uc, comp, tg, "l", k)
+		var want_l := _want(uc, comp, tg, "l", k) * (palm["l"] as Transform3D)
 		var lsh := (sk.global_transform * sk.get_bone_global_pose(_ids["LeftUpperArm"])).origin
 		var lh := (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).origin
 		BoyLimbIK._solve(sk, _ids["LeftUpperArm"], _ids["LeftLowerArm"], _ids["LeftHand"], inv * lh.lerp(want_l.origin, left_ik), inv * (lsh + Vector3.DOWN * 0.5 - side * 0.2))
@@ -830,7 +866,8 @@ func _grip(sk: Skeleton3D) -> void:
 	_grip_w = w
 	if w <= 0.001:
 		return
-	var want := gun * source.socket.affine_inverse() * left_grip()
+	# (the mannequin's right hand, his left palm where the mannequin's was)
+	var want := gun * source.socket.affine_inverse() * (palm["r"] as Transform3D).affine_inverse() * left_grip() * (palm["l"] as Transform3D)
 	var lh := (g * sk.get_bone_global_pose(_ids["LeftHand"])).origin
 	var lsh := (g * sk.get_bone_global_pose(_ids["LeftUpperArm"])).origin
 	var reach := (g * sk.get_bone_global_pose(_ids["LeftLowerArm"])).origin.distance_to(lsh) \

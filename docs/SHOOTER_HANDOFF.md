@@ -69,12 +69,12 @@ To rebuild him, clone ibrews/VitruvianGodot and Upliner/CharMorph-Vitruvian,
 then run `tools/vitruvian/build_man.py` (numpy, scipy, opencv, OpenEXR) and
 `tools/vitruvian/build_hair.py` (needs `pip install bpy`).
 
-## Checks (all passing with motion matching, 2026-12-10)
+## Checks (all passing, 2026-12-20)
 
 ```
-godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 30/30
-godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn     # 27/27
-godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 290 cm with matching (268 with -- mm=off)
+godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 35/35
+godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn     # 34/34
+godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 198 cm (201 when the mantle draws LH)
 godot --headless --path . --fixed-fps 30 res://tools/loco_probe.tscn     # every motion-matching pick, logged
 ```
 
@@ -148,6 +148,13 @@ Details and numbers: AGENT_HANDOFF.md, Pass 4.
   - The raiders get the same.
 - **Slow walk (stick under 0.5, and the reel's aimed walk):** no longer crouched. When stride warping shortens his steps, it lifts the hips back to the clip's leg length, so the knees stop folding to make up the length.
 - **Climbs:** they keep AGLS's own legs on both sides, so landings from a let-go and the climb-up slide less.
+
+## Hands (2026-12-20, pass 5)
+
+Details and numbers: AGENT_HANDOFF.md, Pass 5. The owner linked github.com/kevintngo/handcraft (MIT).
+- **Fingers:** every AGLS clip's fingers now go through Handcraft's hand retarget (`HandcraftFingers`, last in the stack). Before, his support fingers lay flat on the handguard, his right hand clawed beside the grip, and his fingers splayed on ledges. Now the left hand wraps the receiver, the right index lies along the frame at ready and on the trigger aimed, and hanging fingers drape over the edge.
+- **Palms:** his palm sits where the mannequin's was (`AglsRifleLayer.palm_fix`), on both hand targets and the gun socket. His palm is a fifth smaller and turned 19–20° in the hand bone, so AGLS's targets held the gun 2.5 cm off his palm. The gun itself does not move.
+- **Not used:** Handcraft's own takes (rod, case handle, climbing jug). On the AK they lost the trigger finger and closed the support fingers on air; on a flat ledge they curled into the stone.
 
 ## Owner's latest ask (2026-12-10)
 

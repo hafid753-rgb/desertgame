@@ -65,6 +65,8 @@ var hands_ik: AglsHandsIK
 var crawl_ik: AglsCrawlIK
 ## AGLS's climbing feet (FootsIK_ClimbingMode).
 var climb_feet: AglsClimbFeetIK
+## Every AGLS clip's fingers retargeted onto his hands (Handcraft's adapter).
+var fingers: HandcraftFingers
 var stack: AglsBlendStack
 const V2 := "<agls_mm_v2>"
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
@@ -208,6 +210,20 @@ func build(_data: Dictionary = {}) -> void:
 	climb_feet = AglsClimbFeetIK.new()
 	climb_feet.name = "ClimbFeetIK"
 	skel.add_child(climb_feet)
+	# every AGLS clip's fingers through Handcraft's retarget (the mannequin's
+	# Unreal rest as the reference pose)
+	fingers = HandcraftFingers.new()
+	fingers.name = "HandcraftFingers"
+	if FileAccess.file_exists("res://game/art/third_party/agls/bone_frames.json") and not OS.get_cmdline_user_args().has("fingerconv=off"):
+		for side in ["l", "r"]:
+			var rot := []
+			var pos := []
+			for n in HandcraftFingers.target_bones(side):
+				var t := AglsLibrary.ue_rest(n)
+				rot.append(t.basis.get_rotation_quaternion())
+				pos.append(t.origin)
+			fingers.convert_from(side, rot, pos)
+	skel.add_child(fingers)
 	_play(IDLE, 0.0)
 
 
@@ -237,7 +253,9 @@ func finish_stack() -> void:
 	if crawl_ik:
 		order.append(crawl_ik)
 	order += _faded([by_phase.get(AglsRifleLayer.Phase.HANDS)])
-	for n in [post, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet]:
+	# the fingers last: they only write finger rotations, and read them all
+	# as AGLS's
+	for n in [post, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet, fingers]:
 		if n:
 			order.append(n)
 	var others := []

@@ -72,8 +72,8 @@ cd /path/AGLS && git lfs pull --include="Content/AdvancedLocomotionV4/CharacterA
 
 | Command | What it checks |
 | --- | --- |
-| `godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn` | 27/27 now |
-| `godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn` | 30/30 now |
+| `godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn` | 34/34 now |
+| `godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn` | 35/35 now |
 | `godot --headless --path . --script res://tools/agls_movement_test.gd` | AGLS movement model vs closed-form UE equations, 28/28 |
 | `godot --headless --path . --script res://tools/agls_trajectory_test.gd` | AGLS trajectory + predicates on the real movement model, 25/25 |
 | `godot --headless --path . --script res://tools/agls_features_test.gd` | a database frame posed on the man gives back its exported feature row (trajectory exact, pose within retarget noise) |
@@ -83,9 +83,10 @@ cd /path/AGLS && git lfs pull --include="Content/AdvancedLocomotionV4/CharacterA
 | `res://tools/grip_probe.tscn` | close-ups of the hands on the AK to `/tmp/g_*.jpg`; prints `GRIPERR` |
 | `res://tools/climb_probe.tscn` / `res://tools/climb_reel.tscn` | climbing stills / video (`--write-movie`) |
 
-Latest audit: body-sum 268 cm; contact slide 46 cm, sole under ground 11 cm,
-hand-to-ledge gap 23 cm, limbs in walls 72 frames. Per-segment tables are in
-`docs/SHOOTER.md`.
+Latest audit (2026-12-20, pass 5): body-sum 198 cm (201 when the mantle draws
+LH); contact slide 19.1 cm (aimed side roll), sole under ground 13.2 cm,
+hand-to-ledge gap 8.3 cm, limbs in walls 11 frames. Per-pass tables are at the
+end of this file; older per-segment tables are in `docs/SHOOTER.md`.
 
 **Godot 4.7 traps (each one cost hours):**
 
@@ -98,6 +99,10 @@ hand-to-ledge gap 23 cm, limbs in walls 72 frames. Per-segment tables are in
   `PoseFade` (a snapshot before a group, a blend after it) instead.
 - **One-shot clips.** A finished non-looping clip leaves nothing playing, and
   the rest pose shows for a frame. `BoyModel._play` holds the last frame.
+- **Fingers.** Every AGLS finger rotation is the UE mannequin's until
+  `HandcraftFingers`, last in `AglsMan`'s stack, converts them onto his hands
+  (Pass 5). Anything that writes fingers before it must write them in AGLS's
+  terms; AGLS hand targets are the mannequin's too (`AglsRifleLayer.palm_fix`).
 - **Engine IK.** `TwoBoneIK3D` reads its targets a frame late. Use
   `BoyLimbIK._solve` (analytic, same pass).
 - **Retargeted clips.** Bone names on the man are Godot humanoid profile
@@ -1582,3 +1587,28 @@ Still off: the run's 35° lean and low-ready rifle (AGLS as authored, the owner'
 
 Recommendation: unchanged. Get the Cascadeur sprint as an FBX for the sprint's overlay pose.
 
+### Pass 5 (2026-12-20): the hands, with Handcraft's retarget
+
+The goal was still "it's still bad animations fix them"; the owner then linked github.com/kevintngo/handcraft (MIT hand-animation library). Close-ups (scratch `tools/_anim_stills.gd hand=l|r`, `tools/_hang_stills.gd`) showed bad hands everywhere. On the AK, his support fingers lay flat along the handguard and the right hand clawed beside the pistol grip. Hanging from a ledge, his fingers splayed or went straight over the edge.
+
+1. **Finger axes: every AGLS clip's fingers were the mannequin's.**
+   - AGLS clips carry the UE mannequin's finger locals. The import's Fix Silhouette aligns bone directions, not their rolls or the fingers' curl axes, so the mannequin's curls bent his fingers sideways or flat.
+   - `HandcraftFingers` (new, game/shooter/handcraft_fingers.gd) ports Handcraft's retarget (retarget/adapter.js `axes()`, `adapter()`, `track()`): a palm frame and one frame per finger bone on each skeleton's reference pose, then per frame `delta = align * rest_src[hand] * rel * fix` and his locals from the deltas. The source rig is the mannequin's Unreal rest (`AglsLibrary.ue_rest`).
+   - It runs last in `AglsMan.finish_stack`, after the grip, contact and climbing feet. It only writes finger rotations and reads them all as AGLS's (base clips, the rifle overlay's `Layering_Hand_X`, cover, climbing). `-- fingerconv=off` turns it off for A/B.
+   - Checked against Handcraft's own takes (its `Handle_r` frames 63 and 101, palm-aligned views): his finger shapes match the source's.
+2. **Palm placement: AGLS's hand targets held the gun off his palm.**
+   - AGLS's hand targets (`ik_hand_r`, `ik_hand_l`), its left grip and the gun socket are the mannequin's hands. His palm is a fifth smaller (wrist to knuckles 9.6 cm against 12.1) and, at the same hand-bone frame, turned 19–20° about the bone (scratch `tools/_palm_probe.gd`).
+   - Measured in the rifle frame, his knuckles sat 2.4 cm (left) and 2.6 cm (right) off the mannequin's, the palms turned 20° and 18°.
+   - `AglsRifleLayer.palm_fix(sk, side)` = P_mannequin * P_his^-1, with P each skeleton's palm frame (Handcraft's) in its hand bone at rest. It goes on the right and left hand targets in `_hands`, on the grip's left target in `_grip`, and its inverse on the socket. The gun stays where AGLS puts it (muzzle off the crosshair 14.70° → 14.71°); his wrists move so his palms are where the mannequin's were (left knuckles at AGLS's (0.037, 0.089, 0.284), palm normal (−0.41, 0.82, −0.40), exactly).
+3. **Handcraft's clip library, tried and not used.** Its 64 takes hold a 21 mm rod, a rail, a case handle and climbing holds.
+   - On the AK, `Handle` (a power grip) lost the trigger finger's placement (index into the guard) and closed the support fingers on air.
+   - On a flat ledge, `BearWeight` curled the fingers tightly, a jug grip, into the stone. AGLS's own poses, retargeted, keep the index along the frame at ready, on the trigger aimed, and drape the fingers over the edge.
+   - So only the retarget is ported. Its fitter (which only spreads neighbouring fingers on thicker hands) is not.
+
+Tests: shooter 35/35, climb 34/34 (the AK socket row reads 0.129 → 0.104 m from the wrist, the left hand 0.14 → 0.13 m off the bore). anim_audit is unchanged: body-sum 198.3 before and after (same LH/RH draw), aim in/out 12.8 → 13.5 at the left hand.
+
+Licence: LICENSES.md row "Handcraft (hand retarget)", credit in the file header. Nothing of Handcraft's data is committed.
+
+Still off, unchanged: the run's 35° lean and low-ready rifle (AGLS as authored, the owner's 12-11 choice); the sprint (needs the Cascadeur clip); the side-roll start (19.1 cm) and the drop-to-ledge dip (12.5 cm) from pass 4.
+
+Recommendation: unchanged. Get the Cascadeur sprint as an FBX for the sprint's overlay pose.
