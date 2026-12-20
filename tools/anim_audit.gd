@@ -96,7 +96,11 @@ func _record() -> void:
 	var vals := {}
 	for b in BONES:
 		vals[b] = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(b)).origin
-	pending = {"inv": inv, "vals": vals, "rifle": hero.rifle.global_position,
+	var palms := {}
+	for h in ["Left", "Right"]:
+		palms[h + "Hand"] = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(h + "MiddleProximal")).origin).lerp(
+			sk.global_transform * sk.get_bone_global_pose(sk.find_bone(h + "RingProximal")).origin, 0.5)
+	pending = {"inv": inv, "vals": vals, "palms": palms, "rifle": hero.rifle.global_position,
 		"label": "%s/%s/%s" % [hero.state, hero.climbing.state, hero.model.anim_name.get_file()]}
 
 
@@ -163,6 +167,8 @@ func _contact(pd: Dictionary, label: String) -> void:
 		var hit := _ray(p + Vector3.UP * 0.06, p + Vector3.DOWN * 0.4)
 		if _inside(p, 0.02):
 			c["wall"] += 1
+			if OS.get_cmdline_user_args().has("walldbg"):
+				print("WALL|%s|%s|%s|%s" % [seg, f, label, p.snapped(Vector3.ONE * 0.001)])
 		var touching := false
 		if not hit.is_empty():
 			var sole: float = p.y - ANKLE - (hit["position"] as Vector3).y
@@ -189,20 +195,20 @@ func _contact(pd: Dictionary, label: String) -> void:
 		var p: Vector3 = pd["vals"][h]
 		if _inside(p, 0.02):
 			c["wall"] += 1
-		if hanging:
-			# the ledge edge in front of the hand: the wall face (a level ray
-			# along the body's forward), then the top just past it
-			var fwd := -hero.global_basis.z
-			var face := _ray(p - fwd * 0.4, p + fwd * 0.8)
-			if not face.is_empty():
-				var fp: Vector3 = face["position"]
-				var top := _ray(Vector3(fp.x, p.y + 0.4, fp.z) + fwd * 0.04, Vector3(fp.x, p.y - 0.4, fp.z) + fwd * 0.04)
-				if not top.is_empty():
-					var horiz := Vector2(p.x - fp.x, p.z - fp.z).dot(Vector2(fwd.x, fwd.z))
-					var g := Vector2(minf(horiz, 0.0), p.y - (top["position"] as Vector3).y).length()
-					if OS.get_cmdline_user_args().has("gapdbg"):
-						print("GAP ", h, " horiz %.3f dy %.3f hand %s face %s hero %s fwd %s modelpos %s att %s" % [horiz, p.y - (top["position"] as Vector3).y, p.snapped(Vector3.ONE*0.01), fp.snapped(Vector3.ONE*0.01), hero.global_position.snapped(Vector3.ONE*0.01), fwd.snapped(Vector3.ONE*0.01), hero.model.position.snapped(Vector3.ONE*0.01), (hero.model.hand_r.global_position if h == "RightHand" else hero.model.hand_l.global_position).snapped(Vector3.ONE*0.01)])
-					c["gap"] = maxf(c["gap"], g)
+			if OS.get_cmdline_user_args().has("walldbg"):
+				print("WALL|%s|%s|%s|%s" % [seg, h, label, p.snapped(Vector3.ONE * 0.001)])
+		if hanging and not (hero.climbing.ledge as Dictionary).is_empty():
+			# the palm against where AGLS's hang holds the mannequin's
+			# (AglsClimbing.PALM_REF), across the edge (depth, height)
+			var o: Dictionary = hero.climbing.ledge["origin"]
+			var e: Vector3 = o["location"]
+			var into: Vector3 = o["normal"]
+			var ref: Vector2 = AglsClimbing.PALM_REF[hero.climbing.free_hang]
+			var q: Vector3 = pd["palms"][h]
+			var g := Vector2((q - e).dot(into) - ref.y, q.y - e.y - ref.x).length()
+			if OS.get_cmdline_user_args().has("gapdbg"):
+				print("GAP|%s|%s|%s|%s|%.3f|%.3f|%.3f|%d" % [seg, h, hero.climbing.state, hero.climbing.last, (q - e).dot(into), q.y - e.y, g, Engine.get_physics_frames()])
+			c["gap"] = maxf(c["gap"], g)
 
 
 func _sample(key: String, p: Vector3, label: String) -> void:

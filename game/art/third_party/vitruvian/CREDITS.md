@@ -23,3 +23,7 @@ Built by `tools/vitruvian/build_man.py` and `tools/vitruvian/build_hair.py`
   VitruvianGodot's (MIT / CC0).
 - VitruvianGodot's Mixamo clips are **not** used (dropped from the body file):
   the man plays AGLS animation only.
+- **Weights**: one seam vertex on the right ring fingertip came weighted to the
+  little finger's first bone (a needle out of the hand when the fingers
+  curled); `tools/vitruvian/fix_weights.py`, which build_man.py runs, gives it
+  its twin's weights.

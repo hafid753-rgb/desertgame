@@ -83,10 +83,13 @@ cd /path/AGLS && git lfs pull --include="Content/AdvancedLocomotionV4/CharacterA
 | `res://tools/grip_probe.tscn` | close-ups of the hands on the AK to `/tmp/g_*.jpg`; prints `GRIPERR` |
 | `res://tools/climb_probe.tscn` / `res://tools/climb_reel.tscn` | climbing stills / video (`--write-movie`) |
 
-Latest audit (2026-12-20, pass 5): body-sum 198 cm (201 when the mantle draws
-LH); contact slide 19.1 cm (aimed side roll), sole under ground 13.2 cm,
-hand-to-ledge gap 8.3 cm, limbs in walls 11 frames. Per-pass tables are at the
-end of this file; older per-segment tables are in `docs/SHOOTER.md`.
+Latest audit (2026-12-20, pass 6): body-sum 205 cm (the mantle and hurdle
+drew RH; 199 with the other draw); contact slide 19.1 cm (aimed side roll),
+sole under ground 13.5 cm (mantle), hand-to-ledge gap 7.6 cm (since pass 6 the
+palm against AGLS's own palm point, median 1.4-2.2 cm; the peak is a hand
+moving between grips mid-shimmy), limbs in walls 12 frames (all feet; hands
+0). Per-pass tables are at the end of this file; older per-segment tables are
+in `docs/SHOOTER.md`.
 
 **Godot 4.7 traps (each one cost hours):**
 
@@ -100,8 +103,9 @@ end of this file; older per-segment tables are in `docs/SHOOTER.md`.
 - **One-shot clips.** A finished non-looping clip leaves nothing playing, and
   the rest pose shows for a frame. `BoyModel._play` holds the last frame.
 - **Fingers.** Every AGLS finger rotation is the UE mannequin's until
-  `HandcraftFingers`, last in `AglsMan`'s stack, converts them onto his hands
-  (Pass 5). Anything that writes fingers before it must write them in AGLS's
+  `HandcraftFingers` converts them onto his hands (Pass 5). It runs in
+  `AglsMan`'s stack after every layer that writes fingers and before the
+  contact layer, which reads his fingertips (Pass 6). Anything that writes fingers before it must write them in AGLS's
   terms; AGLS hand targets are the mannequin's too (`AglsRifleLayer.palm_fix`).
 - **Engine IK.** `TwoBoneIK3D` reads its targets a frame late. Use
   `BoyLimbIK._solve` (analytic, same pass).
@@ -819,9 +823,10 @@ handling:
 - sets braced feet on the wall.
 
 Its hands handling:
-- puts the wrists on the ledge edge while hanging (depth always, height only
-  near contact);
-- pushes any limb out of solids.
+- puts the palms where AGLS's hang holds the mannequin's
+  (`AglsClimbing.PALM_REF`) while hanging, the fingertips resting on the top
+  (depth always, height only near contact);
+- pushes any limb out of solids (a hand and its palm at once, not smoothed).
 
 Each limb is solved by two-bone IK in its own bend plane, capped at 98.5 % of
 its reach, spring-smoothed and faded. Its inputs are set each frame by
@@ -832,8 +837,9 @@ its reach, spring-smoothed and faded. Its inputs are set each frame by
 C++ (`Cpp_DynamicClimbingComponent`, `AGLS_AdvancedLedgesFinder`, traversal
 and cover).
 - Moves warp the clip's root motion to the ledge (`_start`, `_tick_action`).
-- `fit_hands` raises the body so the hands meet the ledge, and brings it
-  toward the wall (capped by face and braced-feet clearance).
+- `fit_hands` raises the body so the palms meet AGLS's palm point
+  (`PALM_REF`), and brings it toward the wall (capped by face and braced-feet
+  clearance).
 - Only the climb-up uses its montage's real play rate (1.2x) and notify
   times. Read the others with `python3 tools/agls/ue4tags.py <montage.uasset>`.
 
@@ -1610,5 +1616,29 @@ Tests: shooter 35/35, climb 34/34 (the AK socket row reads 0.129 → 0.104 m fro
 Licence: LICENSES.md row "Handcraft (hand retarget)", credit in the file header. Nothing of Handcraft's data is committed.
 
 Still off, unchanged: the run's 35° lean and low-ready rifle (AGLS as authored, the owner's 12-11 choice); the sprint (needs the Cascadeur clip); the side-roll start (19.1 cm) and the drop-to-ledge dip (12.5 cm) from pass 4.
+
+Recommendation: unchanged. Get the Cascadeur sprint as an FBX for the sprint's overlay pose.
+
+### Pass 6 (2026-12-20): hanging hands on the ledge, from AGLS's own hang
+
+The pass-5 hands reel (a close-up camera on the hands) showed his hanging hands floating: wrists 4.7 cm, knuckles 12.8 cm and fingertips 8-9.5 cm above the ledge top, his face above the edge. The port aimed them at invented points: `AglsClimbing._fit_from` put the wrists 2 cm above the ledge point and `AglsContactIK` carried them to 4.5 cm above it, 5 cm back (`WRIST_UP`, `WRIST_BACK`). Neither came from AGLS.
+
+1. **AGLS's hang, measured** (`tools/agls/study/hang_palms.py`, forward kinematics of the mannequin's own clips).
+   - AGLS puts the capsule 30 cm out from the ledge point and 65 cm under it (`ConvertLedgeToCapPositionC`), and the mesh 92 cm under the capsule centre (`ALS_Base_CharacterBP`, CharacterMesh0).
+   - In `CMC_Climb_Hanging_Idle` the mannequin's wrists are then 6.4 and 7.7 cm under the ledge point. Their mean, 7.0, is AGLS's `HandsConstOffsetZ` (7) for its hand IK.
+   - Its palms (the point between the middle and ring knuckles) are 3.4 cm over the ledge point and 0.2 cm in: palm over the edge, fingers on the top. Free hang (`CMC_Climb_FreeHangIdleLoop01`): 2.8 cm over, 4.7 cm in.
+   - Palm direction, wrist to palm (along, up, into): AGLS L (-0.24, 0.84, 0.49), R (0.32, 0.89, 0.32); his now L (-0.26, 0.83, 0.50), R (0.33, 0.88, 0.33).
+2. **His palms go to AGLS's palm point** (`AglsClimbing.PALM_REF`), not his wrists: his hand is a fifth smaller, so his wrist where the mannequin's was would leave his fingers short of the top. Used by the body fit (`_fit_from`, `_predict_fit`, `fit_hands`) and by `AglsContactIK._hand`.
+3. **The fingertips rest on the top.** AGLS's own pose leaves the mannequin's fingertips about 1.8 cm in the stone. The contact layer lifts the hand (at most 3 cm) until its lowest fingertip is 0.7 cm over the top (`TIP_CLEAR`, the finger pad). It reads his fingers for this, so `HandcraftFingers` now runs before the contact layer (`finish_stack`: post, grip, fingers, contact, climbing feet).
+4. **No hand in the stone.** With the palms at the edge, a shimmy's hand passing under the edge showed in the wall face for 2-3 frames (the MoveCycle clips carry no hand-IK curves; only `CMC_Climb_Hanging_Idle_Poses` has `Enable_HandIK_L/R`). The push-out was smoothed. A hand's push-out (wrist 3 cm, palm 1.2 cm) now applies at once, after the smoothing and the fade.
+5. **A needle off the right ring finger** (seen in the hang close-ups): one mis-skinned vertex in `man_body.glb` (VitruvianGodot), glb vertex 11876, weighted to RightHandPinky1 while its neighbours are on RightHandRing2/3, stood out 3.8 cm. `tools/vitruvian/fix_weights.py` (new; `build_man.py` runs it after saving the body) gives a vertex whose weighted bones share none of its neighbours' its coincident twin's weights, else its neighbours' mean. It mended that one vertex.
+
+Hang probe (scratch `tools/_hang_probe.gd`, 3 m wall): before, wrists +4.7, knuckles +12.8, fingertips +8 to +9.5 cm over the top; after, wrists 2.6 cm under it, knuckles +5.5, fingertips +0.9 to +2.1 cm, the head under the edge. Hand fit 0.167 → 0.099 m.
+
+Audit: the hanging gap now measures each palm against `PALM_REF` (before, the wrist against a level ray, which missed the top): median 1.4-2.2 cm per segment, peak 7.6 cm (a hand moving between grips mid-shimmy). Hands in walls 15 → 0 frames; limbs in walls 12, all feet (the mantle). Body-sum 205.2 (the mantle and hurdle drew RH this run; 199.1 with the other draw). The climb-up's body peak 8.6 → 11.2 cm: the hand comes out of the top at once instead of sinking in for 3 frames.
+
+Tests: climb 34/34, shooter 35/35.
+
+Still off, unchanged: the run's 35° lean and low-ready rifle (the owner's 12-11 choice); the sprint (needs the Cascadeur clip); the side-roll start (19.1 cm); the drop-to-ledge dip (12.5 cm).
 
 Recommendation: unchanged. Get the Cascadeur sprint as an FBX for the sprint's overlay pose.

@@ -139,6 +139,9 @@ body.put(skin['inverseBindMatrices'], ibm)
 j.pop('animations', None)
 body.compact()
 body.save(os.path.join(OUT, 'man_body.glb'))
+# VitruvianGodot's one mis-skinned vertex (a needle off the right ring finger)
+from fix_weights import fix
+print('weights mended:', fix(os.path.join(OUT, 'man_body.glb')))
 
 # ---- head: same morph; the eyeballs ride the sockets -------------------------
 head = GLB(os.path.join(SRC, 'vitruvian_head.glb'))

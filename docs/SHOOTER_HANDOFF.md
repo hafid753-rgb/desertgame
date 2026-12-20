@@ -74,7 +74,7 @@ then run `tools/vitruvian/build_man.py` (numpy, scipy, opencv, OpenEXR) and
 ```
 godot --headless --path . --fixed-fps 30 res://tests/shooter_test.tscn   # 35/35
 godot --headless --path . --fixed-fps 30 res://tests/climb_test.tscn     # 34/34
-godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 198 cm (201 when the mantle draws LH)
+godot --headless --path . --fixed-fps 30 res://tools/anim_audit.tscn     # body-sum 199-205 cm (the mantle/hurdle draw), hands in walls 0
 godot --headless --path . --fixed-fps 30 res://tools/loco_probe.tscn     # every motion-matching pick, logged
 ```
 
@@ -152,9 +152,17 @@ Details and numbers: AGENT_HANDOFF.md, Pass 4.
 ## Hands (2026-12-20, pass 5)
 
 Details and numbers: AGENT_HANDOFF.md, Pass 5. The owner linked github.com/kevintngo/handcraft (MIT).
-- **Fingers:** every AGLS clip's fingers now go through Handcraft's hand retarget (`HandcraftFingers`, last in the stack). Before, his support fingers lay flat on the handguard, his right hand clawed beside the grip, and his fingers splayed on ledges. Now the left hand wraps the receiver, the right index lies along the frame at ready and on the trigger aimed, and hanging fingers drape over the edge.
+- **Fingers:** every AGLS clip's fingers now go through Handcraft's hand retarget (`HandcraftFingers`, before the contact layer). Before, his support fingers lay flat on the handguard, his right hand clawed beside the grip, and his fingers splayed on ledges. Now the left hand wraps the receiver, the right index lies along the frame at ready and on the trigger aimed, and hanging fingers drape over the edge.
 - **Palms:** his palm sits where the mannequin's was (`AglsRifleLayer.palm_fix`), on both hand targets and the gun socket. His palm is a fifth smaller and turned 19–20° in the hand bone, so AGLS's targets held the gun 2.5 cm off his palm. The gun itself does not move.
 - **Not used:** Handcraft's own takes (rod, case handle, climbing jug). On the AK they lost the trigger finger and closed the support fingers on air; on a flat ledge they curled into the stone.
+
+## Hanging hands (2026-12-20, pass 6)
+
+Details and numbers: AGENT_HANDOFF.md, Pass 6. In the pass-5 hands reel his hanging hands floated (fingertips 8-9.5 cm over the ledge, his face above it): the port aimed his wrists at invented points.
+- **Palms:** now where AGLS's hang holds the mannequin's, measured from AGLS's own placement and clips (`tools/agls/study/hang_palms.py`): palms 3.4 cm over the edge, wrists 7 cm under it (AGLS's `HandsConstOffsetZ`).
+- **Fingers:** rest on the top, not in it (AGLS's mannequin has them 1.8 cm in the stone).
+- **No hand in the stone:** hands in walls 15 → 0 frames.
+- **Mesh:** a needle off the right ring finger (one mis-skinned vertex in `man_body.glb`) is fixed, by `tools/vitruvian/fix_weights.py`.
 
 ## Owner's latest ask (2026-12-10)
 

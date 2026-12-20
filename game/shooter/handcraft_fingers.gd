@@ -28,8 +28,9 @@ extends SkeletonModifier3D
 ## closed the fingers into the gun and the stone, where AGLS's own poses
 ## (retargeted) hold the trigger discipline and drape over the edge.
 ##
-## Runs last in AglsMan's stack: every finger rotation before it (base
-## clips, the rifle overlay, cover, climbing) is AGLS's.
+## Runs in AglsMan's stack after every layer that writes fingers, so every
+## finger rotation it reads (base clips, the rifle overlay, cover, climbing)
+## is AGLS's, and before the contact layer, which reads his fingertips.
 
 ## The profile's bones in Handcraft's canonical order (hand, then index,
 ## middle, ring, little, thumb, proximal to distal).

@@ -16,14 +16,18 @@ extends SkeletonModifier3D
 ##          a small step: the pinned foot lifts and steps to where the clip
 ##          has it. With the ground layer (BoyFootPlant) on, it already sets
 ##          the soles on the sand; this layer still pins and steps.
-##   hands  on a ledge (hanging): each wrist is carried to the ledge edge
-##          (depth fully, height only near contact, so a hand the clip lifts
-##          to shimmy keeps its lift); a hand the clip has clearly taken off
-##          the ledge is left alone.
+##   hands  on a ledge (hanging): each palm is carried to where AGLS's hang
+##          holds the mannequin's (AglsClimbing.PALM_REF: over the edge, the
+##          wrist under it, the fingers on the top), depth fully, height only
+##          near contact, so a hand the clip lifts to shimmy keeps its lift;
+##          a hand the clip has clearly taken off the ledge is left alone.
+##          The fingers rest on the top, not in it: the hand lifts until its
+##          lowest fingertip clears it.
 ##   feet   against the wall (braced hang): a foot near the wall is set on
 ##          it.
 ##   all    a hand or foot inside a wall or block is pushed out to its
-##          surface.
+##          surface; a hand's palm too, and a hand at once (not smoothed),
+##          so a clip's hand passing under a ledge never shows in the stone.
 ##
 ## Each limb is solved with analytic two-bone IK (BoyLimbIK._solve) in the
 ## plane of its own bend, so elbows and knees keep the animation's bend
@@ -33,8 +37,8 @@ extends SkeletonModifier3D
 ## faded in and out, capped in size (MAX_*), so nothing snaps or jitters.
 
 const ANKLE := 0.085           # ankle above the sole (bind pose)
-const WRIST_UP := 0.045        # wrist above the ledge top when gripping
-const WRIST_BACK := 0.05       # and short of the edge (fingers curl over)
+const TIP_CLEAR := 0.007       # a fingertip's bone line over a ledge top (the pad)
+const PALM_R := 0.012          # half the hand's thickness at the knuckles
 const CONTACT_ON := 0.03       # sole within this of the ground: in contact
 const CONTACT_OFF := 0.06
 const PIN_SPEED := 0.6         # m/s: a foot slower than this holds still
@@ -76,6 +80,14 @@ func _init() -> void:
 		_limb("rf", "RightUpperLeg", "RightLowerLeg", "RightFoot", true),
 		_limb("lh", "LeftUpperArm", "LeftLowerArm", "LeftHand", false),
 		_limb("rh", "RightUpperArm", "RightLowerArm", "RightHand", false)]
+	# a hand's palm: between its middle and ring knuckles; its fingertips
+	# from the last two bones of each finger
+	for i in [2, 3]:
+		var s := "Left" if i == 2 else "Right"
+		_limbs[i]["knuckles"] = [s + "MiddleProximal", s + "RingProximal"]
+		_limbs[i]["fingers"] = []
+		for f in ["Index", "Middle", "Ring", "Little"]:
+			(_limbs[i]["fingers"] as Array).append_array([s + f + "Intermediate", s + f + "Distal"])
 
 
 var _cache := AglsPassCache.new()
@@ -100,6 +112,9 @@ func _pass(sk: Skeleton3D, dt: float) -> void:
 	if not _ready_ids:
 		for l in _limbs:
 			l["ids"] = (l["bones"] as Array).map(func(b): return sk.find_bone(b))
+			if l.has("knuckles"):
+				l["kids"] = (l["knuckles"] as Array).map(func(b): return sk.find_bone(b))
+				l["fids"] = (l["fingers"] as Array).map(func(b): return sk.find_bone(b))
 		_ready_ids = true
 	var space := sk.get_world_3d().direct_space_state
 	var o := sk.global_position
@@ -116,13 +131,24 @@ func _pass(sk: Skeleton3D, dt: float) -> void:
 		var want := Vector3.ZERO     # world offset wanted for the end
 		var on := false
 		var ground_n := Vector3.UP
+		var palm := Vector3.INF
 		if l["foot"]:
 			var r := _foot(l, p, space, dt)
 			want = r[0]
 			on = r[1]
 			ground_n = r[2]
-		else:
-			var r := _hand(p)
+		elif not (l["kids"] as Array).has(-1):
+			palm = Vector3.ZERO
+			for k in l["kids"]:
+				palm += (sk.global_transform * sk.get_bone_global_pose(k)).origin * 0.5
+			var tips := []
+			var fids: Array = l["fids"]
+			if not fids.has(-1):
+				for j in range(0, fids.size(), 2):
+					var a := (sk.global_transform * sk.get_bone_global_pose(fids[j])).origin
+					var b := (sk.global_transform * sk.get_bone_global_pose(fids[j + 1])).origin
+					tips.append(b + (b - a) * 0.8)   # the tip: about the middle bone's length on
+			var r := _hand(palm, tips)
 			want = r[0]
 			on = r[1]
 		# out of any wall, whatever else applies
@@ -130,6 +156,13 @@ func _pass(sk: Skeleton3D, dt: float) -> void:
 		if push != Vector3.ZERO:
 			want += push
 			on = true
+		if palm != Vector3.INF:
+			# the palm too: a hand the clip lowers past the edge stays out of
+			# the face
+			var pp := _push_out(palm + want, PALM_R, space)
+			if pp != Vector3.ZERO:
+				want += pp
+				on = true
 		want = want.limit_length(MAX_FOOT if l["foot"] else MAX_HAND)
 		# spring-smoothed offset, faded weight
 		# out of a solid at once (a limb in a wall reads at a glance); the
@@ -141,11 +174,20 @@ func _pass(sk: Skeleton3D, dt: float) -> void:
 		if l["foot"]:
 			w *= 1.0 - clampf(climb_feet_weight, 0.0, 1.0)
 		debug[l["name"]] = [w, (l["off"] as Vector3).length()]
-		if w <= 0.001:
+		var target: Vector3 = p + (l["off"] as Vector3) * w
+		# a hand: what the smoothing and the fade leave in a wall comes out at
+		# once (a shimmy's hand passing under the edge showed in the stone for
+		# a few frames)
+		var hard := Vector3.ZERO
+		if palm != Vector3.INF and crawl_weight < 1.0:
+			hard = _push_out(target, 0.03, space)
+			hard += _push_out(palm + target + hard - p, PALM_R, space)
+			hard *= 1.0 - clampf(crawl_weight, 0.0, 1.0)
+		if w <= 0.001 and hard == Vector3.ZERO:
 			if not on:
 				l["off"] = Vector3.ZERO
 			continue
-		var target: Vector3 = p + (l["off"] as Vector3) * w
+		target += hard
 		var basis_keep := end_g.basis
 		if l["foot"] and ground_n != Vector3.UP:
 			# a planted foot tilts half way to the slope it stands on
@@ -226,16 +268,27 @@ func _foot(l: Dictionary, p: Vector3, space: PhysicsDirectSpaceState3D, dt: floa
 	return [off, on, n]
 
 
-## Hands on the ledge while hanging: [world offset, correcting?].
-func _hand(p: Vector3) -> Array:
+## Hands on the ledge while hanging, from the hand's palm point and its
+## fingertips: [world offset, correcting?]. The hand moves as a whole (its
+## orientation is kept).
+func _hand(p: Vector3, tips: Array) -> Array:
 	if ledge.is_empty():
 		return [Vector3.ZERO, false]
 	var into: Vector3 = ledge["into"]
 	var along: Vector3 = ledge["along"]
 	var e: Vector3 = ledge["point"]
 	var edge := e + along * along.dot(p - e)
-	var grip := edge - into * WRIST_BACK + Vector3.UP * WRIST_UP
+	var ref: Vector2 = AglsClimbing.PALM_REF[not braced]
+	var grip := edge + into * ref.y + Vector3.UP * ref.x
 	var d := grip - p
+	# the fingers on the top, not in it (AGLS's own hang leaves the
+	# mannequin's fingertips about 2 cm in): lift to the lowest one over it
+	var lift := 0.0
+	for t in tips:
+		var q: Vector3 = (t as Vector3) + d
+		if (q - e).dot(into) > 0.0:
+			lift = maxf(lift, e.y + TIP_CLEAR - q.y)
+	d.y += clampf(lift, 0.0, 0.03)
 	var dy := absf(d.y)
 	# a hand the clip takes well off the ledge is left alone (eased, so the
 	# reach out and back has no edge)

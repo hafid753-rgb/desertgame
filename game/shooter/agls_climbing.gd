@@ -60,7 +60,18 @@ var hand_fit := 0.0               # the model raised/lowered so the hands meet t
 var hand_fit_fwd := 0.0
 var fit_mem_f := {false: 0.0, true: 0.0}
 const HEAD_CLEAR := 0.15
-const WRIST_BACK := 0.05
+## Where AGLS's hang holds the palms (the point between the middle and ring
+## knuckles, HandcraftFingers.palm), from the ledge point: (up, into the
+## wall) in m, braced (false) / free (true). The mannequin in
+## CMC_Climb_Hanging_Idle / CMC_Climb_FreeHangIdleLoop01 (first frame) as
+## AGLS places it on a ledge: the capsule 30 cm out from the ledge point and
+## 65 cm under it (ConvertLedgeToCapPositionC), the mesh 92 cm under the
+## capsule centre (ALS_Base_CharacterBP CharacterMesh0). Its wrists are then
+## 7 cm under the ledge point (braced), AGLS's HandsConstOffsetZ for its hand
+## IK: palm over the edge, fingers on the top. His palm goes there, not his
+## wrist (his hand is a fifth smaller). tools/agls/study/hang_palms.py.
+const PALM_REF := {false: Vector2(0.034, 0.002), true: Vector2(0.028, 0.047)}
+const KNUCKLES := ["LeftMiddleProximal", "LeftRingProximal", "RightMiddleProximal", "RightRingProximal"]
 var fit_mem := {false: 0.0, true: 0.0}    # the settled fit per hang (braced, free)
 var fit_known := {false: false, true: false}
 var shimmy_v := 0.0               # signed shimmy speed (m/s), eased in and out
@@ -631,16 +642,18 @@ func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3)
 ## type; a move eases from its own start value to the next state's: the
 ## known fit of the hang it ends in, or none for one that ends standing.
 ## The model's lift and push toward the wall (Vector2: up, forward) that put
-## the hands on the ledge, from world points of the hands, head and feet with
-## the current fit (`fit`, `fit_f`) already applied.
-func _fit_from(pts: Dictionary, l: Dictionary, fit: float, fit_f: float) -> Vector2:
-	var lh: Vector3 = pts["LeftHand"]
-	var rh: Vector3 = pts["RightHand"]
-	var hy := (lh.y + rh.y) * 0.5 - fit
-	var want := clampf((l["origin"]["location"] as Vector3).y + 0.02 - hy, -0.4, 0.4)
+## his palms where AGLS's hang holds the mannequin's (PALM_REF), from world
+## points of the knuckles (KNUCKLES), head and feet with the current fit
+## (`fit`, `fit_f`) already applied.
+func _fit_from(pts: Dictionary, l: Dictionary, fit: float, fit_f: float, free: bool) -> Vector2:
+	var palm := Vector3.ZERO
+	for k in KNUCKLES:
+		palm += (pts[k] as Vector3) * 0.25
+	var ref: Vector2 = PALM_REF[free]
+	var want := clampf((l["origin"]["location"] as Vector3).y + ref.x - (palm.y - fit), -0.4, 0.4)
 	var into: Vector3 = l["origin"]["normal"]
 	var edge: Vector3 = l["origin"]["location"]
-	var hands_d := (edge - (lh + rh) * 0.5).dot(into) + fit_f - WRIST_BACK
+	var hands_d := (edge - palm).dot(into) + fit_f + ref.y
 	var head_d := (edge - (pts["Head"] as Vector3)).dot(into) + fit_f - HEAD_CLEAR
 	# braced feet stay outside the wall (AglsContactIK takes up ~10 cm by
 	# bending the knees more)
@@ -660,7 +673,7 @@ func _predict_fit(free: bool, to: Transform3D, l: Dictionary) -> Vector2:
 	if a == null or sk == null or l.is_empty():
 		return Vector2(NAN, NAN)
 	var local := {}
-	var want_b := ["LeftHand", "RightHand", "Head", "LeftFoot", "RightFoot"]
+	var want_b := ["Head", "LeftFoot", "RightFoot"] + KNUCKLES
 	var glob := {}
 	var pts := {}
 	# skeleton -> hero (body) space with no fit: the model's own transform
@@ -689,7 +702,7 @@ func _predict_fit(free: bool, to: Transform3D, l: Dictionary) -> Vector2:
 			g = Transform3D(Basis(rot).scaled(rest.basis.get_scale()), pos) * g
 			bi = sk.get_bone_parent(bi)
 		pts[b] = to * (tb * g).origin
-	return _fit_from(pts, l, 0.0, 0.0)
+	return _fit_from(pts, l, 0.0, 0.0, free)
 
 
 func fit_hands(delta: float) -> float:
@@ -701,9 +714,9 @@ func fit_hands(delta: float) -> float:
 		if _hang_t > 0.35 or not fit_known[free_hang]:
 			var sk := model.skel
 			var pts := {}
-			for b in ["LeftHand", "RightHand", "Head", "LeftFoot", "RightFoot"]:
+			for b in ["Head", "LeftFoot", "RightFoot"] + KNUCKLES:
 				pts[b] = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(b))).origin
-			var wf := _fit_from(pts, ledge, hand_fit, hand_fit_fwd)
+			var wf := _fit_from(pts, ledge, hand_fit, hand_fit_fwd, free_hang)
 			var want: float = wf.x
 			var want_f: float = wf.y
 			if _hang_t > 0.35 and OS.get_cmdline_user_args().has("fitlog") and Engine.get_physics_frames() % 30 == 0:

@@ -253,9 +253,10 @@ func finish_stack() -> void:
 	if crawl_ik:
 		order.append(crawl_ik)
 	order += _faded([by_phase.get(AglsRifleLayer.Phase.HANDS)])
-	# the fingers last: they only write finger rotations, and read them all
-	# as AGLS's
-	for n in [post, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet, fingers]:
+	# the fingers after every layer that writes them (the overlay; they read
+	# them all as AGLS's) and before the contact layer, which rests his
+	# fingertips on a ledge
+	for n in [post, by_phase.get(AglsRifleLayer.Phase.GRIP), fingers, contact, climb_feet]:
 		if n:
 			order.append(n)
 	var others := []
