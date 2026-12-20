@@ -1041,13 +1041,25 @@ func _on_pose() -> void:
 
 ## Climbing and rolling: the AK slung across his back (muzzle up over the
 ## right shoulder; the takouba's hilt is over the left).
+## The rifle rides the UpperChest bone (AGLS attaches its slung weapon to a
+## back socket on the spine): its place is set once against the chest's rest
+## pose, so it follows the chest through climbs and rolls instead of the
+## capsule (it used to hang off the body when the climb leaned him).
+var _sling_rel := Transform3D()
+var _sling_set := false
 func _sling() -> Transform3D:
 	var sk := model.skel
-	var chest := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("UpperChest"))
-	var b := global_basis
-	var back := b.z
-	var z := (b.y * 0.85 + b.x * 0.5).normalized()
-	var y := back
-	var x := y.cross(z).normalized()
-	y = z.cross(x).normalized()
-	return Transform3D(Basis(x, y, z), chest.origin + back * 0.2 - z * 0.05)
+	var ci := sk.find_bone("UpperChest")
+	if not _sling_set:
+		_sling_set = true
+		# the body's axes in skeleton space, now (the rig's turn under the body)
+		var hb := sk.global_basis.orthonormalized().inverse() * global_basis.orthonormalized()
+		var back := hb.z
+		var z := (hb.y * 0.85 + hb.x * 0.5).normalized()
+		var y := back
+		var x := y.cross(z).normalized()
+		y = z.cross(x).normalized()
+		var rest := sk.get_bone_global_rest(ci)
+		_sling_rel = rest.affine_inverse() * Transform3D(Basis(x, y, z), rest.origin + back * 0.14 - z * 0.05)
+	var t := sk.global_transform * sk.get_bone_global_pose(ci) * _sling_rel
+	return Transform3D(t.basis.orthonormalized(), t.origin)

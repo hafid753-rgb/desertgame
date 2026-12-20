@@ -267,6 +267,7 @@ func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate :
 		hero.global_transform = to
 		state = next
 		return
+	_idle_layer(false, 0.0)
 	var from := hero.global_transform
 	var want := from.basis.inverse() * (to.origin - from.origin)
 	var got := travel(name)
@@ -456,6 +457,7 @@ func let_go() -> void:
 	state = ""
 	action = {}
 	moving = 0
+	_idle_layer(false, 0.0)
 	model.clip_override = ""
 	model.clip_time = -1.0
 	hero.velocity = hero.global_basis.z * 0.8      # a small push off the wall
@@ -621,6 +623,38 @@ func tick(delta: float, axis: Vector2, jump: bool, drop: bool, cam_fwd: Vector3)
 	model.clip_override = LIB + (CYCLE[free_hang][0 if moving < 0 else 1] if moving != 0 else HANG[free_hang])
 	model.clip_time = -1.0
 	model.clip_speed_scale = clampf(absf(shimmy_v) / maxf(speed, 0.01), 0.3, 1.0) if moving != 0 else 1.0
+	_idle_layer(moving == 0, delta)
+
+
+## DLC_V3_Climbing (NORMAL) Locomotion, state Idle, with no hand direction
+## input (HandDirection 0) and not aiming above the ledge: braced, the
+## Hanging_Idle_Poses frame at 0.00 s under CMC_Climb_Additive_Hang (mesh
+## space, alpha 0.8: the alpha is bound to the ladder pose alpha, 0 on a
+## wall, mapped 0..1 -> 0.8..0.1); free hang, the frame at 0.53 s under
+## CMC_Climb_Additive_FreeHang (alpha 1, play rate 0.84). Both additives are
+## AAT_RotationOffsetMeshSpace against their own frame 0. The idle loop the
+## clip player holds stays under it (inertialization keys off its changes).
+const IDLE_POSE := {false: 0.0, true: 0.53}
+const IDLE_ADD := {false: ["CMC_Climb_Additive_Hang", 0.8, 1.0], true: ["CMC_Climb_Additive_FreeHang", 1.0, 0.84]}
+var _idle_t := 0.0
+func _idle_layer(on: bool, delta: float) -> void:
+	var cm = model.get("clip_mix")
+	if cm == null:
+		return
+	if not on or OS.get_cmdline_user_args().has("climbidle=old"):
+		cm.sources = []
+		cm.ms_additives = []
+		return
+	var poses := model.anim.get_animation(LIB + "CMC_Climb_Hanging_Idle_Poses")
+	var ad: Array = IDLE_ADD[free_hang]
+	var add := model.anim.get_animation(LIB + String(ad[0]))
+	if poses == null or add == null:
+		cm.sources = []
+		cm.ms_additives = []
+		return
+	_idle_t = fposmod(_idle_t + delta * float(ad[2]), add.length)
+	cm.sources = [[poses, IDLE_POSE[free_hang], 1.0]]
+	cm.ms_additives = [[add, _idle_t, 0.0, float(ad[1])]]
 
 
 ## The model's height offset that brings the hands onto the ledge (AGLS's

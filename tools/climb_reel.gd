@@ -191,7 +191,7 @@ func _ledge_wall() -> void:
 	await _shot(w[0] - 0.6, face_z + 3.0, 0.0)
 	s.cam.yaw = 0.0
 	s.cam.pitch = -0.45
-	s.cam.extra_dist = 1.6
+	s.cam.extra_dist = 0.0
 	await _secs(0.4)
 	await _run_to_wall(0.9)
 	h.ctl["move"] = Vector2.ZERO
@@ -199,6 +199,12 @@ func _ledge_wall() -> void:
 	await _wait(func(): return h.climbing.state == "HANG")
 	print("WALL grab %s %s y %.2f" % [h.climbing.state, h.climbing.last, h.global_position.y - s.ledge_wall_base])
 	await _secs(0.6)
+	if OS.get_cmdline_user_args().has("grabonly"):   # a still of the hang
+		s.cam.pitch = -0.05
+		s.cam.yaw = 1.1
+		s.cam.extra_dist = -0.8
+		await _secs(1.2)
+		return
 	# up, across to the right, up four holds and onto the top edge, then over
 	for mv in [Vector2(0, 1), Vector2(1, 0), Vector2(0, 1), Vector2(0, 1), Vector2(0, 1), Vector2(0, 1), Vector2(0, 1)]:
 		h.ctl["move"] = mv

@@ -82,8 +82,13 @@ func build(_data: Dictionary = {}) -> void:
 	# North (game/art/survivor) when the owner's local model is present: the
 	# GLB carries his likeness and stays out of the public repo (.gitignore)
 	var survivor := bool(_data.get("survivor", false)) and ResourceLoader.exists(NORTH)
-	var source := NORTH if survivor else BODY
-	rig = (load(source) as PackedScene).instantiate()
+	# (the .import beside it is in the repo, so exists() holds even where the
+	# GLB itself is missing: fall back to the original body when it won't load)
+	var ps: PackedScene = load(NORTH) as PackedScene if survivor else null
+	if ps == null:
+		survivor = false
+		ps = load(BODY) as PackedScene
+	rig = ps.instantiate()
 	add_child(rig)
 	# glTF faces +Z; the body faces -Z (as the boy)
 	rig.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)

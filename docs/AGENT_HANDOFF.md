@@ -593,6 +593,37 @@ each stage.
      delta 0, so their output vanished from the final pose whenever a clip
      was scrubbed (all climbing). They now replay the frame's result
      (AglsPassCache). No other modifier in game/agls or game/shooter returns early on delta 0.
+   - **Owner review 2026-12-20: climbing "ALL OF IT" wrong; rolls (rifle,
+     getting up, distance/direction) and aimed turns (crouched, prone, feet
+     sliding) wrong.** Work since:
+     - AGLS demo ledge wall copied into the arena (`shooter.gd`
+       LEDGE_WALL / LEDGE_HOLDS, south face) and filmed from AGLS's camera
+       angle: `climb_reel -- only=wall` (`grabonly` for a hang still,
+       `walldbg` for the ledge-finding steps). Side-by-side:
+       AGLS_wall_side_by_side_v1.mp4.
+     - DLC_V3_Climbing (NORMAL) Locomotion Idle decoded (pins.py with the
+       state path as filter): braced = CMC_Climb_Hanging_Idle_Poses at 0.00
+       s + CMC_Climb_Additive_Hang (AAT_RotationOffsetMeshSpace vs its frame
+       0, alpha 0.8: bound to the ladder pose alpha, 0 -> 0.8); free hang =
+       Poses at 0.53 s + Additive_FreeHang (rate 0.84). HandDirection blends
+       (DirectionBlend_LH/RH + Reach additives) not ported yet. Ported:
+       `AglsClipMix.ms_additives` + `AglsClimbing._idle_layer`
+       (`climbidle=old` for the old loop). Visually close to the old loop.
+     - JumpNextLedge1 decoded in part: the evaluators blend the Shimmy_Long /
+       Short blend spaces at SmoothJumpDirection and NormalizedAnimPlayTime,
+       with the Stride pose on the root by 0.2-0.3 x (1 - JumpLength). A
+       straight-up jump samples CMC_Shimmy_Long_LH_U alone (what we play).
+     - The slung rifle now rides UpperChest (set against its rest pose), so
+       it follows the chest on the wall instead of hanging off the capsule.
+     - `tools/agls/study/seq_settings.py`: an AnimSequence's additive type,
+       ref pose and length.
+     - Hand fit: our man's hands land 17.5 cm below AGLS's ledge in the hang
+       pose; `fit_hands` lifts the body (AGLS IKs the hands instead:
+       IdleHandIK_L/R ModifyBone + CMC_HandsIK_Global). Candidate fix.
+     - North.glb (the owner's local hero) is not in this workspace;
+       AglsMan.build now falls back to the original body when it won't load.
+     - The shooter test's scripted fight is flaky (died once, cleared twice
+       on the same code).
    - **Rolls and the rifle (decoded 2026-12-19, not changed).** The roll
      montages (MMAM_Neutral_Roll_*) play in slot BaseLayer-LowerPriority,
      which AGLS_PlayerAnimBP has in BaseLayerGroup, before LayerBlending
