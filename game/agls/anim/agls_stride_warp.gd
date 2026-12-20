@@ -12,10 +12,12 @@ extends SkeletonModifier3D
 ## (scale - 1) x its offset from the IK foot root (the component origin) along
 ## that direction; the leg is re-solved two-bone with the knee kept in its
 ## FK bend plane and the foot's rotation kept. The scale is clamped to at
-## most 1, so strides only shorten and the legs never over-extend: the
-## pelvis pull-down solver (left at UE's defaults in AGLS) has nothing to
-## pull and is not ported. Runs once on the blended pose (UE runs it per
-## blend-stack player) before Orientation Warping, as in AGLS's graph.
+## most 1, so strides only shorten and the legs never over-extend: UE's
+## pelvis pull-down solver (left at its defaults in AGLS) has nothing to
+## pull. Its job the other way round is done instead (_lift): the hips rise
+## until a leg is back at its clip length. Runs once on the blended pose (UE
+## runs it per blend-stack player) before Orientation Warping, as in AGLS's
+## graph.
 
 const MIN_ROOT_SPEED := 0.10          # MinRootMotionSpeedThreshold 10 cm/s
 const SCALE_UP := 8.0                 # StrideScaleModifier InterpSpeedIncreasing
@@ -32,6 +34,9 @@ var stride_scale := 1.0
 var alpha := 0.0
 var _dir := Vector3.ZERO     # the last root-motion direction above the threshold
 var _legs := []
+var _hips := -1
+## The hips' rise this frame (skeleton space).
+var lift := 0.0
 
 
 static func _interp(cur: float, target: float, up: float, down: float, dt: float) -> float:
@@ -46,6 +51,8 @@ func _process_modification_with_delta(dt: float) -> void:
 	if _legs.is_empty():
 		for side in ["Left", "Right"]:
 			_legs.append([sk.find_bone(side + "UpperLeg"), sk.find_bone(side + "LowerLeg"), sk.find_bone(side + "Foot")])
+		_hips = sk.find_bone("Hips")
+	lift = 0.0
 	var rv := Vector3(root_velocity.x, 0.0, root_velocity.z)
 	var target := 1.0
 	if rv.length() >= MIN_ROOT_SPEED:
@@ -60,16 +67,46 @@ func _process_modification_with_delta(dt: float) -> void:
 	if absf(s - 1.0) < 1e-3 or _dir == Vector3.ZERO:
 		return
 	var dir := _dir
+	var legs := []      # [leg, hip, knee, foot, target]
 	for leg in _legs:
 		if leg[0] < 0 or leg[1] < 0 or leg[2] < 0:
 			continue
-		var h := AglsPoseHistory.global_pose(sk, leg[0])
-		var k := AglsPoseHistory.global_pose(sk, leg[1])
 		var f := AglsPoseHistory.global_pose(sk, leg[2])
 		var off := f.origin
 		var along := Vector3(off.x, 0.0, off.z).dot(dir)
-		var t := f.origin + dir * (s - 1.0) * along
-		_two_bone(sk, leg, h, k, f, t)
+		legs.append([leg, AglsPoseHistory.global_pose(sk, leg[0]), AglsPoseHistory.global_pose(sk, leg[1]), f,
+			f.origin + dir * (s - 1.0) * along])
+	lift = _lift(legs)
+	var up := Vector3.UP * lift
+	if lift > 0.0 and _hips >= 0:
+		var hp := sk.get_bone_parent(_hips)
+		var pb := AglsPoseHistory.global_pose(sk, hp).basis if hp >= 0 else Basis()
+		sk.set_bone_pose_position(_hips, sk.get_bone_pose_position(_hips) + pb.inverse() * up)
+	for l in legs:
+		_two_bone(sk, l[0], (l[1] as Transform3D).translated(up), (l[2] as Transform3D).translated(up),
+			(l[3] as Transform3D).translated(up), l[4])
+
+
+## UE's pelvis solver (FIKFootPelvisPullDownSolver) pulls the hips down until
+## the warped feet are within each leg's FK length. The scale here only
+## shortens strides, so the solver has nothing to do. The opposite case, a
+## foot closer than its clip length, is left to the knees: they took the
+## whole shortening, an 18 deg deeper bend walking at a 0.4 stick (a
+## crouched walk). So the hips rise until a leg is back at its clip length
+## (hip to ankle), as much as the leg that needs the least allows, so no
+## leg is ever longer than in the clip. That flattens the bob at double
+## support, as a slow walker's legs stay long.
+static func _lift(legs: Array) -> float:
+	var rise := INF
+	for l in legs:
+		var h: Vector3 = (l[1] as Transform3D).origin
+		var fk := h.distance_to((l[3] as Transform3D).origin)
+		var t: Vector3 = l[4]
+		var hv := Vector2(h.x - t.x, h.z - t.z).length()
+		if hv >= fk:
+			return 0.0
+		rise = minf(rise, sqrt(fk * fk - hv * hv) - (h.y - t.y))
+	return clampf(rise, 0.0, 0.15) if rise != INF else 0.0
 
 
 ## Two-bone IK: thigh and shin turned so the foot reaches t, the knee kept in

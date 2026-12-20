@@ -1486,7 +1486,7 @@ Six causes found and fixed. Every number is from the same scripted moves before 
    - Fix: `AglsRifleLayer.step_time`. `-- linear_poses` restores the old sampling for A/B.
 3. **The overlay legs while moving.**
    - Over AGLS's walk and run loops, the overlay's bent-knee stance plus the leg additive made a lunge.
-   - Moving, the legs and pelvis are now AGLS's own walk / run (`AglsRifleLayer.tick_legs`, gone by 1.2 m/s, the fade the raiders already had). Standing, they are the overlay's.
+   - Moving, the legs and pelvis are now AGLS's own walk / run (`AglsRifleLayer.tick_legs`, gone by 1.2 m/s, the fade the raiders already had). Standing, they are the overlay's (superseded by Pass 4: AGLS's own legs standing too).
    - Rolls and climbs keep AGLS's layering through their blend-out (`ShooterHero.LEGS_HOLD`, 0.35 s). Without that, the walk / run legs under the dead blend out of a roll sank a foot 5 cm into the ground and skated it 70 cm (audit run > roll > run).
 4. **The aim stance's feet floated 9 cm.**
    - The overlay took the relaxed slot's hips while aiming. The aim pose's hips are 9 cm lower (0.910 against ALS_N_Pose's 1.0), so its bent knees lifted the feet, and FootPlacement kept them there.
@@ -1520,8 +1520,65 @@ Tests: shooter 35/35, climb 34/34, locomotion 24/24. tevragh: 16 ledges, 98 cove
 
 Still off against the owner's reference. These are AGLS as authored and were not changed:
 - **Run trunk lean, 35°.** It is AGLS's ready pose plus the relaxed run's own lean. The base run alone leans about 22°; the jog leans about 16°, but the player preset is Relaxed. The owner chose the lean as authored on 12-11.
-- **Standing ready / aim knee bend, about 55°.** It is AGLS's authored stance (44–53°), plus the idle additive and FootPlacement.
+- ~~**Standing ready / aim knee bend, about 55°.** It is AGLS's authored stance (44–53°), plus the idle additive and FootPlacement.~~ Fixed in Pass 4.
 - **Sprint.** It is AGLS's shoulder hold. The one-hand, muzzle-up sprint needs the owner's Cascadeur clip, which is not in AGLS.
 
 Recommendation: get the Cascadeur sprint as an FBX and add it as the sprint's overlay pose; it is the one item left that AGLS cannot supply.
+
+
+### Pass 4 (2026-12-20): the standing squat and the slow walk
+
+The goal was set again ("it's still bad animations fix them"). Stills of pass 3 showed the aimed and stopped poses as deep squats with a hunch, and a crouched slow walk.
+
+1. **Standing squat: the overlay's legs plus the idle's own bend.**
+   - Standing, pass 3 kept the overlay's legs (Layering_Legs 1). That is AGLS's ready / aim stance, knees ~50°, with the motion-matching idle's leg additive against ALS_N_Pose on top. AGLS's MM idles are not ALS_N_Pose, so the bend doubled: aimed, the knees were at 70° and the hips 0.74 m up.
+   - The legs and pelvis are now AGLS's own idle / walk / run / climb clips under the overlay's upper body. `AglsRifleLayer.tick_legs(delta, rolling)` eases to the overlay's legs only through a roll and `ShooterHero.LEGS_HOLD` after it.
+   - Rolls keep them because AGLS plays rolls under its layering, and without them the run > roll > run foot dip comes back: 70.7 cm skated, 5 cm under the ground (checked again).
+   - Climbs fade the overlay out, so they keep AGLS's own legs on both sides (pass 3 held the overlay's through climbs too).
+   - The raiders' legs are AGLS's own throughout; they never roll.
+   - Crouch and crawl stills are unchanged (compared with the overlay's legs forced on).
+2. **Slow walk crouch: stride warping shortened the step and the knees took it.**
+   - At a 0.4 stick (0.8 m/s against the walk's 2 m/s), the matcher plays walk clips at AGLS's 0.85 play-rate floor. Stride warping then scales the step to about 0.6.
+   - The pelvis stayed at the clip's height, so the knees absorbed the shortening: 18° more bend at the warp (48° → 66°).
+   - UE's pelvis solver (FIKFootPelvisPullDownSolver) only pulls the hips down for over-extended legs, and the scale here is at most 1.
+   - `AglsStrideWarp._lift` does the reverse: the hips rise until a leg is back at its clip length (hip to ankle). The leg needing the least rise decides, so no leg is ever longer than in the clip.
+   - It flattens the bob at double support, as a slow walker's legs stay long. Feet targets are unchanged, so sliding is not affected (run stance slide 1.7 → 1.9).
+   - The reel's aimed walk (0.45 stick) gets the same.
+
+Stills metrics, same scripted moves (`tools/_anim_stills.gd`, scratch). Knee bend avg / max, hip height in m:
+
+| Phase | Pass 3 | Pass 4 |
+|---|---|---|
+| ready idle | 55° / 71°, 0.77 | 26° / 34°, 0.85 |
+| aim idle | 70° / 92°, 0.74 | 35° / 57°, 0.85 |
+| aimed stop | 65° | 27° / 32°, 0.85 (up to 41°, by where the stop planted the feet) |
+| stop after a sprint | 83° | 62° / 123° (AGLS's run stop clip) |
+| walk, 0.4 stick | 78° | 60° / 85°, 0.84 |
+| aimed walk, full stick | 50° / 78°, 0.80 | 47° / 75°, 0.82 |
+| run / sprint | unchanged | unchanged |
+
+anim_audit with the hand side forced (LH; RH alike), pass 3 → pass 4:
+
+| | Pass 3 | Pass 4 |
+|---|---|---|
+| body-sum (LH / RH) | 196.2 / 194.3 | 201.1 / 198.4 |
+| climb-up slide | 2.0 | 0.9 |
+| let go > land slide / pen | 6.4 / 1.9 | 0.5 / 0.0 |
+| hurdle pen (LH) / slide (RH) | 1.7 / 12.9 | 0.5 / 11.3 |
+| aimed side roll slide | 12.6 | 19.1 |
+| top > drop to ledge pen | 7.2 | 12.5 |
+| aim in/out body | 10.9 | 12.8 |
+| jump > land slide | 0.0 | 4.0 |
+
+The worse rows, measured:
+- **Side roll from standing.** The legs ease into AGLS's layering over 0.33 s while the push-off foot is down. The roll on AGLS's own legs slides as much (19.4). Switching instantly, with the post-inertia covering it, slid 35.6.
+- **Drop to ledge.** One frame (f590). It is the same with or without the overlay's legs in the climb. AGLS's climbing-feet IK traces from the standing feet, which are now at the idle's stance.
+- **Aim in/out.** The aim raise peaks 2 cm/frame² sharper at the support hand. The pelvis no longer drops with the raise.
+- **Jump > land.** The same 3–4 cm landing shuffle as before. The foot now stays down for 4 frames, the audit's stance threshold.
+
+Tests: shooter 35/35, climb 34/34, locomotion 24/24, tevragh 16 ledges / 98 covers / 0 failures; blend, AGLS movement, trajectory, features and blend stack pass.
+
+Still off: the run's 35° lean and low-ready rifle (AGLS as authored, the owner's 12-11 choice); the sprint (needs the Cascadeur clip); the side-roll start above.
+
+Recommendation: unchanged. Get the Cascadeur sprint as an FBX for the sprint's overlay pose.
 

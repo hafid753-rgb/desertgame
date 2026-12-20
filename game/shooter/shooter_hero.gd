@@ -123,8 +123,8 @@ var _sling_xf := Transform3D.IDENTITY   # the slung rifle, from the drawn pose
 ## starts or the feet leave the ground); this one carries the difference
 ## across such a switch and lets it settle, as the first does for clips.
 var _post_inertia: BoyInertia
-## s of AGLS's leg layering kept after a roll or climb (its 0.25 s blend-out
-## and a little): see _animate
+## s of AGLS's leg layering kept after a roll (its 0.25 s blend-out and a
+## little): see _animate
 const LEGS_HOLD := 0.35
 var _legs_hold := 0.0
 var _was := {}
@@ -1012,16 +1012,17 @@ func _animate(delta: float) -> void:
 		layer.in_air = 1.0 if state == "AIR" else 0.0
 		layer.move_speed = 0.0
 	layer.tick_alphas(delta)
-	# AGLS keeps the overlay's legs (Layering_Legs 1) and FootPlacement holds
-	# the planted feet under them (AglsFootPlacement); moving, the legs are
-	# AGLS's own walk / run, as the raiders' are: the overlay's bent-knee
-	# stance plus the locomotion additive turned the aimed walk into a lunge
-	# (the owner's reference walks upright). Rolls and climbs keep AGLS's
-	# layering, through their blend-out too (LEGS_HOLD): the walk / run legs
-	# under the dead blend out of a roll put a foot 5 cm into the ground and
-	# skated it 70 cm (anim_audit run > roll > run)
-	_legs_hold = LEGS_HOLD if acting else maxf(0.0, _legs_hold - delta)
-	layer.tick_legs(delta, speed if _legs_hold <= 0.0 else 0.0)
+	# AGLS keeps the overlay's legs (Layering_Legs 1); here the legs are
+	# AGLS's own idle / walk / run / climbs under the overlay's upper body,
+	# and FootPlacement holds the planted feet (AglsFootPlacement): the
+	# overlay's bent-knee stance plus the base's own bend made a lunge walking
+	# and a squat standing (the owner's reference stands and walks upright).
+	# Rolls keep AGLS's layering, through their blend-out too (LEGS_HOLD):
+	# the run legs under the dead blend out of a roll put a foot 5 cm into
+	# the ground and skated it 70 cm (anim_audit run > roll > run). Climbs
+	# fade the overlay out and keep AGLS's own legs either side.
+	_legs_hold = LEGS_HOLD if state == "ROLL" else maxf(0.0, _legs_hold - delta)
+	layer.tick_legs(delta, _legs_hold > 0.0)
 	# in cover the AGLS cover clip keeps the trunk; aiming takes it back
 	layer.spine_weight = lerpf(0.0, 1.0, aim_now) if state == "COVER" else 1.0
 	hands.left_ik = 0.0 if _reload_t >= 0.0 else 1.0

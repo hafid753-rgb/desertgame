@@ -76,10 +76,11 @@ var crouched := 0.0         # 0 stand .. 1 crouch pose set (BasePose_CLF)
 var crawl := 0.0            # 0 .. 1 crawl pose set (BasePose_Crawl)
 var base_clf := 0.0         # layering base pose: 0 ALS_N_Pose .. 1 ALS_CLF_Pose
 var spine_weight := 1.0     # 0 in cover: the cover clip keeps the trunk
-## The overlay's legs and pelvis (AGLS's ready/aim stance, knees bent) only
-## while standing: over AGLS's motion-matching loops the leg additive against
-## ALS_N_Pose doubled the crouch into a lunge. 1 standing .. 0 moving.
-var legs_weight := 1.0
+## The overlay's legs and pelvis (AGLS's ready/aim stance, knees bent):
+## 1 overlay .. 0 the base's own legs (see tick_legs). Over AGLS's
+## motion-matching clips the leg additive against ALS_N_Pose doubled the
+## stance's bend: a lunge walking, a squat standing.
+var legs_weight := 0.0
 ## Degrees the chest leans back from AGLS's ready pose (the owner's ask).
 var chest_straighten := 0.0   # AGLS's lean as authored (owner, 2026-12-11)
 ## The right hand where the overlay put it (chest space, before IK): its
@@ -340,10 +341,15 @@ var _a_gait1 := 0.0
 var _a_gait2 := 0.0
 
 
-## legs_weight: the overlay's legs standing, AGLS's own walk / run legs
-## moving (gone by 1.2 m/s, over about a third of a second). Hero and raiders.
-func tick_legs(delta: float, speed: float) -> void:
-	legs_weight = move_toward(legs_weight, 1.0 - smoothstep(0.2, 1.2, speed), delta * 3.0)
+## legs_weight, eased over a third of a second: 0 AGLS's own idle / walk /
+## run / climb legs under the overlay's upper body; 1 the overlay's legs and
+## pelvis (AGLS's layering) through a roll, which AGLS plays under its
+## layering. Standing, the overlay's legs are AGLS's ready / aim stance
+## (knees ~50 deg) with the motion-matching idle's own bend added on top
+## against ALS_N_Pose: aimed, the knees bent 70 deg, a squat (the owner's
+## reference stands upright).
+func tick_legs(delta: float, rolling := false) -> void:
+	legs_weight = move_toward(legs_weight, 1.0 if rolling else 0.0, delta * 3.0)
 
 
 ## The blend nodes' FInputScaleBiasClamp (map range, bias, clamp, then

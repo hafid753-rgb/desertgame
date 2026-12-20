@@ -137,8 +137,17 @@ Details and numbers: AGENT_HANDOFF.md, Pass 3.
 - **Leaving a roll:** no foot skating out of a roll.
 - **Left as AGLS authored them:**
   - the run's forward lean;
-  - the bent-knee ready stance;
+  - ~~the bent-knee ready stance~~ (fixed 2026-12-20, below);
   - the shoulder-hold sprint. The one-hand sprint needs the owner's Cascadeur clip.
+
+## Animation fixes (2026-12-20, pass 4)
+
+Details and numbers: AGENT_HANDOFF.md, Pass 4.
+- **Standing:** upright, no squat. He stands on AGLS's own idle legs under the rifle's upper body. Aimed, knee bend went from 70° to 35° and the hips are 11 cm higher.
+  - The rifle overlay's leg stance applies only through rolls, where AGLS needs it.
+  - The raiders get the same.
+- **Slow walk (stick under 0.5, and the reel's aimed walk):** no longer crouched. When stride warping shortens his steps, it lifts the hips back to the clip's leg length, so the knees stop folding to make up the length.
+- **Climbs:** they keep AGLS's own legs on both sides, so landings from a let-go and the climb-up slide less.
 
 ## Owner's latest ask (2026-12-10)
 
