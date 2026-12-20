@@ -128,6 +128,24 @@ var rifle_to_w := 0.0
 var right_fk := 0.0
 var source: AglsRifleLayer           # HANDS reads the overlay's blend from it
 
+## AGLS's overlay override (ALS_OverlayState_Rifle, state Loop: a
+## BlendListByInt by the main instance's OverlayOverrideStateC, which the
+## montages' OverlayOverride_NotifyState sets for their window and puts back
+## to 0 after; every roll montage sets 2). Pose 2 is ALS_Props_Rifle_Poses at
+## 0.31 s (the in-air frame) through a ModifyCurve that sets
+## Layering_Arm_L_Add and Layering_Arm_R_Add to 0: no locomotion additive on
+## the arms, so JWAN LayerBlending's mesh-space arm passes keep the pose's
+## arms in component space while the body rolls. Blend time 0.3 s (the node's
+## pins). The AK-47 set's same frame is used, as everywhere else in this
+## overlay (the generic set holds the support hand on an M4-length
+## handguard). Audit: -- rolloverride=off.
+const OVERRIDE_TIMES := {2: 0.31}
+const OVERRIDE_BLEND := 0.3
+var override_state := 0
+var _ovr_w := 0.0
+var _ovr_t := 0.31
+static var _no_override := OS.get_cmdline_user_args().has("rolloverride=off")
+
 var _ids := {}
 var _tracks := {}           # clip -> {bone: track index}
 var _fingers: Array[String] = []
@@ -328,6 +346,11 @@ var _a_gait2 := 0.0
 ## FInterpTo with separate rising / falling speeds; speed 0 = instant),
 ## settings as decoded from ALS_OverlayState_Rifle.
 func tick_alphas(delta: float) -> void:
+	# BlendListByInt: linear crossfade over the new child's blend time
+	var ovr := OVERRIDE_TIMES.has(override_state) and not _no_override
+	if ovr:
+		_ovr_t = OVERRIDE_TIMES[override_state]
+	_ovr_w = move_toward(_ovr_w, 1.0 if ovr else 0.0, delta / OVERRIDE_BLEND)
 	_a_speed = _isbc(_a_speed, clampf(remap(move_speed, 10.0, 50.0, 0.0, 1.0), 0.0, 1.0), 10.0, 10.0, delta)
 	_a_air = _isbc(_a_air, in_air, 0.0, 10.0, delta)
 	_a_gait1 = _isbc(_a_gait1, clampf(gait - 1.0, 0.0, 1.0), 0.0, 10.0, delta)
@@ -433,12 +456,18 @@ func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 		var o: Quaternion = (q as Quaternion).slerp(qr if qr != null else q, ready_amount)
 		if aiming > 0.001 and aim_local.has(b):
 			o = o.slerp(aim_local[b], aiming)
+		if _ovr_w > 0.001:
+			var qo = _sample(POSES, b, _ovr_t)
+			if qo != null:
+				o = o.slerp(qo, _ovr_w)
 		if action != "" and action_w > 0.001:
 			var qx = _sample(action, b, action_t)
 			if qx != null:
 				o = o.slerp(qx, action_w)
 		rot[b] = o
 	var hips := _mix_pos(sr, "Hips").lerp(_mix_pos(sy, "Hips"), ready_amount)
+	if _ovr_w > 0.001:
+		hips = hips.lerp(_sample_pos(POSES, "Hips", _ovr_t), _ovr_w)
 	return {"rot": rot, "hips": hips}
 
 
@@ -460,6 +489,9 @@ func layering() -> Dictionary:
 	for c in CURVE_NAMES:
 		var v := lerpf(_mix_curve(sr, c), _mix_curve(sy, c), ready_amount)
 		out[c] = lerpf(v, _mix_curve(sa, c), aiming)
+		if _ovr_w > 0.001:
+			var ov := 0.0 if c == "Layering_Arm_L_Add" or c == "Layering_Arm_R_Add" else AglsLibrary.curve_at(POSES, c, _ovr_t * FPS)
+			out[c] = lerpf(out[c], ov, _ovr_w)
 	return out
 
 
@@ -662,6 +694,8 @@ func _hands(sk: Skeleton3D) -> void:
 		action = source.action
 		action_t = source.action_t
 		action_w = source.action_w
+		_ovr_w = source._ovr_w
+		_ovr_t = source._ovr_t
 		_layer = source._layer
 	# the owner's ask: the chest a little straighter than AGLS's ready lean
 	# (spread over the three spine bones, before anything anchors to it)
@@ -711,7 +745,9 @@ func _hands(sk: Skeleton3D) -> void:
 	# Forcing the retarget target there (chest-relative, the chest pitched by
 	# the run's lean) tipped the muzzle down to the hip while running.
 	var fk_r := (sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
-	var ik_w := clampf(maxf(maxf(float(_layer.get("Enable_HandIK_R", 1.0)), smoothstep(0.0, 1.0, aiming)), 1.0 - right_fk), 0.0, 1.0)
+	# (the overlay override's pose has no Enable_HandIK_R: AGLS's right arm is
+	# then the pose's own, in mesh space, over the IK hold rolls otherwise keep)
+	var ik_w := clampf(maxf(maxf(float(_layer.get("Enable_HandIK_R", 1.0)), smoothstep(0.0, 1.0, aiming)), (1.0 - right_fk) * (1.0 - _ovr_w)), 0.0, 1.0)
 	var goal_r := Transform3D(Basis(fk_r.basis.get_rotation_quaternion().slerp(want_r.basis.get_rotation_quaternion(), ik_w)), fk_r.origin.lerp(want_r.origin, ik_w))
 	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * goal_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
 	_set_global_basis(sk, _ids["RightHand"], goal_r.basis)
@@ -765,7 +801,8 @@ func left_grip() -> Transform3D:
 	var a := _grip_mix(_slot_srcs(Slot.RELAXED))
 	var b := _grip_mix(_slot_srcs(Slot.READY))
 	var c := _grip_mix(_slot_srcs(Slot.AIM))
-	return a.interpolate_with(b, ready_amount).interpolate_with(c, aiming)
+	var g := a.interpolate_with(b, ready_amount).interpolate_with(c, aiming)
+	return g.interpolate_with(_grip_at(POSES, _ovr_t), _ovr_w) if _ovr_w > 0.001 else g
 
 
 func _grip(sk: Skeleton3D) -> void:
@@ -791,6 +828,8 @@ func _grip(sk: Skeleton3D) -> void:
 	ready_amount = source.ready_amount
 	crouched = source.crouched
 	crawl = source.crawl
+	_ovr_w = source._ovr_w
+	_ovr_t = source._ovr_t
 	var w := source.left_ik * (1.0 - away) * float(source._layer.get("Enable_HandIK_L", 1.0))
 	_grip_w = w
 	if w <= 0.001:
@@ -932,7 +971,8 @@ func _want(uc: Transform3D, comp: Transform3D, tg: Dictionary, side: String, k: 
 	# bobbed around it (a gimbal).
 	var uc_clip := (c * (tg[side] as Transform3D).affine_inverse()).origin
 	var b := Transform3D(comp.basis * c.basis, uc.origin + comp.basis * ((c.origin - uc_clip) * _comp_scale))
-	return a.interpolate_with(b, smoothstep(0.0, 1.0, aiming))
+	# the overlay override's arms (no arm additive) are component-space too
+	return a.interpolate_with(b, lerpf(smoothstep(0.0, 1.0, aiming), 1.0, _ovr_w))
 
 
 ## The boy's component space against the mannequin's: his skeleton's frame,
@@ -1043,6 +1083,8 @@ func ik_targets() -> Dictionary:
 	var readyp := _mix_ik(_slot_srcs(Slot.READY))
 	var out := _blend(relaxed, readyp, ready_amount)
 	out = _blend(out, _mix_ik(_sweep_srcs(sweep_t)), aiming)
+	if _ovr_w > 0.001:
+		out = _blend(out, _ik_of(POSES, _ovr_t), _ovr_w)
 	if action != "" and action_w > 0.001:
 		out = _blend(out, _ik_of(action, action_t), action_w)
 	return out

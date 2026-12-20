@@ -151,9 +151,11 @@ func _roll() -> void:
 	h.ctl["roll"] = Vector2.ZERO
 	var rolled := false
 	var worst := 0.0
+	var ovr := 0.0
 	var n := 0
 	while h.state == "ROLL" and n < 240:
 		rolled = true
+		ovr = maxf(ovr, h.layer._ovr_w)
 		var grip = h.model.skel.get_node("RifleGrip")
 		var rh: Vector3 = grip.solved_hand
 		worst = maxf(worst, absf((h.rifle.global_transform.origin - rh).length() - h.hands.socket.origin.length()))
@@ -161,7 +163,17 @@ func _roll() -> void:
 		await _frames(1)
 	_check("a roll keeps the rifle in the right hand (AGLS: the overlay stays layered)", rolled and worst < 0.05,
 		"rolled %s, worst %.3f m off the socket" % [rolled, worst])
-	await _frames(40)
+	_check("the roll's OverlayOverride window switches the rifle overlay to its override pose", ovr > 0.95, "weight %.2f" % ovr)
+	var am := h.model as AglsMan
+	var w0 := am.montage_out_weight()
+	await _frames(3)
+	var w1 := am.montage_out_weight()
+	await _frames(int(0.25 * Engine.physics_ticks_per_second))
+	_check("the roll blends out as UE's Montage_Stop does (0.25 s linear crossfade into the locomotion)",
+		w0 > 0.85 and w1 < w0 and w1 > 0.4 and am.montage_out_weight() == 0.0 and am.clip_mix.groups.is_empty(),
+		"weights %.2f, %.2f, then %.2f" % [w0, w1, am.montage_out_weight()])
+	await _frames(29)
+	_check("... and back after the window", h.layer._ovr_w == 0.0 and h.layer.override_state == 0, "weight %.2f state %d" % [h.layer._ovr_w, h.layer.override_state])
 
 
 func _cover() -> void:

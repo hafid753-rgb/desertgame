@@ -110,6 +110,12 @@ var _rifle_state_t := 0.0
 var _rifle_state_init := false
 var _reload_time := 3.0
 var _roll := {}
+## AGLS's OverlayOverride_NotifyState (every MMAM_Neutral_Roll_* montage:
+## OverlayOverrideState 2 over its window) switches the rifle overlay to its
+## override pose. The montage keeps playing through its blend out, so the
+## window can close after the roll has handed back to locomotion.
+const ROLL_OVERLAY_OVERRIDE := 2
+var _ovr_left := 0.0
 var _taps := {}               # key -> last press time (double-tap rolls)
 var _air_t := 0.0
 var _act_w := 0.0             # 0 normal, 1 climbing / rolling: the rifle layers fade by it
@@ -582,8 +588,12 @@ func _start_roll(_input: Vector2) -> void:
 	var target := AglsMovement.yaw_of(want) - AglsMovement.yaw_of(travel)
 	var warp: Array = mi["windows"].get("AnimNotifyState_MotionWarping", [0.0, 0.0])
 	var bo: Array = mi["windows"].get("BP_NotifyState_MontageBlendOut_C", [mi["length"], mi["length"]])
+	var ov: Array = mi["windows"].get("OverlayOverride_AnimNotify_C", [INF, INF])
+	# the notify's Montage_Stop takes its BlendOutTime (0.25 s on every roll)
+	# with the montage's own BlendOut option
+	var bo_opt: Array = mi.get("blend_out", [0.25, "Linear"])
 	_roll = {"clip": clip, "seq": seq, "t": t0, "end": float(bo[0]), "warp_end": float(warp[1]),
-		"target": target, "blend_out": float(mi.get("blend_out_time", 0.25))}
+		"target": target, "blend_out": 0.25, "blend_opt": String(bo_opt[1]), "ovr": Vector2(ov[0], ov[1])}
 	climbing.last = clip.get_file()
 	state = "ROLL"
 	_roll["p0"] = global_position
@@ -621,7 +631,10 @@ func _roll_tick(delta: float) -> void:
 	_roll["t"] = t1
 	model.clip_override = _roll["clip"]
 	model.clip_time = t1
+	var ovw: Vector2 = _roll["ovr"]
+	layer.override_state = ROLL_OVERLAY_OVERRIDE if t1 >= ovw.x and t1 < ovw.y else 0
 	if t1 >= float(_roll["end"]) - 0.0001:
+		_ovr_left = ovw.y - t1 if t1 >= ovw.x else 0.0
 		if OS.get_cmdline_user_args().has("rolllog"):
 			var mv := global_position - (_roll["p0"] as Vector3)
 			var cf2 := cam.flat_forward()
@@ -629,7 +642,10 @@ func _roll_tick(delta: float) -> void:
 		state = "MOVE"
 		model.clip_override = ""
 		model.clip_time = -1.0
-		if model is AglsMan:
+		# BP_NotifyState_MontageBlendOut (BlendOutCondition 0, Force Blend
+		# Out): Montage_Stop at the window's start; the roll keeps playing
+		# under the returning locomotion for the blend
+		if model is AglsMan and not (model as AglsMan).blend_out_montage(_roll["clip"], t1, float(_roll["blend_out"]), String(_roll["blend_opt"])):
 			(model as AglsMan).next_blend = float(_roll["blend_out"])
 		movement.target_yaw = _face_yaw
 		var keep := Vector2(velocity.x, velocity.z).normalized() * minf(Vector2(velocity.x, velocity.z).length(), RUN)
@@ -1010,6 +1026,10 @@ func _animate(delta: float) -> void:
 		# still plays ALS jump clips here, which carry no such curve)
 		layer.in_air = 1.0 if state == "AIR" else 0.0
 		layer.move_speed = 0.0
+	if state != "ROLL":
+		# (the montage's time this frame, then on to the next)
+		layer.override_state = ROLL_OVERLAY_OVERRIDE if _ovr_left > 0.0 and state == "MOVE" else 0
+		_ovr_left -= delta
 	layer.tick_alphas(delta)
 	# AGLS keeps the overlay's legs (Layering_Legs 1); FootPlacement holds
 	# the planted feet under them (AglsFootPlacement)

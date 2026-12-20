@@ -338,6 +338,8 @@ func _run() -> void:
 	await _until(func(): return hero.state == "MOVE", 120)
 	await _frames(30)
 	hero.ctl["aim"] = false
+	if OS.get_cmdline_user_args().has("rolls_only"):   # user arg: stop after the rolls
+		return
 	# jump and land
 	await _place(Vector3(0, 0, 40), 0.0)
 	_segment("jump > land")

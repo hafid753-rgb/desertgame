@@ -365,6 +365,7 @@ func animate(delta: float, info: Dictionary) -> void:
 			_cur_dir = ""
 		else:
 			_locomote(speed, sprinting, vel)
+	_tick_montage_out(delta)
 	if core and anim_name != V2:
 		if stack.active:
 			stack.active = false
@@ -486,8 +487,74 @@ func _matched(delta: float, info: Dictionary) -> void:
 
 
 ## The blend time of the next switch back to motion matching (a montage's
-## blend-out sets it, e.g. the rolls' BP_NotifyState_MontageBlendOut 0.25 s).
+## blend-out sets it, e.g. the rolls' BP_NotifyState_MontageBlendOut 0.25 s;
+## 0: no inertialization, a montage blending out crossfades instead).
 var next_blend := 0.18
+## A montage blending out over motion matching. UE Montage_Stop with the
+## montage's BlendOut in Standard mode (EMontageBlendMode's default): the
+## montage keeps playing while its weight falls to 0 over the blend time by
+## its EAlphaBlendOption, the locomotion running under it; the clip mix
+## crossfades the two. {anim, t, blend, e, opt}. Audit: -- montageout=inertia
+## (the inertialization this replaced).
+var _montage_out := {}
+static var _montage_out_off := OS.get_cmdline_user_args().has("montageout=inertia")
+
+
+## Starts the blend out of a montage clip at time t (s): blend time and the
+## montage's BlendOut option ("Linear", "Sinusoidal", ...). False when the
+## audit keeps the old inertialized hand-back.
+func blend_out_montage(clip: String, t: float, blend: float, option: String) -> bool:
+	var a := anim.get_animation(clip)
+	if a == null or blend <= 0.0 or _montage_out_off:
+		return false
+	_montage_out = {"anim": a, "t": t, "blend": blend, "e": 0.0, "opt": option}
+	next_blend = 0.0
+	return true
+
+
+## FAlphaBlend::AlphaToBlendOption for the options the montages use.
+static func alpha_blend(x: float, option: String) -> float:
+	x = clampf(x, 0.0, 1.0)
+	match option:
+		"Sinusoidal":
+			return clampf((sin(x * PI - PI * 0.5) + 1.0) * 0.5, 0.0, 1.0)
+		"Cubic":
+			return x * x * (3.0 - 2.0 * x)
+		"HermiteCubic":
+			return x * x * (3.0 - 2.0 * x)
+		"QuadraticInOut":
+			return 2.0 * x * x if x < 0.5 else 1.0 - pow(-2.0 * x + 2.0, 2.0) * 0.5
+		"CubicInOut":
+			return 4.0 * x * x * x if x < 0.5 else 1.0 - pow(-2.0 * x + 2.0, 3.0) * 0.5
+		_:
+			return x
+
+
+func _tick_montage_out(delta: float) -> void:
+	if _montage_out.is_empty():
+		return
+	# a new clip (a climb, another roll) takes over: the old one is gone
+	if clip_override != "" or anim_name != V2:
+		_montage_out = {}
+		clip_mix.groups = []
+		return
+	var m := _montage_out
+	m["e"] = float(m["e"]) + delta
+	m["t"] = float(m["t"]) + delta
+	var x := float(m["e"]) / float(m["blend"])
+	if x >= 1.0:
+		_montage_out = {}
+		clip_mix.groups = []
+		return
+	var w := 1.0 - alpha_blend(x, String(m["opt"]))
+	clip_mix.groups = [[[], [], 1.0 - w], [[[m["anim"], float(m["t"]), 1.0]], [], w]]
+
+
+## The weight a blending-out montage still has (0 when none).
+func montage_out_weight() -> float:
+	if _montage_out.is_empty():
+		return 0.0
+	return 1.0 - alpha_blend(float(_montage_out["e"]) / float(_montage_out["blend"]), String(_montage_out["opt"]))
 ## The blend time into the next scrubbed clip_override (the climbing moves;
 ## a montage's BlendIn when it is one, e.g. the climb up's 0.25 s).
 var clip_blend := 0.1
@@ -513,7 +580,7 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 		anim_name = V2
 		anim.pause()
 		stack.active = true
-		if inertia and use_inertia:
+		if inertia and use_inertia and next_blend > 0.0:
 			inertia.transition(next_blend)
 		next_blend = 0.18
 	core.update(delta, {"pos": body.origin, "vel": info.get("vel", Vector3.ZERO),
