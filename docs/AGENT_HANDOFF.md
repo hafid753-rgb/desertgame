@@ -1315,7 +1315,7 @@ choosers, montages), values ported, probe, tests, video.
   if the standing or the crouched trace capsule fits, the crawl ends in
   **Crouching** (Stance = b1; AGLS only has crawl -> crouch get-up clips).
 - **AnimBP** (`AglsAnimCore`): `MovementStateC`, `CurrentStance`,
-  `LastMovementStateC` (one frame late, as in the BP), `bStanceTransition`
+  `LastMovementStateC` (the state just left, same frame), `bStanceTransition`
   (set on stance change or crawl enter/leave, cleared by a 0.2 s timer), and
   the whole Get_MMInterruptMode (crawl change, stance change,
   MovementGroundState = IsMovingC change, MovementState change, gait change
@@ -1486,9 +1486,17 @@ choosers, montages), values ported, probe, tests, video.
   (crouch idle / starts / loops / turns / stops / TIP, crawl in / idle /
   loops / pivots / stops, crawl -> crouch out, crouch -> stand). Standing
   probe unchanged (187.5 cm total). Tests: shooter 30/30, climb 27/27.
-- Known: getting up from the crawl *while moving* keeps the crouch start
-  picked on the first frame (LastMovementStateC is one frame late in the BP
-  too, and DoNotInterrupt keeps the continuing pose); crawl "slide" numbers
+- **Get-up from the crawl (fixed 2026-12-21).** LastMovementStateC was set a
+  frame late. AGLS sets it in the same update: C++ UpdateMainStatesValues'
+  last line, and the BP's UpdateMainStates too (its block at the top of the
+  listing runs LAST: the push/goto sequence; an earlier note here misread
+  it). Late, the first search out of the crawl had only PSD_Crouch_Idle,
+  jumped to a crouch (cost 108) and entered the get-up clip 1.33 s in: feet
+  26 cm under the sand. Now it plays from 0 (feet 1..12 cm over the sand,
+  drift 136 -> 18 cm).
+- Known: getting up *while moving* takes PSD_Crouch_Walk_Starts (cost 2.7
+  against 9.3 for the moving get-up clips: that database's schema has no
+  pelvis height), AGLS's own data; crawl "slide" numbers
   are the feet dragging by design.
 
 ## 4b. What AGLS actually does (study, 2026-12-10)

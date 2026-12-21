@@ -46,6 +46,7 @@ var prev_stance := 0
 var movement_state := STATE_GROUNDED
 var prev_movement_state := STATE_GROUNDED
 var last_movement_state := STATE_GROUNDED
+static var _LATE_STATE := OS.get_cmdline_user_args().has("getup=old")
 var stance_transition := false           # bStanceTransition
 var _stance_timer := -1.0
 var ground_state := 0                    # MovementGroundState (IsMovingC)
@@ -156,10 +157,15 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 	# UpdateMainStates
 	prev_gait = gait
 	gait = int(s.get("gait", 1))
-	if prev_movement_state != movement_state:
+	# (UpdateMainStatesValues: LastMovementStateC is the state just left, set
+	# in the same update; a frame late, the first search out of the crawl was
+	# not offered AGLS's get-up clips and jumped to a crouch; audit getup=old)
+	if _LATE_STATE and prev_movement_state != movement_state:
 		last_movement_state = prev_movement_state
 	prev_movement_state = movement_state
 	movement_state = int(s.get("movement_state", STATE_GROUNDED))
+	if prev_movement_state != movement_state and not _LATE_STATE:
+		last_movement_state = prev_movement_state
 	prev_stance = stance
 	stance = int(s.get("stance", 0))
 	# bStanceTransition: set on a stance change, or on entering / leaving the

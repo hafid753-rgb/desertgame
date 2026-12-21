@@ -132,7 +132,11 @@ func _crawl() -> void:
 	h.ctl["drop"] = true
 	await _frames(4)
 	h.ctl["drop"] = false
-	await _frames(180)
+	await _frames(12)
+	_check("the get-up plays AGLS's crawl-to-crouch clip from its start",
+		m.stack.top_clip() == "MM_Crawling_Transition_CrawlToCrouch_Idle" and m.stack.top_time() < 0.6,
+		"%s at %.2f s" % [m.stack.top_clip(), m.stack.top_time()])
+	await _frames(168)
 	_check("up again: the default IK layer is back (crawl IK unlinked)", not h.crawling and c.alpha == 0.0 and m.contact.crawl_weight == 0.0, "crawling %s alpha %.1f" % [h.crawling, c.alpha])
 	h.ctl["drop"] = true
 	await _frames(4)
