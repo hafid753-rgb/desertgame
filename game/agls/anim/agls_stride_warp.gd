@@ -31,6 +31,8 @@ var alpha_target := 0.0
 var stride_scale := 1.0
 var alpha := 0.0
 var _legs := []
+var _dir := Vector3.ZERO              # the stride's direction (skeleton space)
+static var _SNAP := OS.get_cmdline_user_args().has("stridesnap=old")  # audit
 
 
 static func _interp(cur: float, target: float, up: float, down: float, dt: float) -> float:
@@ -52,9 +54,18 @@ func _process_modification_with_delta(dt: float) -> void:
 	stride_scale = _interp(stride_scale, target, SCALE_UP, SCALE_DOWN, dt)
 	alpha = _interp(alpha, alpha_target, ALPHA_UP, ALPHA_DOWN, dt)
 	var s := lerpf(1.0, stride_scale, clampf(alpha, 0.0, 1.0))
-	if absf(s - 1.0) < 1e-3 or rv.length() < MIN_ROOT_SPEED:
+	# below the threshold only the target goes to 1: StrideScaleModifier's
+	# interpolation eases the warp out (Epic's docs ask for it with a threshold
+	# over 0). Cutting the warp there threw both feet ~15 cm for one frame at
+	# the turnaround of every reversal, where the root motion passes through 0.
+	# The direction is held meanwhile: that of ~0 root motion is noise.
+	if rv.length() >= MIN_ROOT_SPEED:
+		_dir = rv.normalized()
+	elif _SNAP:
 		return
-	var dir := rv.normalized()
+	if absf(s - 1.0) < 1e-3 or _dir == Vector3.ZERO:
+		return
+	var dir := _dir
 	for leg in _legs:
 		if leg[0] < 0 or leg[1] < 0 or leg[2] < 0:
 			continue

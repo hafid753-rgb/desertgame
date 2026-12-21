@@ -76,6 +76,21 @@ const AIM_SCRIPT := [
 	[1.0, Vector2.ZERO, false, "settle"],
 ]
 
+## user arg script=strafe: each aimed strafe from standing, then both
+## reversals (a reversal's slide is not the strafe's)
+const STRAFE_SCRIPT := [
+	[1.0, Vector2.ZERO, false, "idle"],
+	[1.2, Vector2.ZERO, true, "aim idle"],
+	[1.8, Vector2(1, 0), true, "strafe right from idle"],
+	[1.6, Vector2.ZERO, true, "stop from right"],
+	[1.8, Vector2(-1, 0), true, "strafe left from idle"],
+	[1.6, Vector2.ZERO, true, "stop from left"],
+	[1.8, Vector2(1, 0), true, "strafe right again"],
+	[1.8, Vector2(-1, 0), true, "reverse right to left"],
+	[1.8, Vector2(1, 0), true, "reverse left to right"],
+	[1.6, Vector2.ZERO, true, "stop"],
+]
+
 ## user arg script=roll: rolls with the rifle (a short reel for the owner)
 const ROLL_SCRIPT := [
 	[1.0, Vector2.ZERO, false, "idle"],
@@ -218,6 +233,8 @@ func _ready() -> void:
 		script = ROLL_SCRIPT
 	if OS.get_cmdline_user_args().has("script=aim"):
 		script = AIM_SCRIPT
+	if OS.get_cmdline_user_args().has("script=strafe"):
+		script = STRAFE_SCRIPT
 	if OS.get_cmdline_user_args().has("script=prone"):
 		script = PRONE_SCRIPT
 	if OS.get_cmdline_user_args().has("script=crawl"):
@@ -400,6 +417,12 @@ func _measure_slide() -> void:
 					var up: float = f.y - (hit["position"] as Vector3).y
 					var lm: Array = _lift.get(_step, [INF, -INF])
 					_lift[_step] = [minf(lm[0], up), maxf(lm[1], up)]
+			# ta=<s> tb=<s>: each drawn planted/swinging ball in that window
+			if t > float(_arg_or("ta", "1e9")) and t < float(_arg_or("tb", "0")):
+				var hc: AglsAnimCore = h.model.get("core")
+				var kk: String = ["ball_l", "ball_r"][i]
+				var rawp: Vector3 = h.model.global_transform * Vector3(hc.history.pose["pos"].get(kk, Vector3.ZERO)) if hc.history.pose.has("pos") else Vector3.ZERO
+				print("TT %.3f foot %d ball (%.3f %.3f %.3f) raw (%.3f %.3f %.3f) contact %.2f speed %.0f lock %s v %.2f idt %.4f" % [t, i, f.x, f.y, f.z, rawp.x, rawp.y, rawp.z, pl.contact_curve[i], pl.foot_speed[i] if pl.get("foot_speed") != null else -1.0, pl._lock[i], Vector2(h.velocity.x, h.velocity.z).length(), h.model.inertia.last_dt])
 			if float(pl.contact_curve[i]) > 0.5 and _prev_ball[i] != Vector3.INF:
 				var dd := Vector2(f.x - _prev_ball[i].x, f.z - _prev_ball[i].z).length() * 100.0
 				_slide2[_step] = float(_slide2.get(_step, 0.0)) + dd
@@ -499,6 +522,13 @@ func _hook_layers(sk: Skeleton3D) -> void:
 			(c as SkeletonModifier3D).modification_processed.connect(_on_layer.bind(sk, nm, c))
 
 func _on_layer(sk: Skeleton3D, nm: String, m: SkeletonModifier3D) -> void:
+	# with `layers`: hips, toes and head after every modifier in the ta..tb window
+	if t > float(_arg_or("ta", "1e9")) and t < float(_arg_or("tb", "0")):
+		var q := sk.global_transform
+		var o := {}
+		for b in ["Hips", "LeftToes", "RightToes", "Head"]:
+			o[b] = (q * AglsPoseHistory.global_pose(sk, sk.find_bone(b)).origin).snappedf(0.001)
+		print("LL %.3f %-34s hips %s Lt %s Rt %s head %s" % [t, nm, o["Hips"], o["LeftToes"], o["RightToes"], o["Head"]])
 	var cur := []
 	for i in sk.get_bone_count():
 		cur.append(sk.get_bone_pose_rotation(i))

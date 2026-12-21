@@ -1439,6 +1439,26 @@ choosers, montages), values ported, probe, tests, video.
     the same. `sidecam` renders the feet from the side.
   - The default script's "aimed strafe left" (153 cm) is mostly the
     ~167 deg turn into the aim it starts with, not the strafe.
+- **Reversal foot twitch, 2026-12-21** (`AglsStrideWarp`). At the turnaround
+  of a reversal the clip's root motion passes through 0. The port computed
+  StrideScaleModifier's eased scale and then returned without warping under
+  MinRootMotionSpeedThreshold (10 cm/s), so both feet jumped 10-16 cm out
+  and back in one frame; the landing foot of a stop jumped 19 cm once. Now
+  only the *target* goes to 1 there and the 8 / 10 interpolation eases it
+  (Epic's API page recommends that interpolation with a threshold over 0;
+  the source itself was not read). The direction is held under the
+  threshold: the port's choice. Audit `stridesnap=old`. Probe:
+  `loco_probe -- script=strafe` (each strafe from standing, both
+  reversals), `ta= tb=` (per-frame feet; with `layers`, per modifier).
+  - Drift, reversal left to right 42.3 -> 28.5 cm, right to left 26.7 both.
+    From standing the two strafes drift about the same (24 / 27 cm): the
+    earlier "right 29.6 vs left 8.0" compared a reversal with a start.
+  - Known trade: a tap back right after a stop drifts 2 -> 13 cm, the
+    planted foot letting go over five frames (it had snapped 19 cm before).
+  - The stop out of a crawl had the same one-frame jump: 41 -> 6 cm. Its
+    SLIDE/DRIFT reads higher now (170 -> 190 cm); the final pose is the same.
+    Unaimed walking and crouch measure the same as before.
+  - shooter_test `_reversal_feet` (45 checks): spike 10.4 -> 4.8 cm at 30 fps.
 - The owner's supervisor cleared AGLS for this educational project
   (2026-12-21). The public repo still gets no AGLS assets.
 - **Catching a ledge in the air / letting go (2026-12-21).** AGLS searches

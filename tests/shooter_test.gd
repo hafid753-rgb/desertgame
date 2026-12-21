@@ -39,6 +39,7 @@ func _ready() -> void:
 	_arena()
 	await _stance()
 	await _aimed_feet()
+	await _reversal_feet()
 	await _crawl()
 	await _roll()
 	await _cover()
@@ -170,6 +171,45 @@ func _aimed_feet() -> void:
 	h.ctl["aim"] = false
 	h.model.skel.skeleton_updated.disconnect(_read_balls)
 	await _frames(60)
+
+
+## Reversing an aimed strafe: the clip's root motion passes through zero at
+## the turnaround, and the stride warp has to ease across it. Cut off there it
+## threw both feet ~15 cm out and back in one frame (audit stridesnap=old).
+var _spike := 0.0
+var _trail := [[], []]
+
+func _reversal_feet() -> void:
+	var h: ShooterHero = s.hero
+	h.ctl["aim"] = true
+	h.ctl["move"] = Vector2(-1, 0)
+	await _frames(90)
+	_spike = 0.0
+	_trail = [[], []]
+	h.model.skel.skeleton_updated.connect(_read_spike)
+	for x in [1, -1, 1, -1]:
+		h.ctl["move"] = Vector2(x, 0)
+		await _frames(100)
+	h.model.skel.skeleton_updated.disconnect(_read_spike)
+	h.ctl["move"] = Vector2.ZERO
+	h.ctl["aim"] = false
+	await _frames(60)
+	_check("aimed strafe reversals: no foot jumps out and back in a frame", _trail[0].size() == 3 and _spike < 0.06,
+		"largest one-frame spike %.1f cm" % (_spike * 100.0))
+
+
+func _read_spike() -> void:
+	var h: ShooterHero = s.hero
+	if h.model.inertia.last_dt <= 1e-6:
+		return
+	var sk: Skeleton3D = h.model.skel
+	for i in 2:
+		var tr: Array = _trail[i]
+		tr.append(sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftToes", "RightToes"][i])).origin)
+		if tr.size() > 3:
+			tr.pop_front()
+		if tr.size() == 3 and (tr[1] - tr[0]).dot(tr[2] - tr[1]) < 0.0:
+			_spike = maxf(_spike, ((tr[2] - tr[1]) - (tr[1] - tr[0])).length() * 0.5)
 
 
 func _read_balls() -> void:
