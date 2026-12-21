@@ -97,7 +97,11 @@ var fit_known := {false: false, true: false}
 var shimmy_v := 0.0               # signed shimmy speed (m/s), eased in and out
 var _hang_t := 0.0
 var last := ""                    # the last move started (tests, the demo)
-var no_grab_until := 0            # physics frame: no catching a ledge right after letting go
+## Physics frame: ExitLedgeClimbingFunction puts the component's tick on
+## OptimalizedTickDelta (0.06 s): no search for a ledge until then.
+var no_grab_until := 0
+## ... and BlockLedgeHoldStartUsingMM for 0.25 s: no traversal LedgeHold rows.
+var no_mm_grab_until := 0
 var _root_tracks := {}
 ## UE Motion Warping on AGLS's traversal montages (tools/agls/montage_warps.py:
 ## each montage's AnimNotifyState_MotionWarping windows, RootMotionModifier
@@ -527,8 +531,12 @@ func try_grab_from_ground() -> bool:
 	return false
 
 
-## Every frame in the air: a ledge to catch along the fall.
+## Every frame in the air: a ledge to catch along the fall. As in the
+## component's tick, only while a direction is held (AxisValuesC != 0): with
+## none he falls past the ledges. Audit: airgrab=free (the port before).
 func try_grab_in_air(dir: Vector3) -> bool:
+	if (hero.ctl["move"] as Vector2) == Vector2.ZERO and not OS.get_cmdline_user_args().has("airgrab=free"):
+		return false
 	if active() or hero.velocity.y > 1.5 or Engine.get_physics_frames() < no_grab_until:
 		return false
 	var flat := Vector3(dir.x, 0.0, dir.z)
@@ -552,7 +560,7 @@ func try_grab_in_air(dir: Vector3) -> bool:
 	# else 0 in the air; ALS_TraversalAnims' LedgeHold rows by Speed
 	# (VSizeXY, cm/s): FreeHangHold (0..0 / 0..80), SafeLand (0..0). None
 	# fits: the component's own clips below. Audit: -- airgrab=old.
-	if not OS.get_cmdline_user_args().has("airgrab=old"):
+	if not OS.get_cmdline_user_args().has("airgrab=old") and Engine.get_physics_frames() >= no_mm_grab_until:
 		var sp := Vector2(hero.velocity.x, hero.velocity.z).length() * 100.0
 		var rows: Array = FREE_HANG_HOLDS if free else SAFE_LANDS
 		var fit := rows.filter(func(r): return sp >= float(r[1]) - 0.5 and sp <= float(r[2]) + 0.5).map(func(r): return r[0])
@@ -645,7 +653,9 @@ func _rate_for(clip: String, seq_time: float) -> float:
 
 func let_go() -> void:
 	if state != "":
-		no_grab_until = Engine.get_physics_frames() + int(0.9 * Engine.physics_ticks_per_second)
+		var hz := Engine.physics_ticks_per_second
+		no_grab_until = Engine.get_physics_frames() + ceili(0.06 * hz)
+		no_mm_grab_until = Engine.get_physics_frames() + ceili(0.25 * hz)
 	if action.has("mantle"):
 		_mantle_stop(action)
 	state = ""

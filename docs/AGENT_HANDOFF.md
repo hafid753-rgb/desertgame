@@ -1437,6 +1437,15 @@ choosers, montages), values ported, probe, tests, video.
     ~167 deg turn into the aim it starts with, not the strafe.
 - The owner's supervisor cleared AGLS for this educational project
   (2026-12-21). The public repo still gets no AGLS assets.
+- **Catching a ledge in the air / letting go (2026-12-21).** AGLS searches
+  for a ledge along the fall only while AxisValuesC != 0 (a direction held),
+  so letting go just drops him. ExitLedgeClimbingFunction: the component's
+  tick on OptimalizedTickDelta (0.06 s) and BlockLedgeHoldStartUsingMM for
+  0.25 s (no traversal LedgeHold rows). The port caught ledges with no key
+  held and hid that behind a 0.9 s block; both replaced. Audit
+  `airgrab=free`. Climb test: no key falls past, the SafeLand rows, the
+  drop. Still the port's own: no catch while rising over 1.5 m/s or in the
+  first 0.12 s in the air (AGLS: any falling-mode velocity > 6 cm/s).
 - **Climbing timing** (BP_DynamicClimbingComponent_v2, now LFS-pulled):
   moves play on normalized time over SequencePlayTime. Jump to next ledge
   1.05 x MapRange(extent across the wall cm/10 /12, 0.2..1 -> 0.65..1.15);

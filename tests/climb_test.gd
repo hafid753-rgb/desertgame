@@ -289,6 +289,29 @@ func _ready() -> void:
 	await _press("drop")
 	await _until(func(): return hero.is_on_floor(), 90)
 
+	# AGLS catches a ledge only while a direction is held
+	await _place(Vector3(0, 0, -8.2), 0.0)
+	hero.velocity = Vector3(0, 6.5, -3.2)
+	var caught := false
+	for i in 90:
+		await get_tree().physics_frame
+		caught = caught or hero.state == "CLIMB"
+	_check("the same jump with no direction held falls past the ledge", not caught and hero.is_on_floor(), "state %s" % hero.state)
+	# straight down along the wall (no speed across): the traversal SafeLand rows
+	await _place(Vector3(0, 1.9, -9.66), 0.0)
+	hero.climbing.no_mm_grab_until = 0
+	hero.ctl["move"] = Vector2(0, 1)
+	ok = await _until(func(): return hero.state == "CLIMB", 60)
+	_check("falling straight down a wall, he catches the ledge with AGLS's safe landing", ok and hero.climbing.last.contains("LedgeHold_SafeLand"), hero.climbing.last)
+	ok = await _until(func(): return hero.climbing.state == "HANG", 150)
+	var hung: Dictionary = hero.climbing.ledge
+	_check("... and hangs from it", ok and not hung.is_empty() and absf((hung["origin"]["location"] as Vector3).y - hero.global_position.y - 1.5) < 0.25,
+		"ledge %.2f m over the feet" % ((hung["origin"]["location"] as Vector3).y - hero.global_position.y if not hung.is_empty() else -1.0))
+	hero.ctl["move"] = Vector2.ZERO
+	await _press("drop")
+	ok = await _until(func(): return hero.is_on_floor() and hero.state == "MOVE", 120)
+	_check("letting go with no direction held, he drops to the ground", ok, hero.state)
+
 	# --- rolls --------------------------------------------------------------------------------
 	await _place(Vector3(0, 0, 10), 0.0)
 	hero.ctl["roll"] = Vector2(0, 1)
