@@ -115,6 +115,20 @@ func _stance() -> void:
 ## AGLS's crawl IK layer (ALS_IK_Control_Crawl / ALS_CrawlingFullBodyIK):
 ## linked while BasePose_Crawl > 0.5, its feet and spine effectors reached,
 ## the old contact layer standing down; unlinked again once up.
+var _step_max := 0.0
+
+func _read_step() -> void:
+	var h: ShooterHero = s.hero
+	if h.model.inertia.last_dt <= 1e-6:
+		return
+	var sk: Skeleton3D = h.model.skel
+	for i in 2:
+		var f := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftToes", "RightToes"][i])).origin
+		if not (_trail[i] as Array).is_empty():
+			_step_max = maxf(_step_max, (_trail[i][0] as Vector3).y - f.y)
+		_trail[i] = [f]
+
+
 var _foot_in := INF
 
 func _read_foot_in() -> void:
@@ -151,6 +165,9 @@ func _crawl() -> void:
 	h.model.skel.skeleton_updated.disconnect(_read_foot_in)
 	_check("stopping a crawl leaves the feet out behind him", _foot_in > 0.40, "nearest foot %.0f cm from the hips" % (_foot_in * 100.0))
 	await _frames(60)
+	_trail = [[], []]
+	_step_max = 0.0
+	h.model.skel.skeleton_updated.connect(_read_step)
 	h.ctl["drop"] = true
 	await _frames(4)
 	h.ctl["drop"] = false
@@ -159,6 +176,9 @@ func _crawl() -> void:
 		m.stack.top_clip() == "MM_Crawling_Transition_CrawlToCrouch_Idle" and m.stack.top_time() < 0.6,
 		"%s at %.2f s" % [m.stack.top_clip(), m.stack.top_time()])
 	await _frames(168)
+	h.model.skel.skeleton_updated.disconnect(_read_step)
+	# the crawl IK layer blends out over 0.2 s (audit ikswap=cut)
+	_check("getting up, no foot drops in one frame as the IK layer changes", _step_max < 0.08, "largest drop %.0f cm" % (_step_max * 100.0))
 	_check("up again: the default IK layer is back (crawl IK unlinked)", not h.crawling and c.alpha == 0.0 and m.contact.crawl_weight == 0.0, "crawling %s alpha %.1f" % [h.crawling, c.alpha])
 	h.ctl["drop"] = true
 	await _frames(4)

@@ -1462,11 +1462,14 @@ choosers, montages), values ported, probe, tests, video.
     `AglsMan._matched_v2`; drift at the stop 201 -> 22 cm, feet stay 52+ cm
     out. Audit `crawlstride=on`; shooter_test "stopping a crawl leaves the
     feet out behind him". Found by looking at the frames, not the numbers.
-  - *Still there:* getting up from the crawl, the right foot drops 34 cm in
-    one frame when the crawl IK layer unlinks (BasePose_Crawl < 0.5). The rig
-    lifts it by the unsigned plane distance (see AglsCrawlIK). To check: the
-    blend AGLS uses when LinkSkeletalControlGraph swaps the layer.
-  - shooter_test `_reversal_feet` (46 checks now): spike 10.4 -> 4.8 cm at 30 fps.
+  - *Getting up from the crawl* the right foot dropped 34 cm in one frame
+    when the crawl IK layer unlinked. AGLS doesn't swap it instantly, as noted
+    here before: both layers' GraphBlendOptions (Locomotion_ControlIK) say
+    BlendInTime / BlendOutTime 0.2 s, and the DeadBlending node sits right
+    after the layer. `AglsMan._crawl_inputs` now asks PostInertia for it
+    (half-life 0.1 s). Largest step 34 -> 14 cm (the leg's swing). Audit
+    `ikswap=cut`; shooter_test "getting up, no foot drops...": 19 -> 4 cm.
+  - shooter_test `_reversal_feet` (47 checks now): spike 10.4 -> 4.8 cm at 30 fps.
 - The owner's supervisor cleared AGLS for this educational project
   (2026-12-21). The public repo still gets no AGLS assets.
 - **Catching a ledge in the air / letting go (2026-12-21).** AGLS searches

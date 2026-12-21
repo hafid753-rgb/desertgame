@@ -36,6 +36,8 @@ const RUN_AT := 2.6
 const RUN_HYST := 0.25
 const LOCO_DIR_HYST := 0.35
 
+const IK_LAYER_BLEND := 0.2     # GraphBlendOptions, Locomotion_ControlIK
+static var _SWAP_CUT := OS.get_cmdline_user_args().has("ikswap=cut")  # audit
 static var _CRAWL_STRIDE := OS.get_cmdline_user_args().has("crawlstride=on")  # audit
 var shirt_color := Color(0.86, 0.83, 0.76)
 var pants_color := Color(0.16, 0.15, 0.14)
@@ -703,14 +705,22 @@ func _climb_feet_inputs() -> void:
 
 ## ALS_IK_Control_Crawl's inputs. The layer itself: AGLS_PlayerAnimBP's
 ## LinkSkeletalControlGraph links ALS_IK_Control_Crawl while the pose's
-## BasePose_Crawl > 0.5, else AGLS_PlayerDefaultIK_Layer (an instant swap;
-## the rig node's Alpha is 1). Then the disable curves of the playing clips
+## BasePose_Crawl > 0.5, else AGLS_PlayerDefaultIK_Layer, blended
+## over 0.2 s (the rig node's Alpha is 1). Then the disable curves of the playing clips
 ## and the pose's Layering_Arm_L / _R (the rifle overlay's, 0 without it).
 func _crawl_inputs() -> void:
 	var on := core and stack and stack.active and not stack.players.is_empty()
+	var was_linked := crawl_ik.alpha > 0.5
 	crawl_ik.alpha = 1.0 if on and stack.curve("basepose_crawl") > 0.5 else 0.0
 	if OS.get_cmdline_user_args().has("crawlik=off"):   # audit: the layer before the port
 		crawl_ik.alpha = 0.0
+	# both layers' GraphBlendOptions: BlendInTime / BlendOutTime 0.2 s, taken by
+	# the DeadBlending node right after the layer (here PostInertia): halfway
+	# at 0.1 s
+	if was_linked != (crawl_ik.alpha > 0.5) and not _SWAP_CUT:
+		var post := skel.get_node_or_null("PostInertia") as BoyInertia
+		if post:
+			post.transition(IK_LAYER_BLEND * 0.5)
 	var cv := {}
 	for n in ["disable_footik_l", "disable_footik_r", "disablecrawlhandik_l", "disablecrawlhandik_r"]:
 		cv[n] = stack.curve(n) if on else 0.0
