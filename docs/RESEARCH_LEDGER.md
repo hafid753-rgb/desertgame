@@ -94,3 +94,39 @@ cloned, not used**; design references only.
 | bpy (Blender 5.3 module) | pip | GPL | Tool | Drape/shape keys/GLB export; output is project data |
 | democraticac.de, FIT boubou, textilevaluechain, custom-qamis, mauritania-travel, UCSC boubou, ami.mr | — | — | Text references | Construction facts; no images used |
 | Two YouTube daraa videos | — | — | Not viewed | Rate-limited |
+
+## Rifles: what AGLS has and what is public (2026-12-22)
+
+**In AGLS, not ported yet** (decoded from RifleDefinition_*.uasset,
+AGLS_RifleModelDefinition.h, AGLS_PlayerGunsFunctionalityExtend):
+- *AK-47 values:* AutomaticShootingSpeed 0.096 s (the port fires every 0.11),
+  AimInstabilityScale 0.9, RecoilOffsetScale (220, 300, 0).
+- *Aim sway* (`MakeAimingInstability`), while aiming with a gun, T = seconds:
+  a = 0.4 sin(0.5 T); x = 0.8 sin(2T) + a cos(T); y = cos(2T) + a sin(T);
+  each x dt x AimInstabilityScale x ConstScale, x 1 .. 0.2 for a speed of
+  50 .. 200 cm/s, x Enable_SpineRotation; 0 in the sniper scope mode. It moves
+  the control rotation.
+- *Procedural recoil* (`PlayRecoilAnimationsAfterShot` ->
+  `BPI_Shooting_AddRecoil`): strength 0.5 .. 0.25 over 0.2 .. 0.8 s of held
+  automatic fire, x 0.1 crawling, plus a camera shake at 0.8 and the gun's own
+  montage (Anim_SingleShotProp). The AnimBP side is
+  `RecoilAnimsUpdating` / "Shooting Procedural Recoil" (not decoded yet).
+  `UpdateDispersionValueForShooting(RightScale, UpScale)` is in the C++.
+- *Gun animations:* AK-47_ReloadAnim_Montage, AK-47_ShotRecoil_Amateur_Montage.
+- `ALS_Props_Rifle_AK-47_ToAiming_*` are not referenced by any other asset, so
+  AGLS doesn't play them. Not a gap in the port.
+
+**Public (licences as the repos state them):**
+- ALS-Refactored (github.com/Sixze/ALS-Refactored), MIT, licence names Caleb
+  Longmire (ALS v4's author): the rifle overlay poses, aim sweeps, run/sprint
+  arms, and AlsRigUnit_HandIkRetargeting (UE's hand IK retargeting, readable).
+  Unreal .uasset files; not converted or tried here.
+- GDStudio (github.com/Ryubara/gdstudio), MIT, Godot: a two-handed rifle hold
+  (stock against the chest's skin, trigger finger, fingers solved on the
+  gun's surface, magazine and charging handle in the reload) and 7 rifle
+  clips keyed by script. Read docs/engines/godot/third-person/rifle-hands.md.
+  Its clips are not from AGLS: don't use them without the owner's OK.
+- Quaternius Universal Animation Library, CC0: pistol clips, no rifle clip
+  (per GDStudio's notes).
+- vi4hu/godot-procedural-recoil, MIT: first-person style camera/gun recoil.
+- Lyra / Game Animation Sample: Epic content, licensed for Unreal use only.
