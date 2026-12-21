@@ -182,7 +182,7 @@ func _sample(clip: String, bone: String, t: float):
 	if not tm.has(bone):
 		return null
 	var a := _anim(clip)
-	return a.rotation_track_interpolate(tm[bone], clampf(t, 0.0, a.length))
+	return a.rotation_track_interpolate(tm[bone], clampf(AglsLibrary.pose_time(clip, t), 0.0, a.length))
 
 
 func _process_modification_with_delta(delta: float) -> void:
@@ -465,10 +465,61 @@ func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 			if qx != null:
 				o = o.slerp(qx, action_w)
 		rot[b] = o
-	var hips := _mix_pos(sr, "Hips").lerp(_mix_pos(sy, "Hips"), ready_amount)
-	if _ovr_w > 0.001:
-		hips = hips.lerp(_sample_pos(POSES, "Hips", _ovr_t), _ovr_w)
-	return {"rot": rot, "hips": hips}
+	# the translated bones follow the same blend: the hips, and the feet's IK
+	# bones (ik_foot_l / _r, component space: ik_foot_root sits on the root)
+	var out := {"rot": rot}
+	for b in ["Hips", "ik_foot_l", "ik_foot_r"]:
+		var x := _mix_pos(sr, b).lerp(_mix_pos(sy, b), ready_amount)
+		if aiming > 0.001 and not _HIPS_OLD:
+			x = x.lerp(_mix_pos(_slot_srcs(Slot.AIM), b) + _sweep_pos(b, sweep_t), aiming)
+		if _ovr_w > 0.001:
+			x = x.lerp(_sample_pos(POSES, b, _ovr_t), _ovr_w)
+		if action != "" and action_w > 0.001 and _has_pos(action, b) and not _HIPS_OLD:
+			x = x.lerp(_sample_pos(action, b, action_t), action_w)
+		out[b] = x
+	out["hips"] = out["Hips"]
+	return out
+
+
+## The aim sweeps' translation offset of a bone (the additive's other half:
+## against frame 15, like _aim_additive's rotations).
+func _sweep_pos(b: String, sweep_t: float) -> Vector3:
+	var up := 1.0 - crawl
+	var wn := _wn()
+	var out := Vector3.ZERO
+	for c in [[SWEEP, up * wn], [SWEEP_C, up * (1.0 - wn)], [SWEEP_CRAWL, crawl]]:
+		var a := _anim(c[0])
+		if a and float(c[1]) > 1e-4:
+			out += (_sample_pos(c[0], b, sweep_t * a.length) - _sample_pos(c[0], b, SWEEP_REF_FRAME / FPS)) * float(c[1])
+	return out
+
+
+func _has_pos(clip: String, bone: String) -> bool:
+	var a := _anim(clip)
+	return a != null and a.find_track(NodePath("%GeneralSkeleton:" + bone), Animation.TYPE_POSITION_3D) >= 0
+
+
+## audit: the hips without the aim pose's own height, as before 2026-12-21
+static var _HIPS_OLD := OS.get_cmdline_user_args().has("aimhips=old")
+
+## The feet's IK bones (ik_foot_l / _r) after layering, skeleton space, and
+## the base pose's they came from. The Legs pass blends the whole pose, so
+## AGLS's IK feet are overlay + (base - ALS base pose) in translation, while
+## the FK feet swing with the legs' mesh-space rotations (25-45 cm off the
+## ground in an aimed strafe). Foot Placement and Leg IK work on the IK
+## bones. The base pose's IK foot is its FK foot here (0.3-2.8 cm apart, a
+## constant that cancels while planted). Empty while the layer is off.
+var ik_feet := PackedVector3Array()
+var ik_feet_base := PackedVector3Array()
+func _layer_ik_feet(sk: Skeleton3D, ov: Dictionary, neu: Dictionary, alpha: float) -> void:
+	var out := PackedVector3Array()
+	var base := PackedVector3Array()
+	for c in [["LeftFoot", "ik_foot_l"], ["RightFoot", "ik_foot_r"]]:
+		var f := AglsPoseHistory.global_pose(sk, _ids[c[0]]).origin
+		base.append(f)
+		out.append(f + ((ov[c[1]] as Vector3) - (neu[c[1]] as Vector3)) * clampf(alpha, 0.0, 1.0))
+	ik_feet = out
+	ik_feet_base = base
 
 
 func _sample_pos(clip: String, bone: String, t: float) -> Vector3:
@@ -476,7 +527,7 @@ func _sample_pos(clip: String, bone: String, t: float) -> Vector3:
 	if a == null:
 		return Vector3.ZERO
 	var i := a.find_track(NodePath("%GeneralSkeleton:" + bone), Animation.TYPE_POSITION_3D)
-	return a.position_track_interpolate(i, clampf(t, 0.0, a.length)) if i >= 0 else Vector3.ZERO
+	return a.position_track_interpolate(i, clampf(AglsLibrary.pose_time(clip, t), 0.0, a.length)) if i >= 0 else Vector3.ZERO
 
 
 ## The layering curves of the overlay's current blend (the pose frames carry
@@ -510,7 +561,8 @@ func _neutral(sk: Skeleton3D) -> Dictionary:
 			for b in _ids:
 				var q = _sample(k, b, 0.0)
 				r[b] = q if q != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
-			_base_poses[k] = {"rot": r, "hips": _sample_pos(k, "Hips", 0.0)}
+			_base_poses[k] = {"rot": r, "hips": _sample_pos(k, "Hips", 0.0),
+				"ik_foot_l": _sample_pos(k, "ik_foot_l", 0.0), "ik_foot_r": _sample_pos(k, "ik_foot_r", 0.0)}
 	var up := _mix_base(_base_poses[BASE_POSE], _base_poses[BASE_POSE_CLF], clampf(base_clf, 0.0, 1.0))
 	return _mix_base(up, _base_poses[BASE_POSE_CRAWL], clampf(crawl, 0.0, 1.0))
 
@@ -523,7 +575,10 @@ func _mix_base(a: Dictionary, b: Dictionary, w: float) -> Dictionary:
 	var rot := {}
 	for k in a["rot"]:
 		rot[k] = (a["rot"][k] as Quaternion).slerp(b["rot"][k], w)
-	return {"rot": rot, "hips": (a["hips"] as Vector3).lerp(b["hips"], w)}
+	var out := {"rot": rot}
+	for k in ["hips", "ik_foot_l", "ik_foot_r"]:
+		out[k] = (a[k] as Vector3).lerp(b[k], w)
+	return out
 
 
 ## Skeleton-space rotations from local ones (parents first).
@@ -572,6 +627,7 @@ func _overlay(sk: Skeleton3D) -> void:
 	var orot: Dictionary = ov["rot"]
 	var neu := _neutral(sk)
 	var prot: Dictionary = neu["rot"]
+	_layer_ik_feet(sk, ov, neu, float(cur["Layering_Legs"]) * legs_weight)
 	var brot := {}
 	for b in _ids:
 		brot[b] = sk.get_bone_pose_rotation(_ids[b])
@@ -1026,6 +1082,7 @@ func _clip_global(clip: String, bone: String, t: float, cache: Dictionary) -> Tr
 	var local := gs.get_bone_rest(id)
 	var a := _anim(clip)
 	if a:
+		t = AglsLibrary.pose_time(clip, t)
 		var path := NodePath("%GeneralSkeleton:" + bone)
 		var rt := a.find_track(path, Animation.TYPE_ROTATION_3D)
 		var pt := a.find_track(path, Animation.TYPE_POSITION_3D)

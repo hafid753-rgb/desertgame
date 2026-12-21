@@ -68,6 +68,13 @@ var foot_speed := [0.0, 0.0]
 var disable_lock := [0.0, 0.0]
 var disable_leg := 0.0
 
+## The rifle overlay and its fade: the feet's IK bones (ik_foot_l / _r) after
+## AGLS's layer blending (AglsRifleLayer.ik_feet). UE reads the input feet
+## from the IK bones, not from the FK feet the layering bent. Audit: feetik=fk.
+var overlay: AglsRifleLayer = null
+var overlay_fade: PoseFade = null
+static var _FK_FEET := OS.get_cmdline_user_args().has("feetik=fk")
+
 var _lock := [false, false]
 var _unplanted := [false, false]      # released this plant; may replant
 var _ball_lock: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -118,16 +125,22 @@ func _process_modification_with_delta(delta: float) -> void:
 	var tgt: Array[Vector3] = []
 	var limb := PackedFloat32Array([0.0, 0.0])
 	var yaw_fk := [0.0, 0.0]
+	var layered := overlay != null and overlay.active and overlay.ik_feet.size() == 2 and not _FK_FEET
 	for i in 2:
 		var ft := gx * AglsPoseHistory.global_pose(sk, _bones[feet[i]])
 		var tb: int = sk.find_bone(toes[i])
 		var ball := (gx * AglsPoseHistory.global_pose(sk, tb).origin) if tb >= 0 else ft.origin
 		var hp := gx * AglsPoseHistory.global_pose(sk, _bones[hips_n[i]]).origin
 		var kn := gx * AglsPoseHistory.global_pose(sk, _bones[knees[i]]).origin
-		fk.append(ft.origin)
-		hip.append(hp)
 		limb[i] = hp.distance_to(kn) + kn.distance_to(ft.origin)
 		var fwd := ball - ft.origin
+		if layered:
+			# the IK foot, the ball with it (the foot's rotation is the FK one)
+			var w := clampf(overlay_fade.weight, 0.0, 1.0) if overlay_fade else 1.0
+			ft.origin = gx * overlay.ik_feet_base[i].lerp(overlay.ik_feet[i], w)
+			ball = ft.origin + fwd
+		fk.append(ft.origin)
+		hip.append(hp)
 		yaw_fk[i] = atan2(-fwd.x, -fwd.z) if Vector2(fwd.x, fwd.z).length() > 1e-3 else model.global_rotation.y
 		# plant plane: the ground under the foot; the clip's height above the
 		# root plane is kept over it

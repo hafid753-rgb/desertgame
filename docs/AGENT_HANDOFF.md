@@ -1380,6 +1380,35 @@ choosers, montages), values ported, probe, tests, video.
   pivot is the capsule plus a stance height (not ported).
   Deviation: AGLS's back-left vector is a copy of back-right (-1, 1), so
   back-left would roll forward; corrected to (-1, -1).
+- **Aimed feet, 2026-12-21** (three port bugs in the rifle overlay, found
+  with a per-modifier dump of the planted ball during an aimed strafe):
+  1. *IK feet.* UE's layer blending works on the whole pose, `ik_foot_l/_r`
+     included: they come out at overlay + (base - ALS base pose) and stay on
+     the ground, while the FK feet swing with the legs' mesh-space
+     additives. Leg IK pulls the feet to the IK bones. The port has no
+     ik_foot bones and took the FK feet: planted feet were 15-50 cm in the
+     air in aimed movement, ~25 cm under the sand crouched.
+     `AglsRifleLayer.ik_feet` now carries them, `AglsFootPlacement` reads
+     them (UE's FInputPoseData keeps a separate FK transform; that the node's
+     input foot is the IK bone is inferred from that and from AGLS's result,
+     the engine source was not readable). Audit `feetik=fk`.
+  2. *Hips.* `_overlay_pose` left the aim slot and the action out of the
+     hips' position (9 cm too high for the aim legs). Audit `aimhips=old`.
+  3. *Step sequences.* AGLS's pose sheets have Interpolation = Step and
+     Constant curve keys: 0.18 s is frame 5, not 60/40 of frames 5 and 6
+     (6 is the crouch pose: aimed movement sat 28 cm too low). All pose
+     sheets the port uses go through `AglsLibrary.pose_time`
+     (`STEP_CLIPS`); 88 AGLS sequences are Step, add any new one there.
+     Audit `posestep=off`.
+  - loco_probe script=aim, planted-ball drift: strafe left 52.9 -> 8.0,
+    right 43.8 -> 29.6, back-pedal 49.4 -> 10.6 cm, crouch aim idle
+    23.0 -> 0. New `LIFT` lines give the planted balls' height over the
+    ground; shooter_test checks it (42 checks). Unaimed movement measures
+    the same. `sidecam` renders the feet from the side.
+  - The default script's "aimed strafe left" (153 cm) is mostly the
+    ~167 deg turn into the aim it starts with, not the strafe.
+- The owner's supervisor cleared AGLS for this educational project
+  (2026-12-21). The public repo still gets no AGLS assets.
 - **Climbing timing** (BP_DynamicClimbingComponent_v2, now LFS-pulled):
   moves play on normalized time over SequencePlayTime. Jump to next ledge
   1.05 x MapRange(extent across the wall cm/10 /12, 0.2..1 -> 0.65..1.15);

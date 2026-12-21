@@ -1752,13 +1752,14 @@ func _idle_layer(on: bool, delta: float) -> void:
 		return
 	var hdb := _ease_in_out(clampf(hand_dir.length(), 0.0, 1.0), 2.0)   # HandDirectionBlending
 	var pn := LIB + "CMC_Climb_Hanging_Idle_Poses"
+	var at := func(t: float) -> float: return AglsLibrary.pose_time(pn, t)   # Step sequences
 	if free_hang:
 		var w1 := clampf(hand_dir.y, 0.0, 1.0)
 		var w2 := clampf(absf(hand_dir.x) * 2.0, 0.0, 1.0)
 		var ws := 1.0 + w1 + w2
 		var ax := clampf(hand_dir.x, 0.0, 1.0)
-		cm.sources = [[poses, 0.53, 1.0 - hdb + hdb / ws], [poses, 0.58, hdb * w1 / ws],
-			[poses, 0.62, hdb * w2 / ws * (1.0 - ax)], [poses, 0.64, hdb * w2 / ws * ax]]
+		cm.sources = [[poses, at.call(0.53), 1.0 - hdb + hdb / ws], [poses, at.call(0.58), hdb * w1 / ws],
+			[poses, at.call(0.62), hdb * w2 / ws * (1.0 - ax)], [poses, at.call(0.64), hdb * w2 / ws * ax]]
 		_idle_srcs = []
 		for e in cm.sources:
 			_idle_srcs.append([pn, e[1], 0.0, e[2], ""])
@@ -1785,9 +1786,10 @@ func _idle_layer(on: bool, delta: float) -> void:
 	var jb_pose := model.anim.get_animation(LIB + "CMC_Climb_PrepareJumpBack_Poses")
 	var jb_reach := model.anim.get_animation(LIB + HAND_REACH[1])
 	if jbx > 1e-5 and jb_pose and jb_reach:
+		var jt := AglsLibrary.pose_time("CMC_Climb_PrepareJumpBack_Poses", 0.24)
 		_reach_t[2] = fposmod(_reach_t[2] + delta * 0.9, jb_reach.length)
-		groups.append([[[jb_pose, 0.24, 1.0]], [[jb_reach, _reach_t[2], 0.0, 0.08]], jbx])
-		_idle_srcs.append([LIB + "CMC_Climb_PrepareJumpBack_Poses", 0.24, 0.0, jbx, ""])
+		groups.append([[[jb_pose, jt, 1.0]], [[jb_reach, _reach_t[2], 0.0, 0.08]], jbx])
+		_idle_srcs.append([LIB + "CMC_Climb_PrepareJumpBack_Poses", jt, 0.0, jbx, ""])
 	cm.sources = []
 	cm.groups = groups
 	cm.ms_additives = [[add, _idle_t, 0.0, remap(jbx, 0.0, 1.0, 0.8, 0.1)]] + end_add

@@ -54,11 +54,27 @@ static func curves(clip: String) -> Dictionary:
 	return (_curves[set_name] as Dictionary).get(clip.get_slice("/", 1), {})
 
 
+## AGLS's pose sheets (one pose per frame) are sequences with Interpolation =
+## Step: a time between two frames plays the earlier one, never a mix (the
+## graphs' times, 0.04, 0.08, 0.14, 0.18, 0.28 s ..., all sit just past a
+## frame), and their curves' changing keys are Constant. Read from the assets
+## (EAnimInterpolationType::Step). Audit: posestep=off.
+const STEP_CLIPS := {"ALS_Props_Rifle_AK-47_Poses": true, "ALS_Props_Rifle_Poses": true,
+	"ALS_Crawl_Props_Rifle_AK-47_Poses": true, "MM_Crawling_BasePoses": true,
+	"CMC_Climb_Hanging_Idle_Poses": true, "CMC_Climb_HeadPoseCorrect": true,
+	"CMC_Climb_PrepareJumpBack_Poses": true}
+static var _step_off := OS.get_cmdline_user_args().has("posestep=off")
+static func pose_time(clip: String, t: float) -> float:
+	if _step_off or not STEP_CLIPS.has(clip.get_file()):
+		return t
+	return floorf(t * 30.0 + 1e-3) / 30.0
+
+
 static func curve_at(clip: String, curve: String, frame: float) -> float:
 	var arr: Array = curves(clip).get(curve, [])
 	if arr.is_empty():
 		return 0.0
-	var f := clampf(frame, 0.0, arr.size() - 1.0)
+	var f := clampf(pose_time(clip, frame / 30.0) * 30.0, 0.0, arr.size() - 1.0)
 	var i := int(floor(f))
 	var j := mini(i + 1, arr.size() - 1)
 	return lerpf(float(arr[i]), float(arr[j]), f - i)

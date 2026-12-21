@@ -38,6 +38,7 @@ func _ready() -> void:
 	await _frames(5)
 	_arena()
 	await _stance()
+	await _aimed_feet()
 	await _crawl()
 	await _roll()
 	await _cover()
@@ -138,6 +139,55 @@ func _crawl() -> void:
 	h.ctl["drop"] = false
 	await _frames(80)
 
+
+
+## Aiming, the overlay's legs swing the FK feet; AGLS puts them back on the
+## layered IK foot bones (ik_foot_l / _r), which stay on the ground. The
+## planted balls' height over the sand, from the final pose.
+var _ball_hi := -INF
+var _ball_lo := INF
+var _ball_n := 0
+var _ball_ok := 0
+func _aimed_feet() -> void:
+	var h: ShooterHero = s.hero
+	h.model.skel.skeleton_updated.connect(_read_balls)
+	h.ctl["aim"] = true
+	await _frames(60)
+	for mv in [["aim idle", Vector2.ZERO], ["aimed strafe left", Vector2(-1, 0)], ["aimed strafe right", Vector2(1, 0)], ["aimed back-pedal", Vector2(0, -1)]]:
+		h.ctl["move"] = mv[1]
+		_ball_hi = -INF
+		_ball_lo = INF
+		_ball_n = 0
+		_ball_ok = 0
+		await _frames(90)
+		_check("%s: the planted feet are on the ground" % mv[0], _ball_n > 20 and _ball_ok >= 0.9 * _ball_n,
+			"%d of %d readings within -3 .. 10 cm; %.1f .. %.1f cm over the sand" % [_ball_ok, _ball_n, _ball_lo * 100.0, _ball_hi * 100.0])
+	h.ctl["move"] = Vector2.ZERO
+	h.ctl["aim"] = false
+	h.model.skel.skeleton_updated.disconnect(_read_balls)
+	await _frames(60)
+
+
+func _read_balls() -> void:
+	var h: ShooterHero = s.hero
+	var pl = h.model._plant
+	if not (pl is AglsFootPlacement) or not pl.active:
+		return
+	var sk: Skeleton3D = h.model.skel
+	for i in 2:
+		if float(pl.foot_speed[i]) >= 30.0:
+			continue
+		var f := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftToes", "RightToes"][i])).origin
+		var hit := h.get_world_3d().direct_space_state.intersect_ray(
+			PhysicsRayQueryParameters3D.create(f + Vector3.UP, f + Vector3.DOWN * 2.0, Combat.LAYER_WORLD))
+		if hit.is_empty():
+			continue
+		var up: float = f.y - (hit["position"] as Vector3).y
+		_ball_hi = maxf(_ball_hi, up)
+		_ball_lo = minf(_ball_lo, up)
+		_ball_n += 1
+		if up > -0.03 and up < 0.10:
+			_ball_ok += 1
 
 
 ## AGLS plays rolls in BaseLayer-LowerPriority under the rifle overlay: the

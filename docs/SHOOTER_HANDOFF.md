@@ -160,6 +160,10 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   rotation (UE LegIK). Planted-ball drift: crouched aim turn 46.5 -> 5.9 cm,
   run start 28.8 -> 7.2 cm, standing aim turn 18.3 -> 3.1 cm. Prone turns
   unchanged (AGLS has foot IK off while crawling; the crawl IK has them).
+- Aimed stance (2026-12-21): planted feet are on the ground while aiming
+  (they floated 15-50 cm in aimed movement and sank ~25 cm crouched), and he
+  no longer sits 28 cm too low. Causes and audits in AGENT_HANDOFF ("Aimed
+  feet"). The rifle, crawl and hang pose sheets now play stepped, as in AGLS.
 - The private repo's `godot-export` branch was updated (2026-12-20,
   dc79cc7) with that day's data (mm/, traversal database, montage warps,
   blend spaces, curve_assets.json); its older agls_mm_curves.json /

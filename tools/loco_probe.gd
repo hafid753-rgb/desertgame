@@ -23,6 +23,7 @@ var _hands := {}
 var _last_hands := Vector2.ZERO
 var _slide := {}               # step -> max planted-foot slide (cm)
 var _slide2 := {}              # step -> summed frame-to-frame drift of planted balls (cm)
+var _lift := {}                # step -> [min, max] height of planted balls over the ground (m)
 var _prev_ball := [Vector3.INF, Vector3.INF]
 var _raw_slide := {}           # same on the blend stack's output, before IK
 var _raw_at := [Vector3.INF, Vector3.INF]
@@ -222,6 +223,13 @@ func _ready() -> void:
 			await get_tree().physics_frame
 			h.ctl["roll"] = Vector2.ZERO
 		var lr: Vector2 = (step[4] as Dictionary).get("look_rate", Vector2.ZERO) if step.size() > 4 else Vector2.ZERO
+		if OS.get_cmdline_user_args().has("sidecam") and get_node_or_null("SideCam") == null:
+			# beside the hero at knee height, moving with him: feet on the ground
+			var sc := Camera3D.new()
+			sc.name = "SideCam"
+			sc.fov = 38.0
+			add_child(sc)
+			sc.make_current()
 		if OS.get_cmdline_user_args().has("topcam"):
 			# a fixed camera straight above the hero (the turns seen against
 			# the ground, not from the turning aim camera)
@@ -258,6 +266,8 @@ func _ready() -> void:
 	print("SLIDE total %.1f cm (before IK %.1f cm)" % [tot, tot_raw])
 	for k in _slide2:
 		print("DRIFT %-24s planted balls moved %5.1f cm in all (frame to frame)" % [k, _slide2[k]])
+	for k in _lift:
+		print("LIFT  %-24s planted balls %5.1f .. %5.1f cm over the ground" % [k, _lift[k][0] * 100.0, _lift[k][1] * 100.0])
 	for k in _warp:
 		var wa: Array = _warp[k]
 		print("WARP %-24s mean %4.1f deg  max %4.1f deg" % [k, wa[1] / wa[0], wa[2]])
@@ -279,6 +289,11 @@ func _physics_process(delta: float) -> void:
 	if h == null:
 		return
 	t += delta
+	var side: Camera3D = get_node_or_null("SideCam")
+	if side:
+		side.make_current()
+		side.global_position = h.global_position + Vector3(2.6, 0.9, 3.0)
+		side.look_at(h.global_position + Vector3.UP * 0.75)
 	var core: AglsAnimCore = h.model.get("core")
 	if core:
 		_probe_v2(core)
@@ -361,6 +376,13 @@ func _measure_slide() -> void:
 			# the ball (toes bone): AGLS's lock type is PivotAroundBall, so the
 			# ankle swings about a fixed ball by design
 			var f := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(["LeftToes", "RightToes"][i])).origin
+			if h.state == "MOVE" and pl.active and float(pl.contact_curve[i]) > 0.5 and pl.get("foot_speed") != null and float(pl.foot_speed[i]) < 30.0:
+				var q := PhysicsRayQueryParameters3D.create(f + Vector3.UP, f + Vector3.DOWN * 2.0, Combat.LAYER_WORLD)
+				var hit := h.get_world_3d().direct_space_state.intersect_ray(q)
+				if not hit.is_empty():
+					var up: float = f.y - (hit["position"] as Vector3).y
+					var lm: Array = _lift.get(_step, [INF, -INF])
+					_lift[_step] = [minf(lm[0], up), maxf(lm[1], up)]
 			if float(pl.contact_curve[i]) > 0.5 and _prev_ball[i] != Vector3.INF:
 				var dd := Vector2(f.x - _prev_ball[i].x, f.z - _prev_ball[i].z).length() * 100.0
 				_slide2[_step] = float(_slide2.get(_step, 0.0)) + dd

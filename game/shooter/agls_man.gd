@@ -244,6 +244,11 @@ func finish_stack() -> void:
 		if c is SkeletonModifier3D and not order.has(c) and not c.is_queued_for_deletion():
 			others.append(c)
 	assert(others.is_empty(), "modifier outside AGLS's order: %s" % [others])
+	if _plant is AglsFootPlacement:
+		var ov: AglsRifleLayer = by_phase.get(AglsRifleLayer.Phase.OVERLAY)
+		var fade := _faded([ov]).back() as PoseFade if ov else null
+		(_plant as AglsFootPlacement).overlay = ov
+		(_plant as AglsFootPlacement).overlay_fade = fade
 	for i in order.size():
 		skel.move_child(order[i], i)
 
