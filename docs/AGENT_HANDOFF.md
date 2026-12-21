@@ -1455,11 +1455,18 @@ choosers, montages), values ported, probe, tests, video.
     earlier "right 29.6 vs left 8.0" compared a reversal with a start.
   - Known trade: a tap back right after a stop drifts 2 -> 13 cm, the
     planted foot letting go over five frames (it had snapped 19 cm before).
-  - Stopping a crawl had the same jump: both feet moved 74-82 cm in one
-    frame, now at most 12 cm a frame, eased over about ten. Its
-    SLIDE/DRIFT reads higher now (170 -> 190 cm); the final pose is the same.
-    Unaimed walking and crouch measure the same as before.
-  - shooter_test `_reversal_feet` (45 checks): spike 10.4 -> 4.8 cm at 30 fps.
+  - *Crawl.* Stopping a crawl drew the feet in under the body (hip to toe
+    down to 17 cm) and, with the cut-off, threw them back 74-82 cm in one
+    frame. The real cause: Get_BlendStackStrideAlpha is 0 unless Grounded
+    (MovementState 1), and the port warped the crawl (5) too. Fixed in
+    `AglsMan._matched_v2`; drift at the stop 201 -> 22 cm, feet stay 52+ cm
+    out. Audit `crawlstride=on`; shooter_test "stopping a crawl leaves the
+    feet out behind him". Found by looking at the frames, not the numbers.
+  - *Still there:* getting up from the crawl, the right foot drops 34 cm in
+    one frame when the crawl IK layer unlinks (BasePose_Crawl < 0.5). The rig
+    lifts it by the unsigned plane distance (see AglsCrawlIK). To check: the
+    blend AGLS uses when LinkSkeletalControlGraph swaps the layer.
+  - shooter_test `_reversal_feet` (46 checks now): spike 10.4 -> 4.8 cm at 30 fps.
 - The owner's supervisor cleared AGLS for this educational project
   (2026-12-21). The public repo still gets no AGLS assets.
 - **Catching a ledge in the air / letting go (2026-12-21).** AGLS searches

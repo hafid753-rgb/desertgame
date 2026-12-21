@@ -115,6 +115,16 @@ func _stance() -> void:
 ## AGLS's crawl IK layer (ALS_IK_Control_Crawl / ALS_CrawlingFullBodyIK):
 ## linked while BasePose_Crawl > 0.5, its feet and spine effectors reached,
 ## the old contact layer standing down; unlinked again once up.
+var _foot_in := INF
+
+func _read_foot_in() -> void:
+	var sk: Skeleton3D = s.hero.model.skel
+	var hp := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Hips")).origin
+	for n in ["LeftToes", "RightToes"]:
+		var f := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(n)).origin
+		_foot_in = minf(_foot_in, Vector2(f.x - hp.x, f.z - hp.z).length())
+
+
 func _crawl() -> void:
 	var h: ShooterHero = s.hero
 	var m: AglsMan = h.model
@@ -130,6 +140,17 @@ func _crawl() -> void:
 	for k in ["foot_l", "foot_r", "spine"]:
 		worst = maxf(worst, float(c.debug[k][3]) if (c.debug[k] as Array).size() > 3 else INF)
 	_check("Full Body IK puts the feet and spine on the rig's goals", worst < 0.01, "worst %.1f cm" % (worst * 100.0))
+	# stopping a crawl: AGLS stride-warps only while Grounded, so the stop
+	# must not draw the feet in under the body (audit crawlstride=on)
+	h.ctl["move"] = Vector2(0, 1)
+	await _frames(120)
+	h.ctl["move"] = Vector2.ZERO
+	_foot_in = INF
+	h.model.skel.skeleton_updated.connect(_read_foot_in)
+	await _frames(60)
+	h.model.skel.skeleton_updated.disconnect(_read_foot_in)
+	_check("stopping a crawl leaves the feet out behind him", _foot_in > 0.40, "nearest foot %.0f cm from the hips" % (_foot_in * 100.0))
+	await _frames(60)
 	h.ctl["drop"] = true
 	await _frames(4)
 	h.ctl["drop"] = false

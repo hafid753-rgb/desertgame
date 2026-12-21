@@ -36,6 +36,7 @@ const RUN_AT := 2.6
 const RUN_HYST := 0.25
 const LOCO_DIR_HYST := 0.35
 
+static var _CRAWL_STRIDE := OS.get_cmdline_user_args().has("crawlstride=on")  # audit
 var shirt_color := Color(0.86, 0.83, 0.76)
 var pants_color := Color(0.16, 0.15, 0.14)
 var head_rig: Node3D
@@ -643,6 +644,10 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 		var hv := Vector3(get_parent().velocity.x, 0.0, get_parent().velocity.z) if get_parent() is CharacterBody3D else Vector3.ZERO
 		stride.locomotion_speed = hv.length()
 		stride.alpha_target = 1.0 - clampf(stack.curve("disable_footik_l") + stack.curve("disable_footik_r"), 0.0, 1.0)
+		# Grounded is MovementState 1: not the crawl (5). There the stop's scale
+		# of 0 drew the feet, a metre behind the root, under the body.
+		if core.movement_state != AglsAnimCore.STATE_GROUNDED and not _CRAWL_STRIDE:
+			stride.alpha_target = 0.0
 	# FootPlacement reads AGLS's FootSpeed and disable curves
 	if _plant is AglsFootPlacement:
 		var fpl := _plant as AglsFootPlacement
