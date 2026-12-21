@@ -271,7 +271,7 @@ func _faded(group: Array) -> Array:
 
 ## The IK correction layer's inputs for this frame.
 func contact_frame(body: CharacterBody3D, hang_ledge: Dictionary, is_braced: bool) -> void:
-	contact.feet_on = not (_plant and _plant.active)
+	contact.feet_on = not (_plant and _plant.active) or (_in_roll and ground_feet_alpha() < 0.01)
 	contact.forward = -body.global_basis.z
 	contact.exclude = [body.get_rid()]
 	contact.braced = is_braced
@@ -404,14 +404,18 @@ func animate(delta: float, info: Dictionary) -> void:
 		rotation.y = mm.yaw_offset
 		mm_offset = (get_parent() as Node3D).global_basis.inverse() * mm.pos_offset if get_parent() is Node3D else Vector3.ZERO
 	_cover_curves(delta)
-	var grounded := foot_plant and state == "MOVE" and (clip_override == "" or (_in_cover and _plant is AglsFootPlacement))
-	if grounded and _in_cover and _plant is AglsFootPlacement:
+	var by_clip := _in_cover and _plant is AglsFootPlacement
+	if _plant is AglsFootPlacement:
+		(_plant as AglsFootPlacement).fk_poles = _in_roll or montage_out_weight() > 0.0
+	var grounded := foot_plant and ((state == "MOVE" and (clip_override == "" or by_clip)) or (_in_roll and by_clip))
+	if grounded and by_clip:
 		var fpl := _plant as AglsFootPlacement
-		var fr := anim.current_animation_position * 30.0
-		fpl.foot_speed = [AglsLibrary.curve_ci(clip_override, "footspeed_l", fr), AglsLibrary.curve_ci(clip_override, "footspeed_r", fr)]
-		fpl.disable_lock = [0.0, 0.0]
-		fpl.disable_leg = AglsLibrary.curve_ci(clip_override, "disable_footik_r", fr)
+		fpl.foot_speed = [_clip_curve("footspeed_l"), _clip_curve("footspeed_r")]
+		fpl.disable_lock = [_clip_curve("disable_footlock_l"), _clip_curve("disable_footlock_r")]
+		fpl.disable_leg = _clip_curve("disable_footik_r")
 		fpl.pivots_or_stops = false
+		for i in 2:
+			fpl.contact_curve[i] = 1.0 if float(fpl.foot_speed[i]) < (90.0 if float(fpl.contact_curve[i]) > 0.5 else 60.0) else 0.0
 	if _plant:
 		if _plant.active and not grounded:
 			_plant.reset_contacts()
@@ -643,6 +647,10 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 	if _plant is AglsFootPlacement:
 		var fpl := _plant as AglsFootPlacement
 		fpl.foot_speed = [stack.curve("footspeed_l"), stack.curve("footspeed_r")]
+		var mw := montage_out_weight()
+		if mw > 0.0 and roll_seq != "" and not _roll_off:      # UE blends the montage's curves with its pose
+			for i in 2:
+				fpl.foot_speed[i] = lerpf(fpl.foot_speed[i], AglsMMData.get_data().curve(roll_seq, ["footspeed_l", "footspeed_r"][i], float(_montage_out["t"])), mw)
 		fpl.disable_lock = [stack.curve("disable_footlock_l"), stack.curve("disable_footlock_r")]
 		fpl.disable_leg = stack.curve("disable_footik_r")
 		fpl.pivots_or_stops = core.db_tags.has("Pivots") or core.db_tags.has("Stops")
@@ -714,24 +722,36 @@ func _crawl_inputs() -> void:
 ## wall's clips are crouched ones) and its foot speeds, as the matched clips'
 ## while moving (AGLS keeps Foot Placement on: Disable_FootIK_X 0 in them).
 ## Eased over the clips' 0.2 s crossfade. Audit: coverfeet=off.
-var _in_cover := false
+## A roll (roll_seq, its AGLS sequence, set by the hero) the same way: its
+## curves keep the foot IK on until the take-off and from the landing on
+## (Disable_FootIK_X 1 between). Audit: rollfeet=off.
+var roll_seq := ""
+var _in_cover := false       # the curves come from clip_override (cover, roll)
+var _in_roll := false
 var _cover_bp := {}
 static var _cover_off := OS.get_cmdline_user_args().has("coverfeet=off")
+static var _roll_off := OS.get_cmdline_user_args().has("rollfeet=off")
+func _clip_curve(cname: String) -> float:
+	if _in_roll:
+		return AglsMMData.get_data().curve(roll_seq, cname, clip_time)
+	return AglsLibrary.curve_ci(clip_override, cname, anim.current_animation_position * 30.0)
+
+
 func _cover_curves(delta: float) -> void:
-	var on := clip_override.begins_with("agls_cover/") and clip_time < 0.0 and not _cover_off
+	_in_roll = roll_seq != "" and clip_override.ends_with(roll_seq) and clip_time >= 0.0 and not _roll_off
+	var on := _in_roll or (clip_override.begins_with("agls_cover/") and clip_time < 0.0 and not _cover_off)
 	if not on:
 		_in_cover = false
 		return
 	if not _in_cover:
 		_cover_bp = base_pose_curves().duplicate()
 		_in_cover = true
-	var fr := anim.current_animation_position * 30.0
 	var want := {"n": "basepose_n", "clf": "basepose_clf", "gait": "weight_gait", "crawl": "basepose_crawl",
 		"in_air": "weight_inair", "move_speed": "movedata_speed"}
 	for k in want:
-		var v := AglsLibrary.curve_ci(clip_override, want[k], fr)
+		var v := _clip_curve(want[k])
 		var span := maxf(absf(v - float(_cover_bp.get(k, 0.0))), 1.0 if k != "move_speed" else 100.0)
-		_cover_bp[k] = move_toward(float(_cover_bp.get(k, 0.0)), v, span * delta / 0.2)
+		_cover_bp[k] = move_toward(float(_cover_bp.get(k, 0.0)), v, span * delta / (0.25 if _in_roll else 0.2))
 	_cover_bp["clf_found"] = true
 
 
@@ -755,6 +775,8 @@ func base_pose_curves() -> Dictionary:
 ## Lerp(Clamp((1 - Disable_FootIK_L) + (1 - Disable_FootIK_R)), 0,
 ## BasePose_Ladder + BasePose_Crawl): off while crawling.
 func ground_feet_alpha() -> float:
+	if _in_cover:
+		return clampf((1.0 - _clip_curve("disable_footik_l")) + (1.0 - _clip_curve("disable_footik_r")), 0.0, 1.0)
 	if not (core and stack and stack.active and not stack.players.is_empty()):
 		return 1.0
 	var a := clampf((1.0 - stack.curve("disable_footik_l")) + (1.0 - stack.curve("disable_footik_r")), 0.0, 1.0)

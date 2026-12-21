@@ -1407,6 +1407,19 @@ choosers, montages), values ported, probe, tests, video.
      `<name>_Loop`; `AglsMan._cover_curves` gives the overlay and Foot
      Placement the cover clip's curves (raiders: the overlay only). Audit
      `coverfeet=off`. Not ported: the overlay's cover pose variants.
+  5. *Rolls.* AGLS's foot IK runs in a roll wherever the clip's
+     Disable_FootIK curves allow it (off from the take-off to the landing);
+     the port had it off for the whole roll, so an aimed roll started with
+     the feet 13-28 cm off AGLS's targets. `AglsMan.roll_seq` + the same
+     clip-curve path as cover; the overlay also reads the roll's BasePose_N /
+     Weight_Gait. The roll blends in over the montage's BlendIn (0.25 s, was
+     0.1). Knee poles stay at the animated knees in a roll. Audit
+     `rollfeet=off`.
+  6. *Undrawn evaluations.* Scrubbing a clip (`anim.seek(t, true)` in a
+     physics tick) makes Godot run the modifier stack there too with
+     delta 0; `BoyInertia` stands aside then, so the pose lacks its offset.
+     Stateful modifiers must ignore delta 0 (`AglsFootPlacement` locked a
+     foot ~20 cm off there).
   - loco_probe script=aim, planted-ball drift: strafe left 52.9 -> 8.0,
     right 43.8 -> 29.6, back-pedal 49.4 -> 10.6 cm, crouch aim idle
     23.0 -> 0. New `LIFT` lines give the planted balls' height over the

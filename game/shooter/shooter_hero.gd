@@ -605,6 +605,7 @@ func _start_roll(_input: Vector2) -> void:
 	_roll = {"clip": clip, "seq": seq, "t": t0, "end": float(bo[0]), "warp_end": float(warp[1]),
 		"target": target, "blend_out": 0.25, "blend_opt": String(bo_opt[1]), "ovr": Vector2(ov[0], ov[1])}
 	climbing.last = clip.get_file()
+	model.set("clip_blend", float((mi.get("blend_in", [0.25]) as Array)[0]))   # the montage's BlendIn
 	state = "ROLL"
 	_roll["p0"] = global_position
 	_roll["yaw0"] = data.root_yaw_at(seq, t0)
@@ -641,6 +642,8 @@ func _roll_tick(delta: float) -> void:
 	_roll["t"] = t1
 	model.clip_override = _roll["clip"]
 	model.clip_time = t1
+	if model is AglsMan:
+		(model as AglsMan).roll_seq = seq
 	var ovw: Vector2 = _roll["ovr"]
 	layer.override_state = ROLL_OVERLAY_OVERRIDE if t1 >= ovw.x and t1 < ovw.y else 0
 	if t1 >= float(_roll["end"]) - 0.0001:
@@ -1018,7 +1021,7 @@ func _animate(delta: float) -> void:
 	# BasePose_CLF curve, or the stance when no clip carries it); the crawl
 	# pose set by BasePose_Crawl; the layering base pose N -> CLF
 	var bp: Dictionary = (model as AglsMan).base_pose_curves() if model is AglsMan else {}
-	if state in ["MOVE", "COVER"] and not bp.is_empty():
+	if (state in ["MOVE", "COVER"] or (state == "ROLL" and (model as AglsMan)._in_roll)) and not bp.is_empty():
 		layer.crouched = clampf(float(bp["clf"]), 0.0, 1.0) if bp["clf_found"] else (1.0 if crouched else 0.0)
 		layer.crawl = clampf(float(bp["crawl"]), 0.0, 1.0)
 		layer.base_clf = clampf(float(bp["clf"]), 0.0, 1.0)
@@ -1073,7 +1076,9 @@ func _animate(delta: float) -> void:
 	if not _was.is_empty() and now != _was:
 		_post_inertia.transition(0.12)
 	_was = now
-	_ground_w = 0.0 if acting or airborne else move_toward(_ground_w, 1.0, delta / 0.35)
+	# (a roll's own Disable_FootIK curves switch its foot IK: ground_feet_alpha)
+	var roll_feet: bool = state == "ROLL" and model is AglsMan and (model as AglsMan)._in_roll
+	_ground_w = 0.0 if (acting and not roll_feet) or airborne else move_toward(_ground_w, 1.0, delta / 0.35)
 	_fade_ground.weight = smoothstep(0.0, 1.0, _ground_w) * ((model as AglsMan).ground_feet_alpha() if model is AglsMan else 1.0)
 	var on := not dead and _act_w < 0.999
 	layer.active = on

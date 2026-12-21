@@ -73,6 +73,8 @@ var disable_leg := 0.0
 ## from the IK bones, not from the FK feet the layering bent. Audit: feetik=fk.
 var overlay: AglsRifleLayer = null
 var overlay_fade: PoseFade = null
+## The knees' poles at the animated knees alone (set in rolls).
+var fk_poles := false
 static var _FK_FEET := OS.get_cmdline_user_args().has("feetik=fk")
 
 var _lock := [false, false]
@@ -104,6 +106,11 @@ static func spring(x: Vector3, v: Vector3, k: float, dt: float) -> Array:
 
 
 func _process_modification_with_delta(delta: float) -> void:
+	# a scrubbed clip (a roll) makes Godot evaluate the skeleton in the physics
+	# ticks too, with no time passed and the inertialization standing aside:
+	# never drawn, and a foot locked there is locked ~20 cm off
+	if delta <= 1e-6:
+		return
 	_apply_plant_settings()
 	var sk := get_skeleton()
 	if sk == null or model == null or targets.size() < 2 or int(_bones.get("Hips", -1)) < 0:
@@ -238,7 +245,9 @@ func _process_modification_with_delta(delta: float) -> void:
 		targets[i].global_position = t
 		if poles.size() == 2:
 			var kn := gx * AglsPoseHistory.global_pose(sk, _bones[knees[i]]).origin
-			poles[i].global_position = kn + _pel + model.global_basis * Vector3(0, 0, -0.6)
+			# UE LegIK bends the leg in its animated plane; upside down in a
+			# roll the pole ahead of the body would flip the knee
+			poles[i].global_position = kn + _pel + (Vector3.ZERO if fk_poles else model.global_basis * Vector3(0, 0, -0.6))
 	_raise = _pel.y
 	debug = {"pelvis": _pel, "lock_l": _lock[0], "lock_r": _lock[1], "off_l": _foff[0], "off_r": _foff[1],
 		"heel_l": heel[0], "heel_r": heel[1]}
