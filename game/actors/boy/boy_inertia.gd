@@ -39,6 +39,9 @@ var _out_p := Vector3.ZERO
 var _out_v := Vector3.ZERO
 var _pending := false
 var _ready_out := false
+## The last pass's delta: 0 in the passes Godot makes for a pose it does not
+## draw (a clip scrubbed in a physics tick); the offset is left out of those.
+var last_dt := 0.0
 var debug_offset := 0.0      # largest remaining offset angle (rad), for tests
 
 
@@ -93,6 +96,7 @@ func transition(h: float = 0.1) -> void:
 
 
 func _process_modification_with_delta(dt: float) -> void:
+	last_dt = dt
 	var sk := get_skeleton()
 	if sk == null or _ids.is_empty() or dt <= 1e-6:
 		return

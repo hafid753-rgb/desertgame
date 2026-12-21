@@ -1087,6 +1087,8 @@ func _animate(delta: float) -> void:
 	_fade_hands.weight = 1.0 - fade
 	rifle.visible = not dead
 	hands.rifle_to = _sling_xf
+	if _sling_set:
+		hands.rifle_to_rel = _sling_rel
 	hands.rifle_to_w = fade
 	hands.right_fk = move_toward(hands.right_fk, 1.0 if state == "MOVE" and not crawling else 0.0, delta / 0.2)
 
@@ -1095,6 +1097,8 @@ func _animate(delta: float) -> void:
 ## skeleton_updated; outside it the bones read back as the raw clip, which
 ## jumps at every clip change. The sling is placed from the drawn pose.
 func _on_pose() -> void:
+	if model.inertia and model.inertia.active and model.inertia.last_dt <= 1e-6:
+		return      # a pass that is not drawn: the pose lacks its inertialization
 	_sling_xf = _sling()
 	if not hands.active and not dead:
 		rifle.global_transform = _sling_xf

@@ -122,6 +122,14 @@ var solved_hand := Vector3.ZERO      # the right wrist the weapon was placed on 
 ## the layer fades out for a climb or a roll).
 var rifle_to := Transform3D.IDENTITY
 var rifle_to_w := 0.0
+## The same place relative to UpperChest: read from the pose being drawn (the
+## world transform above is last frame's). INF origin: not set.
+var rifle_to_rel := Transform3D(Basis.IDENTITY, Vector3.INF)
+func _rifle_to(sk: Skeleton3D) -> Transform3D:
+	if rifle_to_rel.origin == Vector3.INF:
+		return rifle_to
+	var t := sk.global_transform * sk.get_bone_global_pose(_ids["UpperChest"]) * rifle_to_rel
+	return Transform3D(t.basis.orthonormalized(), t.origin)
 ## How far the right arm may keep the overlay's own pose where AGLS's
 ## Enable_HandIK_R is off (0: always IK to the retarget target). The hero sets
 ## it on the ground (rolls, climbs and actions keep the IK hold).
@@ -809,7 +817,7 @@ func _hands(sk: Skeleton3D) -> void:
 	_set_global_basis(sk, _ids["RightHand"], goal_r.basis)
 	var hand := sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])
 	var at := hand.orthonormalized() * socket
-	rifle.global_transform = at.interpolate_with(rifle_to, rifle_to_w) if rifle_to_w > 0.0 else at
+	rifle.global_transform = at.interpolate_with(_rifle_to(sk), rifle_to_w) if rifle_to_w > 0.0 else at
 	solved_hand = hand.origin
 	if left_ik > 0.001:
 		var want_l := _want(uc, comp, tg, "l", k)
@@ -875,7 +883,7 @@ func _grip(sk: Skeleton3D) -> void:
 	var hand := (g * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
 	var gun := hand * source.socket
 	if away > 0.0:
-		gun = gun.interpolate_with(source.rifle_to, away)
+		gun = gun.interpolate_with(source._rifle_to(sk), away)
 	rifle.global_transform = gun
 	solved_hand = hand.origin
 	# Enable_HandIK_L: the overlay pose's own say whether the left hand is on

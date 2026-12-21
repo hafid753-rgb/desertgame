@@ -1419,7 +1419,12 @@ choosers, montages), values ported, probe, tests, video.
      physics tick) makes Godot run the modifier stack there too with
      delta 0; `BoyInertia` stands aside then, so the pose lacks its offset.
      Stateful modifiers must ignore delta 0 (`AglsFootPlacement` locked a
-     foot ~20 cm off there).
+     foot ~20 cm off there), and so must anything on `skeleton_updated`:
+     the slung rifle's place was read from such a pass (`BoyInertia.last_dt`
+     tells), a 67 cm one-frame rifle jump at the end of a climb up. The
+     rifle on its way to the back now follows the chest being drawn
+     (`rifle_to_rel`): anim_audit rifle, climb up 67 -> 10, drop to ledge
+     15 -> 8, hurdle 16 -> 8 cm.
   - loco_probe script=aim, planted-ball drift: strafe left 52.9 -> 8.0,
     right 43.8 -> 29.6, back-pedal 49.4 -> 10.6 cm, crouch aim idle
     23.0 -> 0. New `LIFT` lines give the planted balls' height over the
