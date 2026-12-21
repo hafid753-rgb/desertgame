@@ -1455,7 +1455,8 @@ choosers, montages), values ported, probe, tests, video.
     earlier "right 29.6 vs left 8.0" compared a reversal with a start.
   - Known trade: a tap back right after a stop drifts 2 -> 13 cm, the
     planted foot letting go over five frames (it had snapped 19 cm before).
-  - The stop out of a crawl had the same one-frame jump: 41 -> 6 cm. Its
+  - Stopping a crawl had the same jump: both feet moved 74-82 cm in one
+    frame, now at most 12 cm a frame, eased over about ten. Its
     SLIDE/DRIFT reads higher now (170 -> 190 cm); the final pose is the same.
     Unaimed walking and crouch measure the same as before.
   - shooter_test `_reversal_feet` (45 checks): spike 10.4 -> 4.8 cm at 30 fps.
