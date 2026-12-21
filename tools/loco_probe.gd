@@ -87,6 +87,21 @@ const ROLL_SCRIPT := [
 	[1.0, Vector2.ZERO, false, "settle"],
 ]
 
+## user arg script=prone: down, forward, stop, aim, an aimed turn, up (the
+## owner's prone review reel; with sidecam)
+const PRONE_SCRIPT := [
+	[0.6, Vector2.ZERO, false, "idle"],
+	[0.6, Vector2.ZERO, false, "alt hold: crawl", {"drop": true}],
+	[1.7, Vector2.ZERO, false, "crawl in"],
+	[2.0, Vector2(0, 1), false, "crawl forward"],
+	[1.0, Vector2.ZERO, false, "crawl stop"],
+	[0.8, Vector2.ZERO, true, "crawl aim idle"],
+	[1.5, Vector2.ZERO, true, "aim turn crawl", {"look_rate": Vector2(1.6, 0)}],
+	[0.8, Vector2.ZERO, false, "settle crawl"],
+	[0.1, Vector2.ZERO, false, "alt tap: get up", {"drop": true}],
+	[1.9, Vector2.ZERO, false, "crawl out to crouch"],
+]
+
 ## user arg script=aimturn: aimed turns in place standing, crouched and
 ## prone, the camera turned at a steady 120 deg/s (as a player turns), seen
 ## from above to show the feet
@@ -203,6 +218,8 @@ func _ready() -> void:
 		script = ROLL_SCRIPT
 	if OS.get_cmdline_user_args().has("script=aim"):
 		script = AIM_SCRIPT
+	if OS.get_cmdline_user_args().has("script=prone"):
+		script = PRONE_SCRIPT
 	if OS.get_cmdline_user_args().has("script=crawl"):
 		script = CRAWL_SCRIPT
 	for si in script.size():
