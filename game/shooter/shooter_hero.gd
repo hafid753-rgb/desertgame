@@ -1018,7 +1018,7 @@ func _animate(delta: float) -> void:
 	# BasePose_CLF curve, or the stance when no clip carries it); the crawl
 	# pose set by BasePose_Crawl; the layering base pose N -> CLF
 	var bp: Dictionary = (model as AglsMan).base_pose_curves() if model is AglsMan else {}
-	if state == "MOVE" and not bp.is_empty():
+	if state in ["MOVE", "COVER"] and not bp.is_empty():
 		layer.crouched = clampf(float(bp["clf"]), 0.0, 1.0) if bp["clf_found"] else (1.0 if crouched else 0.0)
 		layer.crawl = clampf(float(bp["crawl"]), 0.0, 1.0)
 		layer.base_clf = clampf(float(bp["clf"]), 0.0, 1.0)

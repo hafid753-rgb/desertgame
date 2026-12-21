@@ -51,7 +51,19 @@ static func curves(clip: String) -> Dictionary:
 	if not _curves.has(set_name):
 		var path := (SETS[set_name] as String).trim_suffix(".glb") + "_curves.json"
 		_curves[set_name] = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {}
-	return (_curves[set_name] as Dictionary).get(clip.get_slice("/", 1), {})
+	var d: Dictionary = _curves[set_name]
+	var n := clip.get_slice("/", 1)
+	# Godot's importer strips a trailing "_Loop" from clip names; the curves
+	# keep the AGLS name
+	return d.get(n, d.get(n + "_Loop", {}))
+
+
+## curve_at() by a name in any case (UE curve names ignore it).
+static func curve_ci(clip: String, curve: String, frame: float, missing := 0.0) -> float:
+	for k in curves(clip):
+		if String(k).to_lower() == curve:
+			return curve_at(clip, k, frame)
+	return missing
 
 
 ## AGLS's pose sheets (one pose per frame) are sequences with Interpolation =

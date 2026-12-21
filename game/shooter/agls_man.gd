@@ -403,7 +403,15 @@ func animate(delta: float, info: Dictionary) -> void:
 	if mm:
 		rotation.y = mm.yaw_offset
 		mm_offset = (get_parent() as Node3D).global_basis.inverse() * mm.pos_offset if get_parent() is Node3D else Vector3.ZERO
-	var grounded := foot_plant and state == "MOVE" and clip_override == ""
+	_cover_curves(delta)
+	var grounded := foot_plant and state == "MOVE" and (clip_override == "" or (_in_cover and _plant is AglsFootPlacement))
+	if grounded and _in_cover and _plant is AglsFootPlacement:
+		var fpl := _plant as AglsFootPlacement
+		var fr := anim.current_animation_position * 30.0
+		fpl.foot_speed = [AglsLibrary.curve_ci(clip_override, "footspeed_l", fr), AglsLibrary.curve_ci(clip_override, "footspeed_r", fr)]
+		fpl.disable_lock = [0.0, 0.0]
+		fpl.disable_leg = AglsLibrary.curve_ci(clip_override, "disable_footik_r", fr)
+		fpl.pivots_or_stops = false
 	if _plant:
 		if _plant.active and not grounded:
 			_plant.reset_contacts()
@@ -702,11 +710,38 @@ func _crawl_inputs() -> void:
 	crawl_ik.layering_arm = arm
 
 
+## In cover the cover clip is the base layer: its BasePose_N / _CLF (a low
+## wall's clips are crouched ones) and its foot speeds, as the matched clips'
+## while moving (AGLS keeps Foot Placement on: Disable_FootIK_X 0 in them).
+## Eased over the clips' 0.2 s crossfade. Audit: coverfeet=off.
+var _in_cover := false
+var _cover_bp := {}
+static var _cover_off := OS.get_cmdline_user_args().has("coverfeet=off")
+func _cover_curves(delta: float) -> void:
+	var on := clip_override.begins_with("agls_cover/") and clip_time < 0.0 and not _cover_off
+	if not on:
+		_in_cover = false
+		return
+	if not _in_cover:
+		_cover_bp = base_pose_curves().duplicate()
+		_in_cover = true
+	var fr := anim.current_animation_position * 30.0
+	var want := {"n": "basepose_n", "clf": "basepose_clf", "gait": "weight_gait", "crawl": "basepose_crawl",
+		"in_air": "weight_inair", "move_speed": "movedata_speed"}
+	for k in want:
+		var v := AglsLibrary.curve_ci(clip_override, want[k], fr)
+		var span := maxf(absf(v - float(_cover_bp.get(k, 0.0))), 1.0 if k != "move_speed" else 100.0)
+		_cover_bp[k] = move_toward(float(_cover_bp.get(k, 0.0)), v, span * delta / 0.2)
+	_cover_bp["clf_found"] = true
+
+
 ## The base layer's pose curves the overlay and layering read (AGLS:
 ## UpdateLayeringValues with MakeBasePoseAlphaFromState false, and the rifle
 ## overlay's GetBasePoseCLF): BasePose_N / _CLF / _Crawl from the playing
 ## matched clips; clf_found false when no clip carries BasePose_CLF.
 func base_pose_curves() -> Dictionary:
+	if _in_cover:
+		return _cover_bp
 	if core and stack and stack.active and not stack.players.is_empty():
 		return {"n": stack.curve("basepose_n"), "clf": stack.curve("basepose_clf"),
 			"crawl": stack.curve("basepose_crawl"), "clf_found": stack.curve_found("basepose_clf"),

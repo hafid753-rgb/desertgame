@@ -357,6 +357,12 @@ func _animate(delta: float) -> void:
 	layer.aim_point = _aim_point
 	layer.aiming = smoothstep(0.0, 1.0, _aim)
 	layer.ready_amount = 1.0 if alerted else 0.0
+	# behind a low wall the cover clip is a crouched one (BasePose_CLF)
+	var bp: Dictionary = (model as AglsMan).base_pose_curves() if model is AglsMan else {}
+	var clf := clampf(float(bp.get("clf", 0.0)), 0.0, 1.0)
+	layer.crouched = clf
+	layer.base_clf = clf
+	layer.base_n = 1.0 - clf
 	layer.legs_weight = move_toward(layer.legs_weight, 1.0 - smoothstep(0.2, 1.2, Vector2(velocity.x, velocity.z).length()), delta * 3.0)
 	layer.spine_weight = 1.0 if state != "COVER" else _aim
 	layer.tick_action(delta, 0.3)

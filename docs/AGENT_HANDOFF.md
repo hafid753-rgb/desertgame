@@ -1400,10 +1400,17 @@ choosers, montages), values ported, probe, tests, video.
      sheets the port uses go through `AglsLibrary.pose_time`
      (`STEP_CLIPS`); 88 AGLS sequences are Step, add any new one there.
      Audit `posestep=off`.
+  4. *Cover.* The importer strips `_Loop` from clip names, so
+     `AglsLibrary.curves` returned nothing for the cover loops: the low
+     cover pose was layered against the standing base pose and Foot
+     Placement was off (feet 11-23 cm up). The lookup now falls back to
+     `<name>_Loop`; `AglsMan._cover_curves` gives the overlay and Foot
+     Placement the cover clip's curves (raiders: the overlay only). Audit
+     `coverfeet=off`. Not ported: the overlay's cover pose variants.
   - loco_probe script=aim, planted-ball drift: strafe left 52.9 -> 8.0,
     right 43.8 -> 29.6, back-pedal 49.4 -> 10.6 cm, crouch aim idle
     23.0 -> 0. New `LIFT` lines give the planted balls' height over the
-    ground; shooter_test checks it (42 checks). Unaimed movement measures
+    ground; shooter_test checks it (43 checks). Unaimed movement measures
     the same. `sidecam` renders the feet from the side.
   - The default script's "aimed strafe left" (153 cm) is mostly the
     ~167 deg turn into the aim it starts with, not the strafe.

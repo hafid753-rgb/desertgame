@@ -249,6 +249,15 @@ func _cover() -> void:
 	_check("faces the wall", facing > 0.9, "%.2f" % facing)
 	await _frames(30)
 	_check("crouched behind it (AGLS cover clip)", h._crouch > 0.5 and h.model.clip_override.begins_with("agls_cover/MM_Cover_Crouch"), h.model.clip_override)
+	h.model.skel.skeleton_updated.connect(_read_balls)
+	_ball_hi = -INF
+	_ball_lo = INF
+	_ball_n = 0
+	_ball_ok = 0
+	await _frames(40)
+	h.model.skel.skeleton_updated.disconnect(_read_balls)
+	_check("in low cover the feet are on the ground (AGLS keeps Foot Placement on)", _ball_n > 20 and _ball_ok >= 0.9 * _ball_n,
+		"%.1f .. %.1f cm over the sand" % [_ball_lo * 100.0, _ball_hi * 100.0])
 	var spot := h.global_position + Vector3(0, 0, 14)
 	spot.y = s.terrain.height(spot.x, spot.z)
 	_check("hidden from the far side while crouched", not h.is_exposed_to(spot + Vector3.UP * 1.5))
