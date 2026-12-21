@@ -227,7 +227,7 @@ func _ready() -> void:
 			# beside the hero at knee height, moving with him: feet on the ground
 			var sc := Camera3D.new()
 			sc.name = "SideCam"
-			sc.fov = 38.0
+			sc.fov = 44.0
 			add_child(sc)
 			sc.make_current()
 		if OS.get_cmdline_user_args().has("topcam"):
@@ -293,7 +293,7 @@ func _physics_process(delta: float) -> void:
 	if side:
 		side.make_current()
 		side.global_position = h.global_position + Vector3(2.6, 0.9, 3.0)
-		side.look_at(h.global_position + Vector3.UP * 0.75)
+		side.look_at(h.global_position + Vector3.UP * 0.62)
 	var core: AglsAnimCore = h.model.get("core")
 	if core:
 		_probe_v2(core)
