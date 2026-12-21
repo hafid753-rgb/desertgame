@@ -101,6 +101,7 @@ The plan is `docs/AGLS_GODOT_REWRITE_SPEC.md`; progress is in AGENT_HANDOFF §4a
   AGLS's motion matching end to end — trajectory, predicates, database
   chooser, UE pose search, blend stack, offset root, steering, orientation
   warping. Planted-foot slide on the scripted run: 284 cm (old) -> 109 cm.
+- Owner on the hands and rifle hold (2026-12-21): "Pretty good now".
 - Owner confirmed walking/running (2026-12-11, "about 95% right").
 - Phase 6 done: AGLS rifle state machine, AGLS right-hand gun rig (owner
   chose it over the chest anchor), layering per the C++.

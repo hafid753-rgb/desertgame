@@ -108,6 +108,10 @@ hand-to-ledge gap 23 cm, limbs in walls 72 frames. Per-segment tables are in
 
 ## 4-pre. Pipeline audit (2026-12-13): read this first
 
+**Owner sign-off 2026-12-21:** "Pretty good now for the hands and rifle hold".
+That covers the hands and the rifle hold only. Aimed turns/strafes, rolls,
+prone turn/get-up and climbing still await his verdict.
+
 **Owner sign-off 2026-12-13:** asked whether the crawl and crouch in
 `AGLS_pipeline_before_after.mp4` look right, he answered "Yes, right". Rolls,
 aimed turns and climbing are still unconfirmed.
