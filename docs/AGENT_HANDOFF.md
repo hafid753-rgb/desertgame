@@ -710,8 +710,11 @@ each stage.
          the climb up pops him onto the top in about 0.2 s and he walks off;
          v2.0.2's 2 m mantle pulls up as fast but then gets up from a crouch
          (stands about 1.4 s after the press). Video:
-         AGLS_climb_over_top_v3.mp4. Which version to match is the owner's
-         call.
+         AGLS_climb_over_top_v3.mp4. The private agls repo only has v2.0.2
+         (one commit), so v1.7's quick climb cannot be read or ported.
+         `climbup=old` is not it: filmed 2026-12-21 (jumpback_reel
+         `climbover`), it is slower and his legs pass through the wall.
+         v2.0.2 stays unless the owner gets the v1.7 files.
      - **Motion-matching export fixes (2026-12-20, `tools/agls/mm_data.py`).**
        - AGLS Blueprint feature channels were dropped: PSC_Traversal_Pos /
          _Head (ALS_PSS_Traversal, ALS_PSS_TraversalWithLedgeClimb, weights

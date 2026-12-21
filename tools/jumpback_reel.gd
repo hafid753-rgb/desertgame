@@ -35,6 +35,12 @@ func _frames(n: int) -> void:
 		await get_tree().physics_frame
 
 
+var side_cam: Camera3D
+func _process(_d: float) -> void:
+	if side_cam and hero:
+		side_cam.make_current()
+
+
 func _press(key: String, frames := 1) -> void:
 	hero.ctl[key] = true
 	await _frames(frames)
@@ -71,7 +77,10 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 	_box(Vector3(0, 1.5, -10.5), Vector3(3, 3, 1), Color(0.55, 0.30, 0.18))     # D: face z=-10, top 3
-	_box(Vector3(0, 1.3, -7.9), Vector3(3, 2.6, 1), Color(0.45, 0.42, 0.40))    # E: face z=-8.4, top 2.6
+	if OS.get_cmdline_user_args().has("climbover"):
+		_box(Vector3(0, 1.5, -13.0), Vector3(3, 3, 4), Color(0.55, 0.30, 0.18))
+	else:
+		_box(Vector3(0, 1.3, -7.9), Vector3(3, 2.6, 1), Color(0.45, 0.42, 0.40))    # E: face z=-8.4, top 2.6
 	hero = ShooterHero.new()
 	hero.autopilot = true
 	add_child(hero)
@@ -90,9 +99,25 @@ func _ready() -> void:
 	cam.yaw = PI * 0.5
 	cam.pitch = -0.18
 	await _frames(30)
+	if OS.get_cmdline_user_args().has("climbover"):
+		side_cam = Camera3D.new()
+		side_cam.fov = 42.0
+		add_child(side_cam)
+		side_cam.global_position = Vector3(6.2, 3.1, -7.6)
+		side_cam.look_at(Vector3(0, 2.55, -10.9))
 	await _press("jump")
 	await _until(func(): return hero.climbing.state == "HANG", 150)
 	await _frames(40)
+	if OS.get_cmdline_user_args().has("climbover"):
+		# over the top, then on across it with W held (climbup=old: the
+		# quicker climb without the 2 m mantle)
+		cam.pitch = -0.12
+		cam.yaw = 0.0
+		hero.ctl["move"] = Vector2(0, 1)
+		await _press("jump")
+		await _frames(170)
+		get_tree().quit()
+		return
 	# S held: he leans back toward E (JumpBackPoseAlphaC), then Space
 	hero.ctl["move"] = Vector2(0, -1)
 	await _frames(45)
