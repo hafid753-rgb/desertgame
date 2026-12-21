@@ -111,7 +111,8 @@ AGLS_RifleModelDefinition.h, AGLS_PlayerGunsFunctionalityExtend):
   automatic fire, x 0.1 crawling, plus a camera shake at 0.8 and the gun's own
   montage (Anim_SingleShotProp). The AnimBP side is
   `RecoilAnimsUpdating` / "Shooting Procedural Recoil" (not decoded yet).
-  `UpdateDispersionValueForShooting(RightScale, UpScale)` is in the C++.
+  `UpdateDispersionValueForShooting(RightScale, UpScale)`: empty in the C++,
+  the Blueprint overrides it (not decoded yet).
 - *Gun animations:* AK-47_ReloadAnim_Montage, AK-47_ShotRecoil_Amateur_Montage.
 - `ALS_Props_Rifle_AK-47_ToAiming_*` are not referenced by any other asset, so
   AGLS doesn't play them. Not a gap in the port.
