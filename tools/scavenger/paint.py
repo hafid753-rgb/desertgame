@@ -186,7 +186,13 @@ def tyre(c):
     s, t = c.sx * 1000, c.sy * 1000; P = c.P; z_ = 3.2 * (2 * np.abs((t / 17) % 1 - .5) * 2 - 1); g1 = np.minimum(np.abs(s - 13 - z_), np.abs(s + 13 + z_)); u = (t / 13.5 + np.where(np.abs(s) < 13, .5, 0)) % 1; g2 = np.abs(u - .5) * 13.5 + np.where(np.abs(s) < 11, 0, 0); q = np.minimum(g1 - 1.5, np.abs(g2) - 1.1); top = ss(q, -.2, .8); b, g = F(P, 14, 4, 201), F(P, 3, 3, 202); inner = c.L @ np.array([0, 0, 0]) if False else None; col = full(c, '2A2826') * (1 + .25 * b + .15 * g)[:, None]; col = mix(col, S('55504A'), .45 * top * ss(b, -.1, .5) + .3 * ss(c.curv, 100, 500)); col = mix(col, S('8A7350'), .62 * (1 - top) * (.6 + .8 * b) + .20 * np.clip(c.N[:, 2], 0, 1)); return col, np.clip(.86 + .08 * b, .5, 1), np.zeros(c.n, np.float32), (1.5 * top + .06 * g).astype(np.float32)
 
 
+def sole(c):
+    """A lug sole after a long walk: dust worked into all of it, packed in the grooves, rubbed dark where it meets the ground."""
+    P = c.P; a, b, g = F(P, 45, 3, 213), F(P, 9, 4, 211), F(P, 2.5, 3, 212); col = full(c, '3B332A') * (1 + .12 * a + .10 * b + .10 * g)[:, None]; col = mix(col, S('6A5F4F'), .35 * ss(c.curv, 60, 420)); down = ss(-c.N[:, 2], .55, .9); col = mix(col, SAND, np.clip(.42 * (1 - ss(c.nook, .35, .95)) + (.34 + .10 * a + .08 * b) * (1 - .45 * down * ss(c.nook, .5, .9)), 0, .75)); return col, np.clip(.86 + .06 * b - .10 * down, .5, 1), np.zeros(c.n, np.float32), (.06 * g + .03 * b).astype(np.float32)
+
+
 def rubber(c):
+    if c.name.startswith('sole'): return sole(c)
     P = c.P; b, g = F(P, 16, 4, 211), F(P, 3, 3, 212); col = full(c, '24221F') * (1 + .25 * b + .12 * g)[:, None]; col = mix(col, S('5A544A'), .50 * ss(c.curv, 60, 420) * ss(b, -.3, .3)); lo = ss(P[:, 2], .10, .0); col = mix(col, SAND, np.clip(.50 * (1 - ss(c.nook, .35, .95)) + .5 * lo * (.6 + b) + .20 * np.clip(c.N[:, 2], 0, 1), 0, .8)); return col, np.clip(.80 + .1 * b, .4, 1), np.zeros(c.n, np.float32), (.05 * g).astype(np.float32)
 
 
