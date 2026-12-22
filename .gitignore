@@ -25,3 +25,5 @@ game/art/survivor/North.glb
 game/art/survivor/NorthRig.glb
 game/art/survivor/NorthRig.glb.import
 game/art/survivor/NorthRig_*
+tools/north/__pycache__/
+tools/north/overhaul/__pycache__/

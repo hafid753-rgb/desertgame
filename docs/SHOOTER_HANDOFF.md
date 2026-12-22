@@ -215,6 +215,10 @@ AK hold, through the layering port. Next, in this order:
 - Commit to this branch; AGLS files never committed (ported GDScript is OK
   to push publicly).
 
+## North's overhaul (2026-12-22)
+
+New clothes, rucksack with bedroll, scarf and hair on the same rig and likeness; built by `tools/north/overhaul/`, awaiting the owner's verdict. Details: AGENT_HANDOFF.md, last section.
+
 ## Traversal (2026-12-22)
 
 Hurdles, vaults, high vaults, 1 m mantles and 2 / 2.5 m climbs now run AGLS's own chooser, motion-matched start and warp windows, with the rifle in the right hand. Details, exporter fixes and known limits: AGENT_HANDOFF.md, "Traversal". Waiting for the owner's verdict.

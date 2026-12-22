@@ -143,23 +143,23 @@ func _rifle_to(sk: Skeleton3D) -> Transform3D:
 	return on_back(sk, rifle_to_rel)
 
 
-## The slung rifle on the pack this frame, world. The pack bends with his back:
-## its top is UpperChest's, its bottom three quarters Chest's (North's weights).
-## On one bone the rifle stood off it in a hang. So the grip is carried by the
-## lower part, the butt by the upper, and it lies along the line between.
+## The slung rifle on the pack this frame, world. North's rucksack leans with
+## his whole back (shares: tools/north/overhaul/build.py, PACK), so its grip and
+## its butt are carried as the pack's own surface is.
 static func on_back(sk: Skeleton3D, rel: Transform3D) -> Transform3D:
-	var u := sk.find_bone("UpperChest")
-	var c := sk.find_bone("Chest")
-	var ru := sk.get_bone_global_rest(u)
-	var up := sk.get_bone_global_pose(u) * ru.affine_inverse()
-	var mid := sk.get_bone_global_pose(c) * sk.get_bone_global_rest(c).affine_inverse()
-	var gun := ru.orthonormalized() * rel
-	var grip := (mid * gun.origin).lerp(up * gun.origin, 0.25)
-	var butt := up * (gun * BUTT)
-	var b := (up.basis.orthonormalized() * gun.basis).orthonormalized()
-	var was := b * BUTT
-	b = Basis(Quaternion(was.normalized(), (butt - grip).normalized())) * b
-	var t := sk.global_transform * Transform3D(b, grip)
+	var gun := sk.get_bone_global_rest(sk.find_bone("UpperChest")).orthonormalized() * rel
+	var grip := Vector3.ZERO
+	var butt := Vector3.ZERO
+	var b := gun.basis
+	for p in [["UpperChest", 0.45], ["Chest", 0.40], ["Spine", 0.15]]:
+		var i := sk.find_bone(p[0])
+		var m := sk.get_bone_global_pose(i) * sk.get_bone_global_rest(i).affine_inverse()
+		grip += (m * gun.origin) * float(p[1])
+		butt += (m * (gun * BUTT)) * float(p[1])
+		if p[0] == "Chest":
+			b = m.basis.orthonormalized() * gun.basis
+	b = Basis(Quaternion((b * BUTT).normalized(), (butt - grip).normalized())) * b
+	var t := sk.global_transform * Transform3D(b.orthonormalized(), grip)
 	return Transform3D(t.basis.orthonormalized(), t.origin)
 ## How far the right arm may keep the overlay's own pose where AGLS's
 ## Enable_HandIK_R is off (0: always IK to the retarget target). The hero sets
@@ -1295,8 +1295,8 @@ const EQUIP_CROSSFADE := 0.35
 ## clip's hand takes it at the notify (muzzle down, to the left; the unequip clip
 ## puts it back within 4 cm). The clip holds it to a bare back: with a pack that
 ## left it hanging in the air behind him. Ours: laid flat on the pack's back face
-## (North's, toward its right edge, is about 25 cm behind the chest joint).
-const ON_PACK := Vector3(-0.16, 0.0, -0.265)
+## (North's rucksack: its straps' buckles stand 31 cm behind the chest joint).
+const ON_PACK := Vector3(-0.13, 0.0, -0.33)
 
 
 func back_rest() -> Transform3D:

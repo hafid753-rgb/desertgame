@@ -2068,3 +2068,18 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - `anim_audit -- stages=<first>-<last> stagelegs` traces the legs.
 - Tests: climb 89/89, shooter 51/51, locomotion 24/24. survivor_rig_test does not load: it preloads the private North.glb.
 
+### North's overhaul: clothes, pack, hair (2026-12-22, awaiting the owner's verdict)
+
+- The owner: "Character needs work. Overhaul." His likeness is kept (he has not said otherwise). Kept from the old mesh, with its weights: face, eyes, brows, forearms, watch, wrist wrap, gloves, boots, canteen, flag. Everything else is new.
+- `tools/north/overhaul/`, in order (all need `pip install bpy`; the first three under xvfb):
+  1. `body.py`: MakeHuman's CC0 body (data from the mpfb2 repo) on AGLS's joints. Only a form to cut and drape on; not in the game.
+  2. `garments.py jacket|pants`: cut from that body's surface and draped with Blender's cloth. The pattern is longer than the man (`rest_shape_key`) and held at collar, belt and boot tops, so it folds. Self collision is off: with it a drape took over ten minutes.
+  3. `kit.py`: pockets, seams, cuffs, belt, pouches, straps, rucksack (cloth under pressure), bedroll. `shapes.py` lays straps and panels on a surface. `scarf.py`: draped over the jacket and the pack straps (straps as bumps in the jacket, or it catches on them), against his own neck.
+  4. `textures.py`, `build.py <rig.blend> ... <out.blend>`: weights, wear in the vertex colours (baked occlusion, rubbed edges, dust), about 14,000 fine hair strands grown from his old hair cards, one mesh. Then `export_game.py <out.blend>`.
+- Weights are MakeHuman's with the spine shared out again at AGLS's joint heights, then spread to twist and half-way joints as in `build_rig.py`. Pack, lid and bedroll: `PACK` = 45 % the `pack` bone (UpperChest), 40 % Chest, 15 % Spine; `AglsRifleLayer.on_back` has the same shares, and `ON_PACK` was measured again. **Change them together.**
+- `finish.gd` makes mipmaps: textures inside the .glb have none, and the weave shimmered.
+- Tried and dropped: shell fur for hair and beard. It painted a mask over the beard in his skin's photo.
+- `tools/north/booth.tscn`: stills and a turntable in Forward+ (`views=`, `turn=<frames>` , saved as frames).
+- The old radio, carabiner and leather sling are gone. The scarf, pouch and hem bones have no motion of their own yet.
+- **Outputs (.blend, .glb, .npy) carry his likeness and AGLS data: never commit.** Credits to keep are in North's own CREDITS.txt; add MakeHuman base mesh (CC0).
+

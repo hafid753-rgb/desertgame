@@ -20,11 +20,26 @@ static func apply(actor: Node3D) -> Array[StandardMaterial3D]:
 			# painted as sRGB: read as linear, Forward+ washed the clothes out
 			# (OpenGL ignores the flag, so films made with it never showed it)
 			mat.vertex_color_is_srgb = true
-			mat.albedo_texture = _coloured(mat.albedo_texture)
+			mat.albedo_texture = _smaller(_coloured(mat.albedo_texture))
+			mat.normal_texture = _smaller(mat.normal_texture)
+			mat.roughness_texture = _smaller(mat.roughness_texture)
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 			mat.metallic_specular = 0.19
 			m.set_surface_override_material(i, mat)
 		(m as MeshInstance3D).material_overlay = flash
 	return [flash] as Array[StandardMaterial3D]
+
+
+## A texture that came inside the .glb has no smaller sizes: a weave seen from
+## across the street shimmers without them.
+static func _smaller(tex: Texture2D) -> Texture2D:
+	if tex == null:
+		return null
+	var img := tex.get_image()
+	if img == null or img.has_mipmaps() or img.is_compressed():
+		return tex
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 
 ## A greyscale image has no sRGB format in Vulkan: Forward+ skips the decode
