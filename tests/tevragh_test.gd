@@ -2,11 +2,33 @@ extends Node3D
 ## Reproduce the ground grab search without loading character animations.
 var failures := 0
 var ledges: AglsLedges
+var survey := preload("res://game/shooter/district_survey.gd").new()
 
 func _ready() -> void:
 	var district := preload("res://game/shooter/tevragh_zeina.gd").new()
 	add_child(district)
 	district.build()
+	var found := {}
+	for node in district.get_children():
+		if node.scene_file_path.begins_with("res://game/art/third_party/polyhaven/"):
+			found[node.scene_file_path] = true
+			if node.find_children("*","MeshInstance3D",true,false).is_empty():
+				failures += 1
+	for prop in district.PROPS.values():
+		if not found.has(prop.resource_path):
+			print("Missing imported prop ",prop.resource_path)
+			failures += 1
+	for surface in district.FINISHES:
+		var material: ShaderMaterial = district.get_node(surface).material_override
+		for channel in ["aggregate","detail","arm"]:
+			if not material.get_shader_parameter(channel) is Texture2D:
+				print("Missing texture ",surface," ",channel)
+				failures += 1
+	print("Checked ",found.size()," imported models and ",district.FINISHES.size()," material sets")
+	add_child(survey)
+	survey._toggle_walk()
+	survey.set_physics_process(false)
+	survey.walker.global_position = Vector3(0,90,0)
 	var player := CharacterBody3D.new()
 	add_child(player)
 	ledges = AglsLedges.new(player,0.85)
@@ -46,10 +68,22 @@ func _ready() -> void:
 				var rear := -6.95-j*5.2
 				_path(Vector3(rear,base,10),Vector3(rear,base,13.6))
 	print("Checked 14 flights and 45 suite entries")
-	var floor_y := 0.0
-	for edge in district.route:
-		_check(edge,Vector3.RIGHT,floor_y)
-		floor_y = edge.y
+	for bay in district.service_bays:
+		var edge: Vector3 = bay.edge
+		var dir: Vector3 = bay.dir
+		var landing: Vector3 = bay.exit
+		var feet := edge-dir*0.47
+		feet.y = bay.base
+		for lateral in [-0.38,0.0,0.38]:
+			_check(edge+Vector3.BACK*lateral,dir,bay.base)
+			_check(landing+Vector3.RIGHT*lateral,Vector3.FORWARD,edge.y)
+		_path(edge+dir*0.61,Vector3(landing.x,edge.y,edge.z))
+		_path(Vector3(landing.x,edge.y,edge.z),Vector3(landing.x,edge.y,22.47))
+		if bay.base>0:
+			_path(Vector3(0,bay.base,21),Vector3(feet.x,bay.base,21))
+			_path(Vector3(feet.x,bay.base,21),feet)
+		_path(landing+Vector3.FORWARD*0.61,Vector3(landing.x,landing.y,21))
+		_path(Vector3(landing.x,landing.y,21),Vector3(0,landing.y,21))
 	_check(Vector3(4,2.2,-6.5),Vector3.BACK,0)
 	_check(Vector3(4,4.4,-4),Vector3.BACK,2.2)
 	var covers := CoverPoints.new()
@@ -58,12 +92,22 @@ func _ready() -> void:
 	covers.scan([district.cover],Vector3.ZERO,48)
 	if covers.points.size()<10:
 		failures += 1
-	print("16 ledges, ",covers.points.size()," cover points, ",failures," failures")
+	print(2+district.service_bays.size()*2," ledges, ",covers.points.size()," cover points, ",failures," failures")
 	get_tree().quit(int(failures!=0))
 
 func _check(edge: Vector3,dir: Vector3,floor_y: float) -> void:
 	var feet := edge-dir*0.47
 	feet.y = floor_y
+	var floor_hit := get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(feet+Vector3.UP*0.28,feet-Vector3.UP*1.5,1,[survey.walker.get_rid()]))
+	if floor_hit.is_empty() or absf(floor_hit.position.y-feet.y)>0.18:
+		print("FAILED footing ",feet," ",floor_hit.get("position"))
+		failures += 1
+	survey._place_walker(feet+Vector3.UP*0.004,dir)
+	if not survey._try_climb(dir) or survey.climb_end.distance_to(edge+dir*0.61)>0.13:
+		print("FAILED mantle ",edge)
+		failures += 1
+	survey.walker.global_position = Vector3(0,90,0)
 	for i in 11:
 		var origin := feet+Vector3.UP*(1.6+i*0.2)-dir*0.05
 		var hit := ledges.try_create(origin,dir,0.0,true,0.75)

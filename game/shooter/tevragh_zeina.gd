@@ -17,7 +17,75 @@ var batches := {}
 var shell := PackedVector3Array()
 var cover := StaticBody3D.new()
 var structure := StaticBody3D.new()
-var route: Array[Vector3] = []
+# Actual edges used by the traversal regression test. Gameplay uses the physics mesh.
+var service_bays: Array[Dictionary] = []
+
+# Imported scenes share meshes and textures. Only the proxies affect traversal.
+const PROPS := {
+	"pendant": preload("res://game/art/third_party/polyhaven/modern_ceiling_lamp_01/modern_ceiling_lamp_01.gltf"),
+	"sofa": preload("res://game/art/third_party/polyhaven/sofa_03/sofa_03.gltf"),
+	"chair": preload("res://game/art/third_party/polyhaven/dining_chair_02/dining_chair_02.gltf"),
+	"table": preload("res://game/art/third_party/polyhaven/dining_table/dining_table.gltf"),
+	"coffee": preload("res://game/art/third_party/polyhaven/modern_coffee_table_01/modern_coffee_table_01.gltf"),
+	"plant": preload("res://game/art/third_party/polyhaven/potted_plant_01/potted_plant_01.gltf"),
+	"barrel": preload("res://game/art/third_party/polyhaven/Barrel_02/Barrel_02.gltf"),
+	"generator": preload("res://game/art/third_party/polyhaven/portable_generator/portable_generator.gltf"),
+	"bag": preload("res://game/art/third_party/polyhaven/trashbag/trashbag.gltf"),
+}
+const FINISHES := {
+	"Asphalt": [
+		preload("res://game/art/third_party/polyhaven/worn_asphalt/textures/worn_asphalt_diff_1k.jpg"),
+		preload("res://game/art/third_party/polyhaven/worn_asphalt/textures/worn_asphalt_nor_gl_1k.jpg"),
+		preload("res://game/art/third_party/polyhaven/worn_asphalt/textures/worn_asphalt_arm_1k.jpg"),
+	],
+	"Marble": [
+		preload("res://game/art/third_party/polyhaven/marble_tiles/textures/marble_tiles_diff_1k.jpg"),
+		preload("res://game/art/third_party/polyhaven/marble_tiles/textures/marble_tiles_nor_gl_1k.jpg"),
+		preload("res://game/art/third_party/polyhaven/marble_tiles/textures/marble_tiles_arm_1k.jpg"),
+	],
+	"Steel": [
+		preload("res://game/art/third_party/polyhaven/rusty_metal_02/textures/rusty_metal_02_diff_1k.jpg"),
+		preload("res://game/art/third_party/polyhaven/rusty_metal_02/textures/rusty_metal_02_nor_gl_1k.jpg"),
+		preload("res://game/art/third_party/polyhaven/rusty_metal_02/textures/rusty_metal_02_rough_1k.jpg"),
+	],
+	"Plaster": [
+		preload("res://game/art/third_party/polyhaven/damaged_plaster/textures/damaged_plaster_diff_1k.jpg"),
+		preload("res://game/art/third_party/polyhaven/damaged_plaster/textures/damaged_plaster_nor_gl_1k.jpg"),
+		preload("res://game/art/third_party/polyhaven/damaged_plaster/textures/damaged_plaster_arm_1k.jpg"),
+	],
+	"Linen": [
+		preload("res://game/art/third_party/pbr/rough_linen_diff_1k.jpg"),
+		preload("res://game/art/third_party/pbr/rough_linen_nor_gl_1k.jpg"),
+		preload("res://game/art/third_party/pbr/rough_linen_arm_1k.jpg"),
+	],
+	"Glazing": [
+		preload("res://game/art/third_party/pbr/clay_plaster_diff_2k.jpg"),
+		preload("res://game/art/third_party/pbr/clay_plaster_nor_gl_2k.jpg"),
+		preload("res://game/art/third_party/pbr/clay_plaster_arm_2k.jpg"),
+	],
+}
+
+func _prop(kind: String, pos: Vector3, yaw: float, size: Vector3, factor := 1.0) -> void:
+	var model: Node3D = PROPS[kind].instantiate()
+	model.position = pos
+	model.rotation.y = yaw
+	model.scale = Vector3.ONE * factor
+	for mesh in model.find_children("*","MeshInstance3D",true,false):
+		mesh.visibility_range_end = 48.0 if kind in ["chair","table","coffee"] else 78.0
+		mesh.visibility_range_end_margin = 4.0
+		if kind == "pendant":
+			# Let the frosted shade diffuse the bulb in the imported fixture.
+			var shade: StandardMaterial3D = mesh.mesh.surface_get_material(0).duplicate()
+			shade.emission_enabled = true
+			shade.emission = Color("ffd299")
+			shade.emission_energy_multiplier = 1.4
+			mesh.set_surface_override_material(0,shade)
+	add_child(model)
+	if size == Vector3.ZERO:
+		return
+	var proxy := BoxShape3D.new()
+	proxy.size = size
+	_collision(structure,proxy,pos+Y*size.y*0.5,yaw)
 
 func build() -> void:
 	rng.seed = 180810
@@ -47,11 +115,17 @@ func build() -> void:
 		var mi := MeshInstance3D.new()
 		mi.name = key
 		mi.mesh = batches[key].commit()
-		if key in ["Plaster","Asphalt","Steel"]:
+		if FINISHES.has(key):
 			var weather := ShaderMaterial.new()
 			weather.shader = preload("res://game/shooter/zeina_weather.gdshader")
 			weather.set_shader_parameter("grit",grit)
-			weather.set_shader_parameter("aggregate",preload("res://game/art/third_party/pbr/clay_plaster_diff_2k.jpg"))
+			weather.set_shader_parameter("aggregate",FINISHES[key][0])
+			weather.set_shader_parameter("detail",FINISHES[key][1])
+			weather.set_shader_parameter("arm",FINISHES[key][2])
+			weather.set_shader_parameter("ambient",load("res://game/shooter/fasq_ambient.png"))
+			weather.set_shader_parameter("cloth",key=="Linen")
+			weather.set_shader_parameter("polished",key=="Marble")
+			weather.set_shader_parameter("glass",key=="Glazing")
 			weather.set_shader_parameter("metal",key=="Steel")
 			weather.set_shader_parameter("asphalt",key=="Asphalt")
 			mi.material_override = weather
@@ -60,9 +134,6 @@ func build() -> void:
 		var mat := StandardMaterial3D.new()
 		if key in ["Sand","Terrain"]:
 			mat = PbrMaterials.sand()
-		elif key == "Glazing":
-			mat.metallic = 0.58
-			mat.roughness = 0.24
 		elif key == "Rail":
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			mat.albedo_color = Color(0.68,0.86,0.87,0.55)
@@ -124,14 +195,14 @@ func _box(p: Vector3,size: Vector3,col: Color,physical := false,yaw := 0.0,key :
 		sh.size = size
 		_collision(cover if street else structure,sh,p,yaw)
 
-func _rod(a: Vector3,b: Vector3,r: float,col: Color,sides := 7,tip := -1.0) -> void:
+func _rod(a: Vector3,b: Vector3,r: float,col: Color,sides := 7,tip := -1.0,finish := "Steel") -> void:
 	var axis := (b-a).normalized()
 	var v := axis.cross(Vector3.UP if absf(axis.y)<0.98 else Vector3.RIGHT).normalized()
 	for i in sides:
 		var l := v.rotated(axis,TAU*i/sides)
 		var k := v.rotated(axis,TAU*(i+1)/sides)
 		var t := r if tip < 0 else tip
-		_quad(a+l*r,a+k*r,b+k*t,b+l*t,col,"Steel")
+		_quad(a+l*r,a+k*r,b+k*t,b+l*t,col,finish)
 
 func _label(p: Vector3, words: String, scale_m: float, col: Color, yaw := PI) -> void:
 	var l := Label3D.new()
@@ -312,8 +383,6 @@ func _hotel() -> void:
 		_rod(Vector3(x,ROOF+0.4,15),Vector3(x,ROOF+0.4,19),0.35,IRON,14)
 
 func _service_access() -> void:
-	# Two-stage entrance climb. A clear run up the rear maintenance scaffold
-	# offers another route, with a crossover onto every gallery.
 	# Abandoned valet kiosk. Keep the grab strip across its fascia clear.
 	_box(Vector3(4,0.49,-5.25),Vector3(3.4,0.98,2.5),SOOT,true,0,"Plaster",true)
 	_box(Vector3(4,1.05,-5.25),Vector3(3.52,0.14,2.55),STONE,true)
@@ -325,26 +394,85 @@ func _service_access() -> void:
 	_label(Vector3(4,2.09,-6.52),"F A S Q    /    V A L E T",0.14,BRASS)
 	for i in 14:
 		_box(Vector3(2.45+i*0.235,0.49,-6.52),Vector3(0.078,0.98,0.08),COPPER,false,0,"Steel")
-	for i in 14:
-		var x := -25.25+3.5*i
-		var y := 2.2*(i+1) if i<2 else PORCH+(i-1)*1.9
-		route.append(Vector3(x-1.75,y,24))
-		_box(Vector3(x,y-0.19,24),Vector3(3.5,0.38,4),IRON,true,0,"Steel")
-		for k in 9:
-			_box(Vector3(x,y-0.023,22.22+k*0.44),Vector3(3.49,0.05,0.416),COPPER.lightened(rng.randf()*0.18),false,0,"Steel")
-		for z in [22.16,25.85]:
-			for side in [-1,1]:
-				var p := Vector3(x+side*1.57,0,z)
-				_rod(p,p+Vector3.UP*(y-0.33),0.081,IRON)
-			for h in range(0,int(y)-2,3):
-				var p := Vector3(x-1.57,h,z)
-				_rod(p,p+Vector3(3.14,2.7,0),0.053,COPPER)
-				_rod(p+Vector3.UP*2.7,p+Vector3(3.14,0,0),0.048,IRON)
-	# Close off the braced undercroft without introducing false handholds.
-	for z in [22.16,25.85]:
-		for p in route:
-			_panel(Vector3(p.x,0,z),Vector3(p.x+3.5,0,z),minf(2.7,p.y-0.38),Color("645445"),"Fabric",true)
+	# Preserve the random stream used by the street and district.
+	for i in 126:
+		rng.randf()
+	# The service yard has two banks of condensers. Use either wing and
+	# switch at any gallery. Their maintenance walkways alternate sides.
+	# Loading yard. Keep the clear apron in front of each handhold.
+	for x in [-9.4,4.2,14.5]:
+		_prop("barrel",Vector3(x,0.015,22.57),x,Vector3(0.44,0.88,0.44))
+		_prop("bag",Vector3(x+0.54,0.015,22.72),x*0.2,Vector3(0.38,0.38,0.36))
+	_prop("generator",Vector3(-10.5,0.015,22.74),-0.3,Vector3(0.81,0.56,0.55))
+	var west := [-14.2,-5.6,-12.8,-8.1,-15.4,-6.2,-13.4]
+	var east := [10.2,16.1,6.2,13.6,8.4,16.2,6.3]
+	for level in 7:
+		_service_bay(level,west[level],1 if level in [0,2,3,6] else -1,level%3)
+		_service_bay(level,east[level],-1 if level in [0,2,5] else 1,(level+1)%3)
 
+func _service_bay(level: int,x: float,side: int,style: int) -> void:
+	var y := 0.0 if level==0 else PORCH+(level-1)*LEVEL
+	var top := PORCH+level*LEVEL
+	var h := (top-y)*0.5
+	var depth := 2.12+0.22*style
+	var width := 2.34+style*0.38
+	var p := Vector3(x,y,22+depth*0.5)
+	var approach := Vector3.RIGHT*side
+	var edge := p-approach*width*0.5+Y*h
+	service_bays.append({"edge":edge,"dir":approach,"base":y,"exit":Vector3(x,top,22)})
+	if level>0:
+		var slab := p-approach*1.02
+		_box(slab-Y*0.145,Vector3(width+2.36,0.29,depth),STONE,true)
+		_box(slab+Vector3(0,-0.08,depth*0.5),Vector3(width+2.39,0.075,0.055),COPPER,false,0,"Steel")
+		for dx in [-1,1]:
+			var foot := slab+Vector3(dx*(width*0.5+0.87),-0.27,-depth*0.5)
+			_rod(foot-Y*1.18,foot,0.09,IRON)
+			_rod(foot-Y*1.18,foot+Vector3.BACK*(depth-0.21),0.085,IRON)
+			_rod(foot,foot+Vector3.BACK*depth,0.075,IRON)
+	var face := p+Vector3.BACK*depth*0.5
+	# Recessed service doors close the space under each gallery lip.
+	# They also give the player a wall to brace against before the pull-up.
+	var wall := Vector3(x,y+h+(top-y-h-0.43)*0.5,22.035)
+	_box(wall,Vector3(width,top-y-h-0.43,0.07),IRON,true,0,"Steel")
+	for dx in [-1,0,1]:
+		_box(wall+Vector3(dx*(width/2-0.035),0,0.045),Vector3(0.055,top-y-h-0.43,0.06),COPPER,false,0,"Steel")
+	for j in 6:
+		_box(wall+Vector3(0,0.04+j*0.084,0.058),Vector3(width-0.19,0.034,0.06),SOOT,false,0,"Steel")
+	if style==0:
+		# Finned cooling cabinet with a rolled lip and a pair of fan shrouds.
+		_box(p+Y*h*0.5,Vector3(width,h,depth),SOOT,true,0,"Steel")
+		for k in 17:
+			_box(face+Y*(0.18+k*0.09),Vector3(width-0.13,0.034,0.08),IRON,false,0,"Steel")
+		for sign_x in [-1,1]:
+			var hub := face+Vector3(sign_x*0.57,h*0.51,0.06)
+			_rod(hub,hub+Vector3.BACK*0.08,0.48,CHAR,18)
+			for k in 8:
+				var spoke := Vector3.RIGHT.rotated(Vector3.BACK,PI*k/4)
+				_rod(hub+Vector3.BACK*0.09,hub+Vector3.BACK*0.09+spoke*0.47,0.016,IRON,4)
+	elif style==1:
+		# Folded sheet awning over the loading doors.
+		_box(p+Y*(h-0.28)*0.5,Vector3(width,h-0.28,depth-0.14),SOOT,true,0,"Steel")
+		for j in 12:
+			_box(face+Y*(0.09+j*0.12),Vector3(width-0.18,0.022,0.06),COPPER,false,0,"Steel")
+		_box(p+Y*(h-0.14),Vector3(width,0.28,depth),COPPER,true,0,"Steel")
+		for dx in [-1,1]:
+			var post := p+Vector3(dx*(width/2-0.14),0,depth/2-0.12)
+			_rod(post,post+Y*(h-0.14),0.063,IRON)
+		for j in 13:
+			_box(p+Vector3(width*(j/13.0-0.46),h,0),Vector3(0.035,0.026,depth),BRASS,false,0,"Steel")
+	else:
+		# Plaster screen around a riser with recessed bronze shutters.
+		_box(p+Y*h*0.5,Vector3(width,h,depth),STONE,true)
+		_box(face+Y*0.94,Vector3(width-0.4,1.49,0.08),CHAR,false,0,"Steel")
+		for k in 18:
+			_box(face+Vector3((k-8.5)*0.14,0.94,0.09),Vector3(0.06,1.5,0.11),COPPER,false,0,"Steel")
+	# Polished edges and cut-back finishes suggest handholds without paint.
+	_box(face+Y*(h-0.055),Vector3(width+0.025,0.105,0.063),STONE)
+	_box(edge-Y*0.05,Vector3(0.036,0.10,depth),STONE)
+	for dx in [0.0,side*0.82]:
+		var mount := face+Vector3(dx,h-0.12,0)
+		_rod(mount,mount+Vector3.BACK*0.18,0.024,IRON)
+	_wire(face+Vector3(0,h-0.12,0.18),face+Vector3(side*0.82,h-0.12,0.18),0.47)
 
 func _palm(p: Vector3,h: float) -> void:
 	var lean := Vector3(rng.randf_range(-1.1,1.1),0,0.48)
@@ -495,6 +623,11 @@ func _ruin() -> void:
 			var p := a+Vector3(0,0,j*0.48)
 			_wire(p,p+Vector3.RIGHT*23,1.04+0.21*j if i!=2 else 3.1+0.7*j)
 	_wreck(Vector3(-7,0,-22.5),-0.33)
+	_prop("generator",Vector3(16.55,0.055,-21.46),0.22,Vector3(0.81,0.56,0.55))
+	for x in [-16,23]:
+		_prop("barrel",Vector3(x,0.055,-21.38),x*0.6,Vector3(0.44,0.88,0.44))
+		_prop("barrel",Vector3(x+0.59,0.055,-21.54),x*0.3,Vector3(0.44,0.88,0.44))
+		_prop("bag",Vector3(x-0.64,0.055,-21.50),x,Vector3(0.38,0.38,0.36))
 	# Street checkpoint, peeling diagonal hazard markings.
 	for x in [-16,17,23]:
 		var p := Vector3(x,0,-19.3)
@@ -872,12 +1005,16 @@ func _stairs(y: float, rise: float, floor_no: int) -> void:
 			var step := start+run*((i+0.5)/14.0)
 			_box(step-Y*0.075,Vector3(1.97,0.27,0.345),Color("89837b"))
 			_box(step+Vector3(0,0.065,-sign_z*0.14),Vector3(1.95,0.014,0.052),BRASS,false,0,"Steel")
+			if i % 2 == 0:
+				_box(step+Vector3(-sign_z*0.72,0.076,-sign_z*0.14),Vector3(0.16,0.012,0.04),STONE,false,0,"Light")
 		var rail := start+Vector3(-sign_z*0.88,0.9,0)
 		_rod(rail,rail+run,0.038,BRASS)
 		for i in 5:
 			var p := rail+run*i/4.0
 			_rod(p,p-Y*0.9,0.025,IRON)
 	_label(Vector3(7.6,y+rise/2+1.26,18.38),"%02d   /   ↑   %02d" % [floor_no,floor_no+1],0.34,STONE)
+	_box(Vector3(5.635,y+1.1,12.15),Vector3(0.08,0.09,0.56),STONE,false,0,"Light")
+	_lamp(Vector3(5.91,y+1.12,12.15),Color("ffc681"),1.8,4.2)
 	_lamp(Vector3(7.55,y+rise/2+1.88,18.19),Color("ffac54"),1.6,4.5)
 	_box(Vector3(7.55,y+rise/2+1.88,18.34),Vector3(1.26,0.08,0.1),STONE,false,0,"Light")
 
@@ -920,24 +1057,27 @@ func _suite(x: float,y: float,rear: bool,number: int) -> void:
 	_label(door+Vector3(-0.64,1.54,d*0.095),str(number),0.18,CHAR,0 if d>0 else PI)
 	_box(door+Vector3(-2.6,1.68,-d*2.82),Vector3(0.13,3.36,5.68),STONE,true)
 	# Upholstered headboard, turned-down linen and woven bed runner.
-	_box(p+Vector3(2.39,1.04,0),Vector3(0.19,2.08,3.7),blue,true,0,"Fabric")
-	_box(p+Vector3(1.2,0.25,0),Vector3(2.21,0.5,1.95),blue,true,0,"Fabric")
-	_box(p+Vector3(1.13,0.56,0),Vector3(2.17,0.19,1.97),cloth,false,0,"Fabric")
+	_box(p+Vector3(2.39,1.04,0),Vector3(0.19,2.08,3.7),blue,true,0,"Linen")
+	_box(p+Vector3(1.2,0.25,0),Vector3(2.21,0.5,1.95),blue,true,0,"Linen")
+	_box(p+Vector3(1.13,0.56,0),Vector3(2.17,0.19,1.97),cloth,false,0,"Linen")
 	for i in [-1,1]:
 		_pillow(p+Vector3(1.87,0.739,i*0.45),cloth,rng.randf_range(-0.28,0.28))
 		var lamp := p+Vector3(1.97,0.63,i*1.41)
 		_rod(lamp,lamp+Y*0.49,0.028,BRASS,5)
-		_rod(lamp+Y*0.29,lamp+Y*0.59,0.22,COPPER,9,0.13)
+		var powered: bool = i == -1 and not burnt and number % 5 == 2
+		_rod(lamp+Y*0.29,lamp+Y*0.59,0.22,COPPER,9,0.13,"Light" if powered else "Steel")
+		if powered:
+			_lamp(lamp+Y*0.46,Color("ffbf79"),2.3,4.0)
 		_box(p+Vector3(1.97,0.31,i*1.41),Vector3(0.64,0.62,0.61),IRON,true)
-	_box(p+Vector3(0.57,0.67,0),Vector3(0.62,0.034,2.03),blue,false,0,"Fabric")
+	_box(p+Vector3(0.57,0.67,0),Vector3(0.62,0.034,2.03),blue,false,0,"Linen")
 	for side in [-1,1]:
 		for i in 13:
 			var a := p+Vector3(0.045+i*0.157,0.649,side*0.985)
 			var b := a+Vector3.RIGHT*0.157
 			var drop := Vector3(0,-0.22,side*0.046)
-			_quad(a,b,b+drop+Y*0.044*sin(i+1),a+drop+Y*0.044*sin(i),cloth.darkened(0.1),"Fabric")
+			_quad(a,b,b+drop+Y*0.044*sin(i+1),a+drop+Y*0.044*sin(i),cloth.darkened(0.1),"Linen")
 	for i in 11:
-		_box(p+Vector3(0.57,0.692,i*0.18-0.9),Vector3(0.123,0.009,0.123),BRASS,false,PI/4,"Fabric")
+		_box(p+Vector3(0.57,0.692,i*0.18-0.9),Vector3(0.123,0.009,0.123),BRASS,false,PI/4,"Linen")
 	# Round vanity mirror opposite the bed.
 	_box(p+Vector3(-2.25,0.81,0),Vector3(0.55,0.1,2.5),IRON,true)
 	var mirror := p+Vector3(-2.51,1.56,0)
@@ -955,7 +1095,7 @@ func _suite(x: float,y: float,rear: bool,number: int) -> void:
 	if not rear:
 		for i in 10:
 			var a := p+Vector3(-2.43+0.093*i,0.1,-2.42+0.09*sin(i*2.1))
-			_panel(a,a+Vector3(0.098,0,0.09*(sin((i+1)*2.1)-sin(i*2.1))),3.23,cloth.darkened(0.38),"Fabric")
+			_panel(a,a+Vector3(0.098,0,0.09*(sin((i+1)*2.1)-sin(i*2.1))),3.23,cloth.darkened(0.38),"Linen")
 
 
 func _interiors() -> void:
@@ -972,9 +1112,9 @@ func _interiors() -> void:
 			_suite(-5.1-j*5.2,y,true,floor_no*100+7+j)
 			_box(Vector3(-7.7-j*5.2,y+1.68,18.8),Vector3(0.14,3.36,1.75),STONE,true)
 		_box(Vector3(-2.5,y+1.68,15.94),Vector3(0.14,3.36,7.33),STONE,true)
-		_box(Vector3(0,y+0.014,10.15),Vector3(42,0.028,2.15),Color("67372a"),false,0,"Fabric")
+		_box(Vector3(0,y+0.014,10.15),Vector3(42,0.028,2.15),Color("67372a"),false,0,"Linen")
 		for side in [-1,1]:
-			_box(Vector3(0,y+0.03,10.15+side*0.94),Vector3(42,0.012,0.04),BRASS,false,0,"Fabric")
+			_box(Vector3(0,y+0.03,10.15+side*0.94),Vector3(42,0.012,0.04),BRASS,false,0,"Linen")
 		for x in [-17,-10,-3,4,11,18]:
 			var lit: bool = (x+floor_no)%3!=0
 			_box(Vector3(x,y+3.31,10.1),Vector3(1.3,0.1,0.18),IRON,false,0,"Light" if lit else "Steel")
@@ -995,22 +1135,19 @@ func _interiors() -> void:
 			for z in [7.3,13.5,16.4]:
 				if side>0 and x==5 and z>10: continue
 				var p := Vector3(side*x,PORCH,z)
-				_box(p+Y*0.78,Vector3(1.37,0.09,0.95),STONE,true)
-				_rod(p,p+Y*0.78,0.12,IRON)
+				_prop("table",p,0,Vector3(1.8,0.72,1.01),0.89)
 				for s in [-1,1]:
-					var chair := p+Vector3(0,0,s*0.86)
-					_box(chair+Y*0.24,Vector3(0.55,0.48,0.5),Color("375054"),true)
-					_box(chair+Vector3(0,0.7,s*0.21),Vector3(0.55,0.51,0.09),IRON)
-				_rod(p+Y*3.37,p+Y*2.25,0.015,IRON)
-				_rod(p+Y*2.25,p+Y*1.99,0.09,COPPER,10,0.29)
-				_box(p+Y*1.98,Vector3(0.18,0.06,0.18),BRASS,false,0,"Light")
+					var offset := sin(x*side+z*s)
+					var chair := p+Vector3(0.12*offset,0,s*(0.86+0.11*offset))
+					_prop("chair",chair,(PI if s>0 else 0.0)+offset*0.26,Vector3(0.43,0.84,0.49))
+				_prop("pendant",p+Y*1.73,0,Vector3.ZERO,1.4)
 		_lamp(Vector3(13*side,6.4,9.4),Color("ffd399"),3.4,8)
 	_debris(Vector3(-6,PORCH,9),2,62)
 	_drift(Vector3(0,PORCH,5.4),3,3.2,0.16)
 	# Dust-blown lobby, inset tile joints, emergency lighting and dead foliage.
 	for x in range(-13,13):
 		for z in range(2,9):
-			_box(Vector3(2*x+1,0.008,2*z+1),Vector3(1.988,0.016,1.987),STONE.darkened(rng.randf_range(0.06,0.19)),false,0,"Glazing")
+			_box(Vector3(2*x+1,0.008,2*z+1),Vector3(1.988,0.016,1.987),STONE.darkened(rng.randf_range(0.06,0.19)),false,0,"Marble")
 	for side in [-1,1]:
 		_lamp(Vector3(side*2.7,2.98,10),Color("ffb866"),3.2,7)
 		_box(Vector3(side*3.8,1.97,3.87),Vector3(0.21,3.94,0.46),BRASS,true)
@@ -1023,12 +1160,16 @@ func _interiors() -> void:
 		_drift(Vector3(side*3.9,0.03,4.7),2.9,3.5,0.34)
 		_debris(Vector3(side*3.75,0.025,6),2.6,75)
 		for j in 4:
-			var p := Vector3(side*(8.5+j*4.6),0.02,8.6)
-			_box(p+Y*0.26,Vector3(2.5,0.52,0.94),Color("335257"),true)
-			_box(p+Vector3(0,0.74,0.39),Vector3(2.52,0.54,0.23),Color("2b424a"),true)
-			for s in [-1,1]:
-				_box(p+Vector3(s*1.18,0.57,0),Vector3(0.22,0.42,0.95),IRON)
+			var p := Vector3(side*[8.5,11.9,17.7,22.3][j],0.02,8.6)
+			_prop("sofa",p,PI,Vector3(2.46,0.82,0.82),0.91)
+			if j in [0,3]:
+				_prop("pendant",p+Vector3(0,2.3,-1.15),0,Vector3.ZERO,1.4)
+				_lamp(p+Vector3(0,2.47,-1.15),Color("ffcf97"),3.9,5.4)
+			if j != 2:
+				_prop("coffee",p+Vector3(0,0,-1.21),PI/2+0.09*side*j,Vector3(1.2,0.39,0.6))
 			_debris(p+Vector3.BACK*1.35,1.2,25)
+		_prop("plant",Vector3(side*4.24,0.035,11.5),side*0.79,Vector3(0.43,0.66,0.43),1.32)
+		_prop("plant",Vector3(side*10.2,0.035,8.54),side*1.56,Vector3(0.38,0.51,0.38))
 	for x in [-2,0,2]:
 		_box(Vector3(x,1.35,11.95),Vector3(0.63,0.4,0.06),CHAR,false,0.18,"Glazing")
 		_rod(Vector3(x,1.09,11.95),Vector3(x,1.32,11.95),0.045,IRON)
@@ -1052,6 +1193,6 @@ func _pillow(p: Vector3, tint: Color, yaw: float) -> void:
 				signf(b)*sqrt(absf(b))*0.424*scale_x)
 			ring.append(p+pt.rotated(Y,yaw))
 			if k>0 and j>0:
-				_quad(prev[k-1],prev[k],ring[k],ring[k-1],tint.darkened(0.08*(4-j)),"Fabric")
+				_quad(prev[k-1],prev[k],ring[k],ring[k-1],tint.darkened(0.08*(4-j)),"Linen")
 		prev = ring
 
