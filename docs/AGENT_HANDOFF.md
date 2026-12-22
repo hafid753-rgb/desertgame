@@ -1982,6 +1982,7 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - **Port was wrong twice:** a quarter on four bones with the neck as the fourth, and the aiming hand target oriented by the skeleton's root (`_want`, component space) without the spine rotation.
 - **Fix:** `AglsRifleLayer.SPINE_ROT`, `_spine_c`, `spine_yaw`. Audit `spinerot=old`. The gun is now within 9 deg of the aim (shooter_test). The pelvis chain in that graph is for the "interrogate" pose only.
 - **The scripted fight** (shooter_demo) lost after this. His shooting is right: whenever the crosshair is on a raider the bullet hits. The bot fired with the crosshair 0.5..1 m beside its target and the hip-locked muzzle hid it. It now fires with the crosshair on the target and picks targets the gun can reach. `seed=N`, `bot=old`. Seeds 3, 4 and 4242 clear the camp at full health; 2 and 5 were not run to the end.
+- **The gun's constant offset from the aim** (about 7.5 deg sideways, 8 down) is AGLS's: hand_r of ALS_Props_Rifle_Aim_Sweep frame 15 (level aim) times hand_RifleSocket points 8.0 sideways, 9.9 down, while its ik_hand_gun is straight. RifleDefinition_AK47 has no attachment offset; AGLS_IntertactionAimingControl is for loot, ammo and melee only. Straightening it would be ours: ask first.
 - Skeleton poses can only be read inside `skeleton_updated`: read outside, head, chest and hand all showed the same number.
 
 ### Obstacles in mid-air (2026-12-22)
