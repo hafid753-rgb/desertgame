@@ -964,6 +964,20 @@ func _dress() -> void:
 			m.set_surface_override_material(s, {"VitShirt": shirt, "VitPants": pants, "VitShoes": shoes}.get(n, skin))
 
 
+## A node placed from the drawn pose (the rifle, the head) must be drawn with
+## that pose. The body above it is physics-interpolated already; Godot would
+## smooth the node's own transform too, half a turn behind in a fast spin, and
+## a top_level one loses the body's interpolation as well. Godot's docs: child
+## mode Off = moves with the interpolated parent, own transform as set.
+## Audit: -- ride=old.
+static func ride(n: Node3D) -> void:
+	if OS.get_cmdline_user_args().has("ride=old"):
+		n.top_level = n is Rifle
+		return
+	n.top_level = false
+	n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+
 ## Head, eyes and hair are separate meshes in the body's bind space: they ride
 ## the Head bone with its bind pose (as a vertex skinned fully to it would).
 func _build_head() -> void:
@@ -1017,6 +1031,7 @@ func _build_head() -> void:
 		var m := mi as MeshInstance3D
 		for s in m.mesh.get_surface_count():
 			m.set_surface_override_material(s, hm)
+	ride(att)
 
 
 func _plain(c: Color, rough: float, tex := "", alpha := false) -> StandardMaterial3D:

@@ -1985,6 +1985,15 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - **The gun's constant offset from the aim** (about 7.5 deg sideways, 8 down) is AGLS's: hand_r of ALS_Props_Rifle_Aim_Sweep frame 15 (level aim) times hand_RifleSocket points 8.0 sideways, 9.9 down, while its ik_hand_gun is straight. RifleDefinition_AK47 has no attachment offset; AGLS_IntertactionAimingControl is for loot, ammo and melee only. Straightening it would be ours: ask first.
 - Skeleton poses can only be read inside `skeleton_updated`: read outside, head, chest and hand all showed the same number.
 
+### The rifle drawn behind the hands, and the jerk out of the roll back (2026-12-22)
+
+- **Seen on film only.** Coming up from an aimed roll back the rifle left both hands for two frames while every number said grip error 0.
+- **Drawing:** the rifle was `top_level` with physics interpolation inherited (project setting on), so its own transform, already placed from the drawn pose, was smoothed again and trailed the hands (40 deg at that spin; unnoticeable walking). `AglsMan.ride(node)`: child of the model, interpolation mode Off. The head and hair (BoneAttachment3D) had the same double smoothing. Heroes and raiders. Audit `ride=old`. `force_update_transform()` was tried: byte-identical film, not needed.
+- Anything new that hangs on the drawn pose goes through `AglsMan.ride`.
+- **Jerk:** a turn-in-place montage dropped the offset root in one frame (34 deg there). AGLS runs OffsetRootBone in Release while a montage slot is active: the offset stays with the component and blends out by RotationHalfLife 0.1. Ported in `agls_anim_core.gd`. Audit `montageoffset=snap`. At most 9.2 deg a step now.
+- Tests: shooter_test `_aimed_roll_back`. Film: jumpback_reel `-- ground`.
+- **Left as AGLS:** while he spins round, the aim angle passes 180 deg and SpineRotationC has to unwind from +59 to the other side, so chest and gun trail the hips for about 0.2 s.
+
 ### Obstacles in mid-air (2026-12-22)
 
 - ALS_Base_CharacterBP's tick, in the air with movement input: `ChooseAndRunInAirTraversalActionMode` -> `AglsClimbing.try_traversal_in_air`. Floor within 4 cm: the ground check. Else CheckAndStartMantle(InAirTraceSettings): a top 0.75..1.9 m over his feet, 1 m reach.

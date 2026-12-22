@@ -156,7 +156,7 @@ func _ready() -> void:
 	model.build({"survivor": not OS.get_cmdline_user_args().has("classic_hero")})
 	rifle = Rifle.new()
 	model.add_child(rifle)
-	rifle.top_level = true
+	AglsMan.ride(rifle)
 	var l := AglsRifleLayer.equip(model, rifle)
 	layer = l[0]
 	hands = l[1]

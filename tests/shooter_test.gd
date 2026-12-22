@@ -40,6 +40,7 @@ func _ready() -> void:
 	await _stance()
 	await _aimed_feet()
 	await _arms_follow_aim()
+	await _aimed_roll_back()
 	await _reversal_feet()
 	await _crawl()
 	await _roll()
@@ -236,6 +237,49 @@ func _arms_follow_aim() -> void:
 	h.ctl["aim"] = false
 	_check("turning while aiming, the rifle follows the aim with the head", _gun_off < 20.0 and _head_off < 20.0,
 		"gun up to %.0f deg off the aim, head %.0f" % [_gun_off, _head_off])
+
+
+## Out of the roll back he spins round to his target: the body must turn, not
+## jump (the turn in place dropped the offset root in one frame, 34 deg), the
+## left hand stay on the gun, and the gun be drawn with the pose (its own
+## physics interpolation drew it half a turn behind the hands).
+var _grip_worst := 0.0
+func _grip_drawn() -> void:
+	var h: ShooterHero = s.hero
+	if h.model.inertia.last_dt <= 1e-6 or h.state != "MOVE":
+		return
+	for c in h.model.skel.get_children():
+		if c.name == "RifleGrip":
+			_grip_worst = maxf(_grip_worst, c.grip_error)
+
+
+func _aimed_roll_back() -> void:
+	var h: ShooterHero = s.hero
+	h.ctl["aim"] = true
+	await _frames(40)
+	_check("the rifle is drawn with the hands", not h.rifle.top_level and h.rifle.physics_interpolation_mode == Node.PHYSICS_INTERPOLATION_MODE_OFF)
+	h.ctl["roll"] = Vector2(0, -1)
+	await _frames(2)
+	h.ctl["roll"] = Vector2.ZERO
+	var rolled := h.state == "ROLL"
+	_grip_worst = 0.0
+	h.model.skel.skeleton_updated.connect(_grip_drawn)
+	var yaw := h.model.global_rotation.y
+	var worst := 0.0
+	var turned := 0.0
+	for i in 150:
+		await get_tree().physics_frame
+		var now := h.model.global_rotation.y
+		if h.state == "MOVE":
+			worst = maxf(worst, absf(rad_to_deg(angle_difference(yaw, now))))
+			turned += absf(rad_to_deg(angle_difference(yaw, now)))
+		yaw = now
+	h.model.skel.skeleton_updated.disconnect(_grip_drawn)
+	h.ctl["aim"] = false
+	_check("up from the roll back he turns round without a jump", rolled and turned > 90.0 and worst < 15.0,
+		"at most %.1f deg in a step (%.0f in all)" % [worst, turned])
+	_check("and the left hand stays on the rifle", _grip_worst < 0.08, "%.1f cm off at most" % [_grip_worst * 100.0])
+	await _frames(40)
 
 
 func _aimed_feet() -> void:

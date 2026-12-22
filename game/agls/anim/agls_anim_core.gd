@@ -225,8 +225,14 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 		stack.advance(dt, float(montage["rate"]))
 		montage_dyaw = full_dyaw if OS.get_cmdline_user_args().has("montageroot=full") else stack.root_dyaw
 		montage["t"] = nt
-		mesh_yaw = float(s["capsule_yaw"]) + montage_dyaw
-		offset.yaw = mesh_yaw        # the visual root rides the turned capsule
+		# OffsetRootBone in Release (a montage slot is active): the offset rides
+		# the turning capsule and is blended out by RotationHalfLife. Audit:
+		# -- montageoffset=snap (dropped in one frame: he jerked round by it)
+		var left := angle_difference(float(s["capsule_yaw"]), mesh_yaw) * exp(-dt * log(2.0) / AglsOffsetRoot.ROTATION_HALF_LIFE)
+		if OS.get_cmdline_user_args().has("montageoffset=snap"):
+			left = 0.0
+		mesh_yaw = wrapf(float(s["capsule_yaw"]) + montage_dyaw + left, -PI, PI)
+		offset.yaw = mesh_yaw
 		if nt < float(montage["end"]):
 			return {}
 		_next_blend = float(montage["blend_out"])
