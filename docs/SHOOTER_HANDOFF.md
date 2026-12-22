@@ -215,6 +215,10 @@ AK hold, through the layering port. Next, in this order:
 - Commit to this branch; AGLS files never committed (ported GDScript is OK
   to push publicly).
 
+## The scavenger (2026-12-22)
+
+The player is a new man made from nothing in Blender (`tools/scavenger/`): desert scavenger, new face, on AGLS's skeleton. He loads when `game/art/survivor/Scavenger.glb` and `Scavenger_tex/` are there (private zip), else North, else the plain man. `-- man=north` brings North back. Awaiting the owner's verdict. Details: AGENT_HANDOFF.md, last section.
+
 ## North's overhaul (2026-12-22)
 
 New clothes, rucksack with bedroll, scarf and hair on the same rig and likeness; built by `tools/north/overhaul/`, awaiting the owner's verdict. Details: AGENT_HANDOFF.md, last section.

@@ -11,7 +11,8 @@ func _ready() -> void:
 		arg[p[0]] = p[1] if p.size() > 1 else "1"
 	var actor: Node3D = (load(arg.get("glb", "res://game/art/survivor/NorthRig.glb")) as PackedScene).instantiate()
 	add_child(actor)
-	(load("res://game/art/survivor/finish.gd") as GDScript).apply(actor)
+	var scav := load("res://game/art/survivor/scav_finish.gd") as GDScript
+	(scav if scav.is_him(actor) else load("res://game/art/survivor/finish.gd") as GDScript).apply(actor)
 	# arms down from the bind pose
 	var sk: Skeleton3D = actor.find_children("*", "Skeleton3D", true, false)[0]
 	for s in [["LeftUpperArm", -1.0], ["RightUpperArm", 1.0]]:

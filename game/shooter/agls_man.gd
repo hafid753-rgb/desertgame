@@ -85,7 +85,17 @@ const NORTH := "res://game/art/survivor/North.glb"
 ## North on AGLS's own skeleton (tools/north/): local too, used when present.
 ## Audit: -- north=old, classic_hero.
 const NORTH_RIG := "res://game/art/survivor/NorthRig.glb"
+## The scavenger (tools/scavenger/), the player since North was replaced: on the
+## same skeleton, local for the AGLS joints in it. Audit: -- man=north.
+const SCAVENGER := "res://game/art/survivor/Scavenger.glb"
+const ScavFinish := preload("res://game/art/survivor/scav_finish.gd")
 var joints: NorthJoints
+var coat: ScavCoat
+var cloth_swing: ScavSwing
+## [mesh, blend shape] of the eyelids
+var _lids := []
+var _blink_in := 2.0
+var _blink_t := 0.0
 
 
 func build(_data: Dictionary = {}) -> void:
@@ -98,6 +108,12 @@ func build(_data: Dictionary = {}) -> void:
 	if bool(_data.get("survivor", false)) and ResourceLoader.exists(NORTH_RIG) and not OS.get_cmdline_user_args().has("north=old"):
 		ps = load(NORTH_RIG) as PackedScene
 		survivor = ps != null
+	if bool(_data.get("survivor", false)) and ResourceLoader.exists(SCAVENGER) and not OS.get_cmdline_user_args().has("man=north") \
+			and not OS.get_cmdline_user_args().has("north=old"):
+		var him := load(SCAVENGER) as PackedScene
+		if him:
+			ps = him
+			survivor = true
 	if ps == null:
 		survivor = false
 		ps = load(BODY) as PackedScene
@@ -131,7 +147,12 @@ func build(_data: Dictionary = {}) -> void:
 				a.loop_mode = Animation.LOOP_LINEAR if d["clips"][n]["loop"] else Animation.LOOP_NONE
 	if survivor:
 		# The portrait and hair are already weighted to Head in this skin.
-		_flash_mats.assign(preload("res://game/art/survivor/finish.gd").apply(rig))
+		if ScavFinish.is_him(rig):
+			_flash_mats.assign(ScavFinish.apply(rig))
+			_lids = ScavFinish.lids(rig)
+			AglsRifleLayer.on_pack = ScavFinish.ON_PACK
+		else:
+			_flash_mats.assign(preload("res://game/art/survivor/finish.gd").apply(rig))
 	else:
 		_dress()
 		_build_head()
@@ -217,6 +238,16 @@ func build(_data: Dictionary = {}) -> void:
 		joints.name = "NorthJoints"
 		skel.add_child(joints)
 		joints.setup(skel)
+	if ScavCoat.fits(skel):
+		coat = ScavCoat.new()
+		coat.name = "ScavCoat"
+		skel.add_child(coat)
+		coat.setup(skel)
+	if ScavSwing.fits(skel):
+		cloth_swing = ScavSwing.new()
+		cloth_swing.name = "ScavSwing"
+		skel.add_child(cloth_swing)
+		cloth_swing.setup(skel)
 	# DLC_V3_Climbing NormalClimbing's hand IK (IdleHandIK + TwoBoneIK)
 	climb_hands = AglsClimbHandsIK.new()
 	climb_hands.name = "ClimbHandsIK"
@@ -257,7 +288,7 @@ func finish_stack() -> void:
 	if crawl_ik:
 		order.append(crawl_ik)
 	order += _faded([by_phase.get(AglsRifleLayer.Phase.HANDS)])
-	for n in [post, source_hands, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet, joints]:
+	for n in [post, source_hands, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet, joints, coat, cloth_swing]:
 		if n:
 			order.append(n)
 	var others := []
@@ -290,6 +321,21 @@ func _faded(group: Array) -> Array:
 	return ([snap] if snap else []) + group + ([blend] if blend else [])
 
 
+## CreatureModel._animate_face's blink, on his eyelids: every 2-5 s, sometimes
+## twice; shut when dead.
+func _blink(delta: float, state: String) -> void:
+	if _lids.is_empty():
+		return
+	_blink_in -= delta
+	if _blink_in <= 0.0:
+		_blink_t = 0.14
+		_blink_in = randf_range(2.0, 5.0) if randf() > 0.2 else 0.25
+	_blink_t = maxf(0.0, _blink_t - delta)
+	var shut := 1.0 if state == "DEAD" else sin(_blink_t / 0.14 * PI)
+	for l in _lids:
+		(l[0] as MeshInstance3D).set_blend_shape_value(l[1], shut)
+
+
 ## The IK correction layer's inputs for this frame.
 func contact_frame(body: CharacterBody3D, hang_ledge: Dictionary, is_braced: bool) -> void:
 	contact.feet_on = not (_plant and _plant.active) or (_in_roll and ground_feet_alpha() < 0.01)
@@ -297,6 +343,9 @@ func contact_frame(body: CharacterBody3D, hang_ledge: Dictionary, is_braced: boo
 	contact.sole_floor = (String(body.get("state")) == "MOVE" and contact.crawl_weight <= 0.0) or clip_override.ends_with("CMC_Climb_Drop_To_Ledge_01")
 	contact.forward = -body.global_basis.z
 	contact.exclude = [body.get_rid()]
+	if cloth_swing:
+		cloth_swing.follow(body.global_position, body.get_physics_process_delta_time())
+	_blink(body.get_physics_process_delta_time(), String(body.get("state")))
 	contact.braced = is_braced
 	if crawl_ik:
 		if crawl_ik.trace == null or crawl_ik.trace.body != body:

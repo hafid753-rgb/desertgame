@@ -1350,6 +1350,8 @@ const EQUIP_CROSSFADE := 0.35
 ## left it hanging in the air behind him. Ours: laid flat on the pack's back face
 ## (North's rucksack: its straps' buckles stand 32 cm behind the chest joint).
 const ON_PACK := Vector3(-0.13, 0.0, -0.342)
+## The same for whoever is playing (the scavenger's pack is deeper: scav_finish.gd).
+static var on_pack := ON_PACK
 
 
 func back_rest() -> Transform3D:
@@ -1360,7 +1362,7 @@ func back_rest() -> Transform3D:
 	var barrel := Vector3(out.basis.z.x, out.basis.z.y, 0.0).normalized()
 	var top := Vector3(out.basis.y.x, out.basis.y.y, 0.0)
 	top = (top - barrel * top.dot(barrel)).normalized()
-	return Transform3D(Basis(top.cross(barrel), top, barrel), Vector3(ON_PACK.x, out.origin.y, ON_PACK.z))
+	return Transform3D(Basis(top.cross(barrel), top, barrel), Vector3(on_pack.x, out.origin.y, on_pack.z))
 
 
 func equipping() -> bool:
