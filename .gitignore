@@ -27,3 +27,8 @@ game/art/survivor/NorthRig.glb.import
 game/art/survivor/NorthRig_*
 tools/north/__pycache__/
 tools/north/overhaul/__pycache__/
+# The scavenger: his mesh, rig and textures hold AGLS joint data, kept local. Only the code that makes him is here
+tools/scavenger/work/
+tools/scavenger/out/
+tools/scavenger/res/
+game/art/survivor/Scavenger*
