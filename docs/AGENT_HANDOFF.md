@@ -1085,7 +1085,7 @@ code drive it unchanged.
     **not** verified against AGLS's overlay AnimBP.
   - Aiming samples the generic `ALS_Props_Rifle_Aim_Sweep` by pitch, which
     is what AGLS's `UpdateAimingValues` computes the sweep time for.
-  - ALS spine rotation: a quarter of the aim yaw on each of four bones,
+  - ALS spine rotation (WRONG, fixed 2026-12-22, see "Arms follow the aim"): a quarter of the aim yaw on each of four bones,
     multiplied by `Enable_SpineRotation`.
   - **Hack, not AGLS:** `legs_weight` turns the overlay's legs and pelvis off
     while moving. Over the motion-matching loops they doubled the ready
@@ -1974,3 +1974,21 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - Body and feet: nothing new seen in the rolls or getting up.
 - **Lying down from standing:** the muzzle goes 21 cm into the ground for about 0.2 s. MM_Crawling_Transition_Stand_Idle's BasePose_Crawl curve only rises at 0.53..0.8 s, when he is almost flat, so the standing rifle pose is still on. Our layer follows the curve as authored. A ground limit for the muzzle would be ours, not AGLS's: ask the owner first.
 - Measure the muzzle node, not the rifle's bounding box: the box's corners read 10-20 cm too low.
+
+### Arms follow the aim (2026-12-22, found by the owner: "Shouldn't the arms in a sense follow the head?")
+
+- **Fault:** turning while aiming, head and chest followed the aim, the rifle and right hand stayed on the hips' heading (up to 117 deg off).
+- **AGLS** (docs/agls_graphs/ALS_AimingAndOffset.txt): state "Def" turns spine_01, spine_02 and spine_03 by SpineRotationC each. AGLS_PlayerAnimBP calls `UpdateAimingValues(10, NumOfSpineBones 3, ...)`, so each is a third of the aim yaw and everything on the chest gets all of it. SpineRotationC is rate-limited (RInterpTo_Constant). The hand IK targets are virtual bones on the hands and turn with them.
+- **Port was wrong twice:** a quarter on four bones with the neck as the fourth, and the aiming hand target oriented by the skeleton's root (`_want`, component space) without the spine rotation.
+- **Fix:** `AglsRifleLayer.SPINE_ROT`, `_spine_c`, `spine_yaw`. Audit `spinerot=old`. The gun is now within 9 deg of the aim (shooter_test). The pelvis chain in that graph is for the "interrogate" pose only.
+- **The scripted fight** (shooter_demo) lost after this. His shooting is right: whenever the crosshair is on a raider the bullet hits. The bot fired with the crosshair 0.5..1 m beside its target and the hip-locked muzzle hid it. It now fires with the crosshair on the target and picks targets the gun can reach. `seed=N`, `bot=old`. Seeds 3, 4 and 4242 clear the camp at full health; 2 and 5 were not run to the end.
+- Skeleton poses can only be read inside `skeleton_updated`: read outside, head, chest and hand all showed the same number.
+
+### Obstacles in mid-air (2026-12-22)
+
+- ALS_Base_CharacterBP's tick, in the air with movement input: `ChooseAndRunInAirTraversalActionMode` -> `AglsClimbing.try_traversal_in_air`. Floor within 4 cm: the ground check. Else CheckAndStartMantle(InAirTraceSettings): a top 0.75..1.9 m over his feet, 1 m reach.
+- Clip by vertical speed (`FALL_MANTLES`): MAM_Neutral_Mantle_2m above -1.5 m/s, MM_MantleFromFall_01 to -4, MM_MantleFromHighFall_01 below.
+- Space in the air: CheckAndStartTraversalAction(InAirTraceSettings), in `_jump`.
+- So a ledge he falls past with a direction held is now mantled from 0.75 m, before the hang could catch it. As AGLS.
+- Audit `airtraversal=off`. Film: jumpback_reel `-- air` (its third drop misses the block).
+- Not signed off by the owner.

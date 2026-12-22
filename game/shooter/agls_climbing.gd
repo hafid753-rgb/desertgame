@@ -1106,6 +1106,68 @@ func _climb_up() -> bool:
 	return _mantle_start(m)
 
 
+## ALS_MantleAssetChooser's FallingCatch rows: [montage, vertical speed min,
+## max (cm/s), start time range, play rate range] (MantleAssetData; RightHand,
+## the rifle's, is the same montage as Default in all three).
+const FALL_MANTLES := [
+	["MAM_Neutral_Mantle_2m", -150.0, 9999.0, Vector2(0.1, 0.45), Vector2(1.2, 1.35)],
+	["MM_MantleFromFall_01_Montage", -400.0, -150.0, Vector2(0.0, 0.3), Vector2(1.15, 1.2)],
+	["MM_MantleFromHighFall_01_Montage", -999.0, -400.0, Vector2(0.0, 0.8), Vector2(1.05, 1.15)],
+]
+
+
+## ALS_Base_CharacterBP's tick, MovementState InAir and movement input held:
+## ChooseAndRunInAirTraversalActionMode. With a walkable floor within 4 cm:
+## the grounded traversal check. Else CheckAndStartMantle(InAirTraceSettings):
+## CheckMantle (velocity offset x0.2), then MantleStart.
+func try_traversal_in_air(dir: Vector3, floor_near: bool) -> bool:
+	var trv: AglsTraversal = hero.get("traversal")
+	if trv == null or active() or dir.length() < 0.3 or Engine.get_physics_frames() < no_grab_until:
+		return false
+	if floor_near:
+		var r := trv.check(dir, true)
+		return r["valid"] and int(r.get("action", 0)) != 0 and start_traversal(r)
+	var a: Dictionary = AglsTraversal.SETTINGS[false]
+	var m := trv.check_mantle({"max": a["max"], "min": a["min"], "reach": a["reach"], "fwd_r": AglsTraversal.FORWARD_RADIUS,
+		"down_r": a["down_r"], "iters": a["iterations"]}, dir, true, 0.85, 0.9, 0.2)
+	if not m["valid"] or float(m["height"]) <= 0.02:
+		return false
+	var vz := hero.velocity.y * 100.0
+	for row in FALL_MANTLES:
+		if vz >= float(row[1]) and vz <= float(row[2]):
+			return _fall_mantle(m, row)
+	return false
+
+
+func _fall_mantle(m: Dictionary, row: Array) -> bool:
+	var montage := String(row[0])
+	var wd := warp_data(montage)
+	var clip := "agls_traversal/" + String(wd.get("sequence", ""))
+	if wd.is_empty() or model.anim.get_animation(clip) == null:
+		push_warning("AGLS mantle montage missing: " + montage)
+		return false
+	var into: Vector3 = m["into"]
+	var top: Vector3 = m["top"]
+	# (the two fall montages have no branch-in: MotionMatch leaves time 0)
+	var t0 := clampf(_match_start(montage) if not AglsMMData.get_data().montage(montage).is_empty() else 0.0, (row[3] as Vector2).x, (row[3] as Vector2).y)
+	var rate := clampf(1.0, (row[4] as Vector2).x, (row[4] as Vector2).y)
+	_set_interaction(top, into, AglsTrace.right_of(into), Vector3.UP)
+	_start(clip, Transform3D(AglsTrace.face(into), top), "", {}, rate, t0, montage)
+	if state != "ACTION":
+		return false
+	action["targets"] = {"FrontLedge": top}
+	action["traversal"] = AglsTraversal.MANTLE
+	action["mantle"] = {"montage": montage, "window": wd.get("blend_out_window", []),
+		"condition": int(wd.get("blend_out_condition", 0)), "time": float(wd.get("blend_out_time", 0.25)),
+		"auto": float((wd.get("blend_out", [0.25]) as Array)[0]), "collider": m["collider"]}
+	if m["collider"] is PhysicsBody3D:
+		hero.add_collision_exception_with(m["collider"])
+	model.set("clip_blend", float((wd.get("blend_in", [0.25]) as Array)[0]))
+	if OS.get_cmdline_user_args().has("climblog"):
+		print("CLIMBLOG air mantle %s height %.2f vz %.2f start %.3f rate %.2f" % [montage, float(m["height"]), hero.velocity.y, t0, rate])
+	return true
+
+
 ## BP_TraversalActionsComponent.MantleStart:
 ##   ALS_MantleAssetChooser (MantleType, Speed = velocity Z) -> MantleAssetData
 ##   -> the montage for the overlay; BPI_Set_InteractionTransform(MantleLedgeWS);

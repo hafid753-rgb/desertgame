@@ -39,6 +39,7 @@ func _ready() -> void:
 	_arena()
 	await _stance()
 	await _aimed_feet()
+	await _arms_follow_aim()
 	await _reversal_feet()
 	await _crawl()
 	await _roll()
@@ -194,6 +195,49 @@ var _ball_hi := -INF
 var _ball_lo := INF
 var _ball_n := 0
 var _ball_ok := 0
+## Aiming, the camera turned 120 deg in a second: the rifle turns with the
+## chest and the head (the owner, 2026-12-22: "shouldn't the arms follow the
+## head?"). It used to stay on the hips' heading, up to 114 deg off the aim.
+var _gun_off := 0.0
+var _head_off := 0.0
+var _head_ref := []
+func _arms_drawn() -> void:
+	var h: ShooterHero = s.hero
+	if h.model.inertia.last_dt <= 1e-6:
+		return
+	var aim: Vector3 = s.cam.flat_forward()
+	var gun: Vector3 = h.rifle.global_basis.z
+	_gun_off = maxf(_gun_off, absf(rad_to_deg(Vector2(gun.x, gun.z).angle_to(Vector2(aim.x, aim.z)))))
+	var sk: Skeleton3D = h.model.skel
+	var head: Basis = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Head"))).basis.orthonormalized()
+	var yaw := atan2(-aim.x, -aim.z)
+	if _head_ref.is_empty():
+		_head_ref = [head, yaw]
+	var turned := (head * (_head_ref[0] as Basis).inverse()).get_euler(EULER_ORDER_YXZ).y
+	_head_off = maxf(_head_off, absf(rad_to_deg(angle_difference(turned, yaw - float(_head_ref[1])))))
+
+
+func _arms_follow_aim() -> void:
+	var h: ShooterHero = s.hero
+	h.ctl["move"] = Vector2.ZERO
+	h.ctl["aim"] = true
+	await _frames(70)
+	_gun_off = 0.0
+	_head_off = 0.0
+	_head_ref = []
+	h.model.skel.skeleton_updated.connect(_arms_drawn)
+	for dir in [1.0, -1.0]:
+		for i in 60:
+			h.ctl["look"] = Vector2(2.1 * dir, 0) / 60.0
+			await get_tree().physics_frame
+		h.ctl["look"] = Vector2.ZERO
+		await _frames(50)
+	h.model.skel.skeleton_updated.disconnect(_arms_drawn)
+	h.ctl["aim"] = false
+	_check("turning while aiming, the rifle follows the aim with the head", _gun_off < 20.0 and _head_off < 20.0,
+		"gun up to %.0f deg off the aim, head %.0f" % [_gun_off, _head_off])
+
+
 func _aimed_feet() -> void:
 	var h: ShooterHero = s.hero
 	h.model.skel.skeleton_updated.connect(_read_balls)

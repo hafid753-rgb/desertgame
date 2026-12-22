@@ -76,7 +76,7 @@ func _to_center(top: Vector3, into: Vector3, col, reach: float) -> Vector3:
 
 
 ## CheckTraversalActionFast along `dir` (the move input).
-func check(dir: Vector3) -> Dictionary:
+func check(dir: Vector3, floor_near := false) -> Dictionary:
 	var out := {"valid": false}
 	var d := Vector3(dir.x, 0.0, dir.z)
 	if d.length() < 0.1:
@@ -84,7 +84,7 @@ func check(dir: Vector3) -> Dictionary:
 	d = d.normalized()
 	var base := body.global_position
 	var speed := Vector2(body.velocity.x, body.velocity.z).length()
-	var set: Dictionary = SETTINGS_OLD if _OLD_SETTINGS else SETTINGS[body.is_on_floor()]
+	var set: Dictionary = SETTINGS_OLD if _OLD_SETTINGS else SETTINGS[floor_near or body.is_on_floor()]
 	var max_h: float = set["max"]
 	var min_h: float = set["min"]
 	var down_r: float = set["down_r"]

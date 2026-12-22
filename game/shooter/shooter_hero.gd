@@ -287,6 +287,9 @@ func _physics_process(delta: float) -> void:
 				_try_uncrouch()   # ALS JumpAction: crouching, the jump stands him up
 			else:
 				_jump()
+		elif not is_on_floor() and not _NO_AIR_TRAVERSAL and climbing.try_traversal_in_air(_cam_basis_move(), test_move(global_transform, Vector3.DOWN * 0.04)):
+			state = "CLIMB"
+			_carry = true
 		elif not is_on_floor() and _air_t > 0.12 and climbing.try_grab_in_air(_cam_basis_move() if _cam_basis_move().length() > 0.3 else -global_basis.z):
 			state = "CLIMB"
 	match state:
@@ -485,9 +488,18 @@ func _stance_tick(delta: float) -> void:
 
 ## Space: an AGLS traversal action if the obstacle ahead fits one, else a
 ## ledge to jump up and hang from, else a plain jump.
+static var _NO_AIR_TRAVERSAL := OS.get_cmdline_user_args().has("airtraversal=off")  # audit
 static var _OLD_TRAVERSAL := OS.get_cmdline_user_args().has("traversal=old")  # audit
 func _jump() -> void:
 	if not is_on_floor():
+		# BaseJumpFunction, MovementState InAir:
+		# CheckAndStartTraversalAction(InAirTraceSettings)
+		var ad := _cam_basis_move()
+		if ad.length() >= 0.3 and not _NO_AIR_TRAVERSAL:
+			var ar := traversal.check(ad)
+			if ar["valid"] and int(ar.get("action", 0)) != 0 and climbing.start_traversal(ar):
+				state = "CLIMB"
+				_carry = true
 		return
 	var dir := _cam_basis_move()
 	if dir.length() < 0.3:

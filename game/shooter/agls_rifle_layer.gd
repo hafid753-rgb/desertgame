@@ -9,7 +9,7 @@ extends SkeletonModifier3D
 ## (reload, shot recoil) on top. Then ALS's spine rotation: the aim yaw / 4
 ## on each of Spine, Chest, UpperChest, Neck.
 ##   AimSweepTime = MapRangeClamped(AimingAngle.Pitch, -90, 90, 1, 0)
-##   SpineRotation.Yaw = AimingAngle.Yaw / 4
+##   SpineRotation.Yaw = AimingAngle.Yaw / 3
 ## (UHelpfulFunctionsBPLibrary::UpdateAimingValues, AGLS)
 ## HANDS (last): ALS hand IK. The clips carry the hand targets as the
 ## mannequin's ik_hand_r / ik_hand_l bones (the arm bones of the overlay
@@ -64,7 +64,15 @@ const CURVE_NAMES := ["Layering_Legs", "Layering_Pelvis", "Layering_Spine", "Lay
 	"Layering_Head_Add", "Layering_Arm_L", "Layering_Arm_L_Add", "Layering_Arm_L_LS", "Layering_Arm_R",
 	"Layering_Arm_R_Add", "Layering_Arm_R_LS", "Layering_Hand_L", "Layering_Hand_R", "Enable_HandIK_L",
 	"Enable_HandIK_R", "Enable_SpineRotation", "Retarget_Hand_L_BlendToSource", "Retarget_Hand_R_BlendToSource"]
-const SPINE_ROT := ["Spine", "Chest", "UpperChest", "Neck"]
+## ALS_AimingAndOffset, Spine Rotation, state Def: ModifyBone (additive,
+## component space) on spine_01..03 by SpineRotationC each. AGLS_PlayerAnimBP
+## calls UpdateAimingValues(10, NumOfSpineBones 3, ...): the chest, and all that
+## hangs from it, gets the whole aim yaw.
+const SPINE_ROT := ["Spine", "Chest", "UpperChest"]
+const SPINE_ROT_OLD := ["Spine", "Chest", "UpperChest", "Neck"]   # audit: a quarter each
+static var _OLD_SPINE := OS.get_cmdline_user_args().has("spinerot=old")
+var spine_yaw := 0.0        # what the spine rotation turned the chest by (rad)
+var _spine_c := 0.0         # SpineRotationC.Yaw (deg, one bone's)
 
 var phase := Phase.OVERLAY
 var model: BoyModel
@@ -639,7 +647,7 @@ func _parents_first(sk: Skeleton3D) -> void:
 ##   arms   overlay + Layering_Arm_X_Add x local additive,  by Layering_Arm_X,
 ##          kept in mesh space, or local space by Layering_Arm_X_LS
 ##   hands  the overlay's fingers by Layering_Hand_X
-## then ALS's spine rotation (aim yaw / 4 on four bones) by
+## then the spine rotation (aim yaw / 3 on spine_01..03) by
 ## Enable_SpineRotation.
 func _overlay(sk: Skeleton3D) -> void:
 	if _order.is_empty():
@@ -733,12 +741,24 @@ func _overlay(sk: Skeleton3D) -> void:
 					final_local[n] = (final_local[n] as Quaternion).slerp(orot[n], w)
 	for n in _ids:
 		sk.set_bone_pose_rotation(_ids[n], final_local[n])
-	# ALS spine rotation: yaw / 4 on four bones, around the actor's up
+	# the spine rotation, around the actor's up
 	var ang := aiming_angle()
-	var yaw := deg_to_rad(clampf(ang.x, -89.0, 89.0)) / 4.0 * float(cur["Enable_SpineRotation"])
-	if absf(yaw) > 1e-4:
+	if _OLD_SPINE:
+		var yaw := deg_to_rad(clampf(ang.x, -89.0, 89.0)) / 4.0 * float(cur["Enable_SpineRotation"])
+		if absf(yaw) > 1e-4:
+			for b in SPINE_ROT_OLD:
+				_rotate_global(sk, _ids[b], Vector3.UP, yaw)
+		return
+	# UpdateAimingValues: RInterpTo_Constant to AimingAngle.Yaw / 3, at 300
+	# deg/s a bone, down to 120 (aiming; else 20) from 30 to 80 deg behind
+	var want := ang.x / SPINE_ROT.size()
+	var behind := absf(want - _spine_c)
+	_spine_c = move_toward(_spine_c, want, remap(clampf(behind, 30.0, 80.0), 30.0, 80.0, 300.0, 120.0 if aiming > 0.5 else 20.0) * _dt)
+	var each := deg_to_rad(_spine_c) * float(cur["Enable_SpineRotation"])
+	spine_yaw = each * SPINE_ROT.size()
+	if absf(each) > 1e-4:
 		for b in SPINE_ROT:
-			_rotate_global(sk, _ids[b], Vector3.UP, yaw)
+			_rotate_global(sk, _ids[b], Vector3.UP, each)
 
 
 var _layer := {}
@@ -800,7 +820,11 @@ func _hands(sk: Skeleton3D) -> void:
 	var fwd := _fwd()
 	var side := fwd.cross(Vector3.UP)
 	var inv := sk.global_transform.affine_inverse()
+	# (the hand targets are virtual bones on the hands, VB RHS_ik_hand_gun: the
+	# spine rotation turns them with the chest; the component-space aim too)
 	var comp := _component(sk)
+	if source and not _OLD_SPINE:
+		comp.basis = Basis(Vector3.UP, source.spine_yaw) * comp.basis
 	var want_r := _want(uc, comp, tg, "r", k)
 	# AGLS retargets the hands onto the source mannequin's *layered* pose, so
 	# the locomotion's arm additive (Layering_Arm_R_Add) still moves the hand

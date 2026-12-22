@@ -80,6 +80,10 @@ func _ready() -> void:
 		await _traverse_reel()
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("air"):
+		await _air_reel()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("ground"):
 		await _ground_reel()
 		get_tree().quit()
@@ -387,3 +391,40 @@ func _ground_reel() -> void:
 			side_cam.look_at(side_cam.global_position + Vector3(3.6, -1.35, 1.2))
 			await get_tree().physics_frame
 	print("GROUND end ", Engine.get_frames_drawn())
+
+
+## user arg "air": AGLS's mid-air mantles onto a 3 m block, W held: a jump at
+## its edge, a fall, a high fall (dropped in at the clip's fall speed).
+func _air_reel() -> void:
+	_box(Vector3(0, 1.5, -12.0), Vector3(4, 3, 4), Color(0.55, 0.30, 0.18))
+	hero = ShooterHero.new()
+	hero.autopilot = true
+	add_child(hero)
+	cam = ShooterCamera.new()
+	cam.target = hero.model
+	add_child(cam)
+	hero.cam = cam
+	cam.exclude = [hero.get_rid()]
+	await _frames(10)
+	side_cam = Camera3D.new()
+	side_cam.fov = 40.0
+	add_child(side_cam)
+	side_cam.global_position = Vector3(-6.2, 3.4, -9.4)
+	side_cam.look_at(Vector3(0, 2.7, -9.9))
+	# [start height, vertical speed, distance from the face]
+	for r in [[1.1, 4.8, 1.3], [3.6, -1.6, 0.75], [5.4, 0.0, 0.7]]:
+		hero.ctl["move"] = Vector2.ZERO
+		hero.velocity = Vector3(0, r[1], -1.5 if float(r[1]) > 0.0 else -0.4)
+		hero.global_position = Vector3(0, r[0], -10.0 + r[2])
+		hero.rotation.y = 0.0
+		hero._face_yaw = 0.0
+		cam.yaw = 0.0
+		print("AIR drop %d" % Engine.get_frames_drawn())
+		await _until(func(): return hero.velocity.y < 4.0, 60)
+		hero.ctl["move"] = Vector2(0, 1)
+		await _until(func(): return hero.state == "CLIMB", 120)
+		print("AIR %s %d vz" % [hero.climbing.last, Engine.get_frames_drawn()])
+		await _until(func(): return hero.state == "MOVE", 300)
+		hero.ctl["move"] = Vector2.ZERO
+		await _frames(50)
+	print("AIR end %d" % Engine.get_frames_drawn())

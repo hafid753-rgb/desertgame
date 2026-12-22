@@ -23,6 +23,7 @@ var _burst_t := 0.0
 var _gap_t := 0.0
 var _covers_used := 0
 var _quit := false
+var _no_shot := 0.0     # s since he last fired: past 4, whoever he sees will do
 var _off := Vector3.ZERO      # a human's aim error, settling while he holds
 
 ## Cover stops: where to stand (dx, dz from the ksar centre) and the wall's side.
@@ -38,7 +39,12 @@ func _ready() -> void:
 	cam = main.cam
 	_quit = OS.get_cmdline_user_args().has("quit")
 	# the same fight every run (spread, aim error and bursts use randf)
-	seed(4242)
+	# (-- seed=N: another one)
+	var sd := 4242
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("seed="):
+			sd = int(a.trim_prefix("seed="))
+	seed(sd)
 
 
 func _go(p: String) -> void:
@@ -123,10 +129,12 @@ func _finish(how: String) -> void:
 		get_tree().quit()
 
 
-## In cover: pop up when a raider shows, burst, duck.
+## In cover: pop up when a raider shows, burst while the crosshair is on him,
+## duck.
 func _fight(delta: float) -> void:
 	var c := hero.ctl
 	_duck_t -= delta
+	_no_shot += delta
 	if _target == null or _target.dead or not _visible(_target):
 		_target = _pick_target()
 		_off = Vector3(randf_range(-1, 1), randf_range(-0.3, 1.0), randf_range(-1, 1)) * 1.0
@@ -143,13 +151,14 @@ func _fight(delta: float) -> void:
 		return
 	c["aim"] = true
 	_up_t += delta
-	var off := _off * exp(-0.65 * _up_t)
+	var off := _off * exp((-0.65 if OS.get_cmdline_user_args().has("bot=old") else -1.6) * _up_t)
 	var err := _look_at(_aim_spot(_target) + off, 9.0, delta)
 	if hero.aim_w > 0.85 and err < 0.03:
 		if _gap_t > 0.0:
 			_gap_t -= delta
-		else:
+		elif OS.get_cmdline_user_args().has("bot=old") or cam.aim_collider == _target:
 			c["fire"] = true
+			_no_shot = 0.0
 			_burst_t += delta
 			if _burst_t > randf_range(0.3, 0.5):
 				_burst_t = 0.0
@@ -164,15 +173,23 @@ func _aim_spot(r: Raider) -> Vector3:
 	var chest := r.global_position + Vector3.UP * (1.18 - r._crouch)
 	if _clear(chest):
 		return chest
-	return r.global_position + Vector3.UP * (r.head_height() + 0.08)
+	# (on the head, not over it: a crosshair ray that misses him sends the
+	# shot parallel to it, past him by the muzzle's offset from the camera)
+	return r.global_position + Vector3.UP * (r.head_height() - 0.02)
 
 
+## In his eyes' line and in the gun's: aimed at `p` the muzzle is about 1 m
+## out along the aim, 1.24 m up, beside the eyes when he aims across himself.
 func _clear(p: Vector3) -> bool:
-	var space := hero.get_world_3d().direct_space_state
-	var eye := hero.global_position + Vector3.UP * 1.5
-	var q := PhysicsRayQueryParameters3D.create(eye, p)
+	var flat := Vector3(p.x - hero.global_position.x, 0, p.z - hero.global_position.z).normalized()
+	return _line(hero.global_position + Vector3.UP * 1.5, p) \
+			and (OS.get_cmdline_user_args().has("bot=old") or _no_shot > 4.0 or _line(hero.global_position + flat + Vector3.UP * 1.24, p))
+
+
+func _line(from: Vector3, p: Vector3) -> bool:
+	var q := PhysicsRayQueryParameters3D.create(from, p)
 	q.collision_mask = 1
-	return space.intersect_ray(q).is_empty()
+	return hero.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 
 
 func _visible(r: Raider) -> bool:

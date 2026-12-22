@@ -1,0 +1,756 @@
+## AnimGraphNode_ApplyMeshSpaceAdditive_2 AnimGraphNode_ApplyMeshSpaceAdditive 
+   in  Base                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_0.Pose
+   in  Additive               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_Inertialization_0.Pose
+   in  Alpha                  =1.000000 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_6.A
+## AnimGraphNode_BlendListByBool_0 AnimGraphNode_BlendListByBool 
+   in  BlendPose_0            =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_BlendSpaceEvaluator_0.Pose
+   in  BlendPose_1            =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_BlendSpacePlayer_2.Pose
+   in  BlendTime_0            =0.400000 
+   in  BlendTime_1            =0.400000 
+   in  bActiveValue           =False 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_0.B
+## AnimGraphNode_BlendSpaceEvaluator_0 AnimGraphNode_BlendSpaceEvaluator 
+   in  X                      =0.000000 
+   in  Y                      =0.000000 
+   in  NormalizedTime         =0.500000 
+   out Pose                   -> AnimGraphNode_BlendListByBool_0.BlendPose_0
+## AnimGraphNode_BlendSpacePlayer_2 AnimGraphNode_BlendSpacePlayer 
+   in  X                      =0.000000 
+   in  Y                      =0.000000 
+   out Pose                   -> AnimGraphNode_BlendListByBool_0.BlendPose_1
+## AnimGraphNode_ComponentToLocalSpace_0 AnimGraphNode_ComponentToLocalSpace 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_10.Pose
+   out Pose                   -> AnimGraphNode_TwoWayBlend_0.B
+## AnimGraphNode_ComponentToLocalSpace_2 AnimGraphNode_ComponentToLocalSpace 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_8.Pose
+   out Pose                   -> AnimGraphNode_TwoWayBlend_0.A
+## AnimGraphNode_ComponentToLocalSpace_4 AnimGraphNode_ComponentToLocalSpace 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_0.Pose
+   out Pose                   -> AnimGraphNode_TwoWayBlend_1.B
+## AnimGraphNode_ComponentToLocalSpace_2 AnimGraphNode_ComponentToLocalSpace 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_8.Pose
+   out Pose                   -> AnimGraphNode_StateResult_0.Result
+## AnimGraphNode_IdentityPose_0 AnimGraphNode_IdentityPose 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_0.A
+## AnimGraphNode_Inertialization_0 AnimGraphNode_Inertialization 
+   in  Source                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_0.Pose
+   out Pose                   -> AnimGraphNode_ApplyMeshSpaceAdditive_2.Additive
+## AnimGraphNode_LinkedInputPose_0 AnimGraphNode_LinkedInputPose 
+   out Pose                   -> AnimGraphNode_SaveCachedPose_0.Pose
+## AnimGraphNode_LinkedInputPose_0 AnimGraphNode_LinkedInputPose 
+   out Pose                   
+   out LeftHandEffector       
+   out RightHandEffector      
+   out CMC_Data               
+## AnimGraphNode_LinkedInputPose_0 AnimGraphNode_LinkedInputPose 
+   out Pose                   
+## AnimGraphNode_LinkedInputPose_0 AnimGraphNode_LinkedInputPose 
+   out Pose                   
+## AnimGraphNode_LinkedInputPose_0 AnimGraphNode_LinkedInputPose 
+   out Pose                   
+## AnimGraphNode_LinkedInputPose_0 AnimGraphNode_LinkedInputPose 
+   out Pose                   
+## AnimGraphNode_LocalToComponentSpace_0 AnimGraphNode_LocalToComponentSpace 
+   in  LocalPose              =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_3.Pose
+   out ComponentPose          -> AnimGraphNode_ModifyBone_2.ComponentPose
+## AnimGraphNode_LocalToComponentSpace_1 AnimGraphNode_LocalToComponentSpace 
+   in  LocalPose              =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_4.Pose
+   out ComponentPose          -> AnimGraphNode_ModifyBone_11.ComponentPose
+## AnimGraphNode_LocalToComponentSpace_4 AnimGraphNode_LocalToComponentSpace 
+   in  LocalPose              =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_1.Pose
+   out ComponentPose          -> AnimGraphNode_ModifyBone_1.ComponentPose
+## AnimGraphNode_LocalToComponentSpace_4 AnimGraphNode_LocalToComponentSpace 
+   in  LocalPose              =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_1.Pose
+   out ComponentPose          -> AnimGraphNode_ModifyBone_5.ComponentPose
+## AnimGraphNode_ModifyBone_0 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_9.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 <- K2Node_CallFunction_0.ReturnValue
+   out Pose                   -> AnimGraphNode_ComponentToLocalSpace_4.ComponentPose
+## AnimGraphNode_ModifyBone_1 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LocalToComponentSpace_4.ComponentPose
+   in  Rotation               =0.000000,0.000000,0.000000 
+   out Pose                   -> AnimGraphNode_ModifyBone_7.ComponentPose
+## AnimGraphNode_ModifyBone_10 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_18.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 <- K2Node_CallFunction_1.ReturnValue
+   out Pose                   -> AnimGraphNode_ComponentToLocalSpace_0.ComponentPose
+## AnimGraphNode_ModifyBone_11 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LocalToComponentSpace_1.ComponentPose
+   in  Rotation               =0.000000,0.000000,0.000000 <- K2Node_CallFunction_2.ReturnValue
+   out Pose                   -> AnimGraphNode_ModifyBone_12.ComponentPose
+## AnimGraphNode_ModifyBone_12 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_11.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 <- K2Node_CallFunction_2.ReturnValue
+   out Pose                   -> AnimGraphNode_ModifyBone_17.ComponentPose
+## AnimGraphNode_ModifyBone_17 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_12.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 <- K2Node_CallFunction_2.ReturnValue
+   out Pose                   -> AnimGraphNode_ModifyBone_18.ComponentPose
+## AnimGraphNode_ModifyBone_18 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_17.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 <- K2Node_CallFunction_2.ReturnValue
+   out Pose                   -> AnimGraphNode_ModifyBone_10.ComponentPose
+## AnimGraphNode_ModifyBone_19 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_3.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 <- K2Node_CallFunction_5.ReturnValue
+   out Pose                   -> AnimGraphNode_ModifyBone_9.ComponentPose
+## AnimGraphNode_ModifyBone_2 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LocalToComponentSpace_0.ComponentPose
+   in  Rotation               =0.000000,0.000000,0.000000 <- K2Node_CallFunction_5.ReturnValue
+   out Pose                   -> AnimGraphNode_ModifyBone_3.ComponentPose
+## AnimGraphNode_ModifyBone_3 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_2.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 <- K2Node_CallFunction_5.ReturnValue
+   out Pose                   -> AnimGraphNode_ModifyBone_19.ComponentPose
+## AnimGraphNode_ModifyBone_7 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_1.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 
+   out Pose                   -> AnimGraphNode_ModifyBone_8.ComponentPose
+## AnimGraphNode_ModifyBone_8 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_7.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 
+   out Pose                   -> AnimGraphNode_ComponentToLocalSpace_2.ComponentPose
+## AnimGraphNode_ModifyBone_9 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_19.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 <- K2Node_CallFunction_3.ReturnValue
+   out Pose                   -> AnimGraphNode_ModifyBone_0.ComponentPose
+## AnimGraphNode_ModifyBone_5 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LocalToComponentSpace_4.ComponentPose
+   in  Rotation               =0.000000,0.000000,0.000000 
+   out Pose                   -> AnimGraphNode_ModifyBone_7.ComponentPose
+## AnimGraphNode_ModifyBone_7 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_5.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 
+   out Pose                   -> AnimGraphNode_ModifyBone_8.ComponentPose
+## AnimGraphNode_ModifyBone_8 AnimGraphNode_ModifyBone 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ModifyBone_7.Pose
+   in  Rotation               =0.000000,0.000000,0.000000 
+   out Pose                   -> AnimGraphNode_ComponentToLocalSpace_2.ComponentPose
+## AnimGraphNode_Root_0 AnimGraphNode_Root 
+   in  Result                 =(LinkID=-1,SourceLinkID=-1) 
+## AnimGraphNode_Root_0 AnimGraphNode_Root 
+   in  Result                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_6.Pose
+## AnimGraphNode_Root_0 AnimGraphNode_Root 
+   in  Result                 =(LinkID=-1,SourceLinkID=-1) 
+## AnimGraphNode_Root_0 AnimGraphNode_Root 
+   in  Result                 =(LinkID=-1,SourceLinkID=-1) 
+## AnimGraphNode_Root_0 AnimGraphNode_Root 
+   in  Result                 =(LinkID=-1,SourceLinkID=-1) 
+## AnimGraphNode_Root_0 AnimGraphNode_Root 
+   in  Result                 =(LinkID=-1,SourceLinkID=-1) 
+## AnimGraphNode_Root_0 AnimGraphNode_Root 
+   in  Result                 =(LinkID=-1,SourceLinkID=-1) 
+## AnimGraphNode_SaveCachedPose_0 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LinkedInputPose_0.Pose
+## AnimGraphNode_StateMachine_2 AnimGraphNode_StateMachine 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_6.B
+## AnimGraphNode_StateResult_0 AnimGraphNode_StateResult 
+   in  Result                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_1.Pose
+## AnimGraphNode_StateResult_0 AnimGraphNode_StateResult 
+   in  Result                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ComponentToLocalSpace_2.Pose
+## AnimGraphNode_TransitionResult_0 AnimGraphNode_TransitionResult 
+   in  bCanEnterTransition    =False <- K2Node_EnumEquality_0.ReturnValue
+## AnimGraphNode_TransitionResult_0 AnimGraphNode_TransitionResult 
+   in  bCanEnterTransition    =False <- K2Node_EnumInequality_0.ReturnValue
+## AnimGraphNode_TwoWayBlend_0 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ComponentToLocalSpace_2.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ComponentToLocalSpace_0.Pose
+   in  AlphaCurveName         =BasePose_Interrgate_N 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_1.A
+## AnimGraphNode_TwoWayBlend_1 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_0.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ComponentToLocalSpace_4.Pose
+   in  Alpha                  =0.000000 
+   out Pose                   -> AnimGraphNode_StateResult_0.Result
+## AnimGraphNode_TwoWayBlend_0 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_IdentityPose_0.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_BlendListByBool_0.Pose
+   in  Alpha                  =1.000000 
+   out Pose                   -> AnimGraphNode_Inertialization_0.Source
+## AnimGraphNode_TwoWayBlend_6 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ApplyMeshSpaceAdditive_2.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_StateMachine_2.Pose
+   in  Alpha                  =0.000000 
+   out Pose                   -> AnimGraphNode_Root_0.Result
+## AnimGraphNode_UseCachedPose_1 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LocalToComponentSpace_4.LocalPose
+## AnimGraphNode_UseCachedPose_3 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LocalToComponentSpace_0.LocalPose
+## AnimGraphNode_UseCachedPose_4 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LocalToComponentSpace_1.LocalPose
+## AnimGraphNode_UseCachedPose_1 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LocalToComponentSpace_4.LocalPose
+## AnimGraphNode_UseCachedPose_0 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_ApplyMeshSpaceAdditive_2.Base
+## K2Node_CallArrayFunction_0 K2Node_CallArrayFunction 
+   in  TargetArray            <- K2Node_VariableGet_0.OnlyHeadAimStates
+   in  ItemToFind             =NewEnumerator0 <- K2Node_PropertyAccess_0.Value
+   out ReturnValue            =0 -> K2Node_PromotableOperator_0.A
+## K2Node_CallFunction_0 K2Node_CallFunction 
+   in  CurveName              =Mask_AimOffset 
+   in  DefaultValue           =0.0 
+   out OutValue               =0.0 -> K2Node_CallFunction_1.Alpha
+   out ReturnValue            =false 
+## K2Node_CallFunction_1 K2Node_CallFunction 
+   in  A                      =1.000000 
+   in  B                      =0.0 
+   in  Alpha                  =0.0 <- K2Node_CallFunction_0.OutValue
+   out ReturnValue            =0.0 -> K2Node_CallFunction_4.Value
+## K2Node_CallFunction_2 K2Node_CallFunction 
+   in  A                      =0.0 <- K2Node_PropertyAccess_2.Value
+   out ReturnValue            =0.0 -> K2Node_PromotableOperator_0.A
+## K2Node_CallFunction_3 K2Node_CallFunction 
+   in  A                      =0.0 <- K2Node_PropertyAccess_4.Value
+   out ReturnValue            =0.0 -> K2Node_CallFunction_5.Value
+## K2Node_CallFunction_4 K2Node_CallFunction 
+   in  Value                  =0.0 <- K2Node_CallFunction_1.ReturnValue
+   in  Min                    =0.0 
+   in  Max                    =1.0 
+   out ReturnValue            =0.0 -> K2Node_PromotableOperator_2.A
+## K2Node_CallFunction_5 K2Node_CallFunction 
+   in  Value                  =0.0 <- K2Node_CallFunction_3.ReturnValue
+   in  InRangeA               =0.0 
+   in  InRangeB               =150.000000 
+   in  OutRangeA              =1.000000 
+   in  OutRangeB              =0.800000 
+   out ReturnValue            =0.0 -> K2Node_Select_0.Option 1
+## K2Node_CallFunction_0 K2Node_CallFunction 
+   in  CurveName              =BasePose_CLF 
+   in  DefaultValue           =0.0 
+   out OutValue               =0.0 -> K2Node_FunctionResult_0.ReturnValue
+   out ReturnValue            =false 
+## K2Node_CallFunction_0 K2Node_CallFunction 
+   in  CurveName              =BasePose_N 
+   in  DefaultValue           =0.0 
+   out OutValue               =0.0 -> K2Node_FunctionResult_0.ReturnValue
+   out ReturnValue            =false 
+## K2Node_CallFunction_0 K2Node_CallFunction 
+   in  self                   
+   in  CurveName              =Enable_SpineRotation 
+   out ReturnValue            =0.0 -> K2Node_PromotableOperator_0.A, K2Node_CallFunction_2.B
+## K2Node_CallFunction_1 K2Node_CallFunction 
+   in  self                   
+   in  CurveName              =hiporientation_bias 
+   out ReturnValue            =0.0 -> K2Node_PromotableOperator_2.A
+## K2Node_CallFunction_2 K2Node_CallFunction 
+   in  A                      =0.0 
+   in  B                      =0.0 <- K2Node_CallFunction_0.ReturnValue
+   in  bPickA                 =false <- K2Node_CommutativeAssociativeBinaryOperator_0.ReturnValue
+   out ReturnValue            =0.0 -> K2Node_FunctionResult_0.ReturnValue
+## K2Node_CallFunction_4 K2Node_CallFunction 
+   in  self                   
+   in  CurveName              =SniperWeight 
+   out ReturnValue            =0.0 -> K2Node_PromotableOperator_1.A
+## K2Node_CallFunction_0 K2Node_CallFunction 
+   in  CurveName              =BasePose_Ladder 
+   in  DefaultValue           =0.0 
+   out OutValue               =0.0 -> K2Node_PromotableOperator_0.B
+   out ReturnValue            =false 
+## K2Node_CallFunction_1 K2Node_CallFunction 
+   in  CurveName              =BasePose_CMC_Climbing 
+   in  DefaultValue           =0.0 
+   out OutValue               =0.0 -> K2Node_PromotableOperator_0.A
+   out ReturnValue            =false 
+## K2Node_CallFunction_2 K2Node_CallFunction 
+   in  Value                  =0.0 <- K2Node_PromotableOperator_0.ReturnValue
+   in  Min                    =0.0 
+   in  Max                    =1.0 
+   out ReturnValue            =0.0 -> K2Node_FunctionResult_0.ReturnValue
+## K2Node_CallFunction_0 K2Node_CallFunction 
+   in  A                      =0, 0, 0 <- K2Node_PropertyAccess_3.Value
+   in  B                      =2.000000 
+   out ReturnValue            =0, 0, 0 -> AnimGraphNode_ModifyBone_0.Rotation
+## K2Node_CallFunction_1 K2Node_CallFunction 
+   in  A                      =0, 0, 0 <- K2Node_PromotableOperator_0.ReturnValue
+   in  B                      =3.800000 
+   out ReturnValue            =0, 0, 0 -> AnimGraphNode_ModifyBone_10.Rotation
+## K2Node_CallFunction_2 K2Node_CallFunction 
+   in  A                      =0, 0, 0 <- K2Node_PromotableOperator_0.ReturnValue
+   in  B                      =0.180000 
+   out ReturnValue            =0, 0, 0 -> AnimGraphNode_ModifyBone_18.Rotation, AnimGraphNode_ModifyBone_17.Rotation, AnimGraphNode_ModifyBone_12.Rotation, AnimGraphNode_ModifyBone_11.Rotation
+## K2Node_CallFunction_3 K2Node_CallFunction 
+   in  A                      =0, 0, 0 <- K2Node_PropertyAccess_3.Value
+   in  B                      =2.000000 
+   out ReturnValue            =0, 0, 0 -> AnimGraphNode_ModifyBone_9.Rotation
+## K2Node_CallFunction_5 K2Node_CallFunction 
+   in  A                      =0, 0, 0 <- K2Node_PropertyAccess_3.Value
+   in  B                      =0.450000 
+   out ReturnValue            =0, 0, 0 -> AnimGraphNode_ModifyBone_19.Rotation, AnimGraphNode_ModifyBone_3.Rotation, AnimGraphNode_ModifyBone_2.Rotation
+## K2Node_CallFunction_0 K2Node_CallFunction 
+   in  Value                  =0.0 <- K2Node_CallFunction_1.ReturnValue
+   in  InRangeA               =0.0 
+   in  InRangeB               =180.000000 
+   in  OutRangeA              =0.500000 
+   in  OutRangeB              =1.000000 
+   out ReturnValue            =0.0 -> K2Node_Select_0.Option 1
+## K2Node_CallFunction_1 K2Node_CallFunction 
+   in  A                      =0.0 <- K2Node_PropertyAccess_0.Value
+   out ReturnValue            =0.0 -> K2Node_CallFunction_0.Value
+## K2Node_CallFunction_2 K2Node_CallFunction 
+   in  Value                  =0.0 <- K2Node_CallFunction_3.ReturnValue
+   in  InRangeA               =0.0 
+   in  InRangeB               =180.000000 
+   in  OutRangeA              =0.500000 
+   in  OutRangeB              =0.0 
+   out ReturnValue            =0.0 -> K2Node_Select_0.Option 0
+## K2Node_CallFunction_3 K2Node_CallFunction 
+   in  A                      =0.0 <- K2Node_PropertyAccess_0.Value
+   out ReturnValue            =0.0 -> K2Node_CallFunction_2.Value
+## K2Node_CallFunction_4 K2Node_CallFunction 
+   out ReturnValue            =0.0 -> K2Node_PromotableOperator_2.B
+## K2Node_CallFunction_5 K2Node_CallFunction 
+   in  Current                =0.0 <- K2Node_VariableGet_1.SmoothedAimOffsetTime
+   in  Target                 =0.0 <- K2Node_Select_0.ReturnValue
+   in  DeltaTime              =0.0 <- K2Node_CallFunction_8.ReturnValue
+   in  InterpSpeed            =0.0 <- K2Node_CallFunction_9.ReturnValue
+   out ReturnValue            =0.0 -> K2Node_VariableSet_0.SmoothedAimOffsetTime
+## K2Node_CallFunction_7 K2Node_CallFunction 
+   in  A                      =0.0 <- K2Node_PromotableOperator_2.ReturnValue
+   out ReturnValue            =0.0 -> K2Node_CallFunction_9.Value
+## K2Node_CallFunction_8 K2Node_CallFunction 
+   out ReturnValue            =0.0 -> K2Node_CallFunction_5.DeltaTime
+## K2Node_CallFunction_9 K2Node_CallFunction 
+   in  Value                  =0.0 <- K2Node_CallFunction_7.ReturnValue
+   in  InRangeA               =5.000000 
+   in  InRangeB               =50.000000 
+   in  OutRangeA              =12.000000 
+   in  OutRangeB              =2.000000 
+   out ReturnValue            =0.0 -> K2Node_CallFunction_5.InterpSpeed
+## K2Node_CallFunction_1 K2Node_CallFunction 
+   out Succeeded              -> K2Node_VariableSet_0.execute
+   out Failed                 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   in  Node                   <- K2Node_FunctionEntry_0.Node
+   out ReturnValue            -> K2Node_VariableSet_0.BlendSpaceNode
+## K2Node_CallFunction_2 K2Node_CallFunction 
+   in  execute                <- K2Node_IfThenElse_1.then
+   out then                   -> K2Node_FunctionResult_0.execute
+   in  UpdateContext          <- K2Node_VariableGet_3.Context
+   in  BlendSpacePlayer       <- K2Node_VariableGet_2.BlendSpaceNode
+   in  BlendSpace             =ALS_N_Look 
+   in  BlendTime              =0.200000 
+   out ReturnValue            
+## K2Node_CallFunction_4 K2Node_CallFunction 
+   in  BlendSpacePlayer       <- K2Node_VariableGet_1.BlendSpaceNode
+   out ReturnValue            -> K2Node_PromotableOperator_1.A
+## K2Node_CallFunction_5 K2Node_CallFunction 
+   in  execute                <- K2Node_IfThenElse_2.then
+   out then                   -> K2Node_FunctionResult_1.execute
+   in  UpdateContext          <- K2Node_VariableGet_6.Context
+   in  BlendSpacePlayer       <- K2Node_VariableGet_4.BlendSpaceNode
+   in  BlendSpace             =MM_Look_OnlyHead 
+   in  BlendTime              =0.200000 
+   out ReturnValue            
+## K2Node_CallFunction_6 K2Node_CallFunction 
+   in  BlendSpacePlayer       <- K2Node_VariableGet_5.BlendSpaceNode
+   out ReturnValue            -> K2Node_PromotableOperator_2.A
+## K2Node_CallFunction_0 K2Node_CallFunction 
+   in  A                      =false <- K2Node_CommutativeAssociativeBinaryOperator_0.ReturnValue
+   out ReturnValue            =false -> K2Node_FunctionResult_1.ReturnValue
+## K2Node_CommutativeAssociativeBinaryOperator_0 K2Node_CommutativeAssociativeBinaryOperator 
+   in  A                      =false <- K2Node_EnumInequality_1.ReturnValue
+   in  B                      =false <- K2Node_EnumInequality_0.ReturnValue
+   out ReturnValue            =false -> K2Node_IfThenElse_0.Condition
+   in  C                      <- K2Node_EnumInequality_2.ReturnValue
+   in  D                      <- K2Node_EnumInequality_3.ReturnValue
+## K2Node_CommutativeAssociativeBinaryOperator_0 K2Node_CommutativeAssociativeBinaryOperator 
+   in  A                      =false <- K2Node_PromotableOperator_2.ReturnValue
+   in  B                      =false <- K2Node_PromotableOperator_1.ReturnValue
+   out ReturnValue            =false -> K2Node_CallFunction_2.bPickA
+## K2Node_CommutativeAssociativeBinaryOperator_0 K2Node_CommutativeAssociativeBinaryOperator 
+   in  A                      =false <- K2Node_EnumInequality_1.ReturnValue
+   in  B                      =false <- K2Node_EnumEquality_2.ReturnValue
+   out ReturnValue            =false -> K2Node_CallFunction_0.A
+   in  C                      <- K2Node_EnumInequality_0.ReturnValue
+   in  D                      <- K2Node_EnumEquality_4.ReturnValue
+   in  E                      <- K2Node_EnumEquality_1.ReturnValue
+## K2Node_DynamicCast_1 K2Node_DynamicCast 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   out then                   -> K2Node_FunctionResult_1.execute
+   out CastFailed             -> K2Node_FunctionResult_0.execute
+   in  Object                 <- K2Node_PropertyAccess_1.Value
+   out AsIWALS Anim Instance Cpp -> K2Node_FunctionResult_1.ReturnValue
+## K2Node_DynamicCast_0 K2Node_DynamicCast 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   out then                   -> K2Node_FunctionResult_1.execute
+   out CastFailed             -> K2Node_FunctionResult_0.execute
+   in  Object                 <- K2Node_PropertyAccess_0.Value
+   out AsGAS Main Character Cpp -> K2Node_FunctionResult_1.ReturnValue
+## K2Node_EnumEquality_0 K2Node_EnumEquality 
+   out ReturnValue            -> AnimGraphNode_TransitionResult_0.bCanEnterTransition
+   in  A                      <- K2Node_PropertyAccess_0.Value
+   in  B                      =NewEnumerator1 
+## K2Node_EnumEquality_1 K2Node_EnumEquality 
+   out ReturnValue            -> K2Node_CommutativeAssociativeBinaryOperator_0.E
+   in  A                      <- K2Node_Message_0.Locomotion Mode
+   in  B                      =NewEnumerator0 
+## K2Node_EnumEquality_2 K2Node_EnumEquality 
+   out ReturnValue            -> K2Node_CommutativeAssociativeBinaryOperator_0.B
+   in  A                      <- K2Node_Message_0.MovementAction
+   in  B                      =NewEnumerator4 
+## K2Node_EnumEquality_4 K2Node_EnumEquality 
+   out ReturnValue            -> K2Node_CommutativeAssociativeBinaryOperator_0.D
+   in  A                      <- K2Node_Message_0.OverlayState
+   in  B                      =NewEnumerator0 
+## K2Node_EnumInequality_0 K2Node_EnumInequality 
+   out ReturnValue            -> K2Node_CommutativeAssociativeBinaryOperator_0.B
+   in  A                      <- K2Node_PropertyAccess_3.Value
+   in  B                      =NewEnumerator1 
+## K2Node_EnumInequality_1 K2Node_EnumInequality 
+   out ReturnValue            -> K2Node_CommutativeAssociativeBinaryOperator_0.A
+   in  A                      <- K2Node_PropertyAccess_3.Value
+   in  B                      =NewEnumerator12 
+## K2Node_EnumInequality_2 K2Node_EnumInequality 
+   out ReturnValue            -> K2Node_CommutativeAssociativeBinaryOperator_0.C
+   in  A                      <- K2Node_PropertyAccess_1.Value
+   in  B                      =NewEnumerator6 
+## K2Node_EnumInequality_3 K2Node_EnumInequality 
+   out ReturnValue            -> K2Node_CommutativeAssociativeBinaryOperator_0.D
+   in  A                      <- K2Node_PropertyAccess_0.Value
+   in  B                      =NewEnumerator0 
+## K2Node_EnumInequality_0 K2Node_EnumInequality 
+   out ReturnValue            -> AnimGraphNode_TransitionResult_0.bCanEnterTransition
+   in  A                      <- K2Node_PropertyAccess_0.Value
+   in  B                      =NewEnumerator1 
+## K2Node_EnumInequality_0 K2Node_EnumInequality 
+   out ReturnValue            -> K2Node_CommutativeAssociativeBinaryOperator_0.C
+   in  A                      <- K2Node_Message_0.ActualGait
+   in  B                      =NewEnumerator2 
+## K2Node_EnumInequality_1 K2Node_EnumInequality 
+   out ReturnValue            -> K2Node_CommutativeAssociativeBinaryOperator_0.A
+   in  A                      <- K2Node_Message_0.MovementState
+   in  B                      =NewEnumerator4 
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_IfThenElse_0.execute
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_FunctionResult_0.execute
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_FunctionResult_0.execute
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_Message_1.execute
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_DynamicCast_1.execute
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_DynamicCast_0.execute
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_Message_0.execute
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_Message_0.execute
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_IfThenElse_0.execute
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_FunctionResult_0.execute
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_MacroInstance_0.exec
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_CallFunction_1.execute
+   out Context                
+   out Node                   -> K2Node_CallFunction_1.Node
+## K2Node_FunctionEntry_0 K2Node_FunctionEntry 
+   out then                   -> K2Node_Message_0.execute
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_IfThenElse_0.else
+   in  ReturnValue            =0.0 
+## K2Node_FunctionResult_1 K2Node_FunctionResult 
+   in  execute                <- K2Node_IfThenElse_1.then
+   in  ReturnValue            =1.000000 <- K2Node_PromotableOperator_2.ReturnValue
+## K2Node_FunctionResult_2 K2Node_FunctionResult 
+   in  execute                <- K2Node_IfThenElse_1.else
+   in  ReturnValue            =0.0 
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   in  ReturnValue            =0.0 <- K2Node_CallFunction_0.OutValue
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   in  ReturnValue            =0.0 <- K2Node_CallFunction_0.OutValue
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_Message_1.then
+   in  ReturnValue            =NewEnumerator0 <- K2Node_Message_1.Locomotion Mode
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_DynamicCast_1.CastFailed
+   in  ReturnValue            
+## K2Node_FunctionResult_1 K2Node_FunctionResult 
+   in  execute                <- K2Node_DynamicCast_1.then
+   in  ReturnValue            <- K2Node_DynamicCast_1.AsIWALS Anim Instance Cpp
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_DynamicCast_0.CastFailed
+   in  ReturnValue            
+## K2Node_FunctionResult_1 K2Node_FunctionResult 
+   in  execute                <- K2Node_DynamicCast_0.then
+   in  ReturnValue            <- K2Node_DynamicCast_0.AsGAS Main Character Cpp
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_Message_0.then
+   in  ReturnValue            =NewEnumerator0 <- K2Node_Message_0.MovementState
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_Message_0.then
+   in  ReturnValue            =NewEnumerator0 <- K2Node_Message_0.RotationMode
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_IfThenElse_0.then
+   in  ReturnValue            =0.0 <- K2Node_CallFunction_2.ReturnValue
+## K2Node_FunctionResult_1 K2Node_FunctionResult 
+   in  execute                <- K2Node_IfThenElse_0.else
+   in  ReturnValue            =0.0 
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   in  ReturnValue            =0.0 <- K2Node_CallFunction_2.ReturnValue
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_MacroInstance_0.Is Not Valid
+   in  ReturnValue            =0.500000 
+## K2Node_FunctionResult_1 K2Node_FunctionResult 
+   in  execute                <- K2Node_VariableSet_0.then
+   in  ReturnValue            =0.0 <- K2Node_VariableSet_0.Output_Get
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_CallFunction_2.then
+## K2Node_FunctionResult_1 K2Node_FunctionResult 
+   in  execute                <- K2Node_CallFunction_5.then
+## K2Node_FunctionResult_0 K2Node_FunctionResult 
+   in  execute                <- K2Node_IfThenElse_0.then
+   in  ReturnValue            =true 
+## K2Node_FunctionResult_1 K2Node_FunctionResult 
+   in  execute                <- K2Node_IfThenElse_0.else
+   in  ReturnValue            =true <- K2Node_CallFunction_0.ReturnValue
+## K2Node_IfThenElse_0 K2Node_IfThenElse 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   in  Condition              =true <- K2Node_CommutativeAssociativeBinaryOperator_0.ReturnValue
+   out then                   -> K2Node_IfThenElse_1.execute
+   out else                   -> K2Node_FunctionResult_0.execute
+## K2Node_IfThenElse_1 K2Node_IfThenElse 
+   in  execute                <- K2Node_IfThenElse_0.then
+   in  Condition              =true <- K2Node_PromotableOperator_0.ReturnValue
+   out then                   -> K2Node_FunctionResult_1.execute
+   out else                   -> K2Node_FunctionResult_2.execute
+## K2Node_IfThenElse_0 K2Node_IfThenElse 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   in  Condition              =true <- K2Node_PromotableOperator_0.ReturnValue
+   out then                   -> K2Node_FunctionResult_0.execute
+   out else                   -> K2Node_FunctionResult_1.execute
+## K2Node_IfThenElse_0 K2Node_IfThenElse 
+   in  execute                <- K2Node_VariableSet_0.then
+   in  Condition              =true <- K2Node_PromotableOperator_0.ReturnValue
+   out then                   -> K2Node_Knot_1.InputPin
+   out else                   -> K2Node_Knot_0.InputPin
+## K2Node_IfThenElse_1 K2Node_IfThenElse 
+   in  execute                <- K2Node_Knot_0.OutputPin
+   in  Condition              =true <- K2Node_PromotableOperator_1.ReturnValue
+   out then                   -> K2Node_CallFunction_2.execute
+   out else                   
+## K2Node_IfThenElse_2 K2Node_IfThenElse 
+   in  execute                <- K2Node_Knot_1.OutputPin
+   in  Condition              =true <- K2Node_PromotableOperator_2.ReturnValue
+   out then                   -> K2Node_CallFunction_5.execute
+   out else                   
+## K2Node_IfThenElse_0 K2Node_IfThenElse 
+   in  execute                <- K2Node_Message_1.then
+   in  Condition              =true <- K2Node_Message_1.Use
+   out then                   -> K2Node_FunctionResult_0.execute
+   out else                   -> K2Node_FunctionResult_1.execute
+## K2Node_Knot_0 K2Node_Knot 
+   in  InputPin               <- K2Node_IfThenElse_0.else
+   out OutputPin              -> K2Node_IfThenElse_1.execute
+## K2Node_Knot_1 K2Node_Knot 
+   in  InputPin               <- K2Node_IfThenElse_0.then
+   out OutputPin              -> K2Node_IfThenElse_2.execute
+## K2Node_MacroInstance_0 K2Node_MacroInstance 
+   in  exec                   <- K2Node_FunctionEntry_0.then
+   in  InputObject            <- K2Node_PropertyAccess_1.Value
+   out Is Valid               -> K2Node_VariableSet_0.execute
+   out Is Not Valid           -> K2Node_FunctionResult_0.execute
+## K2Node_Message_1 K2Node_Message 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   out then                   -> K2Node_FunctionResult_0.execute
+   in  self                   <- K2Node_PropertyAccess_0.Value
+   out PawnMovementMode       =MOVE_None 
+   out MovementState          =NewEnumerator0 
+   out PrevMovementState      =NewEnumerator0 
+   out MovementAction         =NewEnumerator4 
+   out RotationMode           =NewEnumerator0 
+   out ActualGait             =NewEnumerator0 
+   out ActualStance           =NewEnumerator0 
+   out ViewMode               =NewEnumerator0 
+   out OverlayState           =NewEnumerator0 
+   out OverlayState 2         =NewEnumerator4 
+   out Locomotion Mode        =NewEnumerator0 -> K2Node_FunctionResult_0.ReturnValue
+## K2Node_Message_0 K2Node_Message 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   out then                   -> K2Node_FunctionResult_0.execute
+   in  self                   <- K2Node_PropertyAccess_0.Value
+   out PawnMovementMode       =MOVE_None 
+   out MovementState          =NewEnumerator0 -> K2Node_FunctionResult_0.ReturnValue
+   out PrevMovementState      =NewEnumerator0 
+   out MovementAction         =NewEnumerator4 
+   out RotationMode           =NewEnumerator0 
+   out ActualGait             =NewEnumerator0 
+   out ActualStance           =NewEnumerator0 
+   out ViewMode               =NewEnumerator0 
+   out OverlayState           =NewEnumerator0 
+   out OverlayState 2         =NewEnumerator4 
+   out Locomotion Mode        =NewEnumerator0 
+## K2Node_Message_0 K2Node_Message 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   out then                   -> K2Node_FunctionResult_0.execute
+   in  self                   <- K2Node_PropertyAccess_0.Value
+   out PawnMovementMode       =MOVE_None 
+   out MovementState          =NewEnumerator0 
+   out PrevMovementState      =NewEnumerator0 
+   out MovementAction         =NewEnumerator4 
+   out RotationMode           =NewEnumerator0 -> K2Node_FunctionResult_0.ReturnValue
+   out ActualGait             =NewEnumerator0 
+   out ActualStance           =NewEnumerator0 
+   out ViewMode               =NewEnumerator0 
+   out OverlayState           =NewEnumerator0 
+   out OverlayState 2         =NewEnumerator4 
+   out Locomotion Mode        =NewEnumerator0 
+## K2Node_Message_0 K2Node_Message 
+   in  execute                <- K2Node_FunctionEntry_0.then
+   out then                   -> K2Node_Message_1.execute
+   in  self                   <- K2Node_PropertyAccess_1.Value
+   out PawnMovementMode       =MOVE_None 
+   out MovementState          =NewEnumerator0 -> K2Node_EnumInequality_1.A
+   out PrevMovementState      =NewEnumerator0 
+   out MovementAction         =NewEnumerator4 -> K2Node_EnumEquality_2.A
+   out RotationMode           =NewEnumerator0 
+   out ActualGait             =NewEnumerator0 -> K2Node_EnumInequality_0.A
+   out ActualStance           =NewEnumerator0 
+   out ViewMode               =NewEnumerator0 
+   out OverlayState           =NewEnumerator0 -> K2Node_EnumEquality_4.A
+   out OverlayState 2         =NewEnumerator4 
+   out Locomotion Mode        =NewEnumerator0 -> K2Node_EnumEquality_1.A
+## K2Node_Message_1 K2Node_Message 
+   in  execute                <- K2Node_Message_0.then
+   out then                   -> K2Node_IfThenElse_0.execute
+   in  self                   <- K2Node_PropertyAccess_1.Value
+   out Use                    =false -> K2Node_IfThenElse_0.Condition
+   out HaveFlashlight         =false 
+## K2Node_PromotableOperator_0 K2Node_PromotableOperator 
+   in  A                      <- K2Node_CallFunction_2.ReturnValue
+   in  B                      =140.000000 
+   out ReturnValue            -> K2Node_IfThenElse_1.Condition
+## K2Node_PromotableOperator_1 K2Node_PromotableOperator 
+   in  A                      <- K2Node_PropertyAccess_5.Value
+   in  B                      =50.000000 
+   out ReturnValue            -> K2Node_Select_0.Index
+## K2Node_PromotableOperator_2 K2Node_PromotableOperator 
+   in  A                      <- K2Node_CallFunction_4.ReturnValue
+   in  B                      <- K2Node_Select_0.ReturnValue
+   out ReturnValue            -> K2Node_FunctionResult_1.ReturnValue
+## K2Node_PromotableOperator_0 K2Node_PromotableOperator 
+   in  A                      <- K2Node_CallFunction_0.ReturnValue
+   in  B                      =0.010000 
+   out ReturnValue            -> K2Node_IfThenElse_0.Condition
+## K2Node_PromotableOperator_1 K2Node_PromotableOperator 
+   in  A                      <- K2Node_CallFunction_4.ReturnValue
+   in  B                      =0.100000 
+   out ReturnValue            -> K2Node_CommutativeAssociativeBinaryOperator_0.B
+## K2Node_PromotableOperator_2 K2Node_PromotableOperator 
+   in  A                      <- K2Node_CallFunction_1.ReturnValue
+   in  B                      =-0.100000 
+   out ReturnValue            -> K2Node_CommutativeAssociativeBinaryOperator_0.A
+## K2Node_PromotableOperator_0 K2Node_PromotableOperator 
+   in  A                      <- K2Node_CallFunction_1.OutValue
+   in  B                      <- K2Node_CallFunction_0.OutValue
+   out ReturnValue            -> K2Node_CallFunction_2.Value
+## K2Node_PromotableOperator_0 K2Node_PromotableOperator 
+   in  A                      <- K2Node_PropertyAccess_2.Value
+   in  B                      =1.250000 
+   out ReturnValue            -> K2Node_CallFunction_2.A, K2Node_CallFunction_1.A
+## K2Node_PromotableOperator_0 K2Node_PromotableOperator 
+   in  A                      <- K2Node_PropertyAccess_0.Value
+   in  B                      
+   out ReturnValue            -> K2Node_Select_0.Index
+## K2Node_PromotableOperator_1 K2Node_PromotableOperator 
+   in  A                      <- K2Node_Select_0.ReturnValue
+   in  B                      <- K2Node_VariableGet_0.SmoothedAimOffsetTime
+   out ReturnValue            -> K2Node_PromotableOperator_2.A
+## K2Node_PromotableOperator_2 K2Node_PromotableOperator 
+   in  A                      <- K2Node_PromotableOperator_1.ReturnValue
+   in  B                      <- K2Node_CallFunction_4.ReturnValue
+   out ReturnValue            -> K2Node_CallFunction_7.A
+## K2Node_PromotableOperator_0 K2Node_PromotableOperator 
+   in  A                      <- K2Node_CallArrayFunction_0.ReturnValue
+   in  B                      =-1 
+   out ReturnValue            -> K2Node_IfThenElse_0.Condition
+## K2Node_PromotableOperator_1 K2Node_PromotableOperator 
+   in  A                      <- K2Node_CallFunction_4.ReturnValue
+   in  B                      =ALS_N_Look 
+   out ReturnValue            -> K2Node_IfThenElse_1.Condition
+## K2Node_PromotableOperator_2 K2Node_PromotableOperator 
+   in  A                      <- K2Node_CallFunction_6.ReturnValue
+   in  B                      =MM_Look_OnlyHead 
+   out ReturnValue            -> K2Node_IfThenElse_2.Condition
+## K2Node_PropertyAccess_0 K2Node_PropertyAccess 
+   out Value                  -> K2Node_EnumInequality_3.A
+## K2Node_PropertyAccess_1 K2Node_PropertyAccess 
+   out Value                  -> K2Node_EnumInequality_2.A
+## K2Node_PropertyAccess_2 K2Node_PropertyAccess 
+   out Value                  -> K2Node_CallFunction_2.A
+## K2Node_PropertyAccess_3 K2Node_PropertyAccess 
+   out Value                  -> K2Node_EnumInequality_1.A, K2Node_EnumInequality_0.A
+## K2Node_PropertyAccess_4 K2Node_PropertyAccess 
+   out Value                  -> K2Node_CallFunction_3.A
+## K2Node_PropertyAccess_5 K2Node_PropertyAccess 
+   out Value                  -> K2Node_PromotableOperator_1.A
+## K2Node_PropertyAccess_0 K2Node_PropertyAccess 
+   out Value                  -> K2Node_Message_1.self
+## K2Node_PropertyAccess_1 K2Node_PropertyAccess 
+   out Value                  -> K2Node_DynamicCast_1.Object
+## K2Node_PropertyAccess_0 K2Node_PropertyAccess 
+   out Value                  -> K2Node_DynamicCast_0.Object
+## K2Node_PropertyAccess_0 K2Node_PropertyAccess 
+   out Value                  -> K2Node_Message_0.self
+## K2Node_PropertyAccess_0 K2Node_PropertyAccess 
+   out Value                  -> K2Node_Message_0.self
+## K2Node_PropertyAccess_2 K2Node_PropertyAccess 
+   out Value                  -> K2Node_PromotableOperator_0.A
+## K2Node_PropertyAccess_3 K2Node_PropertyAccess 
+   out Value                  -> K2Node_CallFunction_0.A, K2Node_CallFunction_3.A, K2Node_CallFunction_5.A
+## K2Node_PropertyAccess_0 K2Node_PropertyAccess 
+   out Value                  -> K2Node_EnumEquality_0.A
+## K2Node_PropertyAccess_0 K2Node_PropertyAccess 
+   out Value                  -> K2Node_EnumInequality_0.A
+## K2Node_PropertyAccess_0 K2Node_PropertyAccess 
+   out Value                  -> K2Node_PromotableOperator_0.A, K2Node_CallFunction_3.A, K2Node_CallFunction_1.A
+## K2Node_PropertyAccess_1 K2Node_PropertyAccess 
+   out Value                  -> K2Node_MacroInstance_0.InputObject
+## K2Node_PropertyAccess_0 K2Node_PropertyAccess 
+   out Value                  -> K2Node_CallArrayFunction_0.ItemToFind
+## K2Node_PropertyAccess_1 K2Node_PropertyAccess 
+   out Value                  -> K2Node_Message_0.self, K2Node_Message_1.self
+## K2Node_Select_0 K2Node_Select 
+   in  Option 0               =1.000000 
+   in  Option 1               =0.0 <- K2Node_CallFunction_5.ReturnValue
+   in  Index                  =false <- K2Node_PromotableOperator_1.ReturnValue
+   out ReturnValue            -> K2Node_PromotableOperator_2.B
+## K2Node_Select_0 K2Node_Select 
+   in  Option 0               =0.0 <- K2Node_CallFunction_2.ReturnValue
+   in  Option 1               =0.0 <- K2Node_CallFunction_0.ReturnValue
+   in  Index                  =false <- K2Node_PromotableOperator_0.ReturnValue
+   out ReturnValue            -> K2Node_CallFunction_5.Target, K2Node_PromotableOperator_1.A
+## K2Node_VariableGet_0 K2Node_VariableGet 
+   out SmoothedAimOffsetTime  =0.0 -> K2Node_PromotableOperator_1.B
+## K2Node_VariableGet_1 K2Node_VariableGet 
+   out SmoothedAimOffsetTime  =0.0 -> K2Node_CallFunction_5.Current
+## K2Node_VariableGet_0 K2Node_VariableGet 
+   out OnlyHeadAimStates      =NewEnumerator0 -> K2Node_CallArrayFunction_0.TargetArray
+## K2Node_VariableGet_1 K2Node_VariableGet 
+   out BlendSpaceNode         -> K2Node_CallFunction_4.BlendSpacePlayer
+## K2Node_VariableGet_2 K2Node_VariableGet 
+   out BlendSpaceNode         -> K2Node_CallFunction_2.BlendSpacePlayer
+## K2Node_VariableGet_3 K2Node_VariableGet 
+   out Context                -> K2Node_CallFunction_2.UpdateContext
+## K2Node_VariableGet_4 K2Node_VariableGet 
+   out BlendSpaceNode         -> K2Node_CallFunction_5.BlendSpacePlayer
+## K2Node_VariableGet_5 K2Node_VariableGet 
+   out BlendSpaceNode         -> K2Node_CallFunction_6.BlendSpacePlayer
+## K2Node_VariableGet_6 K2Node_VariableGet 
+   out Context                -> K2Node_CallFunction_5.UpdateContext
+## K2Node_VariableSet_0 K2Node_VariableSet 
+   in  execute                <- K2Node_MacroInstance_0.Is Valid
+   out then                   -> K2Node_FunctionResult_1.execute
+   in  SmoothedAimOffsetTime  =0.0 <- K2Node_CallFunction_5.ReturnValue
+   out Output_Get             =0.0 -> K2Node_FunctionResult_1.ReturnValue
+## K2Node_VariableSet_0 K2Node_VariableSet 
+   in  execute                <- K2Node_CallFunction_1.Succeeded
+   out then                   -> K2Node_IfThenElse_0.execute
+   in  BlendSpaceNode         <- K2Node_CallFunction_1.ReturnValue
+   out Output_Get             

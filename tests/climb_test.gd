@@ -386,8 +386,46 @@ func _ready() -> void:
 		await get_tree().physics_frame
 		caught = caught or hero.state == "CLIMB"
 	_check("the same jump with no direction held falls past the ledge", not caught and hero.is_on_floor(), "state %s" % hero.state)
-	# straight down along the wall (no speed across): the traversal SafeLand rows
-	await _place(Vector3(0, 1.9, -9.66), 0.0)
+	# in the air with a direction held, a top 0.75..1.9 m over his feet is
+	# mantled (ChooseAndRunInAirTraversalActionMode), the clip by fall speed
+	for c in [[1.0, "MM_Neutral_Mantle_2m"], [-3.0, "MM_MantleFromFall_01"], [-6.0, "MM_MantleFromHighFall_01"]]:
+		await _place(Vector3(0, 1.95 if float(c[0]) < 0.0 else 1.3, -9.4), 0.0)
+		hero.velocity = Vector3(0, c[0], -0.5)
+		hero.ctl["move"] = Vector2(0, 1)
+		ok = await _until(func(): return hero.state == "CLIMB", 20)
+		var am: Dictionary = hero.climbing.action
+		var right := ok and hero.climbing.last.ends_with(c[1])
+		var we := -1.0
+		if right:
+			for w in am["warps"]:
+				we = float(w["end"])
+		var miss := 9.0
+		for i in 200:
+			await get_tree().physics_frame
+			if hero.state != "CLIMB":
+				break
+			if right and float(am["t"]) >= we and miss > 8.0:
+				miss = (hero.global_position + hero.global_basis * hero.climbing.bone_at(am["clip"], "attach", float(am["t"]))).distance_to(am["targets"]["FrontLedge"])
+		_check("in the air at %.0f m/s he mantles the ledge: %s" % [c[0], c[1]], right and miss < 0.03 and absf(hero.global_position.y - 3.0) < 0.12,
+			"%s, missed by %.1f cm, at %s" % [hero.climbing.last.get_file(), miss * 100.0, hero.global_position])
+		hero.ctl["move"] = Vector2.ZERO
+	# Space in the air: the traversal check, with a longer reach at speed than
+	# the mantle's (1.0 m + 0.75 against + 0.15)
+	await _place(Vector3(-12, 0, -8.6), 0.0)
+	hero.ctl["move"] = Vector2(0, 1)
+	hero.velocity = Vector3(0, 1.2, -3.5)
+	hero.global_position = Vector3(-12, 0.1, -8.5)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var aloft := not hero.is_on_floor() and hero.state == "MOVE"
+	await _press("jump")
+	_check("Space in the air at the thin wall: a hurdle", aloft and hero.state == "CLIMB" and hero.climbing.last.contains("Hurdle"), "%s %s %s" % [aloft, hero.global_position, hero.climbing.last])
+	await _until(func(): return hero.state == "MOVE", 200)
+	hero.ctl["move"] = Vector2.ZERO
+	await _until(func(): return hero.is_on_floor(), 90)
+	# straight down along the wall (no speed across), the top out of the
+	# mantle's reach: the traversal SafeLand rows
+	await _place(Vector3(0, 1.0, -9.698), 0.0)
 	hero.climbing.no_mm_grab_until = 0
 	hero.ctl["move"] = Vector2(0, 1)
 	ok = await _until(func(): return hero.state == "CLIMB", 60)
