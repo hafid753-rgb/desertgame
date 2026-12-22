@@ -49,7 +49,11 @@ static func lids(actor: Node3D) -> Array:
 
 
 static func _tex(n: String) -> Texture2D:
-	return load(DIR + n + ".png") as Texture2D
+	for e in [".png", ".jpg"]:                                       # the owner's zip holds the large sheets as jpg
+		if ResourceLoader.exists(DIR + n + e):
+			return load(DIR + n + e) as Texture2D
+	push_warning("The scavenger's texture %s is missing" % n)
+	return null
 
 
 static func _make(key: String) -> Material:

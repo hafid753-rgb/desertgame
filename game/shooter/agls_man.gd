@@ -99,21 +99,19 @@ var _blink_t := 0.0
 
 
 func build(_data: Dictionary = {}) -> void:
-	# North (game/art/survivor) when the owner's local model is present: the
-	# GLB carries his likeness and stays out of the public repo (.gitignore)
-	var survivor := bool(_data.get("survivor", false)) and ResourceLoader.exists(NORTH)
-	# (the .import beside it is in the repo, so exists() holds even where the
-	# GLB itself is missing: fall back to the original body when it won't load)
-	var ps: PackedScene = load(NORTH) as PackedScene if survivor else null
-	if bool(_data.get("survivor", false)) and ResourceLoader.exists(NORTH_RIG) and not OS.get_cmdline_user_args().has("north=old"):
-		ps = load(NORTH_RIG) as PackedScene
-		survivor = ps != null
-	if bool(_data.get("survivor", false)) and ResourceLoader.exists(SCAVENGER) and not OS.get_cmdline_user_args().has("man=north") \
-			and not OS.get_cmdline_user_args().has("north=old"):
-		var him := load(SCAVENGER) as PackedScene
-		if him:
-			ps = him
-			survivor = true
+	# The owner's local models carry AGLS's joints (and North his likeness) and
+	# stay out of the public repo (.gitignore): the first that is there is
+	# loaded, and nothing else. (North.glb's .import is in the repo, so exists()
+	# holds for it even where the GLB is missing: then load() gives null.)
+	var ps: PackedScene = null
+	var args := OS.get_cmdline_user_args()
+	if bool(_data.get("survivor", false)):
+		for p: String in [SCAVENGER, NORTH_RIG, NORTH]:
+			if (p == SCAVENGER and (args.has("man=north") or args.has("north=old"))) or (p == NORTH_RIG and args.has("north=old")):
+				continue
+			if ps == null and ResourceLoader.exists(p):
+				ps = load(p) as PackedScene
+	var survivor := ps != null
 	if ps == null:
 		survivor = false
 		ps = load(BODY) as PackedScene
