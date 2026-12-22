@@ -85,9 +85,13 @@ func setup(sk: Skeleton3D) -> void:
 			set_collision_count(i, legs.size())
 			for k in legs.size():
 				set_collision_path(i, k, get_path_to(legs[k]))
-	# towards the hem a panel gives in to its weight, so it falls over a bent knee
+	# towards the hem a panel gives in to its weight, so it falls over a bent knee;
+	# it swings away from the body and back, never round it (it would slip off a
+	# thigh and wrap itself round the leg)
 	for i in COAT.size() * 2:
 		set_individual_config(i, true)
+		var at := sk.get_bone_global_rest(sk.find_bone(all[i][0])).origin - hips.origin
+		var along := Vector3.UP.cross(Vector3(at.x, 0.0, at.z)).normalized()
 		for j in get_joint_count(i):
 			var h := clampf(float(j) / 2.0, 0.0, 1.0)
 			set_joint_radius(i, j, 0.012)
@@ -95,6 +99,9 @@ func setup(sk: Skeleton3D) -> void:
 			set_joint_drag(i, j, all[i][5])
 			set_joint_gravity(i, j, lerpf(all[i][6], 1.5, h))
 			set_joint_gravity_direction(i, j, Vector3.DOWN)
+			var b := get_joint_bone(i, j)
+			set_joint_rotation_axis(i, j, SkeletonModifier3D.ROTATION_AXIS_CUSTOM)
+			set_joint_rotation_axis_vector(i, j, (sk.get_bone_global_rest(b).basis.orthonormalized().inverse() * along).normalized())
 
 
 ## Once a physics frame, before the pose: where he is and the wind of his run.

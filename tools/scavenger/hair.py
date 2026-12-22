@@ -29,7 +29,7 @@ def cards(P, Nn, D, L, up, width, tile, rng, seg=4, sag=0.0, bend=1.6, stray=.2,
     T = nrm(np.gradient(Q, axis=1)); r_ = rng.normal(0, roll, n)[:, None, None]; side0 = nrm(np.cross(T, np.broadcast_to(Nn[:, None], T.shape))); up0 = np.cross(side0, T); W = side0 * np.cos(r_) + up0 * np.sin(r_); w = (width * rng.uniform(.8, 1.2, n))[:, None, None] * (1 - cone * t); a, b = Q - W * w / 2, Q + W * w / 2
     Vv = np.stack([a, b], 2).reshape(-1, 3); m = 2 * (seg + 1); base = np.array([[2 * s, 2 * s + 1, 2 * s + 3, 2 * s + 2] for s in range(seg)]); F = (base[None] + (np.arange(n) * m)[:, None, None]).reshape(-1, 4)
     k = rng.integers(0, 8, n); bx = np.array([TILE[tile, i] for i in range(8)], float)[k]; fl = rng.random(n) < .5; u0, u1 = np.where(fl, bx[:, 2] - .5, bx[:, 0] + .5), np.where(fl, bx[:, 0] + .5, bx[:, 2] - .5); tt = np.linspace(0, 1, seg + 1); v = 1 - (bx[:, 3:4] - .5 - tt[None] * (bx[:, 3:4] - bx[:, 1:2] - 1)) / N_; uv = np.stack([np.stack([np.repeat(u0[:, None], seg + 1, 1), np.repeat(u1[:, None], seg + 1, 1)], 2) / N_, np.repeat(v[:, :, None], 2, 2)], -1).reshape(-1, 2)
-    c = np.array(tone) * rng.uniform(1 - vary, 1 + vary, n)[:, None]; g = rng.random(n) < grey; c[g] = np.array([.23, .215, .20]) * rng.uniform(.6, 1.1, g.sum())[:, None]; Nq = nrm(np.repeat(Nn[:, None], seg + 1, 1) + T * .35 * t); return dict(V=Vv, F=F, uv=uv, C=np.repeat(c, m, 0), N=np.repeat(Nq.reshape(-1, 3), 2, 0))
+    c = np.array(tone) * rng.uniform(1 - vary, 1 + vary, n)[:, None]; g = rng.random(n) < grey; c[g] = np.array([.105, .096, .088]) * rng.uniform(.6, 1.1, g.sum())[:, None]; Nq = nrm(np.repeat(Nn[:, None], seg + 1, 1) + T * .35 * t); return dict(V=Vv, F=F, uv=uv, C=np.repeat(c, m, 0), N=np.repeat(Nq.reshape(-1, 3), 2, 0))
 
 
 # ------------------------------------------------------------------ the goggles' strap and cups press the hair down
@@ -43,7 +43,7 @@ H = {}; M = np.asarray(Image.open(REOM + 'textures/Head_ScalpBeardShadowMask.png
 bx, by, bw = [34, 58, 90, 118, 142, 158], [231, 221, 212, 209, 217, 229], [6, 11, 11, 9, 6, 2.0]
 def brow(x, y): q = abs(np.asarray(x) - 350); c = np.interp(q, bx, by); w = np.interp(q, bx, bw, 0, 0); m = ss(w - abs(y - c), -1.0, 4.0) * (q > 30) * (q < 158); return m * (1 - .96 * np.exp(-((np.asarray(x) - 234 + (y - 214) * .08) / 3.4) ** 2))
 P, N, U, X, Y = grow(S, brow, 62, rng); q = abs(U[:, 0] - 350); sx = np.sign(U[:, 0] - 350); a = np.radians(np.interp(q, [34, 60, 100, 140, 160], [72, 42, 14, -22, -38]) + (U[:, 1] - np.interp(q, bx, by)) * 1.76); D = X * (sx * np.cos(a))[:, None] + Y * np.sin(a)[:, None]
-H['brows'] = cards(P, N, D, np.interp(q, [34, 80, 158], [.0068, .0100, .0078]) * rng.uniform(.75, 1.1, len(P)), .14, .0017, 'brow', rng, 2, stray=.14, tone=(.045, .032, .025), vary=.25, roll=.25, sink=.0004, lift=.0002)
+H['brows'] = cards(P, N, D, np.interp(q, [34, 80, 158], [.0068, .0100, .0078]) * rng.uniform(.75, 1.1, len(P)), .14, .0017, 'brow', rng, 2, stray=.14, tone=(.030, .021, .017), vary=.25, roll=.25, sink=.0004, lift=.0002)
 H['lashes'] = Gm.groom.__globals__ and None
 L = []
 from scipy.interpolate import CubicSpline
@@ -57,8 +57,8 @@ def join(ps):
 H['lashes'] = join(L)
 # beard: short, boxed
 be = G(M[..., 2], 4.0); yy, xx = np.mgrid[0:700, 0:700]; qx = abs(xx - 350.); be = be * ss(yy, 300 + np.interp(qx, [60, 110, 190], [118, 92, 0]), 330 + np.interp(qx, [60, 110, 190], [128, 98, 0])); mo = np.exp(-((yy - (408 + (qx / 80) ** 2 * 20)) / 12.) ** 2) * (qx < 88) * ss(qx, 3, 9); soul = np.exp(-((xx - 350) / 9.) ** 2) * ss(yy, 478, 486); be = np.maximum(np.maximum(G(be * (yy > 470) + be * (qx > 88) * (yy <= 470), 3), mo), soul * .9); be = np.clip(be, 0, 1) * (1 - ss(yy, 548, 566)); beard = at(be)
-P, N, U, X, Y = grow(S, beard, 19, rng); q = abs(U[:, 0] - 350); sx = np.sign(U[:, 0] - 350); y = U[:, 1]; mus = ss(y, 432, 418) * ss(q, 95, 80); chin = ss(q, 95, 30) * ss(y, 480, 505); D = -Y + X * (sx * (.95 * mus - .15 * (1 - mus) + .10))[:, None]; ed = beard(U[:, 0], y); L_ = ((.0062 + .0048 * ss(y, 430, 520) + .0050 * chin) * (1 - mus) + .0074 * mus) * (.45 + .55 * ed) * rng.uniform(.65, 1.15, len(P))
-H['beard'] = cards(P, N, D, L_, .46 - .20 * mus, .0024, 'beard', rng, 2, sag=.12, stray=.24, tone=(.040, .029, .023), vary=.35, roll=.45, curl=.0004, grey=.07); H['beard_mask'] = be
+P, N, U, X, Y = grow(S, beard, 24, rng); q = abs(U[:, 0] - 350); sx = np.sign(U[:, 0] - 350); y = U[:, 1]; mus = ss(y, 432, 418) * ss(q, 95, 80); chin = ss(q, 95, 30) * ss(y, 480, 505); D = -Y + X * (sx * (.95 * mus - .15 * (1 - mus) + .10))[:, None]; ed = beard(U[:, 0], y); L_ = ((.0062 + .0048 * ss(y, 430, 520) + .0050 * chin) * (1 - mus) + .0074 * mus) * (.45 + .55 * ed) * rng.uniform(.65, 1.15, len(P))
+H['beard'] = cards(P, N, D, L_, .40 - .16 * mus, .0021, 'beard', rng, 2, sag=.12, stray=.24, tone=(.034, .025, .020), vary=.35, roll=.45, curl=.0004, grey=.06); H['beard_mask'] = be
 # hair: a grown-out crop, loose on top, running into short sides
 sc_ = G(M[..., 1], 3.5); line_ = 92 - 26 * np.exp(-((qx - 122) / 30.) ** 2) + 14 * (qx / 130) ** 2; sc_ = sc_ * ss(line_ - yy + (qx > 150) * 999, -10, 14); hair = at(sc_); parts = []
 for kind, dens, seg in (('under', 9.5, 2), ('top', 7.2, 4)):

@@ -81,5 +81,5 @@ for st_ in ('coat', 'cloth', 'gear'):
         q['vm'], q['uf'], q['uv'] = vm0, f0, out / 4096; q['ppm'] = a2.texels_per_unit / 1000 * q['share']
     print('>> vertices without a place', lost)
     for q in L: q['vm'], q['uf'], q['uv'], q['vn'] = normals.split(q['lv'], q['vm'], q['uf'], q['uv'], .17 if q['name'] in ('coat', 'shirt', 'pants', 'scarf') else .62 if q['set'] == 'gear' else .45)
-np.save('work/low.npy', [{k: v for k, v in q.items() if k not in ('V', 'F', 'st', 'wid', 'loc', 'rim')} for q in P], allow_pickle=True); np.save('work/high.npy', dict(parts=[{k: q.get(k) for k in ('name', 'V', 'F', 'mat', 'set', 'st', 'wid', 'loc', 'rim', 'dim')} for q in P], decals=[dict(part=q['part'], V=np.asarray(q['V'], float), F=tris(q['F']), mat=q['mat'], st=q.get('st'), src=s) for q, s in dec]), allow_pickle=True)
+np.save('work/skinkeep.npy', G_['skin']); np.save('work/low.npy', [{k: v for k, v in q.items() if k not in ('V', 'F', 'st', 'wid', 'loc', 'rim')} for q in P], allow_pickle=True); np.save('work/high.npy', dict(parts=[{k: q.get(k) for k in ('name', 'V', 'F', 'mat', 'set', 'st', 'wid', 'loc', 'rim', 'dim')} for q in P], decals=[dict(part=q['part'], V=np.asarray(q['V'], float), F=tris(q['F']), mat=q['mat'], st=q.get('st'), src=s) for q, s in dec]), allow_pickle=True)
 log('DONE uvs')

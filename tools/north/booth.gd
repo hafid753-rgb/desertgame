@@ -2,7 +2,9 @@ extends Node3D
 ## North's photo booth: the character alone in the game's late light, from fixed
 ## views. godot --path . --rendering-method forward_plus res://tools/north/booth.tscn -- out=/tmp/n [glb=res://...] [views=0,1,2]
 const VIEWS := [[0.0, 0.95, 4.6, 25.0], [0.65, 0.95, 4.6, 25.0], [PI, 0.95, 4.6, 25.0], [PI * 0.5, 0.95, 4.6, 25.0],
-	[0.0, 1.66, 1.0, 25.0], [0.7, 1.66, 1.0, 25.0], [0.25, 1.3, 2.0, 25.0], [PI - 0.5, 1.3, 2.0, 25.0], [0.4, 0.45, 2.2, 25.0]]
+	[0.0, 1.66, 1.0, 25.0], [0.7, 1.66, 1.0, 25.0], [0.25, 1.3, 2.0, 25.0], [PI - 0.5, 1.3, 2.0, 25.0], [0.4, 0.45, 2.2, 25.0],
+	[0.25, 1.70, 0.62, 25.0], [0.35, 0.62, 0.9, 25.0], [-0.9, 0.86, 1.2, 25.0], [0.9, 0.86, 1.2, 25.0], [2.2, 0.86, 1.2, 25.0],
+	[1.3, 1.36, 1.2, 25.0], [-1.3, 1.36, 1.2, 25.0], [1.5, 0.86, 1.0, 22.0], [-1.5, 0.86, 1.0, 22.0]]
 
 func _ready() -> void:
 	var arg := {}
@@ -13,6 +15,20 @@ func _ready() -> void:
 	add_child(actor)
 	var scav := load("res://game/art/survivor/scav_finish.gd") as GDScript
 	(scav if scav.is_him(actor) else load("res://game/art/survivor/finish.gd") as GDScript).apply(actor)
+	if arg.has("parts"):                                             # every mesh in a flat colour of its own, to see what is what
+		var hue := 0.0
+		for m: MeshInstance3D in actor.find_children("*", "MeshInstance3D", true, false):
+			for k in m.mesh.get_surface_count():
+				var flat := StandardMaterial3D.new()
+				flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				flat.cull_mode = BaseMaterial3D.CULL_DISABLED
+				flat.albedo_color = Color.from_hsv(fmod(hue, 1.0), 0.9, 0.95 if k % 2 == 0 else 0.6)
+				print("PART %s %d %s" % [m.name, k, flat.albedo_color.to_html(false)])
+				m.set_surface_override_material(k, flat)
+				hue += 0.13
+	if arg.has("blink"):
+		for l in scav.lids(actor):
+			(l[0] as MeshInstance3D).set_blend_shape_value(l[1], float(arg["blink"]))
 	# arms down from the bind pose
 	var sk: Skeleton3D = actor.find_children("*", "Skeleton3D", true, false)[0]
 	for s in [["LeftUpperArm", -1.0], ["RightUpperArm", 1.0]]:

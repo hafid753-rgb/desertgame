@@ -42,7 +42,30 @@ if not AC or AC['n'] != sum(len(q['V']) for q in HP) + sum(len(q['V']) for q in 
             v = slice(s, s + 8000); D = (hemi[None, :, :1] * x[v][:, None] + hemi[None, :, 1:2] * y[v][:, None] + hemi[None, :, 2:] * N[v][:, None]).reshape(-1, 3).astype(np.float32); O = np.repeat(V[v] + N[v] * .0012, K, 0).astype(np.float32); t = sc.run(O, D, dists=np.full(len(O), .25, np.float32), query='DISTANCE').reshape(-1, K); o[v, 0] = (np.minimum(t, .25) / .25).mean(1) ** 1.0; o[v, 1] = (np.minimum(t, .03) / .03).mean(1)
         ao.append(o.astype(np.float32))
     AC = dict(n=sum(len(q['V']) for q in HP) + sum(len(q['V']) for q in DE), ao=ao); np.save('work/hattr.npy', AC, allow_pickle=True); log('open sky')
-for q, o in zip(HP + DE, AC['ao']): q['ao'] = o
+def clear_specks(q, o):
+    """Points that some layer beneath pokes through are pitch dark for no reason: small dark islands take their neighbours' light."""
+    F, n = np.asarray(q['F'], int), len(q['V']); dark = o[:, 0] < .10; k = dark[F[:, [0, 1, 2]]] & dark[F[:, [1, 2, 0]]]
+    if not dark.any() or dark.all(): return o
+    a, b = np.concatenate([F[:, 0][k[:, 0]], F[:, 1][k[:, 1]], F[:, 2][k[:, 2]]]), np.concatenate([F[:, 1][k[:, 0]], F[:, 2][k[:, 1]], F[:, 0][k[:, 2]]]); lab = connected_components(coo_matrix((np.ones(len(a)), (a, b)), (n, n)), directed=False)[1]; big = np.bincount(lab[dark], minlength=lab.max() + 1); size = np.linalg.norm(np.asarray(q['V'])[F[:, 0]] - np.asarray(q['V'])[F[:, 1]], axis=1).mean(); bad = dark & (big[lab] * size ** 2 < 2.5e-4)          # up to 2.5 cm2
+    if not bad.any(): return o
+    o = o.copy(); e = np.unique(np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0); known = ~bad
+    for _ in range(40):
+        s = np.zeros((n, 2)); w = np.zeros(n)
+        for i, j in ((0, 1), (1, 0)): m = known[e[:, j]]; np.add.at(s, e[m, i], o[e[m, j]]); np.add.at(w, e[m, i], 1)
+        new = bad & ~known & (w > 0); o[new] = s[new] / w[new][:, None]; known |= new
+        if known[bad].all(): break
+    for _ in range(6):
+        s = np.zeros((n, 2)); w = np.zeros(n)
+        for i, j in ((0, 1), (1, 0)): np.add.at(s, e[:, i], o[e[:, j]]); np.add.at(w, e[:, i], 1)
+        o[bad] = (s[bad] / np.maximum(w[bad], 1)[:, None])
+    q['specks'] = int(bad.sum()); return o
+
+
+from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+for q, o in zip(HP + DE, AC['ao']):
+    q['ao'] = clear_specks(q, o)
+    if q.get('name', '').startswith(('tape_', 'arm_wrap', 'leg_wrap')): q['ao'] = .55 + .45 * q['ao']          # turns of one strip lie on each other: the ones below are not black
+log('dark specks cleared', [(q.get('name', q.get('part')), q['specks']) for q in HP + DE if q.get('specks')][:30])
 # ------------------------------------------------------------------ the sheet
 @njit(cache=True)
 def raster(T, RES, tri, b1, b2):
@@ -64,7 +87,7 @@ for j, (i, q) in enumerate(L):
     T = nrm(T - N * (T * N).sum(1)[:, None]); S = np.where(S < 0, -1.0, 1.0); q['N'], q['T'], q['S'] = N, T, S; TV.append(V); TN.append(N); TT.append(T); TB.append(np.cross(N, T) * S[:, None]); UV.append(uv); TF.append(uf + k0); PART.append(np.full(len(uf), j)); PPM.append(q['ppm'] * RES / 4096); k0 += len(V)
 np.save('work/tan_%s.npy' % ST, {i: (q['N'], q['T'], q['S']) for i, q in L}, allow_pickle=True)
 TV, TN, TT, TB, UV, TF, PART = (np.concatenate(a) for a in (TV, TN, TT, TB, UV, TF, PART)); px = UV * [RES, -RES] + [0, RES]; tri = np.full((RES, RES), -1, np.int32); b1, b2 = np.zeros((RES, RES), np.float32), np.zeros((RES, RES), np.float32); raster(px[TF].astype(np.float64), RES, tri, b1, b2); log('sheet', RES, 'covered', round(float((tri >= 0).mean()), 3))
-C8 = np.zeros((RES, RES, 3), np.uint8); R8 = np.zeros((RES, RES, 3), np.uint8); H = np.zeros((RES, RES), np.float32); NB = np.zeros((RES, RES, 3), np.float16); NB[..., 2] = 1
+C8 = np.zeros((RES, RES, 3), np.uint8); R8 = np.zeros((RES, RES, 3), np.uint8); WV = np.zeros((RES, RES, 3), np.uint8); H = np.zeros((RES, RES), np.float32); NB = np.zeros((RES, RES, 3), np.float16); NB[..., 2] = 1
 sel = np.nonzero(tri.ravel() >= 0)[0]; pid = PART[tri.ravel()[sel]]; order = np.argsort(pid, kind='stable'); sel, pid = sel[order], pid[order]; cut = np.searchsorted(pid, np.arange(len(L) + 1)); srgb = lambda x: np.where(x <= .0031308, x * 12.92, 1.055 * np.maximum(x, 1e-9) ** (1 / 2.4) - .055)
 
 
@@ -105,7 +128,7 @@ for j, (i, q) in enumerate(L):
                     vi = k[gi == gk] - st0[gk]; fi = x['v2f'][vi]; fv = np.asarray(x['F'])[fi]; bw = (fv == vi[:, None]).astype(float); bw /= np.maximum(bw.sum(1, keepdims=True), 1); put(bb, fi, bw, True)
         flip = (nH * N).sum(1) < .05; nH[flip] = N[flip]; nH = nrm(nH)
         cx = NS(P=P, N=nH, L=N, n=m, name=q['name'], names=names, mat=mat, px=ii, dim=q.get('dim'), side=q.get('side'), aux=aux, seed=i, ppm=PPM[j], **at); col, ro, me, h = paint.paint(cx)
-        dn = nz.white(ii, 3)[:, None] - .5; C8[r, c] = np.clip(srgb(np.clip(col, 0, 1)) * 255 + .5 + dn, 0, 255).astype(np.uint8); R8[r, c] = np.clip(np.stack([np.clip(at['ao'] * 1.15, 0, 1) ** 1.15, ro, me], 1) * 255 + .5, 0, 255).astype(np.uint8); H[r, c] = h * PPM[j]; NB[r, c] = np.stack([(nH * T).sum(1), (nH * B).sum(1), (nH * N).sum(1)], 1)
+        dn = nz.white(ii, 3)[:, None] - .5; C8[r, c] = np.clip(srgb(np.clip(col, 0, 1)) * 255 + .5 + dn, 0, 255).astype(np.uint8); R8[r, c] = np.clip(np.stack([np.clip(at['ao'] * 1.15, 0, 1) ** 1.15, ro, me], 1) * 255 + .5, 0, 255).astype(np.uint8); WV[r, c, 0] = np.array([paint.WEAVE.get(k_, 0) * 255 for k_ in names], np.float32)[mat]; H[r, c] = h * PPM[j]; NB[r, c] = np.stack([(nH * T).sum(1), (nH * B).sum(1), (nH * N).sum(1)], 1)
     if len(ix) > 200000: log(q['name'], len(ix) // 1000, 'k texels')
 
 
@@ -146,10 +169,10 @@ def pad(A, m, it):
         m[:] = nm
 
 
-from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
 e = np.concatenate([TF[:, [0, 1]], TF[:, [1, 2]]]); lab = connected_components(coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(TV),) * 2), directed=False)[1]; chart = lab[TF[:, 0]].astype(np.int64)
 NB = NB.astype(np.float32); slopes(H, tri, chart, NB); N8 = np.clip((NB * .5 + .5) * 255 + .5, 0, 255).astype(np.uint8); N8[tri < 0] = (128, 128, 255); mk = tri >= 0
 for A, k in ((C8, 'c'), (N8, 'n'), (R8, 'r')):
     m = mk.copy(); pad(A, m, 6); av = A[mk].reshape(-1, 3)[::97].mean(0).astype(np.uint8)
     A[~m] = av if k != 'n' else (128, 128, 255); Image.fromarray(A).save('work/tx_%s_%s.png' % (ST, k), compress_level=1)
+m = mk.copy(); pad(WV, m, 6); Image.fromarray(WV[..., 0]).resize((1024, 1024), Image.BOX).save('work/tx_%s_w.png' % ST)
 log('DONE bake', ST)

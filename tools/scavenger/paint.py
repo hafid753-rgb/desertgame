@@ -91,7 +91,7 @@ def thread(c, base='CBB98F'): col = full(c, base) * (.85 + .35 * F(c.P, 2.5, 2, 
 
 
 def shirt(c):
-    P = c.P; x, y, z = P.T; col, r, me, h = cloth(c, '9C9079', 'C3B89F', '4E4433', bleach=.18, low=(.95, .80), mud=.1, dust=.16, blot=.10); T, L, D = S('8A7E66'), S('C9BFA6'), S('463C2C')
+    P = c.P; x, y, z = P.T; col, r, me, h = cloth(c, '83785F', 'AA9E84', '40372A', bleach=.16, low=(.95, .80), mud=.1, dust=.16, blot=.10); T, L, D = S('8A7E66'), S('C9BFA6'), S('463C2C')
     if c.name == 'shirt':
         col = mix(col, S('6E5B40'), .55 * ss(z, 1.38, 1.52) * (np.abs(x) < .16) + .30 * ss(np.abs(x), .30, .40) * (.7 + F(P, 50, 4, 81))); f = (y < .02) & (z > .98) & (np.abs(x) < .1)
         for sx in (-1, 1): seam(col, h, sx * x * 1000 - 13, z * 1000, f, T, L, D, 60, .7, 82, rows=(0, 3))
@@ -109,8 +109,8 @@ def pants(c):
 
 def scarf(c):
     P = c.P; sm, tm = (np.arctan2(c.sy, c.sx) / (2 * np.pi) % 1 * 900).astype(np.float32), c.lx * 1000; e = np.minimum(tm, 420 - tm)              # along and across the cloth itself
-    col, r, me, h = cloth(c, '8E4A30', 'BE8465', '3E1B10', bleach=.22, low=(.2, .1), mud=0, dust=.22, blot=.16, fold=1.15, fibre=.07)
-    ch = np.maximum(ss(np.abs((sm / 15) % 1 - .5), .40, .46), ss(np.abs((tm / 15) % 1 - .5), .40, .46)); di = ss(np.abs((sm / 7.5) % 1 - .5) + np.abs((tm / 7.5) % 1 - .5), .30, .18); wv = F(P, 25, 3, 101); col = mix(col, S('4A1F14'), .34 * ch * (.8 + .5 * wv)); col = mix(col, S('C9A27C'), .20 * di * (.7 + .8 * wv))
+    col, r, me, h = cloth(c, '673C2B', '997058', '2C150E', bleach=.15, low=(.2, .1), mud=0, dust=.22, blot=.16, fold=1.15, fibre=.07)
+    ch = np.maximum(ss(np.abs((sm / 15) % 1 - .5), .40, .46), ss(np.abs((tm / 15) % 1 - .5), .40, .46)); di = ss(np.abs((sm / 7.5) % 1 - .5) + np.abs((tm / 7.5) % 1 - .5), .30, .18); wv = F(P, 25, 3, 101); col = mix(col, S('4A1F14'), .22 * ch * (.8 + .5 * wv)); col = mix(col, S('B98D69'), .10 * di * (.6 + .8 * wv))
     for a, b, k_, q in ((16, 24, 'C9A57E', .55), (28, 31, '2F1A14', .62), (35, 38, 'C9A57E', .42)): col = mix(col, S(k_), q * ss(e, a - .5, a + .5) * (1 - ss(e, b - .5, b + .5)) * (.75 + .6 * wv))
     seam(col, h, e - 3.2, sm + tm, e < 12, S('C79A78'), S('C79A78'), S('3E1B10'), 60, .8, 102, rows=(0,), gap=5.0); col, h = fray(c, col, h, e, 'CFA98A', 3.0, 103); return col, r, me, h + .10 * ch
 
@@ -149,9 +149,9 @@ def metal(c, base='85827B', rough=.40, rust=.35, scratch=1.0, dust=.18, dark='2A
     P, N = c.P, c.N; a, b, g = F(P, 60, 4, 161), F(P, 14, 5, 162), F(P, 3, 3, 163); col = full(c, base) * (1 + .10 * a + .10 * b)[:, None]; sc = ss(F(P, (40, 1.3, 40), 3, 164, ridge=True), .74, .95) * ss(b, -.1, .4) + .8 * ss(F(P, (1.2, 30, 30), 3, 165, ridge=True), .78, .96) * ss(a, -.1, .4); nook = 1 - ss(c.nook, .35, .95); ru = np.clip(rust * (1.15 * ss(b + .6 * a + .25 * g, .12, .50) + .9 * nook), 0, 1); rc = mix(np.repeat(S('6B3617')[None], c.n, 0), S('A05A25'), .5 + 1.2 * g + .6 * b); rc = mix(rc, S('2E1A10'), ss(-b, .1, .5)); col = mix(col, S(dark), .55 * nook + .25 * ss(-c.curv, 60, 500)); col = mix(col, rc, ru); col = mix(col, S('B9B6AE'), scratch * .55 * np.clip(sc, 0, 1) * (1 - ru) + .5 * ss(c.curv, 150, 700) * (1 - ru * .6)); du = np.clip(dust * (np.clip(N[:, 2], 0, 1) * (.4 + a + .5 * b) + .7 * nook), 0, .8); col = mix(col, SAND, du); r = np.clip(rough + .10 * b + .42 * ru + .30 * du - .08 * ss(c.curv, 150, 700), .18, 1); m = np.clip(1 - ru * 1.05 - du * .9, 0, 1); return col, r, m, (-.05 * np.clip(sc, 0, 1) + .14 * ru * (g + b) + .03 * b).astype(np.float32)
 
 
-def painted(c, paint_, primer='7A3A22', chip=.5, rough=.48, stripes=False, sign=None, dust=.24, sun=.25, bare=.45):
+def painted(c, paint_, primer='7A3A22', chip=.5, rough=.48, stripes=False, sign=None, dust=.24, sun=.25, bare=.45, lot=0.0):
     """Paint over primer over steel: chipped at every edge, scratched, rust creeping out of the chips."""
-    P = c.P; a, b, g, w = F(P, 80, 4, 171), F(P, 17, 5, 172), F(P, 4, 4, 173), F(P, 34, 5, 174); e = away(c.aux.all, P) if c.aux.all is not None else np.full(c.n, 60.0, np.float32); ed = np.maximum(1.15 - ss(e, 0, 11 + 10 * b), ss(c.curv, 60, 500)); ch = chip * 1.5 * ed + .85 * w + .38 * g - .46 + .55 * chip * ss(c.curv, 40, 260); lost = ss(ch, .20, .245); prim = ss(ch, .10, .145) * (1 - lost); rim_ = bell(ch - .10, .02)
+    P = c.P; a, b, g, w = F(P, 80, 4, 171), F(P, 17, 5, 172), F(P, 4, 4, 173), F(P, 34, 5, 174); e = away(c.aux.all, P) if c.aux.all is not None else np.full(c.n, 60.0, np.float32); ed = np.maximum(1.15 - ss(e, 0, 11 + 10 * b), ss(c.curv, 60, 500)); ch = chip * 1.5 * ed + .85 * w + .38 * g - .46 + lot + .55 * chip * ss(c.curv, 40, 260); lost = ss(ch, .185, .265); prim = ss(ch, .085, .165) * (1 - lost); rim_ = bell(ch - .10, .02)
     col = full(c, paint_) * (1 + .13 * a + .08 * b)[:, None]; col = mix(col, S('D9B85E') if stripes else S('A9AB95'), sun * np.clip(c.N[:, 2], 0, 1) * (.6 + a)); s, t = c.sx * 1000, c.sy * 1000
     if stripes: q = ((s * .75 + t * .75) / 34) % 1; bl = ss(np.abs(q - .5), .235, .255) * ss(s, 22, 24); wr = ss(F(P, 22, 5, 175) + .3 * g, .05, .32); col = mix(col, S('1E1B17'), bl * (1 - .85 * wr))
     if sign is not None: k = sign(s, t) * (1 - .8 * ss(F(P, 16, 5, 176) + .3 * g, .06, .34)); col = mix(col, S('1C1916'), .92 * k)
@@ -173,7 +173,7 @@ def stencil(text, size, x0, y0, rot=0):
 
 def scrap(c):
     f1, f2, idc = cells(c.P, 11, 181); col, r, m, h = metal(c, '8E8C86', .42, .42, 1.3, .26); col = col * (.86 + .28 * idc)[:, None]; r = np.clip(r + .12 * (idc - .5), .2, 1)
-    if c.name == 'knee_plate': old = ss(F(c.P, 26, 5, 182) + .35 * F(c.P, 5, 3, 183), .02, .08); y = full(c, '9C7A22') * (1 + .15 * F(c.P, 30, 4, 184))[:, None]; col = col + (y - col) * (old * .85)[:, None]; m = m * (1 - old * .85); r = r + (.6 - r) * old * .8; h = h + .10 * old
+    if c.name == 'knee_plate': return painted(c, '8F6A16', chip=.72, rough=.52, sun=.35, bare=.55, dust=.34, lot=.16)          # cut from the same machine as his shoulder
     return col, r, m, h
 
 
@@ -219,10 +219,14 @@ def solar(c):
 
 
 def flask(c):
-    col, r, m, h = metal(c, '9A9893', .36, .10, 1.6, .20); y = c.ly * 1000; q = ss(F(c.P, 20, 5, 281) + .3 * F(c.P, 4, 3, 282), -.02, .05) * (y < 52) * (y > -110); p = full(c, '55583F') * (1 + .15 * F(c.P, 40, 4, 283))[:, None]; col = col + (p - col) * q[:, None]; m = m * (1 - q); r = r + (.52 - r) * q; return col, r, m, h + .08 * q
+    """A steel bottle, painted army green up to its neck."""
+    col, r, m, h = metal(c, '9A9893', .36, .10, 1.6, .20); pc, pr, pm, ph = painted(c, '4E523A', chip=.62, rough=.55, sun=.15, bare=.85, dust=.30, lot=.10); q = 1 - ss(c.ly * 1000 + 1.5 * F(c.P, 9, 3, 281), 50, 53); return col + (pc - col) * q[:, None], r + (pr - r) * q, m + (pm - m) * q, h + (ph - h) * q
 
 
-RECIPE = dict(Coat=coat, Coat2=coat2, Patch=lambda c: patch(c, '6E4A34', '9C7558', '2A1A12'), Patch2=lambda c: patch(c, '585643', '8C8A70', '232218'), Patch3=lambda c: patch(c, '716346', 'A59773', '30291B'), Thread=thread, Shirt=shirt, Pants=pants, Scarf=scarf, Rag=lambda c: band(c, '8B7C60', 'B8AA8A', '3B3222', .42), Rag2=lambda c: band(c, 'A19479', 'CBBFA2', '4A4030', .25), Tape=lambda c: band(c, 'A79C88', 'CEC5B0', '3F372B', .22, 1.2), Glove=lambda c: leather(c, '3E2C1F', '86664A', '140D08', .60, 1.1, .22, 1.2), Leather=strapleather, Leather2=lambda c: strapleather(c, '3A2316', '86603C', '120A06'), Webbing=webbing, Canvas=canvas, Canvas2=lambda c: canvas(c, '5A5340', '938A6E', '211E17'), Steel=metal, Brass=lambda c: metal(c, '8A6A38', .42, .12, .8, .2, '2A1D0E'), Metal=lambda c: metal(c, '8A6A38', .45, .15, .8, .3, '2A1D0E'), Cord=lambda c: rope(c, '85704C', 'B79F72', '3E311E', 4.0), Rope=rope, Felt=felt, Rust=rust, Scrap=scrap, Tyre=tyre, Rubber=rubber, Frame=lambda c: painted(c, '53563C', chip=.42, rough=.5, sun=.2), Yellow=lambda c: painted(c, 'B9850F', chip=.62, rough=.46, stripes=c.name == 'arm0', sign=stencil('RIM 22', 26, 4, -14, .06) if c.name == 'arm0' else None, sun=.4), Lens=lens, Solar=solar, Cable=lambda c: rubber(c), Blanket=blanket, Flask=flask, Horn=lambda c: leather(c, '2C1E14', '6E5236', '0E0805', .38, .8, .15, 6.0), Boot=boot, Lace=lambda c: webbing(c, '2E261D', '6B5E48', '100C08'))
+RECIPE = dict(Coat=coat, Coat2=coat2, Patch=lambda c: patch(c, '6E4A34', '9C7558', '2A1A12'), Patch2=lambda c: patch(c, '585643', '8C8A70', '232218'), Patch3=lambda c: patch(c, '716346', 'A59773', '30291B'), Thread=thread, Shirt=shirt, Pants=pants, Scarf=scarf, Rag=lambda c: band(c, '7A6C53', 'A59676', '332B1E', .38), Rag2=lambda c: band(c, '857A63', 'AFA389', '3A3226', .28), Tape=lambda c: band(c, '877D6B', 'B0A692', '332C22', .26, 1.2), Glove=lambda c: leather(c, '3E2C1F', '86664A', '140D08', .60, 1.1, .22, 1.2), Leather=strapleather, Leather2=lambda c: strapleather(c, '3A2316', '86603C', '120A06'), Webbing=webbing, Canvas=canvas, Canvas2=lambda c: canvas(c, '5A5340', '938A6E', '211E17'), Steel=metal, Brass=lambda c: metal(c, '8A6A38', .42, .12, .8, .2, '2A1D0E'), Metal=lambda c: metal(c, '8A6A38', .45, .15, .8, .3, '2A1D0E'), Cord=lambda c: rope(c, '85704C', 'B79F72', '3E311E', 4.0), Rope=rope, Felt=felt, Rust=rust, Scrap=scrap, Tyre=tyre, Rubber=rubber, Frame=lambda c: painted(c, '53563C', chip=.42, rough=.5, sun=.2), Yellow=lambda c: painted(c, 'B9850F', chip=.62, rough=.46, stripes=c.name == 'arm0', sign=stencil('RIM 22', 26, 4, -14, .06) if c.name == 'arm0' else None, sun=.4), Lens=lens, Solar=solar, Cable=lambda c: rubber(c), Blanket=blanket, Flask=flask, Horn=lambda c: leather(c, '2C1E14', '6E5236', '0E0805', .38, .8, .15, 6.0), Boot=boot, Lace=lambda c: webbing(c, '2E261D', '6B5E48', '100C08'))
+
+# how much of the fine weave the game lays over it up close
+WEAVE = dict(Coat=1, Coat2=1, Patch=1, Patch2=1, Patch3=1, Shirt=.75, Pants=.85, Scarf=.95, Rag=1, Rag2=1, Tape=.8, Canvas=1, Canvas2=1, Webbing=.35, Blanket=.9, Felt=.45, Lace=.3)
 
 
 def paint(c):

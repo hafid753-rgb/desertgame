@@ -8,6 +8,8 @@ const DIR := "res://game/art/survivor/Scavenger_tex/"
 const ON_PACK := Vector3(-0.13, 0.0, -0.402)
 ## How often the 4 cm canvas tile fits each sheet (its texels per millimetre).
 const TILES := {"coat": 37.6, "cloth": 51.4, "gear": 55.6}
+## The same for the 25 mm tile of pores on his skin maps.
+const PORES := {"face": 11.5, "arms": 47.0}
 
 
 static func is_him(actor: Node) -> bool:
@@ -65,22 +67,13 @@ static func _make(key: String) -> Material:
 			return m
 		"Scav Face", "Scav Arms":
 			var s := key.trim_prefix("Scav ").to_lower()
-			var m := StandardMaterial3D.new()
-			m.albedo_texture = _tex(s + "_colour")
-			m.normal_enabled = true
-			m.normal_texture = _tex(s + "_normal")
-			m.normal_scale = 1.0
-			m.roughness_texture = _tex(s + "_orm")
-			m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-			m.ao_enabled = true
-			m.ao_texture = _tex(s + "_orm")
-			m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
-			m.ao_light_affect = 0.35
-			m.metallic_specular = 0.42
-			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-			m.subsurf_scatter_enabled = true
-			m.subsurf_scatter_strength = 0.28
-			m.subsurf_scatter_skin_mode = true
+			var m := ShaderMaterial.new()
+			m.shader = preload("res://game/art/survivor/scav_skin.gdshader")
+			m.set_shader_parameter("colour", _tex(s + "_colour"))
+			m.set_shader_parameter("orm", _tex(s + "_orm"))
+			m.set_shader_parameter("relief", _tex(s + "_normal"))
+			m.set_shader_parameter("pores", _tex("pore_tile"))
+			m.set_shader_parameter("pore_tiles", PORES[s])
 			return m
 		"Scav Hair":
 			var m := StandardMaterial3D.new()

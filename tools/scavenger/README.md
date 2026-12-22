@@ -14,9 +14,11 @@ Needs `res/cmdb` (CharMorph-db: the "Reom" male, mesh by ComplexAce, morphs and 
 | `boots.py`, `gear1.py`, `gear2.py`, `gear3.py`, `pack.py`, `scarf.py` | everything he wears and carries |
 | `hair.py` | hair, beard, brows as cards |
 | `low.py`, `uvs.py` | the game mesh, hidden faces dropped, unfolded along the seams |
-| `bake.py coat`, `cloth`, `gear`; `skintex.py`; `weave.py` | the painted 4K textures (`paint.py` holds a recipe per material) |
+| `bake.py coat`, `cloth`, `gear`; `skintex.py`; `weave.py`, `pores.py` | the painted 4K textures (`paint.py` holds a recipe per material), a tile of canvas and one of skin for close range |
 | `rig.py <blend with the AGLS skeleton> <armature>` | bones, weights, `Scavenger.glb` |
-| `export_game.py` | all of it into `game/art/survivor/`, with import settings |
+| `export_game.py [work] [plain]` | all of it into `game/art/survivor/`, with import settings: BC7 for the game, `plain` (uncompressed) for a machine that renders without a graphics card |
 
 `look.py head|full|back` renders the detailed parts, `asm.py` the game mesh with its textures, both in Cycles.
-`film.tscn` shows him in the game, moved by his own controls.
+`film.tscn` shows him in the game, moved by his own controls. `street.tscn -- out=/tmp/st shots=0,2` photographs him in the
+Tevragh Zeina level. `../north/booth.tscn -- glb=res://game/art/survivor/Scavenger.glb views=5,16 parts=1` shows each mesh in a flat
+colour of its own: the quickest way to see which layer comes through another.
