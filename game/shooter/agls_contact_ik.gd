@@ -60,6 +60,13 @@ var climb_feet_weight := 0.0
 var climb_hands_weight := Vector2.ZERO
 var forward := Vector3.FORWARD # the body's facing (world): a straight limb's bend side
 var exclude: Array[RID] = []
+## In a roll AGLS's foot IK is off (Disable_FootIK) and the blend into it still
+## carries the run's legs: an ankle went to the floor, half the boot under it.
+## No ankle lower than AGLS's own roll clips have one (7.1 cm). Ours, at once
+## and unsmoothed: the height itself is continuous. Audit: rollfloor=off.
+var in_roll := false
+const ROLL_ANKLE := 0.07
+static var _NO_FLOOR := OS.get_cmdline_user_args().has("rollfloor=off")
 
 var debug := {}
 var _body_prev := Vector3.INF
@@ -146,11 +153,17 @@ func _pass(sk: Skeleton3D, dt: float) -> void:
 		else:
 			w *= 1.0 - clampf(climb_hands_weight.x if l["name"] == "lh" else climb_hands_weight.y, 0.0, 1.0)
 		debug[l["name"]] = [w, (l["off"] as Vector3).length()]
-		if w <= 0.001:
+		var least := -INF
+		if in_roll and l["foot"] and not _NO_FLOOR:
+			var floor_hit := _ray(space, p + Vector3.UP * 0.4, p + Vector3.DOWN * 0.2)
+			if not floor_hit.is_empty():
+				least = (floor_hit["position"] as Vector3).y + ROLL_ANKLE
+		if w <= 0.001 and p.y >= least:
 			if not on:
 				l["off"] = Vector3.ZERO
 			continue
 		var target: Vector3 = p + (l["off"] as Vector3) * w
+		target.y = maxf(target.y, least)
 		var basis_keep := end_g.basis
 		if l["foot"] and ground_n != Vector3.UP:
 			# a planted foot tilts half way to the slope it stands on

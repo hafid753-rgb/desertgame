@@ -201,6 +201,14 @@ func _track_map(a: Animation, sk: Skeleton3D) -> PackedInt32Array:
 	return m
 
 
+static var _OLD_SCALE := OS.get_cmdline_user_args().has("hipscale=old")
+var _hip_id := -1
+func _hips(sk: Skeleton3D) -> int:
+	if _hip_id < 0:
+		_hip_id = sk.find_bone("Hips")
+	return _hip_id
+
+
 func _process_modification() -> void:
 	apply_to(get_skeleton())
 
@@ -240,9 +248,14 @@ func apply_to(sk: Skeleton3D) -> void:
 					br = -br
 				rot[b] = r0.slerp(br, k)
 			acc[b] = tot
+	# the importer divides the translations by the source's hip height; the clip
+	# player and AglsClipMix multiply his back in (Skeleton3D.motion_scale).
+	# Without it he stood 3 cm taller than AGLS's pose while matching.
+	# Audit: hipscale=old.
+	var scale := 1.0 if _OLD_SCALE else sk.motion_scale
 	for b in n:
 		if acc[b] > 0.0:
-			sk.set_bone_pose_position(b, pos[b])
+			sk.set_bone_pose_position(b, pos[b] * scale if b == _hips(sk) else pos[b])
 			sk.set_bone_pose_rotation(b, rot[b])
 	if history:
 		history.update(_pending_dt, sk, to_body)

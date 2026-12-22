@@ -630,6 +630,9 @@ func _start_roll(_input: Vector2) -> void:
 		"target": target, "blend_out": 0.25, "blend_opt": String(bo_opt[1]), "ovr": Vector2(ov[0], ov[1])}
 	climbing.last = clip.get_file()
 	model.set("clip_blend", float((mi.get("blend_in", [0.25]) as Array)[0]))   # the montage's BlendIn
+	if model is AglsMan:
+		var bi: Array = mi.get("blend_in", [0.25, "Linear"])
+		(model as AglsMan).blend_in_montage(clip, float(bi[0]), String(bi[1]) if bi.size() > 1 else "Linear")
 	state = "ROLL"
 	_roll["p0"] = global_position
 	_roll["yaw0"] = data.root_yaw_at(seq, t0)

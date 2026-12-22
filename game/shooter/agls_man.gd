@@ -293,6 +293,7 @@ func _faded(group: Array) -> Array:
 ## The IK correction layer's inputs for this frame.
 func contact_frame(body: CharacterBody3D, hang_ledge: Dictionary, is_braced: bool) -> void:
 	contact.feet_on = not (_plant and _plant.active) or (_in_roll and ground_feet_alpha() < 0.01)
+	contact.in_roll = _in_roll
 	contact.forward = -body.global_basis.z
 	contact.exclude = [body.get_rid()]
 	contact.braced = is_braced
@@ -354,6 +355,7 @@ func _measure() -> void:
 
 func animate(delta: float, info: Dictionary) -> void:
 	_t += delta
+	_last_bp = base_pose_curves().duplicate() if anim_name == V2 and not _in_cover and core and stack and stack.active and not stack.players.is_empty() else {}
 	var state: String = info.get("state", "MOVE")
 	var move: float = info.get("move", 0.0)
 	var sprinting: bool = info.get("sprinting", false)
@@ -364,7 +366,9 @@ func animate(delta: float, info: Dictionary) -> void:
 	var speed := Vector2(vel.x, vel.z).length()
 	if clip_override != "":
 		if clip_time >= 0.0:
-			_scrub(clip_override, clip_time, clip_blend)
+			# crossfaded in: the inertialization has only what the run's stride
+			# and orientation warping, now off, had moved
+			_scrub(clip_override, clip_time, clip_blend if _montage_in.is_empty() else 0.06)
 		else:
 			_play(clip_override, 0.2, clip_speed_scale)
 	elif state == "AIR":
@@ -398,6 +402,7 @@ func animate(delta: float, info: Dictionary) -> void:
 		else:
 			_locomote(speed, sprinting, vel)
 	_tick_montage_out(delta)
+	_tick_montage_in(delta)
 	if core and anim_name != V2:
 		if stack.active:
 			stack.active = false
@@ -594,6 +599,45 @@ func _tick_montage_out(delta: float) -> void:
 	clip_mix.groups = [[[], [], 1.0 - w], [[[m["anim"], float(m["t"]), 1.0]], [], w]]
 
 
+## A montage blending in over motion matching: Montage_Play with the BlendIn in
+## Standard mode, a plain crossfade: the locomotion's clips run on under it while
+## its weight rises. The inertialization this replaced (audit: montagein=inertia)
+## threw the run's leg on into the roll: the foot went 8 cm under the ground and
+## dragged 80 cm over it. False when there is no locomotion to blend from.
+var _montage_in := {}
+static var _montage_in_off := OS.get_cmdline_user_args().has("montagein=inertia")
+
+
+func blend_in_montage(clip: String, blend: float, option: String) -> bool:
+	if _montage_in_off or blend <= 0.0 or anim_name != V2 or not _montage_out.is_empty() or not (stack and stack.active) or stack.players.is_empty():
+		return false
+	var from := []
+	for p in stack.players:
+		from.append({"clip": String(p["clip"]), "anim": p["anim"], "time": float(p["time"]), "rate": float(p["rate"]),
+			"loop": bool(p["loop"]), "length": float(p["length"]), "w": float(p["w"])})
+	_montage_in = {"clip": clip, "from": from, "e": 0.0, "blend": blend, "opt": option}
+	return true
+
+
+func _tick_montage_in(delta: float) -> void:
+	if _montage_in.is_empty():
+		return
+	var m := _montage_in
+	m["e"] = float(m["e"]) + delta
+	var x := float(m["e"]) / float(m["blend"])
+	if x >= 1.0 or clip_override != String(m["clip"]):
+		_montage_in = {}
+		clip_mix.groups = []
+		return
+	var srcs := []
+	for f in m["from"]:
+		var t := float(f["time"]) + delta * float(f["rate"])
+		f["time"] = fposmod(t, float(f["length"])) if f["loop"] and float(f["length"]) > 0.0 else minf(t, float(f["length"]))
+		srcs.append([f["anim"], f["time"], f["w"]])
+	var w := alpha_blend(x, String(m["opt"]))
+	clip_mix.groups = [[[], [], w], [srcs, [], 1.0 - w]]
+
+
 ## The weight a blending-out montage still has (0 when none).
 func montage_out_weight() -> float:
 	if _montage_out.is_empty():
@@ -771,8 +815,20 @@ static var _cover_off := OS.get_cmdline_user_args().has("coverfeet=off")
 static var _roll_off := OS.get_cmdline_user_args().has("rollfeet=off")
 func _clip_curve(cname: String) -> float:
 	if _in_roll:
-		return AglsMMData.get_data().curve(roll_seq, cname, clip_time)
+		var v := AglsMMData.get_data().curve(roll_seq, cname, clip_time)
+		if _montage_in.is_empty():
+			return v
+		# UE blends the montage's curves in with its pose: at full strength from
+		# the first frame the roll's FootSpeed planted a foot still swinging
+		var under := 0.0
+		for f in _montage_in["from"]:
+			under += AglsMMData.get_data().curve(f["clip"], cname, float(f["time"])) * float(f["w"])
+		return lerpf(under, v, alpha_blend(float(_montage_in["e"]) / float(_montage_in["blend"]), String(_montage_in["opt"])))
 	return AglsLibrary.curve_ci(clip_override, cname, anim.current_animation_position * 30.0)
+
+
+var _last_bp := {}          # base_pose_curves() of the last matched frame, {} after another system
+static var _OLD_BASE := OS.get_cmdline_user_args().has("rollbase=old")
 
 
 func _cover_curves(delta: float) -> void:
@@ -782,7 +838,10 @@ func _cover_curves(delta: float) -> void:
 		_in_cover = false
 		return
 	if not _in_cover:
-		_cover_bp = base_pose_curves().duplicate()
+		# from the locomotion's values as last drawn: its clips are released by
+		# now, and the defaults moved the overlay's feet 12 cm in one frame at
+		# every roll's start. Audit: rollbase=old.
+		_cover_bp = (base_pose_curves() if _last_bp.is_empty() or _OLD_BASE else _last_bp).duplicate()
 		_in_cover = true
 	var want := {"n": "basepose_n", "clf": "basepose_clf", "gait": "weight_gait", "crawl": "basepose_crawl",
 		"in_air": "weight_inair", "move_speed": "movedata_speed"}

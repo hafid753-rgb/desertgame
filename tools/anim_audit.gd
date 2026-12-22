@@ -278,7 +278,7 @@ func _ready() -> void:
 	cam.exclude = [hero.get_rid()]
 	await _frames(10)
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("stages="):           # stages=<first>-<last>: the right hand after every modifier
+		if a.begins_with("stages="):           # stages=<first>-<last>: the right arm (legs: with stagelegs) after every modifier
 			var span := a.substr(7).split("-")
 			for c in hero.model.skel.get_children():
 				if c is SkeletonModifier3D:
@@ -287,9 +287,9 @@ func _ready() -> void:
 							return
 						var sk: Skeleton3D = hero.model.skel
 						var o := []
-						for b in ["Hips", "Chest", "RightUpperArm", "RightLowerArm", "RightHand"]:
+						for b in (["Hips", "RightUpperLeg", "RightLowerLeg", "RightFoot", "LeftFoot"] if OS.get_cmdline_user_args().has("stagelegs") else ["Hips", "Chest", "RightUpperArm", "RightLowerArm", "RightHand"]):
 							o.append((sk.get_bone_global_pose(sk.find_bone(b)).origin * 100.0).snapped(Vector3.ONE * 0.1))
-						print("ST f%d %s %s" % [frame, c.name if not String(c.name).begins_with("@") else c.get_script().get_global_name(), o]))
+						print("ST f%d t%.2f %s %s" % [frame, float(hero._roll.get("t", -1.0)) if hero.state == "ROLL" else -1.0, c.name if not String(c.name).begins_with("@") else c.get_script().get_global_name(), o]))
 		if a.begins_with("off="):
 			var cls := a.substr(4)
 			for c in hero.model.skel.get_children():

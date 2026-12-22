@@ -2056,3 +2056,15 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - Tests: climb_test 89/89 (the old way fails 2). Film: jumpback_reel `-- climbover draw`.
 - **Not signed off by the owner.**
 - **Corners checked, nothing changed:** anim_audit's "shimmy > corner" gap (22 cm) is AGLS's own motion. The free hand dips 25 cm in `CMC_Climb_Corner_Outer_R` (hand_l in `_L2`), 14 here; Enable_HandIK then takes it to within 1 cm. Film: jumpback_reel `-- corner`.
+
+### Into a roll, and his height while walking (2026-12-22)
+
+- **Seen in the audit:** at a roll's start a boot went 8 cm under the ground and dragged. Four causes:
+  1. The roll was inertialized in. AGLS's roll montages have BlendIn 0.25 s Linear in Standard mode: a crossfade, the run playing on under it. `AglsMan.blend_in_montage`. Audit `montagein=inertia`.
+  2. The montage's curves counted in full from frame one, so the roll's FootSpeed locked a foot still swinging. They now blend in with the pose (`_clip_curve`).
+  3. The overlay's base stance was read after the locomotion had been released: defaults, feet 12 cm off for a frame. `_last_bp`. Audit `rollbase=old`.
+  4. Nothing kept a boot out of the ground while AGLS's foot IK is off. `AglsContactIK.in_roll`: no ankle under 7 cm, the lowest in AGLS's roll clip. Ours. Audit `rollfloor=off`.
+- **His height:** `AglsBlendStack` never multiplied `Skeleton3D.motion_scale` into the hips, so matched locomotion drew him 3 cm higher than AGLS's pose (stand 97.3 against 94.1 cm) and than his own rolls and climbs. Fixed; audit `hipscale=old`. **It changes the signed-off walk: 3 cm lower, boots meeting the ground. Owner to look again.**
+- `anim_audit -- stages=<first>-<last> stagelegs` traces the legs.
+- Tests: climb 89/89, shooter 51/51, locomotion 24/24. survivor_rig_test does not load: it preloads the private North.glb.
+
