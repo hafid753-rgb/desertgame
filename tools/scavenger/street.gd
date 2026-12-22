@@ -17,12 +17,14 @@ const SHOTS := [
 	[Vector3(1.0, 0.0, -22.0), 0.0, "idle", 1.6, Vector3(1.6, 1.5, -2.6), 1.05, 38.0],
 ]
 ## where, yaw, "lead" (steps before the camera rolls), "do" (film.gd's steps, seconds), "cam": "still" stands in the street,
-## "with" goes along with him, "game" is the game's own (yaw, pitch); from -> to over the clip as (right, up, front) of his start
+## "with" goes along with him, "orbit" goes once round him, "game" is the game's own; from -> to over the clip as (right, up, front) of his start
 const CLIPS := {
 	"arrive": {"at": Vector3(1.0, 0, -20.0), "yaw": 0.0, "lead": "idle:0.5,walk:0.8", "do": "walk:4.0", "cam": "still", "from": Vector3(-1.3, 1.0, 9.0), "to": Vector3(-0.95, 1.4, 8.5), "look": [0.95, 1.25], "fov": [34.0, 36.0]},
 	"portrait": {"at": Vector3(6.0, 0, -22.5), "yaw": 0.0, "lead": "walk:0.6,idle:1.2", "do": "idle:3.6", "cam": "with", "from": Vector3(-0.95, 1.62, 1.75), "to": Vector3(-0.55, 1.64, 1.2), "look": [1.45, 1.55], "fov": [36.0, 33.0]},
+	"orbit": {"at": Vector3(1.0, 0, -22.0), "yaw": 0.0, "lead": "idle:1.6", "do": "idle:6.4", "cam": "orbit", "from": Vector3(-0.9, 1.4, 3.15), "to": Vector3(-0.9, 1.4, 3.15), "look": [0.96, 0.96], "fov": [36.0, 36.0]},
 	"run": {"at": Vector3(2.0, 0, -18.0), "yaw": 0.0, "lead": "idle:0.4,run:0.8", "do": "run:3.2", "cam": "with", "from": Vector3(-2.9, 0.95, 1.9), "to": Vector3(-2.3, 1.1, 2.9), "look": [0.95, 1.0], "fov": [38.0, 38.0]},
 	"game": {"at": Vector3(4.0, 0, -30.5), "yaw": PI, "lead": "idle:0.5", "do": "idle:0.3,run:2.1,aim:1.8", "cam": "game"},
+	"climb": {"at": Vector3(3.4, 0, -11.0), "yaw": PI, "lead": "idle:0.4", "do": "run:0.85,jump:1.2,jump:1.7,walk:0.5,jump:1.4,jump:1.5,idle:1.3", "cam": "still", "from": Vector3(6.0, 1.6, 0.9), "to": Vector3(5.0, 5.3, 0.4), "look": [1.0, 0.95], "fov": [38.0, 31.0]},
 	"pack": {"at": Vector3(1.0, 0, -29.0), "yaw": PI, "lead": "idle:0.4,walk:0.8", "do": "walk:3.2", "cam": "with", "from": Vector3(1.5, 1.35, -2.7), "to": Vector3(-0.9, 1.5, -2.5), "look": [1.05, 1.15], "fov": [36.0, 34.0]},
 	"strafe": {"at": Vector3(4.0, 0, -22.0), "yaw": 0.0, "lead": "aim:0.9", "do": "aim:0.4,left:1.4,right:1.5", "cam": "with", "from": Vector3(-1.7, 1.3, 2.9), "to": Vector3(-1.5, 1.35, 2.7), "look": [1.1, 1.1], "fov": [38.0, 38.0]},
 	"crouch": {"at": Vector3(0.0, 0, -20.0), "yaw": 0.0, "lead": "idle:0.6", "do": "crouch:1.0,crouchwalk:2.4", "cam": "with", "from": Vector3(-2.4, 0.95, 2.0), "to": Vector3(-2.6, 0.9, 1.2), "look": [0.75, 0.62], "fov": [38.0, 38.0]},
@@ -138,7 +140,10 @@ func _clip(n: String) -> void:
 			var t := clampf(count[0] / (total * 30.0), 0.0, 1.0)
 			t = t * t * (3.0 - 2.0 * t)
 			var o: Vector3 = (c["from"] as Vector3).lerp(c["to"], t)
-			var base := h.global_position if c["cam"] == "with" else start
+			if c["cam"] == "orbit":
+				var round := TAU * clampf(count[0] / (total * 30.0), 0.0, 1.0)
+				o = Vector3((c["from"] as Vector3).x, 0, (c["from"] as Vector3).z).rotated(Vector3.UP, round) + Vector3.UP * (c["from"] as Vector3).y
+			var base := start if c["cam"] == "still" else h.global_position
 			eye.fov = lerpf(c["fov"][0], c["fov"][1], t)
 			eye.global_position = base + right * o.x + Vector3.UP * o.y + fwd * o.z
 			eye.look_at(h.global_position + Vector3.UP * lerpf(c["look"][0], c["look"][1], t))
