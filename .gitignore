@@ -32,3 +32,6 @@ tools/scavenger/work/
 tools/scavenger/out/
 tools/scavenger/res/
 game/art/survivor/Scavenger*
+
+# The Blender file that comes in the owner's zip
+/blender/
