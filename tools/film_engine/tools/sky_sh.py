@@ -1,0 +1,11 @@
+"""the film's world light (sky_world.hdr at .44, turned half round as Blender reads it) as nine irradiance numbers per colour"""
+import numpy as np, cv2, json
+S = __import__("os").environ["FILM_WORK"] + ""; w = cv2.imread(S + "/tz/cache/sky_world.hdr", cv2.IMREAD_UNCHANGED)[..., ::-1].astype(np.float64); H, W = w.shape[:2]
+u, v = np.meshgrid((np.arange(W) + .5) / W, 1 - (np.arange(H) + .5) / H); a = (u - .5) * 2 * np.pi; e = (v - .5) * np.pi; d = np.stack([-np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)], -1) * [-1, -1, 1]; dw = np.cos(e) * (2 * np.pi / W) * (np.pi / H); x, y, z = d[..., 0], d[..., 1], d[..., 2]
+def project(w):
+    c = [.282095 * np.ones_like(x), .488603 * y, .488603 * z, .488603 * x, 1.092548 * x * y, 1.092548 * y * z, .315392 * (3 * z * z - 1), 1.092548 * x * z, .546274 * (x * x - y * y)]
+    L = np.array([(w * (b * dw)[..., None]).sum((0, 1)) for b in c]); k = np.array([.282095] + [.488603] * 3 + [1.092548] * 2 + [.315392, 1.092548, .546274]); A = np.array([np.pi] + [2 * np.pi / 3] * 3 + [np.pi / 4] * 5); return L * (A * k)[:, None] / np.pi, L          # irradiance / PI, ready to be times (1, y, z, x, xy, yz, 3zz-1, xz, xx-yy)
+s, L = project(w * .44); up = project(w * .44 * (z > 0)[..., None])[1]; up_ = (z > .0)[::4, ::8]; bs = np.stack([.282095 * np.ones_like(x), .488603 * y, .488603 * z, .488603 * x, 1.092548 * x * y, 1.092548 * y * z, .315392 * (3 * z * z - 1), 1.092548 * x * z, .546274 * (x * x - y * y)], -1)[::4, ::8][up_]; sm = cv2.blur((w * .44).astype(np.float32), (8, 4))[::4, ::8][up_]; q_ = np.sqrt(dw[::4, ::8][up_])[:, None]; fit = np.linalg.lstsq(bs * q_, sm * q_, rcond=None)[0]; print("fit rms", np.sqrt((((bs @ fit - sm) * q_) ** 2).sum(0) / (q_ ** 2).sum()), "mean", (sm * q_ ** 2).sum(0) / (q_ ** 2).sum()); json.dump({"fit": np.load(S + "/gm/data/skyfit.npy").tolist(), "irr": s.tolist(), "rad": L.tolist(), "up": up.tolist()}, open(S + "/gm/proj/game/film/data/sky_sh.json", "w")); f = lambda n: s @ np.zeros(3)
+def irr(n): x, y, z = n; return (s * np.array([1, y, z, x, x * y, y * z, 3 * z * z - 1, x * z, x * x - y * y])[:, None]).sum(0)
+def true(n): return ((w * .44) * (np.clip(d @ np.array(n, float), 0, None) * dw)[..., None]).sum((0, 1)) / np.pi
+for n in ((0, 0, 1.), (0, -1., 0), (0, 1., 0), (1., 0, 0), (-1., 0, 0), (0, 0, -1.)): print(n, irr(n).round(4), true(n).round(4))
