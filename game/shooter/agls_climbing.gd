@@ -252,9 +252,11 @@ static func warp_data(seq: String) -> Dictionary:
 ## warped step at that multiple of the clip's. Where the remaining root motion
 ## is ~0 the difference is added linearly (AddTranslationEasingFunc Linear).
 ## The target: AGLS warps the clip's `attach` point onto FrontLedge (the
-## ledge origin); the exported `attach` track is the root itself, so the root
-## target at a window's end is taken from the clip's own geometry: the hang
-## transform minus the clip's root motion from that time to its end.
+## ledge origin). Traversals do that (bone_at). The ledge moves were ported
+## while the `attach` track was missing from the export: their root target at a
+## window's end is the hang transform minus the clip's root motion from that
+## time to its end.
+static var _WARP_OVER := OS.get_cmdline_user_args().has("warpend=over")   # audit
 func _warped_step(a: Dictionary, t: float) -> Vector3:
 	var clip: String = a["clip"]
 	var t0: float = a.get("prev_t", 0.0)
@@ -269,8 +271,19 @@ func _warped_step(a: Dictionary, t: float) -> Vector3:
 		if t <= ws or t0 >= we:
 			continue
 		var target := to.origin - from.basis * (root_at(clip, float(a["dur"])) - root_at(clip, we))
+		if a.has("targets"):      # a traversal's named targets (absent: RemoveWarpTarget)
+			if not (a["targets"] as Dictionary).has(w["target"]):
+				continue
+			# EWarpPointAnimProvider::Bone: that bone lands on the target, not
+			# the root (attach: the ledge, as the clip has it)
+			target = (a["targets"][w["target"]] as Vector3) - to.basis * bone_at(clip, String(w.get("bone", "")), we)
 		var rem := from.basis * (root_at(clip, we) - root_at(clip, t0))
 		var want := target - pos
+		# a frame over the window's end: warped up to it, the clip's own after
+		var after := Vector3.ZERO
+		if t > we and not _WARP_OVER:
+			after = from.basis * (root_at(clip, t) - root_at(clip, we))
+			d = rem
 		var out := d
 		if rem.length() > 1e-4:
 			var n := rem.normalized()
@@ -281,7 +294,7 @@ func _warped_step(a: Dictionary, t: float) -> Vector3:
 		var clamp_r: float = w.get("max_speed_clamp_ratio", 0.0)
 		if clamp_r > 0.0 and d.length() > 1e-6 and out.length() > d.length() * clamp_r:
 			out = out.normalized() * d.length() * clamp_r
-		d = out
+		d = out + after
 		break
 	# the capsule (MOVE_Flying) sweeps and slides on what it hits, except in
 	# the montage's DisableCollision window (its NotifyBegin makes the capsule
@@ -318,6 +331,19 @@ func root_at(clip: String, t: float) -> Vector3:
 		return Vector3.ZERO
 	var r := a.position_track_interpolate(i, clampf(t, 0.0, a.length))
 	return Vector3(-r.x, r.y, -r.z)
+
+
+## A child bone of the root (attach, interaction) at t, off the root, in the
+## body's frame.
+func bone_at(clip: String, bone: String, t: float) -> Vector3:
+	if bone == "":
+		return Vector3.ZERO
+	var a := model.anim.get_animation(clip)
+	for i in a.get_track_count():
+		if a.track_get_type(i) == Animation.TYPE_POSITION_3D and a.track_get_path(i).get_concatenated_subnames() == bone:
+			var r := a.position_track_interpolate(i, clampf(t, 0.0, a.length))
+			return Vector3(-r.x, r.y, -r.z)
+	return Vector3.ZERO
 
 
 ## The clip's root yaw (rad) at t: its Root rotation track (the man's
@@ -423,8 +449,93 @@ func _start(clip: String, to: Transform3D, next: String, new_ledge := {}, rate :
 	model.clip_time = float(action["t"])
 
 
+## BP_TraversalActionsComponent.TryActivateTraversalAction on a
+## CheckTraversalActionFast result (agls_traversal.gd check()): the chooser's
+## montages, BPI_Set_InteractionTransform(front ledge, MakeRotFromZ(into the
+## face)), MotionMatch over them ('PoseHistory') for the montage and its
+## start time, the warp targets:
+##   FrontLedge  the front ledge, facing into the obstacle (rotation warped)
+##   BackLedge   (hurdle, vault) the back ledge
+##   BackFloor   (hurdle, high vault) from the back ledge on by the clip's own
+##               |Distance_From_Ledge at the first BackLedge window's end - at
+##               the first BackFloor window's end| (x 0.5 for a high vault),
+##               at the height of the floor behind
+## PlayTraversalAnimAction: MOVE_Flying, MovementState Mantling, the capsule
+## ignoring the obstacle, the overlay locked as it is (BlockOverlayChanging).
+func start_traversal(r: Dictionary) -> bool:
+	var speed := Vector2(hero.velocity.x, hero.velocity.z).length()
+	var ms := AglsTraversal.montages(r, speed)
+	if ms.is_empty():
+		return false
+	var into: Vector3 = r["into"]
+	_set_interaction(r["front"], AglsTrace.right_of(into), Vector3.UP, into)
+	var m := _match_best(ms)
+	if m.is_empty():
+		return false
+	var montage := String(m["montage"])
+	var wd := warp_data(montage)
+	var clip := "agls_traversal/" + String(m["clip"])
+	if wd.is_empty() or model.anim.get_animation(clip) == null:
+		push_warning("AGLS traversal montage missing: " + montage)
+		return false
+	var act := int(r["action"])
+	var targets := {"FrontLedge": r["front"]}
+	var first := {}               # target -> its first window's end
+	for w in wd["warps"]:
+		if not first.has(w["target"]):
+			first[w["target"]] = float(w["end"])
+	var d_back := 0.0
+	if act in [AglsTraversal.HURDLE, AglsTraversal.VAULT] and first.has("BackLedge") and r["has_back"]:
+		targets["BackLedge"] = r["back"]
+		d_back = AglsLibrary.curve_ci(clip, "distance_from_ledge", float(first["BackLedge"]) * 30.0) * 0.01
+	if act in [AglsTraversal.HURDLE, AglsTraversal.HIGH_VAULT] and first.has("BackFloor") and r["has_floor"]:
+		var d_floor := AglsLibrary.curve_ci(clip, "distance_from_ledge", float(first["BackFloor"]) * 30.0) * 0.01
+		var bf: Vector3 = (r["back"] as Vector3) + into * absf(d_back - d_floor) * (0.5 if act == AglsTraversal.HIGH_VAULT else 1.0)
+		bf.y = (r["floor"] as Vector3).y
+		targets["BackFloor"] = bf
+	_start(clip, Transform3D(AglsTrace.face(into), r["front"]), "", {}, 1.0, float(m["time"]), montage)
+	if state != "ACTION":
+		return false
+	action["targets"] = targets
+	action["traversal"] = act
+	action["mantle"] = {"montage": montage, "window": wd.get("blend_out_window", []),
+		"condition": int(wd.get("blend_out_condition", 0)), "time": float(wd.get("blend_out_time", 0.25)),
+		"auto": float((wd.get("blend_out", [0.25]) as Array)[0]), "collider": r.get("collider")}
+	if r.get("collider") is PhysicsBody3D:
+		hero.add_collision_exception_with(r["collider"])
+	model.set("clip_blend", float((wd.get("blend_in", [0.25]) as Array)[0]))
+	if OS.get_cmdline_user_args().has("climblog"):
+		print("CLIMBLOG traversal %d %s t0 %.3f speed %.2f h %.2f d %.2f targets %s" % [act, montage, float(m["time"]), speed, r["height"], r["depth"], targets])
+	return true
+
+
+## A traversal montage's frame: root motion under the warp windows (they
+## warp the rotation too where the target is the front ledge), the capsule's
+## velocity the root motion's (UE: CharacterMovement under root motion).
+func _tick_traversal(a: Dictionary, delta: float) -> void:
+	var t0 := float(a["t"])
+	a["t"] = minf(t0 + delta * float(a["rate"]), float(a["dur"]))
+	var t: float = a["t"]
+	var was: Vector3 = a["pos"]
+	a["from"] = Transform3D(hero.global_basis.orthonormalized(), was)     # root motion runs along the body's facing
+	a["pos"] = _warped_step(a, t)
+	var b := hero.global_basis.orthonormalized()
+	for w in a["warps"]:
+		if w["target"] == "FrontLedge" and t > float(w["start"]) and t0 < float(w["end"]):
+			var left := maxf(float(w["end"]) - t0, 1e-4)
+			b = b.slerp((a["to"] as Transform3D).basis, clampf((t - t0) / left, 0.0, 1.0)).orthonormalized()
+	hero.global_transform = Transform3D(b, a["pos"])
+	hero.velocity = ((a["pos"] as Vector3) - was) / maxf(delta, 1e-4)
+	model.clip_override = a["clip"]
+	model.clip_time = t
+	_mantle_blend_out(a)
+
+
 func _tick_action(delta: float) -> void:
 	var a: Dictionary = action
+	if a.has("traversal"):
+		_tick_traversal(a, delta)
+		return
 	if a.has("jnl"):
 		_tick_jnl(a, delta)
 		return
@@ -1034,6 +1145,14 @@ func _mantle_start(m: Dictionary) -> bool:
 	return true
 
 
+static var _NO_EXIT_DB := OS.get_cmdline_user_args().has("exitdb=off")   # audit
+var blend_out_time := 0.25     # the last traversal montage's
+
+
+func montage_blend_in() -> float:
+	return float((warp_data(String((action.get("mantle", {}) as Dictionary).get("montage", ""))).get("blend_in", [0.25]) as Array)[0])
+
+
 ## The mantle montage hands back to locomotion, and MantleStop runs: inside
 ## its BP_NotifyState_MontageBlendOut window when the condition holds
 ## (Montage_Stop over BlendOutTime), else at the montage's own blend out
@@ -1050,7 +1169,12 @@ func _mantle_blend_out(a: Dictionary) -> bool:
 	if blend < 0.0:
 		return false
 	_mantle_stop(a)
+	blend_out_time = blend
 	model.set("next_blend", blend)
+	# JustTraversed: the montage's MovingTraversal curve while it blends out
+	var am := model as AglsMan
+	if am and am.core and not _NO_EXIT_DB and (warp_data(String(m["montage"])).get("curves", {}) as Dictionary).has("MovingTraversal"):
+		am.core.traversed_t = blend
 	model.clip_time = -1.0
 	model.clip_override = ""
 	state = ""

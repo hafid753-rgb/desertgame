@@ -46,6 +46,10 @@ var prev_stance := 0
 var movement_state := STATE_GROUNDED
 var prev_movement_state := STATE_GROUNDED
 var last_movement_state := STATE_GROUNDED
+## JustTraversed: MovingTraversal > 0 (a curve of the 1 m traversal montages,
+## left in the pose while one blends out), the slot no longer active, the
+## trajectory turning <= 50 deg. Set to the blend-out's length on the way out.
+var traversed_t := 0.0
 static var _LATE_STATE := OS.get_cmdline_user_args().has("getup=old")
 var stance_transition := false           # bStanceTransition
 var _stance_timer := -1.0
@@ -235,7 +239,7 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 	var ctx := {"MovementStateC": movement_state, "CurrentStance": stance, "bStartCovering": false,
 		"LastMovementStateC": last_movement_state, "EnableCrawlLayOnBack": false,
 		"GetIsMoving": pred["is_moving"], "CurrentGait": gait, "GetIsColliding": false,
-		"CapsuleCollidingC": false, "OnStairsC": false, "JustTraversed": false,
+		"CapsuleCollidingC": false, "OnStairsC": false, "JustTraversed": traversed_t > 0.0 and absf(traj.turn_angle) <= 50.0,
 		"SpeedC": speed_cm, "GetShouldTurnInPlace": pred["should_turn_in_place"],
 		"JustLanded_Light": just_landed, "JustLanded_Heavy": false, "bStanceTransition": stance_transition,
 		"RunningDatabasesType": RUNNING_TYPE_RELAXED_RUN, "WalkingDatabasesType": 0, "SprintingDatabasesType": 0,
@@ -245,6 +249,7 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 		"GetShouldSpinTransition": pred["should_spin"], "Traj_IsPivotingInCircleShape": pred["pivoting_in_circle"],
 		"GetIsPivotingInCircleShape": pred["pivoting_in_circle"], "GetIsStoping": pred["is_stopping"],
 		"Traj_CirclingTime": pred["circling_time"], "IsWalkOnSlope": false, "IsEndingStairsWalk": false}
+	traversed_t -= dt
 	dbs = chooser.evaluate(ctx)
 	# Get_MMInterruptMode: InterruptOnDatabaseChange on entering / leaving the
 	# crawl, a stance change, MovementGroundState (IsMovingC) or MovementState

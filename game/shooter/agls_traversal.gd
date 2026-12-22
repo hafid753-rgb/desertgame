@@ -95,7 +95,7 @@ func check(dir: Vector3) -> Dictionary:
 	if not tr.capsule_has_room(top + Vector3.UP * (half + 0.02) - Vector3.UP * 0.05 + into * 0.05, radius * 0.94, half * VERTICAL_ROOM_SCALE) \
 			or Vector2(top.x - base.x, top.z - base.z).length() > 4.0:
 		return out
-	out = {"valid": true, "front": top, "into": into, "height": absf(top.y - base.y),
+	out = {"valid": true, "front": top, "into": into, "height": absf(top.y - base.y), "collider": lh.get("collider"),
 		"has_back": false, "back": Vector3.ZERO, "has_floor": false, "floor": Vector3.ZERO, "back_height": 0.0, "depth": 0.0}
 	# the back edge: a small sphere from 1.4 m beyond, back toward the face
 	var bs := top - Vector3.UP * 0.03
@@ -215,7 +215,63 @@ static func choose(r: Dictionary, grounded: bool) -> int:
 	return 0
 
 
-## The clip for an action and the body's landing transform.
+## ALS_TraversalAnims (the chooser TryActivateTraversalAction evaluates, all
+## rows that pass; MotionMatch picks among them), on the ground, not in
+## cover: [montage, obstacle depth or height min, max, Speed min, max] (cm,
+## cm/s, inclusive). Read from the asset.
+const M1 := "MAM_M_Neutral_Traversal_"
+const M2 := "MAM_Neutral_Traversal_"
+const ANIMS := {
+	HURDLE: ["depth", [
+		[M1 + "Hurdle_1_0_stand_F_V2_Lfoot", 0.0, 25.0, 0.0, 100.0],
+		[M1 + "Hurdle_1_0_walk_F_Lfoot", 0.0, 25.0, 100.0, 250.0],
+		[M1 + "Hurdle_1_0_walk_F_Rfoot", 0.0, 25.0, 100.0, 250.0],
+		[M1 + "Hurdle_1_0_run_F_Lfoot", 0.0, 25.0, 250.0, 999.0],
+		[M1 + "Hurdle_1_0_run_F_Rfoot", 0.0, 25.0, 250.0, 999.0],
+		[M1 + "Hurdle_1_0_stand_F_V2_Lfoot", 25.0, 120.0, 0.0, 100.0],
+		[M1 + "Hurdle_1_0_walk_F_V2_Lfoot", 25.0, 120.0, -1.0, -1.0],
+		[M1 + "Hurdle_1_0_walk_F_V2_Rfoot", 25.0, 120.0, 100.0, 250.0],
+		[M1 + "Hurdle_1_0_run_F_V2_Lfoot", 25.0, 120.0, 250.0, 999.0],
+		[M1 + "Hurdle_1_0_run_F_V2_Rfoot", 25.0, 120.0, 250.0, 999.0]]],
+	VAULT: ["depth", [
+		[M1 + "Vault_1_0_stand_F_Lfoot", 0.0, 100.0, 0.0, 100.0],
+		[M1 + "Vault_1_0_walk_F_Rfoot", 0.0, 100.0, 100.0, 250.0],
+		[M1 + "Vault_1_0_run_F_Lfoot", 0.0, 100.0, 250.0, 999.0]]],
+	MANTLE: ["height", [
+		[M1 + "Mantle_1_0_stand_F_Lfoot", 0.0, 155.0, 0.0, 100.0],
+		[M1 + "Mantle_1_0_stand_F_Rfoot", 0.0, 155.0, 0.0, 100.0],
+		[M1 + "Mantle_1_0_walk_F_Lfoot", 0.0, 155.0, 100.0, 250.0],
+		[M1 + "Mantle_1_0_walk_F_Rfoot", 0.0, 155.0, 100.0, 250.0],
+		[M1 + "Mantle_1_0_run_F_Lfoot", 0.0, 155.0, 250.0, 999.0],
+		[M1 + "Mantle_1_0_run_F_Rfoot", 0.0, 155.0, 250.0, 999.0],
+		[M2 + "Climb_Mid_2_0_stand_F_Lfoot", 155.0, 210.0, 0.0, 100.0],
+		[M2 + "Climb_Mid_2_0_walk_F_Lfoot", 155.0, 210.0, 100.0, 250.0],
+		[M2 + "Climb_Mid_2_0_walk_F_Rfoot", 155.0, 210.0, 100.0, 250.0],
+		[M2 + "Climb_Mid_2_0_run_F_Lfoot", 155.0, 210.0, 250.0, 999.0],
+		[M2 + "Climb_Mid_2_0_run_F_Rfoot", 155.0, 210.0, 250.0, 999.0],
+		[M1 + "Climb_Start_2_5_stand_F_Lfoot", 210.0, 275.0, 0.0, 100.0],
+		[M1 + "Climb_Start_2_5_stand_F_Rfoot", 210.0, 275.0, 0.0, 100.0],
+		[M1 + "Climb_Start_2_5_walk_F_Lfoot", 210.0, 275.0, 100.0, 250.0],
+		[M1 + "Climb_Start_2_5_walk_F_Rfoot", 210.0, 275.0, 100.0, 250.0],
+		[M1 + "Climb_Start_2_5_run_F_Lfoot", 210.0, 275.0, 250.0, 999.0],
+		[M1 + "Climb_Start_2_5_run_F_Rfoot", 210.0, 275.0, 250.0, 999.0]]],
+	HIGH_VAULT: ["", [
+		[M2 + "HighVaultClimb_2_0_stand_F", 0.0, 0.0, 0.0, 100.0],
+		[M2 + "HighVaultClimb_2_0_run_F", 0.0, 0.0, 400.0, 999.0],
+		[M2 + "HighVaultClimb_2_0_walk_F", 0.0, 0.0, 100.0, 400.0]]],
+}
+
+
+## The montages the chooser returns for a check()'s result at `speed` (m/s).
+static func montages(r: Dictionary, speed: float) -> Array:
+	var t: Array = ANIMS.get(int(r.get("action", 0)), [])
+	if t.is_empty():
+		return []
+	var v := float(r.get(t[0], 0.0)) * 100.0 if t[0] != "" else 0.0
+	var sp := speed * 100.0
+	return (t[1] as Array).filter(func(x): return v >= x[1] and v <= x[2] and sp >= x[3] and sp <= x[4]).map(func(x): return x[0])
+
+
 func plan(r: Dictionary) -> Dictionary:
 	var into: Vector3 = r["into"]
 	var face := AglsTrace.face(into)

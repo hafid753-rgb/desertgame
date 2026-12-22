@@ -329,7 +329,94 @@ def read_clip(path):
                     ch = read_float_channel(p.d, t['start'])
             if cname and ch and cname.endswith('_CURVE_CONTROL'):
                 curves[cname[:-len('_CURVE_CONTROL')]] = ch
-    return {'length': length, 'tick': tick, 'bones': bones, 'curves': curves, 'name': p.package_name.split('/')[-1]}
+    return {'length': length, 'tick': tick, 'bones': bones, 'curves': curves, 'name': p.package_name.split('/')[-1],
+            'edits': read_transform_curves(path, p)}
+
+
+def _rich_at(keys, s):
+    if s <= keys[0][0]:
+        return keys[0][1]
+    for (t0, v0), (t1, v1) in zip(keys, keys[1:]):
+        if s <= t1:
+            return v0 + (v1 - v0) * (s - t0) / max(t1 - t0, 1e-9)
+    return keys[-1][1]
+
+
+def _quat_mul(a, b):
+    ax, ay, az, aw = a; bx, by, bz, bw = b
+    return (aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz)
+
+
+def _rich_curve(p, t):
+    """[(time, value)] of a RichCurve property."""
+    for k in read_tags(p, Reader(p.d, t['start']), t['start'] + t['size'], top=False):
+        if k['name'] == 'Keys':
+            n = struct.unpack_from('<i', p.d, k['start'])[0]
+            return [struct.unpack_from('<2f', p.d, k['start'] + 4 + 27 * i + 3) for i in range(n)]
+    return []
+
+
+def read_montage_curves(p):
+    """{name: [(seconds, value)]}: an AnimMontage's own float curves."""
+    out = {}
+    for e in p.exports:
+        if p.class_name(e) != 'AnimMontage':
+            continue
+        for rc in read_tags(p, Reader(p.d, e['offset']), e['offset'] + e['size']):
+            if rc['name'] != 'RawCurveData':
+                continue
+            for t in read_tags(p, Reader(p.d, rc['start']), rc['start'] + rc['size'], top=False):
+                if t['name'] != 'FloatCurves':
+                    continue
+                r = Reader(p.d, t['start'])
+                for _ in range(r.i32()):
+                    name, keys = None, []
+                    for c in read_tags(p, r, t['start'] + t['size'], top=False):
+                        if c['name'] == 'CurveName':
+                            name = p.fname(Reader(p.d, c['start']))
+                        elif c['name'] == 'FloatCurve':
+                            keys = _rich_curve(p, c)
+                    if name:
+                        out[name] = keys
+    return out
+
+
+def read_transform_curves(path, p=None):
+    """The bone edits keyed on top of a clip in the animation editor (its
+    additive layer tracks): AnimationSequencerDataModel.LegacyCurveData.
+    TransformCurves. {bone: {'Translation' | 'Rotation' | 'Scale': [x, y, z]}},
+    each axis [(seconds, value)] (cm; roll, pitch, yaw deg). They are not in
+    the Control Rig channels read_clip() reads; UE adds them to the raw pose
+    (FAnimationUtils / RetrieveAdditiveLayer: rotation multiplied, translation
+    and scale added)."""
+    p = p or Package(path)
+    out = {}
+    for e in p.exports:
+        if p.class_name(e) != 'AnimationSequencerDataModel':
+            continue
+        end = e['offset'] + e['size']
+        for lt in read_tags(p, Reader(p.d, e['offset']), end):
+            if lt['name'] != 'LegacyCurveData':
+                continue
+            for t in read_tags(p, Reader(p.d, lt['start']), lt['start'] + lt['size'], top=False):
+                if t['name'] != 'TransformCurves':
+                    continue
+                r = Reader(p.d, t['start'])
+                for _ in range(r.i32()):
+                    name, rec = None, {}
+                    for c in read_tags(p, r, t['start'] + t['size'], top=False):
+                        if c['name'] == 'CurveName':
+                            name = p.fname(Reader(p.d, c['start']))
+                        elif c['name'] in ('TranslationCurve', 'RotationCurve', 'ScaleCurve'):
+                            ax = [[], [], []]
+                            for f in read_tags(p, Reader(p.d, c['start']), c['start'] + c['size'], top=False):
+                                if f['name'] == 'FloatCurves':
+                                    ax[f['index']] = _rich_curve(p, f)
+                            rec[c['name'][:-5]] = ax
+                    if name:
+                        out[name] = rec
+    return out
 
 
 def bake(clip, fps=30.0):
@@ -338,7 +425,11 @@ def bake(clip, fps=30.0):
     tps = tick[0] / tick[1]
     n = int(round(clip['length'] * fps)) + 1
     out = {}
-    for name, ch in clip['bones'].items():
+    bones = dict(clip['bones'])
+    for name in clip.get('edits', {}):      # a bone keyed only as an edit (attach: rests on the root)
+        bones.setdefault(name, {k: [{'times': [], 'values': [], 'default': None}] * 3
+                                for k in ('Translation', 'Rotation', 'Scale')})
+    for name, ch in bones.items():
         tr, rt, sc = [], [], []
         for f in range(n):
             tt = f / fps * tps
@@ -346,6 +437,15 @@ def bake(clip, fps=30.0):
             e = [sample(ch['Rotation'][i], tt, 0.0) for i in range(3)]
             s = [sample(ch['Scale'][i], tt, 1.0) for i in range(3)]
             tr.append(t); rt.append(euler_to_quat(e[0], e[1], e[2])); sc.append(s)
+        ed = clip.get('edits', {}).get(name)
+        if ed:
+            for f in range(n):
+                for i in range(3):
+                    if ed.get('Translation', [[]] * 3)[i]:
+                        tr[f][i] += _rich_at(ed['Translation'][i], f / fps)
+                e = [_rich_at(k, f / fps) if k else 0.0 for k in ed.get('Rotation', [[]] * 3)]
+                if any(e):
+                    rt[f] = _quat_mul(rt[f], euler_to_quat(*e))
         out[name] = {'t': tr, 'r': rt, 's': sc}
     return n, out
 

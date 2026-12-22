@@ -118,6 +118,8 @@ const ROLL_OVERLAY_OVERRIDE := 2
 var _ovr_left := 0.0
 var _taps := {}               # key -> last press time (double-tap rolls)
 var _air_t := 0.0
+var _montage := {}             # the traversal montage whose curves are in the pose: {clip, t, w}
+static var _HARD_CURVES := OS.get_cmdline_user_args().has("montagecurves=hard")   # audit
 var _carry := false            # a mantle with the rifle in the right hand
 var _act_w := 0.0             # 0 normal, 1 climbing / rolling: the rifle layers fade by it
 var _ground_w := 1.0          # the leg layers ease back in after a move
@@ -483,6 +485,7 @@ func _stance_tick(delta: float) -> void:
 
 ## Space: an AGLS traversal action if the obstacle ahead fits one, else a
 ## ledge to jump up and hang from, else a plain jump.
+static var _OLD_TRAVERSAL := OS.get_cmdline_user_args().has("traversal=old")  # audit
 func _jump() -> void:
 	if not is_on_floor():
 		return
@@ -491,6 +494,10 @@ func _jump() -> void:
 		dir = -global_basis.z
 	var r := traversal.check(dir)
 	if r["valid"] and int(r.get("action", 0)) != 0:
+		if not _OLD_TRAVERSAL and climbing.start_traversal(r):
+			state = "CLIMB"
+			_carry = true
+			return
 		var p := traversal.plan(r)
 		if not p.is_empty():
 			rotation.y = atan2(-(r["into"] as Vector3).x, -(r["into"] as Vector3).z)
@@ -1045,10 +1052,23 @@ func _animate(delta: float) -> void:
 		# (the montage's time this frame, then on to the next)
 		layer.override_state = ROLL_OVERLAY_OVERRIDE if _ovr_left > 0.0 and state == "MOVE" else 0
 		_ovr_left -= delta
-	layer.clip_curves = {}
+	# a montage's curves carry its weight, as its pose does: in over its
+	# BlendIn, and out over the blend-out time while it plays on
 	if _carry and state == "CLIMB":
+		if _montage.is_empty() or _montage["clip"] != model.clip_override:
+			_montage = {"clip": model.clip_override, "w": 0.0}
+		_montage["t"] = maxf(model.clip_time, 0.0)
+		_montage["w"] = minf(float(_montage["w"]) + delta / maxf(climbing.montage_blend_in(), 1e-3), 1.0)
+	elif not _montage.is_empty():
+		_montage["t"] += delta
+		_montage["w"] -= delta / maxf(climbing.blend_out_time, 1e-3)
+		if float(_montage["w"]) <= 0.0 or state not in ["MOVE", "AIR"]:
+			_montage = {}
+	layer.clip_curves = {}
+	if not _montage.is_empty():
+		var mw := smoothstep(0.0, 1.0, float(_montage["w"])) if not _HARD_CURVES else (1.0 if state == "CLIMB" else 0.0)
 		for c in AglsRifleLayer.CURVE_NAMES:
-			layer.clip_curves[c] = AglsLibrary.curve_ci(model.clip_override, String(c).to_lower(), maxf(model.clip_time, 0.0) * 30.0)
+			layer.clip_curves[c] = mw * AglsLibrary.curve_ci(_montage["clip"], String(c).to_lower(), float(_montage["t"]) * 30.0)
 	layer.tick_alphas(delta)
 	# AGLS keeps the overlay's legs (Layering_Legs 1); FootPlacement holds
 	# the planted feet under them (AglsFootPlacement)

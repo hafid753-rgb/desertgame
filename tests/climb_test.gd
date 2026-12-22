@@ -44,6 +44,41 @@ func _press(key: String, frames := 1) -> void:
 	await _frames(1)
 
 
+## Runs at the block at `x` with this speed and jumps. The montage's attach
+## point at the end of its first FrontLedge window against the ledge itself.
+func _traverse(at: Vector3, speed: float) -> Dictionary:
+	await _place(at + Vector3(0, 0, -5.2 if speed > 0.0 else -9.0), 0.0)
+	hero.ctl["move"] = Vector2(0, 1)
+	for i in (220 if speed > 0.0 else 0):
+		await get_tree().physics_frame
+		hero.velocity = Vector3(0, hero.velocity.y, -speed)
+		if hero.global_position.z < at.z - 8.3:
+			break
+	hero.velocity = Vector3(0, hero.velocity.y, -speed)
+	await _press("jump")
+	var out := {"clip": hero.climbing.last, "miss": 9.0, "done": false, "y": hero.global_position.y}
+	var a: Dictionary = hero.climbing.action
+	if hero.state != "CLIMB" or not a.has("targets"):
+		hero.ctl["move"] = Vector2.ZERO
+		return out
+	var we := -1.0
+	for w in a["warps"]:
+		if w["target"] == "FrontLedge" and we < 0.0:
+			we = float(w["end"])
+	for i in 300:
+		await get_tree().physics_frame
+		if hero.state != "CLIMB":
+			break
+		var t := float(a["t"])
+		if t >= we and out["miss"] > 8.0:
+			var p: Vector3 = hero.global_position + hero.global_basis * hero.climbing.bone_at(a["clip"], "attach", t)
+			out["miss"] = p.distance_to(a["targets"]["FrontLedge"])
+	out["done"] = hero.state == "MOVE"
+	out["y"] = hero.global_position.y
+	hero.ctl["move"] = Vector2.ZERO
+	return out
+
+
 func _until(cond: Callable, max_frames := 200) -> bool:
 	for i in max_frames:
 		if cond.call():
@@ -79,6 +114,10 @@ func _ready() -> void:
 	_box(Vector3(25.3, 2.55, -9.88), Vector3(2.4, 0.1, 0.24))     # C's right strip, x 24.1..26.5
 	_box(Vector3(36, 1.5, -10.5), Vector3(6, 3, 1))               # D: face z=-10, top 3
 	_box(Vector3(36, 1.3, -7.9), Vector3(6, 2.6, 1))              # E behind it: face z=-8.4 (facing D), top 2.6
+	_box(Vector3(-6.5, 0.95, -10.1), Vector3(2, 1.9, 0.2))        # G: a 1.9 m wall 20 cm thick (high vault)
+	_box(Vector3(6.5, 1.25, -11), Vector3(3, 2.5, 2.0))           # H: 2.5 m block
+	_box(Vector3(-20, 2, 15), Vector3(6, 4, 11))                  # I: a 4 m deck, z 9.5..20.5, with
+	_box(Vector3(-20, 4.5, 9.8), Vector3(6, 1.0, 0.4))            #    a 1 m wall on its edge (vault)
 	_box(Vector3(-36, 2.75, -10.5), Vector3(4, 0.5, 1))           # F: a beam at 2.5-3 m, nothing under it (free hang)
 	hero = ShooterHero.new()
 	hero.autopilot = true
@@ -102,9 +141,9 @@ func _ready() -> void:
 	hero.ctl["move"] = Vector2(0, 1)
 	await _press("jump")
 	_check("Space mantles onto it", hero.state == "CLIMB", hero.climbing.last)
-	# AGLS keeps the overlay through a mantle: Rifle -> MantleAssetData.RightHand,
-	# the gun in the right hand and the left off it while the clip has the arm
-	_check("... with the rifle's mantle (RightHand)", hero.climbing.last.ends_with("AGLS_N_Mantle_1m_RH"), hero.climbing.last)
+	# TryActivateTraversalAction: the ALS_TraversalAnims row for the height and
+	# the speed, one of its two feet by motion matching
+	_check("... with AGLS's 1 m mantle from a stand", hero.climbing.last.contains("MM_Neutral_Traversal_Mantle_1_0_stand_F_"), hero.climbing.last)
 	var off_socket := 0.0
 	var grip_min := 1.0
 	for i in 40:
@@ -132,6 +171,28 @@ func _ready() -> void:
 	ok = await _until(func(): return hero.state == "MOVE", 150)
 	_check("hurdles the thin wall to the far side", ok and hero.global_position.z < -10.5 and hero.global_position.y < 0.2, str(hero.global_position))
 	hero.ctl["move"] = Vector2.ZERO
+
+	# every approach speed: the chooser's row, the hands on the ledge where the
+	# clip has them (attach), and through to the far side / the top
+	for c in [[Vector3(-12, 0, 0), 1.6, "Hurdle_1_0_walk", 0.0], [Vector3(-12, 0, 0), 3.5, "Hurdle_1_0_run", 0.0],
+			[Vector3(-20, 0, 0), 1.6, "Mantle_1_0_walk", 1.0], [Vector3(-20, 0, 0), 3.5, "Mantle_1_0_run", 1.0],
+			[Vector3(-28, 0, 0), 1.6, "Climb_Mid_2_0_walk", 1.9], [Vector3(-28, 0, 0), 3.5, "Climb_Mid_2_0_run", 1.9]]:
+		var res := await _traverse(c[0], c[1])
+		_check("%s at %.1f m/s" % [c[2], c[1]], String(res["clip"]).contains(c[2]) and res["done"] and absf(float(res["y"]) - float(c[3])) < 0.12
+			and float(res["miss"]) < 0.03, "%s, ends y %.2f, ledge missed by %.1f cm" % [String(res["clip"]).get_file(), res["y"], float(res["miss"]) * 100.0])
+
+	for c in [[Vector3(-6.5, 0, 0), 0.0, "HighVaultClimb_2_0_stand", 0.0], [Vector3(-6.5, 0, 0), 1.6, "HighVaultClimb_2_0_walk", 0.0],
+			[Vector3(-6.5, 0, 0), 4.5, "HighVaultClimb_2_0_run", 0.0],
+			[Vector3(6.5, 0, 0), 0.0, "Climb_Start_2_5_stand", 2.5], [Vector3(6.5, 0, 0), 1.6, "Climb_Start_2_5_walk", 2.5],
+			[Vector3(6.5, 0, 0), 3.5, "Climb_Start_2_5_run", 2.5],
+			[Vector3(-20, 4, 20), 0.0, "Vault_1_0_stand", 0.0], [Vector3(-20, 4, 20), 1.6, "Vault_1_0_walk", 0.0],
+			[Vector3(-20, 4, 20), 3.5, "Vault_1_0_run", 0.0]]:
+		var res := await _traverse(c[0], c[1])
+		var y := float(res["y"])
+		await _frames(4)      # (the floor flag is the one from before the move)
+		await _until(func(): return hero.is_on_floor(), 150)
+		_check("%s at %.1f m/s" % [c[2], c[1]], String(res["clip"]).contains(c[2]) and res["done"] and absf(hero.global_position.y - float(c[3])) < 0.12
+			and float(res["miss"]) < 0.03, "%s, hands back at y %.2f, stands at %s, ledge missed by %.1f cm" % [String(res["clip"]).get_file(), y, hero.global_position, float(res["miss"]) * 100.0])
 
 	# --- ledge climbing -------------------------------------------------------------------
 	await _place(Vector3(0, 0, -9.3), 0.0)

@@ -8,7 +8,7 @@ import os, sys, json
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'study'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import chooser as C
-from upkg import Package, Reader, read_tags
+from upkg import Package, Reader, read_tags, read_montage_curves
 
 root = sys.argv[1]
 out = {}
@@ -21,11 +21,14 @@ for dp, _, fs in os.walk(root):
             p = Package(path)
         except Exception:
             continue
-        objs = {}
+        objs, mods = {}, {}
         for i, e in enumerate(p.exports):
             try:
                 tags = read_tags(p, Reader(p.d, e['offset']), e['offset'] + e['size'])
-                objs[p.path_of(i + 1).split('.')[-1]] = (p.class_name(e), {t['name']: C.V(p, t) for t in tags})
+                rec = (p.class_name(e), {t['name']: C.V(p, t) for t in tags})
+                objs[p.path_of(i + 1).split('.')[-1]] = rec
+                if rec[0].startswith('RootMotionModifier') and e['outer'] > 0:
+                    mods[p.path_of(e['outer']).split('.')[-1]] = dict(rec[1], cls=rec[0])
             except Exception:
                 objs[p.path_of(i + 1).split('.')[-1]] = (p.class_name(e), {})
         ms = [d for cn, d in objs.values() if cn == 'AnimMontage']
@@ -44,17 +47,13 @@ for dp, _, fs in os.walk(root):
             o = objs.get(cls)
             s0, d = float(n.get('LinkValue', 0.0)), float(n.get('Duration', 0.0))
             if o and o[0] == 'AnimNotifyState_MotionWarping':
-                mod = {}
-                for k, (c2, dd) in objs.items():
-                    if c2.startswith('RootMotionModifier') and k == str(o[1].get('RootMotionModifier', '')).replace('obj:', ''):
-                        mod = dict(dd, cls=c2)
-                if not mod:   # one modifier object per notify, named under it
-                    cands = [(c2, dd) for k, (c2, dd) in objs.items() if c2.startswith('RootMotionModifier')]
-                    if cands:
-                        mod = dict(cands[0][1], cls=cands[0][0])
+                # the modifier is a subobject of its notify; every notify's is
+                # called the same, so it is found by its outer, not its name
+                mod = mods.get(cls, {})
                 warps.append({'start': s0, 'end': s0 + d, 'modifier': mod.get('cls', ''),
                     'target': str(mod.get('WarpTargetName', '')), 'provider': str(mod.get('WarpPointAnimProvider', '')),
                     'bone': str(mod.get('WarpPointAnimBoneName', '')), 'ignore_z': bool(mod.get('bIgnoreZAxis', False)),
+                    'rotation': bool(mod.get('bWarpRotation', True)),
                     'max_speed_clamp_ratio': float(mod.get('MaxSpeedClampRatio', 0.0))})
             elif o and o[0] == 'AnimNotify_PlayMontageNotifyWindow' and str(o[1].get('NotifyName')) == 'DisableCollision':
                 nocol.append([s0, s0 + d])
@@ -74,6 +73,9 @@ for dp, _, fs in os.walk(root):
                 'slot': str(ms[0]['SlotAnimTracks'][0].get('SlotName', '')),
                 'blend_in': [float(bi.get('BlendTime', 0.25)), str(bi.get('BlendOption', 'Linear')).split('::')[-1]],
                 'blend_out': [float(bo.get('BlendTime', 0.25)), str(bo.get('BlendOption', 'Linear')).split('::')[-1]]}
+            mc = read_montage_curves(p)
+            if mc:
+                rec['curves'] = {k: [[round(a, 4), round(b, 4)] for a, b in v] for k, v in mc.items()}
             if blend_out_window:
                 rec.update({'blend_out_window': blend_out_window, 'blend_out_condition': blend_out_cond,
                             'blend_out_time': blend_out_time})
