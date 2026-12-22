@@ -92,6 +92,9 @@ func _ready() -> void:
 		await _feet_reel()
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("corner"):
+		await _corner()
+		return
 	if OS.get_cmdline_user_args().has("mantle"):
 		await _mantle()
 		get_tree().quit()
@@ -155,6 +158,39 @@ func _ready() -> void:
 	await _until(func(): return hero.climbing.state == "HANG", 150)
 	hero.ctl["move"] = Vector2.ZERO
 	await _frames(60)
+	get_tree().quit()
+
+
+## user arg "corner": hanging, along a 3 m wall and round its outer corner,
+## filmed from outside the corner.
+func _corner() -> void:
+	_box(Vector3(0, 1.5, -10.5), Vector3(4, 3, 3), Color(0.55, 0.30, 0.18))
+	hero = ShooterHero.new()
+	hero.autopilot = true
+	add_child(hero)
+	cam = ShooterCamera.new()
+	cam.target = hero.model
+	add_child(cam)
+	hero.cam = cam
+	cam.exclude = [hero.get_rid()]
+	await _frames(10)
+	hero.global_position = Vector3(1.0, 0, -8.6)
+	hero.rotation.y = 0.0
+	hero._face_yaw = 0.0
+	cam.yaw = 0.0
+	side_cam = Camera3D.new()
+	side_cam.fov = 44.0
+	add_child(side_cam)
+	side_cam.global_position = Vector3(5.6, 2.7, -5.6)
+	side_cam.look_at(Vector3(1.9, 2.0, -9.2))
+	await _frames(20)
+	await _press("jump")
+	await _until(func(): return hero.climbing.state == "HANG", 150)
+	await _frames(30)
+	hero.ctl["move"] = Vector2(1, 0)
+	await _until(func(): return hero.global_position.x > 2.3 and hero.climbing.state == "HANG", 300)
+	hero.ctl["move"] = Vector2.ZERO
+	await _frames(50)
 	get_tree().quit()
 
 

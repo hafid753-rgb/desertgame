@@ -140,7 +140,26 @@ var rifle_to_rel := Transform3D(Basis.IDENTITY, Vector3.INF)
 func _rifle_to(sk: Skeleton3D) -> Transform3D:
 	if rifle_to_rel.origin == Vector3.INF:
 		return rifle_to
-	var t := sk.global_transform * sk.get_bone_global_pose(_ids["UpperChest"]) * rifle_to_rel
+	return on_back(sk, rifle_to_rel)
+
+
+## The slung rifle on the pack this frame, world. The pack bends with his back:
+## its top is UpperChest's, its bottom three quarters Chest's (North's weights).
+## On one bone the rifle stood off it in a hang. So the grip is carried by the
+## lower part, the butt by the upper, and it lies along the line between.
+static func on_back(sk: Skeleton3D, rel: Transform3D) -> Transform3D:
+	var u := sk.find_bone("UpperChest")
+	var c := sk.find_bone("Chest")
+	var ru := sk.get_bone_global_rest(u)
+	var up := sk.get_bone_global_pose(u) * ru.affine_inverse()
+	var mid := sk.get_bone_global_pose(c) * sk.get_bone_global_rest(c).affine_inverse()
+	var gun := ru.orthonormalized() * rel
+	var grip := (mid * gun.origin).lerp(up * gun.origin, 0.25)
+	var butt := up * (gun * BUTT)
+	var b := (up.basis.orthonormalized() * gun.basis).orthonormalized()
+	var was := b * BUTT
+	b = Basis(Quaternion(was.normalized(), (butt - grip).normalized())) * b
+	var t := sk.global_transform * Transform3D(b, grip)
 	return Transform3D(t.basis.orthonormalized(), t.origin)
 ## How far the right arm may keep the overlay's own pose where AGLS's
 ## Enable_HandIK_R is off (0: always IK to the retarget target). The hero sets
@@ -1211,7 +1230,7 @@ func ik_targets() -> Dictionary:
 ## RightHand: from the mannequin's socket (sockets.json, mannequin space) and
 ## the mannequin's RightHand at Unreal's rest, in the imported frames.
 static var _socket_cache := {}
-static func socket_relative(name: String = "hand_RifleSocket", bone := "RightHand") -> Transform3D:
+static func socket_relative(name: String = "hand_RifleSocket") -> Transform3D:
 	if _socket_cache.has(name):
 		return _socket_cache[name]
 	var js: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://game/art/third_party/agls/sockets.json"))
@@ -1219,7 +1238,7 @@ static func socket_relative(name: String = "hand_RifleSocket", bone := "RightHan
 	# row-major 4x4 (glTF/mannequin space)
 	var b := Basis(Vector3(m[0], m[4], m[8]), Vector3(m[1], m[5], m[9]), Vector3(m[2], m[6], m[10]))
 	var g := Transform3D(b, Vector3(m[3], m[7], m[11]))
-	var rel := AglsLibrary.ue_rest(bone).affine_inverse() * g
+	var rel := AglsLibrary.ue_rest("RightHand").affine_inverse() * g
 	_socket_cache[name] = rel
 	return rel
 
@@ -1272,17 +1291,23 @@ const EQUIP_ATTACH := 0.4261
 const EQUIP_CROSSFADE := 0.35
 
 
-## The rifle on his back, relative to UpperChest: where the equip clip's hand
-## takes it at the notify (muzzle down, flat on the back; the unequip clip puts
-## it back within 4 cm), moved by AGLS's own shift for a man with a pack
-## (Rifle_Attachment -> Rifle_Attachment_Backpack: 18 cm right, 5 cm back).
+## The rifle on his back, relative to UpperChest: the angle at which the equip
+## clip's hand takes it at the notify (muzzle down, to the left; the unequip clip
+## puts it back within 4 cm). The clip holds it to a bare back: with a pack that
+## left it hanging in the air behind him. Ours: laid flat on the pack's back face
+## (North's, toward its right edge, is about 25 cm behind the chest joint).
+const ON_PACK := Vector3(-0.16, 0.0, -0.265)
+
+
 func back_rest() -> Transform3D:
 	var cache := {}
 	var uc := _clip_global(EQUIP_CLIPS[0], "UpperChest", EQUIP_ATTACH, cache).orthonormalized()
 	var hand := _clip_global(EQUIP_CLIPS[0], "RightHand", EQUIP_ATTACH, cache).orthonormalized()
 	var out := uc.affine_inverse() * hand * socket_relative()
-	out.origin += socket_relative("Rifle_Attachment_Backpack", "UpperChest").origin - socket_relative("Rifle_Attachment", "UpperChest").origin
-	return Transform3D(out.basis.orthonormalized(), out.origin)
+	var barrel := Vector3(out.basis.z.x, out.basis.z.y, 0.0).normalized()
+	var top := Vector3(out.basis.y.x, out.basis.y.y, 0.0)
+	top = (top - barrel * top.dot(barrel)).normalized()
+	return Transform3D(Basis(top.cross(barrel), top, barrel), Vector3(ON_PACK.x, out.origin.y, ON_PACK.z))
 
 
 func equipping() -> bool:

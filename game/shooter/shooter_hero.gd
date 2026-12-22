@@ -1237,5 +1237,4 @@ func _sling() -> Transform3D:
 		y = z.cross(x).normalized()
 		var rest := sk.get_bone_global_rest(ci)
 		_sling_rel = rest.affine_inverse() * Transform3D(Basis(x, y, z), rest.origin + back * 0.14 - z * 0.05)
-	var t := sk.global_transform * sk.get_bone_global_pose(ci) * _sling_rel
-	return Transform3D(t.basis.orthonormalized(), t.origin)
+	return AglsRifleLayer.on_back(sk, _sling_rel)
