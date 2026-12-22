@@ -1958,3 +1958,12 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - **Audit flags:** `traversal=old`, `travsettings=old`, `montagecurves=hard`, `exitdb=off`, `warpend=over`, `pathlog`.
 - **Checks:** climb_test 64, including every row at stand / walk / run speed (ledge missed by 0.0 cm). Film: jumpback_reel `-- traverse`.
 - **Not signed off by the owner.**
+
+### Aimed feet rechecked (2026-12-22)
+
+- New shot: jumpback_reel `-- feet`: aimed strafes, reversals, and turns in place standing / crouched / prone on a 25 cm grid.
+- **Turns in place** (loco_probe script=aimturn, planted foot): standing 3.2 cm, crouched 1.6 cm. Prone 11.9 cm, close to the clip's own 13.6 cm: the legs sweep over the ground.
+- **Stop from an aimed strafe:** up to 31 cm, still visible. The foot plants, the pose blends from the stop clip to Stand_Idle_Loop under it, and past UnplantRadius (25 cm) it springs to the idle's spot in about 0.2 s.
+  - Checked against AGLS: braking curves (3.6 m/s to 0 in 0.25 s), chooser speed bands (idles below 20 cm/s), interrupt rule, plant settings. All are the port's values. The stop clips carry no Modify_Deceleration.
+  - Removing it means something AGLS does not have. Ask the owner first.
+- Ledge grab and climb-over pick the same clips and start times after the `attach` rebuild.

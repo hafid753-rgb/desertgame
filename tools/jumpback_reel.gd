@@ -80,6 +80,10 @@ func _ready() -> void:
 		await _traverse_reel()
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("feet"):
+		await _feet_reel()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("mantle"):
 		await _mantle()
 		get_tree().quit()
@@ -248,3 +252,83 @@ func _traverse_reel() -> void:
 		await _frames(35)
 		hero.ctl["move"] = Vector2.ZERO
 		await _frames(40)
+
+
+## user arg "feet": aimed strafes and aimed turns in place (standing,
+## crouched, prone) on a 25 cm grid, so a sliding foot shows. The camera
+## stands still for a turn and goes along with a strafe.
+var _track := false
+func _process_track() -> void:
+	if _track and side_cam and hero:
+		side_cam.global_position.x = hero.global_position.x
+
+
+func _grid() -> void:
+	var im := Image.create(64, 64, true, Image.FORMAT_RGB8)
+	im.fill(Color(0.50, 0.42, 0.32))
+	for i in 64:
+		for k in 2:
+			im.set_pixel(i, k, Color(0.25, 0.20, 0.15))
+			im.set_pixel(k, i, Color(0.25, 0.20, 0.15))
+	im.generate_mipmaps()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = ImageTexture.create_from_image(im)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_scale = Vector3.ONE * 4.0
+	mat.roughness = 0.9
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(60, 60)
+	pm.material = mat
+	m.mesh = pm
+	m.position.y = 0.002
+	add_child(m)
+
+
+func _feet_reel() -> void:
+	_grid()
+	hero = ShooterHero.new()
+	hero.autopilot = true
+	add_child(hero)
+	cam = ShooterCamera.new()
+	cam.target = hero.model
+	add_child(cam)
+	hero.cam = cam
+	cam.exclude = [hero.get_rid()]
+	await _frames(10)
+	side_cam = Camera3D.new()
+	side_cam.fov = 38.0
+	add_child(side_cam)
+	hero.global_position = Vector3.ZERO
+	hero.rotation.y = 0.0
+	hero._face_yaw = 0.0
+	cam.yaw = 0.0
+	side_cam.global_position = Vector3(0, 2.1, -4.2)     # in front of him
+	side_cam.look_at(Vector3(0, 0.75, 0))
+	hero.ctl["aim"] = true
+	await _frames(60)
+	print("FEET strafe ", Engine.get_frames_drawn())
+	_track = true
+	for m in [[Vector2(1, 0), 90], [Vector2.ZERO, 60], [Vector2(-1, 0), 90], [Vector2(1, 0), 90], [Vector2.ZERO, 60]]:
+		hero.ctl["move"] = m[0]
+		for i in int(m[1]):
+			_process_track()
+			await get_tree().physics_frame
+	_track = false
+	for stance in ["stand", "crouch", "prone"]:
+		if stance != "stand":
+			await _press("drop", 3 if stance == "crouch" else 42)
+			await _frames(110)
+		side_cam.global_position = hero.global_position + Vector3(0.0, 2.6 if stance != "prone" else 3.0, -3.0)
+		side_cam.look_at(hero.global_position + Vector3(0, 0.5 if stance != "prone" else 0.1, 0))
+		await _frames(20)
+		print("FEET turn %s %d" % [stance, Engine.get_frames_drawn()])
+		for dir in [1.0, -1.0]:
+			for i in 60:
+				hero.ctl["look"] = Vector2(2.1 * dir, 0) / 60.0
+				await get_tree().physics_frame
+			hero.ctl["look"] = Vector2.ZERO
+			await _frames(70)
+	print("FEET end ", Engine.get_frames_drawn())
