@@ -18,3 +18,7 @@ tools/agls/__pycache__/
 
 # North: the owner's likeness, kept local (game/art/survivor/README.md)
 game/art/survivor/North.glb
+
+# North: AGLS data and the owner's likeness stay local
+*.blend
+*.blend1

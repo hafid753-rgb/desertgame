@@ -2020,3 +2020,12 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - So a ledge he falls past with a direction held is now mantled from 0.75 m, before the hang could catch it. As AGLS.
 - Audit `airtraversal=off`. Film: jumpback_reel `-- air` (its third drop misses the block).
 - Not signed off by the owner.
+
+### North on AGLS's skeleton (2026-12-22, new character, step 1: the rig)
+
+- The owner wants the character overhauled, structure first, in Blender. `pip install bpy` (5.3) is enough; Workbench renders under xvfb.
+- `tools/north/build_rig.py <AGLS Content> <North.glb> <out.blend>`: the 70 bones of ALS_Mannequin_Skeleton with their names, parents and joint places, read from the local checkout, plus 96 added bones and 15 controls. **Added bones are only ever hung on AGLS's, never put between them**, so clips play with no retarget.
+- `check_rig.py`: rest pose, IK on AGLS's `ik_foot_*` / `ik_hand_*`, 11 AGLS clips within 0.014 mm. `film_rig.py`: stills and films. `agls_clip.py`: a clip onto the rig.
+- **Never commit** the .blend or North.glb: AGLS data and the owner's likeness.
+- North's old mesh is only a stand-in on it. Face, muscle, metacarpal and most kit bones have no weights yet.
+- **Before he goes in the game:** the twist and half-way joints are Blender constraints; Godot needs them as a SkeletonModifier3D. Import with the humanoid BoneMap as the AGLS clips are. His hip height is the mannequin's, so the retarget's 1.034 scale goes to 1.
