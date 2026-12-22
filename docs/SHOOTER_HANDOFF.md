@@ -217,7 +217,7 @@ AK hold, through the layering port. Next, in this order:
 
 ## The scavenger (2026-12-22)
 
-The player is a new man made from nothing in Blender (`tools/scavenger/`): desert scavenger, new face, on AGLS's skeleton. He loads when `game/art/survivor/Scavenger.glb` and `Scavenger_tex/` are there (private zip), else North, else the plain man. `-- man=north` brings North back. Awaiting the owner's verdict. Details: AGENT_HANDOFF.md, last section.
+The player is a new man made from nothing in Blender (`tools/scavenger/`): desert scavenger, new face, on AGLS's skeleton. He loads when `game/art/survivor/Scavenger.glb` and `Scavenger_tex/` are there (private zip), else North, else the plain man. The zip unzips over the project folder; the first opening in the editor imports him for a few minutes. `-- man=north` brings North back. Awaiting the owner's verdict. Details: AGENT_HANDOFF.md, last section.
 
 ## North's overhaul (2026-12-22)
 
