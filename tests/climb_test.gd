@@ -192,6 +192,15 @@ func _ready() -> void:
 			[Vector3(-20, 0, 0), 1.6, "Mantle_1_0_walk", 1.0], [Vector3(-20, 0, 0), 3.5, "Mantle_1_0_run", 1.0],
 			[Vector3(-28, 0, 0), 1.6, "Climb_Mid_2_0_walk", 1.9], [Vector3(-28, 0, 0), 3.5, "Climb_Mid_2_0_run", 1.9]]:
 		var res := await _traverse(c[0], c[1])
+		var p0 := hero.global_position
+		var v0 := Vector2(hero.velocity.x, hero.velocity.z).length()
+		var n := 0
+		while Vector2(hero.velocity.x, hero.velocity.z).length() > 0.05 and n < 90:
+			await get_tree().physics_frame
+			n += 1
+		print("COAST %s from %.2f m/s: %.2f m in %.2f s" % [c[2], v0, p0.distance_to(hero.global_position), n / 60.0])
+		if String(c[2]) == "Hurdle_1_0_run":
+			_check("let go after the hurdle he stops in step (Modify_Deceleration)", p0.distance_to(hero.global_position) < 0.45, "%.2f m" % p0.distance_to(hero.global_position))
 		_check("%s at %.1f m/s" % [c[2], c[1]], String(res["clip"]).contains(c[2]) and res["done"] and absf(float(res["y"]) - float(c[3])) < 0.12
 			and float(res["miss"]) < 0.03, "%s, ends y %.2f, ledge missed by %.1f cm" % [String(res["clip"]).get_file(), res["y"], float(res["miss"]) * 100.0])
 

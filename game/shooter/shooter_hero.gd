@@ -743,6 +743,27 @@ func _cam_basis_move() -> Vector3:
 	return (f * mv.y + r * mv.x)
 
 
+## Modify_Deceleration of the traversal montage he comes out of (up to 700 or
+## 800 cm/s^2): GetCurveValue reads it off the blended pose, so it goes with
+## the montage's weight while it blends out over the locomotion's own. With
+## the stick let go he stops sooner. Audit: -- traversebrake=off.
+static var _NO_TRAVERSE_BRAKE := OS.get_cmdline_user_args().has("traversebrake=off")
+func _montage_braking(mods: Dictionary) -> void:
+	if _montage.is_empty() or _NO_TRAVERSE_BRAKE:
+		return
+	var keys: Array = (AglsClimbing.warp_data(climbing.out_montage).get("curves", {}) as Dictionary).get("Modify_Deceleration", [])
+	if keys.is_empty():
+		return
+	var t := float(_montage["t"])
+	var v := float(keys[0][1])
+	for i in range(1, keys.size()):
+		if t < float(keys[i][0]):
+			v = lerpf(float(keys[i - 1][1]), float(keys[i][1]), clampf(inverse_lerp(float(keys[i - 1][0]), float(keys[i][0]), t), 0.0, 1.0))
+			break
+		v = float(keys[i][1])
+	mods["modify_deceleration"] = lerpf(float(mods.get("modify_deceleration", 0.0)), v, smoothstep(0.0, 1.0, float(_montage["w"])))
+
+
 func _move(delta: float) -> void:
 	_aim_turn_t = maxf(0.0, _aim_turn_t - delta)
 	var dir := _cam_basis_move().limit_length(1.0)
@@ -752,6 +773,7 @@ func _move(delta: float) -> void:
 	movement.desired_gait = AglsMovement.Gait.SPRINT if bool(ctl["sprint"]) else AglsMovement.Gait.RUN
 	var am := model as AglsMan
 	var mods := am.curve_mods() if am else {}
+	_montage_braking(mods)
 	# AGLS: MovementParamsControl tick, then the CMC (spec 4.1)
 	movement.tick(delta, velocity, dir, _face_yaw, cam_yaw, is_on_floor(), mods)
 	var hv := movement.calc_velocity(velocity, dir, delta)

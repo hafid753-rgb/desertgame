@@ -1948,7 +1948,7 @@ Exporter bugs found on the way (rebuild: `montage_warps.py`, `build.py ... agls_
 
 1. `montage_warps.py` looked warp modifiers up by name, but each notify's modifier has the same name. Every hurdle, vault and high vault had its last window's target in all windows. Now found by the notify that owns it. The ledge moves were not affected.
 2. `upkg.read_clip` missed bone edits keyed on top of a clip (LegacyCurveData.TransformCurves). 57 clips have one, all on `attach`; no body bone. The matcher's interaction features used it as 0.
-3. Montage curves (`MovingTraversal`, `Modify_Deceleration`, ...) are exported in montage_warps.json `curves`. `Modify_Deceleration` is not applied yet.
+3. Montage curves (`MovingTraversal`, `Modify_Deceleration`, ...) are exported in montage_warps.json `curves`. `Modify_Deceleration` is added to the braking while the montage blends out, by its weight (`ShooterHero._montage_braking`, audit `traversebrake=off`): let go after a running hurdle he stops in 0.42 m, 0.54 before.
 
 Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touching a surface (he could not climb from exactly 1.0 m). All ledge traces use it.
 

@@ -1214,6 +1214,7 @@ func _mantle_start(m: Dictionary) -> bool:
 
 static var _NO_EXIT_DB := OS.get_cmdline_user_args().has("exitdb=off")   # audit
 var blend_out_time := 0.25     # the last traversal montage's
+var out_montage := ""          # and its name
 
 
 func montage_blend_in() -> float:
@@ -1237,6 +1238,7 @@ func _mantle_blend_out(a: Dictionary) -> bool:
 		return false
 	_mantle_stop(a)
 	blend_out_time = blend
+	out_montage = String(m["montage"])
 	model.set("next_blend", blend)
 	# JustTraversed: the montage's MovingTraversal curve while it blends out
 	var am := model as AglsMan
