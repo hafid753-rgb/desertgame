@@ -606,6 +606,7 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 		stack.active = true
 		if inertia and use_inertia and next_blend > 0.0:
 			inertia.transition(next_blend)
+			_curve_cut = next_blend
 		next_blend = 0.18
 	core.update(delta, {"pos": body.origin, "vel": info.get("vel", Vector3.ZERO),
 		"input": info.get("move_input", Vector3.ZERO), "params": info.get("move_params", {}),
@@ -619,7 +620,9 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 	if stack.dropped_weight > 0.02:
 		if inertia and use_inertia:
 			inertia.transition(0.12)
+			_curve_cut = 0.12
 		stack.dropped_weight = 0.0
+	_blend_curves(delta)
 	# OffsetRootBone: the visual root's yaw against the capsule (translation
 	# radius 0: no positional offset)
 	rotation.y = angle_difference(cap_yaw, core.mesh_yaw)
@@ -770,6 +773,32 @@ func _cover_curves(delta: float) -> void:
 	_cover_bp["clf_found"] = true
 
 
+## UE's DeadBlending / Inertialization blend the pose's curves with the pose
+## (AGLS filters out only BasePose_CLF / _N / _Crawl: those cut). The arm
+## swing's Weight_Gait and MoveData_Speed cut with a dropped player and threw
+## the rifle ~10 cm. Audit: curvecut=on.
+const BLENDED_CURVES := {"gait": "weight_gait", "in_air": "weight_inair", "move_speed": "movedata_speed"}
+var _curve_out := {"gait": 0.0, "in_air": 0.0, "move_speed": 0.0}
+var _curve_off := {}            # name -> [offset, rate] as Vector3.x
+var _curve_cut := 0.0
+var _curve_h := 0.1
+static var _CURVE_CUT := OS.get_cmdline_user_args().has("curvecut=on")
+
+func _blend_curves(delta: float) -> void:
+	for k in BLENDED_CURVES:
+		var raw := stack.curve(BLENDED_CURVES[k])
+		if _curve_cut > 0.0 and not _CURVE_CUT:
+			_curve_h = _curve_cut
+			_curve_off[k] = [Vector3(float(_curve_out[k]) - raw, 0, 0), Vector3.ZERO]
+		var o: Array = _curve_off.get(k, [])
+		if not o.is_empty():
+			o = BoyInertia.decay(o[0], o[1], _curve_h, delta)
+			_curve_off[k] = o
+			raw += (o[0] as Vector3).x
+		_curve_out[k] = raw
+	_curve_cut = 0.0
+
+
 ## The base layer's pose curves the overlay and layering read (AGLS:
 ## UpdateLayeringValues with MakeBasePoseAlphaFromState false, and the rifle
 ## overlay's GetBasePoseCLF): BasePose_N / _CLF / _Crawl from the playing
@@ -780,8 +809,9 @@ func base_pose_curves() -> Dictionary:
 	if core and stack and stack.active and not stack.players.is_empty():
 		return {"n": stack.curve("basepose_n"), "clf": stack.curve("basepose_clf"),
 			"crawl": stack.curve("basepose_crawl"), "clf_found": stack.curve_found("basepose_clf"),
-			"gait": stack.curve("weight_gait"), "in_air": stack.curve("weight_inair"),
-			"move_speed": stack.curve("movedata_speed")}
+			"gait": _curve_out["gait"], "in_air": _curve_out["in_air"], "move_speed": _curve_out["move_speed"]}
+	_curve_out = {"gait": 0.0, "in_air": 0.0, "move_speed": 0.0}
+	_curve_off.clear()
 	return {"n": 1.0, "clf": 0.0, "crawl": 0.0, "clf_found": false, "gait": 0.0, "in_air": 0.0, "move_speed": 0.0}
 
 

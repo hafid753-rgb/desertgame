@@ -76,6 +76,10 @@ func _ready() -> void:
 		await _free_hang()
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("mantle"):
+		await _mantle()
+		get_tree().quit()
+		return
 	_box(Vector3(0, 1.5, -10.5), Vector3(3, 3, 1), Color(0.55, 0.30, 0.18))     # D: face z=-10, top 3
 	if OS.get_cmdline_user_args().has("climbover"):
 		_box(Vector3(0, 1.5, -13.0), Vector3(3, 3, 4), Color(0.55, 0.30, 0.18))
@@ -126,6 +130,37 @@ func _ready() -> void:
 	hero.ctl["move"] = Vector2.ZERO
 	await _frames(60)
 	get_tree().quit()
+
+
+## user arg "mantle": walks up to a deep 1 m block and mantles it with the
+## rifle in the right hand, from the left side (mantlesling=on: the port before).
+func _mantle() -> void:
+	_box(Vector3(0, 0.5, -14.0), Vector3(5, 1, 8), Color(0.55, 0.30, 0.18))
+	hero = ShooterHero.new()
+	hero.autopilot = true
+	add_child(hero)
+	cam = ShooterCamera.new()
+	cam.target = hero.model
+	add_child(cam)
+	hero.cam = cam
+	cam.exclude = [hero.get_rid()]
+	await _frames(10)
+	hero.global_position = Vector3(0, 0, -6.6)
+	hero.rotation.y = 0.0
+	hero._face_yaw = 0.0
+	cam.yaw = 0.0
+	side_cam = Camera3D.new()
+	side_cam.fov = 40.0
+	add_child(side_cam)
+	side_cam.global_position = Vector3(-5.0, 1.9, -8.2)
+	side_cam.look_at(Vector3(0, 1.25, -9.9))
+	await _frames(40)
+	hero.ctl["move"] = Vector2(0, 1)
+	await _until(func(): return hero.global_position.z < -8.9, 200)
+	await _press("jump")
+	await _until(func(): return hero.state == "MOVE", 200)
+	hero.ctl["move"] = Vector2.ZERO
+	await _frames(70)
 
 
 ## user arg "freehang": the climb test's beam F (2.5-3 m, nothing under it):

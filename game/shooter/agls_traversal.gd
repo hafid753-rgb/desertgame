@@ -42,6 +42,8 @@ var radius := 0.3
 var half := 0.85
 
 
+static var _SLING := OS.get_cmdline_user_args().has("mantlesling=on")  # audit
+
 func _init(p_body: CharacterBody3D, p_radius: float, p_half: float) -> void:
 	body = p_body
 	radius = p_radius
@@ -232,7 +234,10 @@ func plan(r: Dictionary) -> Dictionary:
 			return {"clip": "agls_traversal/ALSv2_Vault_N_2m_LH", "to": Transform3D(face, land2)}
 		MANTLE:
 			var on_top := front + into * (radius + 0.08)
-			var clip := "agls_traversal/AGLS_N_Mantle_1m_" + ("LH" if randf() < 0.5 else "RH")
+			# GetMatchedMantleAsset: the montage by OverlayState; Rifle (5) ->
+			# MantleAssetData.RightHand: the right hand keeps the gun, the left
+			# plants. (Was a coin toss.)
+			var clip := "agls_traversal/AGLS_N_Mantle_1m_" + (("LH" if randf() < 0.5 else "RH") if _SLING else "RH")
 			if h > 2.05:
 				clip = "agls_traversal/MM_Neutral_Traversal_Climb_Start_2_5_stand_F_Lfoot"
 			elif h > 1.3:

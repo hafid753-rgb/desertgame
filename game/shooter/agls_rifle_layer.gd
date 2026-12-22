@@ -115,6 +115,10 @@ var action := ""            # an AGLS clip over the upper body (reload, recoil)
 var action_t := 0.0
 var action_w := 0.0
 var left_ik := 1.0
+## The Layering_* / Enable_HandIK_* curves of a full-body clip playing under
+## the overlay (AGLS's traversal montages: down to -1 where the clip takes a
+## region back from the rifle pose), added to the overlay's. {} for none.
+var clip_curves := {}
 var socket := Transform3D.IDENTITY   # hand_RifleSocket relative to RightHand
 var solved_left := Vector3.ZERO      # the left wrist after the hands IK (tests)
 var solved_hand := Vector3.ZERO      # the right wrist the weapon was placed on (tests)
@@ -551,7 +555,18 @@ func layering() -> Dictionary:
 		if _ovr_w > 0.001:
 			var ov := 0.0 if c == "Layering_Arm_L_Add" or c == "Layering_Arm_R_Add" else AglsLibrary.curve_at(POSES, c, _ovr_t * FPS)
 			out[c] = lerpf(out[c], ov, _ovr_w)
+		if clip_curves.has(c):
+			out[c] = clampf(float(out[c]) + float(clip_curves[c]), 0.0, 1.0)
 	return out
+
+
+## 1 while the overlay has this arm, 0 where a clip's Layering_Arm_X takes it:
+## AGLS's hand IK bones are then the clip's own, so the IK does nothing.
+func _arm_kept(side: String) -> float:
+	var l := self
+	while l.source:      # GRIP -> HANDS -> OVERLAY, which has the clip's curves
+		l = l.source
+	return clampf(1.0 + float(l.clip_curves.get("Layering_Arm_" + side, 0.0)), 0.0, 1.0)
 
 
 ## The layering curves this overlay last applied (layering() before its
@@ -812,6 +827,8 @@ func _hands(sk: Skeleton3D) -> void:
 	# (the overlay override's pose has no Enable_HandIK_R: AGLS's right arm is
 	# then the pose's own, in mesh space, over the IK hold rolls otherwise keep)
 	var ik_w := clampf(maxf(maxf(float(_layer.get("Enable_HandIK_R", 1.0)), smoothstep(0.0, 1.0, aiming)), (1.0 - right_fk) * (1.0 - _ovr_w)), 0.0, 1.0)
+	ik_w *= _arm_kept("R")
+	var lik := left_ik * _arm_kept("L")
 	var goal_r := Transform3D(Basis(fk_r.basis.get_rotation_quaternion().slerp(want_r.basis.get_rotation_quaternion(), ik_w)), fk_r.origin.lerp(want_r.origin, ik_w))
 	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * goal_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
 	_set_global_basis(sk, _ids["RightHand"], goal_r.basis)
@@ -819,13 +836,13 @@ func _hands(sk: Skeleton3D) -> void:
 	var at := hand.orthonormalized() * socket
 	rifle.global_transform = at.interpolate_with(_rifle_to(sk), rifle_to_w) if rifle_to_w > 0.0 else at
 	solved_hand = hand.origin
-	if left_ik > 0.001:
+	if lik > 0.001:
 		var want_l := _want(uc, comp, tg, "l", k)
 		var lsh := (sk.global_transform * sk.get_bone_global_pose(_ids["LeftUpperArm"])).origin
 		var lh := (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).origin
-		BoyLimbIK._solve(sk, _ids["LeftUpperArm"], _ids["LeftLowerArm"], _ids["LeftHand"], inv * lh.lerp(want_l.origin, left_ik), inv * (lsh + Vector3.DOWN * 0.5 - side * 0.2))
+		BoyLimbIK._solve(sk, _ids["LeftUpperArm"], _ids["LeftLowerArm"], _ids["LeftHand"], inv * lh.lerp(want_l.origin, lik), inv * (lsh + Vector3.DOWN * 0.5 - side * 0.2))
 		var lg := (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).basis.get_rotation_quaternion()
-		_set_global_basis(sk, _ids["LeftHand"], Basis(lg.slerp(want_l.basis.get_rotation_quaternion(), left_ik)))
+		_set_global_basis(sk, _ids["LeftHand"], Basis(lg.slerp(want_l.basis.get_rotation_quaternion(), lik)))
 	solved_left = (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).origin
 
 
@@ -894,7 +911,7 @@ func _grip(sk: Skeleton3D) -> void:
 	crawl = source.crawl
 	_ovr_w = source._ovr_w
 	_ovr_t = source._ovr_t
-	var w := source.left_ik * (1.0 - away) * float(source._layer.get("Enable_HandIK_L", 1.0))
+	var w := source.left_ik * _arm_kept("L") * (1.0 - away) * float(source._layer.get("Enable_HandIK_L", 1.0))
 	_grip_w = w
 	if w <= 0.001:
 		return

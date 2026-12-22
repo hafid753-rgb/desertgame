@@ -102,6 +102,20 @@ func _ready() -> void:
 	hero.ctl["move"] = Vector2(0, 1)
 	await _press("jump")
 	_check("Space mantles onto it", hero.state == "CLIMB", hero.climbing.last)
+	# AGLS keeps the overlay through a mantle: Rifle -> MantleAssetData.RightHand,
+	# the gun in the right hand and the left off it while the clip has the arm
+	_check("... with the rifle's mantle (RightHand)", hero.climbing.last.ends_with("AGLS_N_Mantle_1m_RH"), hero.climbing.last)
+	var off_socket := 0.0
+	var grip_min := 1.0
+	for i in 40:
+		await get_tree().process_frame
+		if hero.state != "CLIMB":
+			break
+		var gl = hero.model.skel.get_node("RifleGrip")
+		off_socket = maxf(off_socket, absf((hero.rifle.global_position - gl.solved_hand).length() - hero.hands.socket.origin.length()))
+		grip_min = minf(grip_min, gl.left_ik_weight())
+	_check("... the rifle stays in the right hand, the left lets go to plant", off_socket < 0.02 and grip_min < 0.05 and hero._act_w < 0.01,
+		"%.1f cm off the socket, left grip down to %.2f, sling %.2f" % [off_socket * 100.0, grip_min, hero._act_w])
 	var ok := await _until(func(): return hero.state == "MOVE", 150)
 	_check("on top of the 1 m block", ok and absf(hero.global_position.y - 1.0) < 0.12 and hero.global_position.z < -10.0,
 		str(hero.global_position))

@@ -1481,6 +1481,28 @@ choosers, montages), values ported, probe, tests, video.
     never on screen. Scanned this way, 2026-12-22: rolls, aimed movement,
     crouch, crawl and running have no other one-frame body jump. The head
     moves ~25 cm in a frame when the test camera itself snaps 90 deg.
+- **1 m mantle with the rifle in hand, 2026-12-22.** The port slung the
+  rifle for every CLIMB; the left hand, IK'd to the gun, was dragged 20-36 cm
+  in a frame as it swung to the back. In AGLS only BP_DynamicClimbingComponent_v2
+  (PrepareAndStartLedgeClimbing, StartDropToLedge, pickaxe, zipline, beam)
+  sets the overlay to Default; BP_TraversalActionsComponent never does. Its
+  GetMatchedMantleAsset takes the montage by OverlayState: Rifle (5) ->
+  MantleAssetData.RightHand = AGLS_N_Mantle_1m_RH (the left hand plants, the
+  right carries the gun; it was a coin toss here).
+  - The clip's Layering_* curves (0 .. -1) are added to the overlay's
+    (`AglsRifleLayer.clip_curves`), and the hand IK stands down with
+    Layering_Arm_X (`_arm_kept`). `ShooterHero._carry`. Audit `mantlesling=on`.
+  - Pose curves blend with the pose (`AglsMan._blend_curves`): UE's
+    DeadBlending / Inertialization do it for all but the filtered BasePose_*;
+    Weight_Gait / MoveData_Speed cut when a stack player was dropped, a
+    12 cm rifle hop after landing. Audit `curvecut=on`.
+  - anim_audit, mantle: 20.6-36 -> 7.6 cm. climb_test +2 (47).
+    Reel: `jumpback_reel -- mantle`.
+  - *Not yet AGLS's:* the hurdle, vault and 2 m wall. They play ALSv2 clips
+    whose montages nothing in v2.0.2 references; AGLS motion-matches the
+    MM_Neutral_Traversal_Hurdle / Vault / Mantle clips (already in
+    agls_traversal.glb, with Layering_* curves) through
+    TryActivateTraversalAction. Still slung meanwhile. Next step.
 - The owner's supervisor cleared AGLS for this educational project
   (2026-12-21). The public repo still gets no AGLS assets.
 - **Catching a ledge in the air / letting go (2026-12-21).** AGLS searches

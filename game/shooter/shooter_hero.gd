@@ -118,6 +118,7 @@ const ROLL_OVERLAY_OVERRIDE := 2
 var _ovr_left := 0.0
 var _taps := {}               # key -> last press time (double-tap rolls)
 var _air_t := 0.0
+var _carry := false            # a mantle with the rifle in the right hand
 var _act_w := 0.0             # 0 normal, 1 climbing / rolling: the rifle layers fade by it
 var _ground_w := 1.0          # the leg layers ease back in after a move
 var _fade_overlay: PoseFade   # PoseFade pairs: fading by influence would strip
@@ -495,6 +496,7 @@ func _jump() -> void:
 			rotation.y = atan2(-(r["into"] as Vector3).x, -(r["into"] as Vector3).z)
 			climbing._start(p["clip"], p["to"], "")
 			state = "CLIMB"
+			_carry = String(p["clip"]).ends_with("AGLS_N_Mantle_1m_RH") and not AglsTraversal._SLING
 			return
 	var keep := rotation.y
 	rotation.y = atan2(-dir.x, -dir.z)
@@ -1043,6 +1045,10 @@ func _animate(delta: float) -> void:
 		# (the montage's time this frame, then on to the next)
 		layer.override_state = ROLL_OVERLAY_OVERRIDE if _ovr_left > 0.0 and state == "MOVE" else 0
 		_ovr_left -= delta
+	layer.clip_curves = {}
+	if _carry and state == "CLIMB":
+		for c in AglsRifleLayer.CURVE_NAMES:
+			layer.clip_curves[c] = AglsLibrary.curve_ci(model.clip_override, String(c).to_lower(), maxf(model.clip_time, 0.0) * 30.0)
 	layer.tick_alphas(delta)
 	# AGLS keeps the overlay's legs (Layering_Legs 1); FootPlacement holds
 	# the planted feet under them (AglsFootPlacement)
@@ -1066,7 +1072,13 @@ func _animate(delta: float) -> void:
 	# rifle overlay (AGLS_PlayerAnimBP; the roll clips carry no Layering_*
 	# curves): the rifle stays in his hands through a roll. Only climbing
 	# slings it.
-	var slung := state == "CLIMB"
+	# ... and of the climbing only the ledges: BP_DynamicClimbingComponent_v2
+	# sets the overlay to Default in PrepareAndStartLedgeClimbing and
+	# StartDropToLedge; BP_TraversalActionsComponent never touches it, so a
+	# mantle is done with the rifle in the right hand (_carry). The hurdle,
+	# vault and 2 m clips here are not AGLS v2's own yet: still slung.
+	_carry = _carry and state == "CLIMB"
+	var slung := state == "CLIMB" and not _carry
 	_act_w = move_toward(_act_w, 1.0 if slung else 0.0, delta / (0.22 if slung else 0.35))
 	var fade := smoothstep(0.0, 1.0, _act_w)
 	# (in the air too: landing, the planted feet ease onto the sand)
@@ -1090,7 +1102,7 @@ func _animate(delta: float) -> void:
 	if _sling_set:
 		hands.rifle_to_rel = _sling_rel
 	hands.rifle_to_w = fade
-	hands.right_fk = move_toward(hands.right_fk, 1.0 if state == "MOVE" and not crawling else 0.0, delta / 0.2)
+	hands.right_fk = move_toward(hands.right_fk, 1.0 if (state == "MOVE" and not crawling) or _carry else 0.0, delta / 0.2)
 
 
 ## The modified pose (inertia, IK, layers) is only readable during
