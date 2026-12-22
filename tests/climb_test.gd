@@ -134,6 +134,11 @@ func _ready() -> void:
 	var r := hero.traversal.check(Vector3.FORWARD)
 	_check("thin 1 m wall: a hurdle", r["valid"] and r["action"] == AglsTraversal.HURDLE,
 		"h %.2f depth %.2f back %s floor %s act %d" % [r.get("height", 0), r.get("depth", 0), r.get("has_back"), r.get("has_floor"), r.get("action", -1)])
+	# NormalizeLedgeToObjectCenter: 20 cm from the wall's end (x -10.5), the
+	# ledge is taken between that end and 50 cm the other way
+	await _place(Vector3(-10.7, 0, -8.6), 0.0)
+	r = hero.traversal.check(Vector3.FORWARD)
+	_check("... near its end the ledge point moves in to the middle", r["valid"] and absf((r["front"] as Vector3).x - (-10.85)) < 0.02, str(r.get("front")))
 	await _place(Vector3(-20, 0, -8.6), 0.0)
 	r = hero.traversal.check(Vector3.FORWARD)
 	_check("deep 1 m block: a mantle", r["valid"] and r["action"] == AglsTraversal.MANTLE,
@@ -172,6 +177,15 @@ func _ready() -> void:
 	_check("hurdles the thin wall to the far side", ok and hero.global_position.z < -10.5 and hero.global_position.y < 0.2, str(hero.global_position))
 	hero.ctl["move"] = Vector2.ZERO
 
+	# from every distance in reach (1.0 m exactly was a miss: a sweep that ends
+	# just touching the face)
+	var misses := []
+	for cm in range(40, 160, 5):
+		for x in [-20.0, -28.0, 6.5]:
+			await _place(Vector3(x, 0, -10.0 + cm * 0.01), 0.0)
+			if not hero.traversal.check(Vector3.FORWARD)["valid"]:
+				misses.append([x, cm])
+	_check("finds the blocks from 0.4 to 1.55 m away", misses.is_empty(), str(misses))
 	# every approach speed: the chooser's row, the hands on the ledge where the
 	# clip has them (attach), and through to the far side / the top
 	for c in [[Vector3(-12, 0, 0), 1.6, "Hurdle_1_0_walk", 0.0], [Vector3(-12, 0, 0), 3.5, "Hurdle_1_0_run", 0.0],

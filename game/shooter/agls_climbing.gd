@@ -512,6 +512,7 @@ func start_traversal(r: Dictionary) -> bool:
 ## A traversal montage's frame: root motion under the warp windows (they
 ## warp the rotation too where the target is the front ledge), the capsule's
 ## velocity the root motion's (UE: CharacterMovement under root motion).
+static var _PATHLOG := OS.get_cmdline_user_args().has("pathlog")
 func _tick_traversal(a: Dictionary, delta: float) -> void:
 	var t0 := float(a["t"])
 	a["t"] = minf(t0 + delta * float(a["rate"]), float(a["dur"]))
@@ -528,6 +529,10 @@ func _tick_traversal(a: Dictionary, delta: float) -> void:
 	hero.velocity = ((a["pos"] as Vector3) - was) / maxf(delta, 1e-4)
 	model.clip_override = a["clip"]
 	model.clip_time = t
+	if _PATHLOG:      # the body to the ledge, in the game and as the clip has it
+		var q := bone_at(a["clip"], "attach", t)
+		var rl: Vector3 = b.inverse() * ((a["targets"]["FrontLedge"] as Vector3) - (a["pos"] as Vector3))
+		print("PATH %s t %.3f fwd %.3f up %.3f | clip fwd %.3f up %.3f" % [String(a["clip"]).get_file().trim_prefix("MM_Neutral_Traversal_"), t, -rl.z, rl.y, -q.z, q.y])
 	_mantle_blend_out(a)
 
 

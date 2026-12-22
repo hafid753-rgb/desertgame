@@ -548,9 +548,11 @@ each stage.
      - `_warped_step`: raw root motion outside the windows; inside, the step
        goes through the linear map taking the window's remaining root motion
        onto the vector to the target (scaled and skewed along it, the rest
-       kept: UE's SkewWarp). `attach` has no track and rests on root, so the
-       root itself lands on the target at each window's end; the clip's root
-       is still after its last window, so target = the hang transform.
+       kept: UE's SkewWarp). In the ledge grabs `attach` ends on the
+       root (0 at the window's end, checked 2026-12-22 on the full export), so
+       the root itself lands on the target; the clip's root is still after
+       its last window, so target = the hang transform. The traversals'
+       `attach` does not (see "Traversal" 2026-12-22).
      - The capsule sweeps and slides (MOVE_Flying) except inside the
        DisableCollision window.
      - Applies to every clip with a montage (the mantles too).
@@ -1931,3 +1933,28 @@ These notes replace the first Zeina notes above.
   - then `mm_build.py`, `mm_data.py` and `mm_runtime.py` with the same root;
   - and `montage_warps.py vendor/AGLS/Content`.
 - The generated `game/art/third_party/agls/` stays gitignored.
+
+### Traversal: AGLS's own hurdles, vaults, mantles and wall climbs (2026-12-22)
+
+`BP_TraversalActionsComponent.TryActivateTraversalAction`, ported. Before, one ALSv2 / AGLS_N clip per action was stretched onto the obstacle.
+
+- **Which clip:** `AglsTraversal.ANIMS` holds the rows of the chooser ALS_TraversalAnims (ground, not in cover), by action, obstacle height or depth, and speed. `_match_best` then motion-matches among the rows (PSD_TraversalAction, PoseSearchBranchIn window) for the clip and its start time.
+- **Where it goes:** `AglsClimbing.start_traversal` sets the warp targets FrontLedge, BackLedge and BackFloor. `_warped_step` lands the window's bone (`attach`) on its target, not the root.
+- **End:** the montage's own blend-out window. `core.traversed_t` drives `JustTraversed`, which picks the PSD_*_FromTraversal databases.
+- **Rifle:** stays in the right hand (`_carry`), as AGLS leaves the overlay alone. The clip's Layering_* curves are weighted by the montage's blend in / out (`_montage`).
+- **Detection:** `AglsTraversal.SETTINGS` are the Blueprint's values (reach 1.6 m, max height 2.5 m, 4 steps), not the C++ defaults used before. `_to_center` is NormalizeLedgeToObjectCenter.
+
+Exporter bugs found on the way (rebuild: `montage_warps.py`, `build.py ... agls_traversal agls_climb agls_cover`, `mm_data.py`, `mm_runtime.py`, `--import`):
+
+1. `montage_warps.py` looked warp modifiers up by name, but each notify's modifier has the same name. Every hurdle, vault and high vault had its last window's target in all windows. Now found by the notify that owns it. The ledge moves were not affected.
+2. `upkg.read_clip` missed bone edits keyed on top of a clip (LegacyCurveData.TransformCurves). 57 clips have one, all on `attach`; no body bone. The matcher's interaction features used it as 0.
+3. Montage curves (`MovingTraversal`, `Modify_Deceleration`, ...) are exported in montage_warps.json `curves`. `Modify_Deceleration` is not applied yet.
+
+Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touching a surface (he could not climb from exactly 1.0 m). All ledge traces use it.
+
+- **Frame over a window's end:** warped up to the end, the clip's own motion after. Epic's source was not at hand to check this against.
+- **Known, as in AGLS:** the capsule ignores the obstacle from the first frame (`IgnoreComponentWhenMoving` in PlayTraversalAnimAction). Pressed late (about 1.1 m at a run), the clip still wants its run-up and the body goes into the wall before the warp brings it back. The rifle goes through the block where the right hand plants.
+- **Constant in the match cost:** PSC_Traversal_Head adds 11374 to every candidate (our X axis is opposite to the clips'). It cannot change the pick.
+- **Audit flags:** `traversal=old`, `travsettings=old`, `montagecurves=hard`, `exitdb=off`, `warpend=over`, `pathlog`.
+- **Checks:** climb_test 64, including every row at stand / walk / run speed (ledge missed by 0.0 cm). Film: jumpback_reel `-- traverse`.
+- **Not signed off by the owner.**

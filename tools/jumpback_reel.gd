@@ -76,6 +76,10 @@ func _ready() -> void:
 		await _free_hang()
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("traverse"):
+		await _traverse_reel()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("mantle"):
 		await _mantle()
 		get_tree().quit()
@@ -193,3 +197,54 @@ func _free_hang() -> void:
 	await _press("drop")
 	await _until(func(): return hero.is_on_floor() and hero.state == "MOVE", 120)
 	await _frames(30)
+
+
+## user arg "traverse": AGLS's traversal actions one after another, each run
+## at with the rifle in hand (the starts from -6 m are still speeding up),
+## Space as soon as it is in reach, filmed from his left.
+## (traversal=old: the clips before.)
+var follow := false
+func _physics_process(_d: float) -> void:
+	if follow and side_cam and hero:
+		var c := Vector3(hero.global_position.x - 5.6, 1.9 + hero.global_position.y * 0.8, hero.global_position.z)
+		side_cam.global_position = side_cam.global_position.lerp(c, 0.25) if side_cam.global_position.distance_to(c) < 3.0 else c
+		side_cam.look_at(side_cam.global_position + Vector3(5.6, -0.45, 0))
+
+
+func _traverse_reel() -> void:
+	# [height, depth, start z], one obstacle at a time
+	var runs := [[1.0, 0.4, -4.0], [1.0, 3.0, -4.0], [1.9, 3.0, -4.0], [1.9, 0.2, -7.4], [1.0, 0.4, -7.4], [2.4, 3.0, -4.0]]
+	hero = ShooterHero.new()
+	hero.autopilot = true
+	add_child(hero)
+	cam = ShooterCamera.new()
+	cam.target = hero.model
+	add_child(cam)
+	hero.cam = cam
+	cam.exclude = [hero.get_rid()]
+	await _frames(10)
+	side_cam = Camera3D.new()
+	side_cam.fov = 42.0
+	add_child(side_cam)
+	follow = true
+	var block: Node = null
+	for r in runs:
+		if block:
+			block.queue_free()
+		_box(Vector3(0, r[0] * 0.5, -10.0 - r[1] * 0.5), Vector3(4, r[0], r[1]), Color(0.55, 0.30, 0.18))
+		block = get_child(get_child_count() - 1)
+		hero.global_position = Vector3(0, 0, r[2])
+		hero.rotation.y = 0.0
+		hero._face_yaw = 0.0
+		hero.velocity = Vector3.ZERO
+		cam.yaw = 0.0
+		await _frames(30)
+		hero.ctl["move"] = Vector2(0, 1)
+		# Space as soon as AGLS's reach has it
+		await _until(func(): return hero.traversal.check(Vector3.FORWARD)["valid"], 300)
+		await _press("jump")
+		print("REEL ", hero.climbing.last, " ", hero.velocity.length())
+		await _until(func(): return hero.state == "MOVE", 300)
+		await _frames(35)
+		hero.ctl["move"] = Vector2.ZERO
+		await _frames(40)

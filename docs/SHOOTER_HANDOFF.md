@@ -215,6 +215,10 @@ AK hold, through the layering port. Next, in this order:
 - Commit to this branch; AGLS files never committed (ported GDScript is OK
   to push publicly).
 
+## Traversal (2026-12-22)
+
+Hurdles, vaults, high vaults, 1 m mantles and 2 / 2.5 m climbs now run AGLS's own chooser, motion-matched start and warp windows, with the rifle in the right hand. Details, exporter fixes and known limits: AGENT_HANDOFF.md, "Traversal". Waiting for the owner's verdict.
+
 ## Godot 4.7 gotchas found here
 
 - The modified skeleton pose is only readable inside `skeleton_updated`;
@@ -225,3 +229,5 @@ AK hold, through the layering port. Next, in this order:
   frame): `BoyModel._play` holds the last frame.
 - Run `--import` after adding a `class_name` script; headless tests need
   `--fixed-fps 30`.
+- `get_rest_info` finds nothing when a swept shape stops exactly touching a
+  surface: look a millimetre further along the motion (`AglsTrace._sweep`).

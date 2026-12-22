@@ -26,13 +26,15 @@ const STATES_IN_AIR := [
 	[1, true, true, true, Vector2(0.50, 1.25), Vector2(-9.99, 0.59), Vector2(0.25, 9.99), [false, false, false]],
 	[3, true, false, false, Vector2(0.50, 2.75), Vector2(0.02, 9.99), Vector2(-9.99, 9.99), [false, true, true]],
 ]
-# FTraversalTraceSettings (the height range the states use)
-const MAX_LEDGE := 2.75
-const MIN_LEDGE := 0.50
-const REACH := 1.50
+# FTraversalTraceSettings as BP_TraversalActionsComponent sets them
+# (GroudedTraceSettings / InAirTraceSettings; what it leaves is the C++ default)
+const SETTINGS := {
+	true: {"max": 2.50, "min": 0.50, "reach": 1.60, "down_r": 0.30, "norm": 0.50, "iterations": 4},
+	false: {"max": 1.90, "min": 0.75, "reach": 1.00, "down_r": 0.30, "norm": 0.25, "iterations": 3},
+}
+const SETTINGS_OLD := {"max": 2.75, "min": 0.50, "reach": 1.50, "down_r": 0.20, "norm": 0.0, "iterations": 2}
+static var _OLD_SETTINGS := OS.get_cmdline_user_args().has("travsettings=old")   # audit
 const FORWARD_RADIUS := 0.30
-const DOWN_RADIUS := 0.20
-const MAX_FORWARD_ITERATIONS := 2
 const VERTICAL_ROOM_SCALE := 0.76
 const BACK_SEARCH := 1.40
 
@@ -56,6 +58,23 @@ static func _walkable(h: Dictionary) -> bool:
 	return h["hit"] and (h["normal"] as Vector3).y > 0.7
 
 
+## NormalizeLedgeToObjectCenter: the ledge point moved to the middle of the
+## object's top edge within `reach` of it either side (a narrow obstacle, or
+## near a corner).
+func _to_center(top: Vector3, into: Vector3, col, reach: float) -> Vector3:
+	if reach <= 0.0 or col == null:
+		return top
+	var side := AglsTrace.right_of(into)
+	var c := top + into * 0.03 - Vector3.UP * 0.03
+	var ends := []
+	for k in [-1.0, 1.0]:
+		var from: Vector3 = c + side * reach * k
+		var h := tr.line(from, c - side * 0.02 * k)
+		ends.append(h["impact"] if h["hit"] and h.get("collider") == col else from)
+	var o: Vector3 = ((ends[0] as Vector3) + (ends[1] as Vector3)) * 0.5
+	return Vector3(o.x, top.y, o.z) - into * 0.03
+
+
 ## CheckTraversalActionFast along `dir` (the move input).
 func check(dir: Vector3) -> Dictionary:
 	var out := {"valid": false}
@@ -65,9 +84,13 @@ func check(dir: Vector3) -> Dictionary:
 	d = d.normalized()
 	var base := body.global_position
 	var speed := Vector2(body.velocity.x, body.velocity.z).length()
-	var reach := REACH + AglsTrace.map_clamped(speed, 0.0, 5.0, 0.0, 0.75)
-	var off := (MAX_LEDGE + MIN_LEDGE) * 0.5
-	var hh := (MAX_LEDGE - MIN_LEDGE) * 0.5
+	var set: Dictionary = SETTINGS_OLD if _OLD_SETTINGS else SETTINGS[body.is_on_floor()]
+	var max_h: float = set["max"]
+	var min_h: float = set["min"]
+	var down_r: float = set["down_r"]
+	var reach := float(set["reach"]) + AglsTrace.map_clamped(speed, 0.0, 5.0, 0.0, 0.75)
+	var off := (max_h + min_h) * 0.5
+	var hh := (max_h - min_h) * 0.5
 	var s := base - d * 0.30 + Vector3.UP * off
 	var vh := tr.capsule(s, s + d * reach, FORWARD_RADIUS, hh)
 	if not vh["hit"] or vh["start_pen"] or _walkable(vh):
@@ -77,11 +100,11 @@ func check(dir: Vector3) -> Dictionary:
 	var into := AglsTrace.normal_to_vector(n)
 	# the top: a sphere down just in front of the face, then a little further in
 	var lh := {}
-	for i in MAX_FORWARD_ITERATIONS:
+	for i in int(set["iterations"]):
 		var fo := -0.15 + i * 0.08
-		var te := Vector3(imp.x, base.y + DOWN_RADIUS, imp.z) + into * fo
-		var ts := te + Vector3.UP * (MAX_LEDGE + DOWN_RADIUS)
-		lh = tr.sphere(ts, te, DOWN_RADIUS)
+		var te := Vector3(imp.x, base.y + down_r, imp.z) + into * fo
+		var ts := te + Vector3.UP * (max_h + down_r)
+		lh = tr.sphere(ts, te, down_r)
 		if lh["hit"] and not lh["start_pen"] and rad_to_deg((lh["normal"] as Vector3).angle_to(Vector3.UP)) < 65.0:
 			break
 		lh = {}
@@ -92,6 +115,7 @@ func check(dir: Vector3) -> Dictionary:
 		var c := tr.line(top + into * 0.05 + Vector3.UP * 0.2, top + into * 0.05 + Vector3.DOWN * 0.2)
 		if c["hit"] and absf((c["impact"] as Vector3).y - top.y) < 0.20:
 			top.y = (c["impact"] as Vector3).y
+	top = _to_center(top, into, lh.get("collider"), float(set["norm"]))
 	if not tr.capsule_has_room(top + Vector3.UP * (half + 0.02) - Vector3.UP * 0.05 + into * 0.05, radius * 0.94, half * VERTICAL_ROOM_SCALE) \
 			or Vector2(top.x - base.x, top.z - base.z).length() > 4.0:
 		return out

@@ -68,6 +68,13 @@ func _sweep(shape: Shape3D, from: Vector3, to: Vector3, basis := Basis.IDENTITY)
 	q2.collision_mask = mask
 	q2.exclude = [body.get_rid()]
 	var info := _space().get_rest_info(q2)
+	# a sweep that stops exactly at the surface only touches it, and
+	# get_rest_info finds nothing: look a hair further along the motion
+	for extra in [0.001, 0.004]:
+		if not info.is_empty():
+			break
+		q2.transform.origin = at + (to - from).normalized() * extra
+		info = _space().get_rest_info(q2)
 	if info.is_empty():
 		return _miss(from, to)
 	var col := instance_from_id(info["collider_id"])
