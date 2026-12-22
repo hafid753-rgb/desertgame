@@ -135,6 +135,16 @@ func _ready() -> void:
 		cam.yaw = 0.0
 		hero.ctl["move"] = Vector2(0, 1)
 		await _press("jump")
+		if OS.get_cmdline_user_args().has("draw"):
+			# he stops on top: the rifle drawn from the back, from his front right
+			await _until(func(): return hero.state == "MOVE", 200)
+			hero.ctl["move"] = Vector2.ZERO
+			side_cam.fov = 26.0
+			side_cam.global_position = Vector3(3.6, 4.6, -16.6)
+			side_cam.look_at(Vector3(0, 4.05, -12.2))
+			await _frames(110)
+			get_tree().quit()
+			return
 		await _frames(170)
 		get_tree().quit()
 		return

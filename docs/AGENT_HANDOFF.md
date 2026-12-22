@@ -2044,3 +2044,13 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - All films so far were OpenGL (no graphics card here). In Forward+, which the game uses, North's shirt was pale mint. Two causes, fixed in `game/art/survivor/finish.gd`: his vertex colours are sRGB but were flagged linear; and greyscale textures (shirt, gloves) are not sRGB-decoded in Vulkan, so they are converted to RGB.
 - Check looks in Forward+ (see TEVRAGH_ZEINA.md, "Look, pass 2").
 - North's target proportions: NORTH_PROPORTIONS.md.
+
+### The rifle drawn from his back after a ledge (2026-12-22)
+
+- **Seen on film:** up from a ledge the slung rifle was swept from the back to the hands in a straight line, through his chest (7 cm from the spine). Ours, never AGLS's.
+- **AGLS:** a ledge climb sets the overlay to Default. Back on Rifle, `ALS_OverlayState_Rifle` runs its Start state (`ALSv2_Equip_Rifle_Stand` / `_Crouch`), then crossfades to Loop in 0.35 s. `ALS_AttachPropToHand` at 0.4261 s snaps the rifle from the back to the hand.
+- **Port:** `AglsRifleLayer.EQUIP_CLIPS`, `equip_on_back()`, and the clip's own layering curves in `layering()` (equip clips only; reload and recoil unchanged). No aiming, firing or reloading while he draws, as during a reload. Audit `equip=off`.
+- **Where it hangs:** `back_rest()`, from the clip at the notify: muzzle down, flat on the back. Moved by AGLS's own shift from `Rifle_Attachment` to `Rifle_Attachment_Backpack`. The sockets' rotations cannot be used alone: AGLS turns each weapon by an offset we have not found. Audit `sling=old`.
+- **Ours, not AGLS's:** the snap eased over 0.08 s; the crossfade starts 0.35 s before the clip's end (the transition's own rule was not decoded); the stow is still the plain 0.22 s move, AGLS plays `ALSv2_UnEquipRifle_HandR_*` at 1.15.
+- Tests: climb_test 88/88 (the old way fails 2). Film: jumpback_reel `-- climbover draw`.
+- **Not signed off by the owner.**

@@ -44,6 +44,34 @@ func _press(key: String, frames := 1) -> void:
 	await _frames(1)
 
 
+## Up from a ledge he draws the rifle from his back (AGLS's equip clip): how
+## near the barrel's line comes to his spine, and whether it ends in his hand.
+var _draw_near := INF
+func _read_draw() -> void:
+	if hero.model.inertia.last_dt <= 1e-6 or not hero.hands.active:
+		return
+	var sk: Skeleton3D = hero.model.skel
+	var chest := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("UpperChest"))).origin
+	var a := hero.rifle.global_transform * Vector3(0, 0, -0.25)
+	var b := hero.rifle.muzzle.global_position
+	_draw_near = minf(_draw_near, Geometry3D.get_closest_point_to_segment(chest, a, b).distance_to(chest))
+
+
+func _draw() -> void:
+	hero.model.skel.skeleton_updated.connect(_read_draw)
+	var started := false
+	for i in 100:
+		started = started or hero.layer.equipping()
+		if started and not hero.layer.equipping():
+			break
+		await _frames(1)
+	await _frames(12)
+	hero.model.skel.skeleton_updated.disconnect(_read_draw)
+	_check("up from the ledge he draws the rifle from his back", started)
+	_check("it never passes through his chest", _draw_near > 0.12, "%.0f cm at the nearest" % (_draw_near * 100.0))
+	_check("and it ends in both hands", hero.hands.rifle_to_w < 0.001 and hero.get("_act_w") < 0.001)
+
+
 ## The drawn wrists against the hand goals (Retarget_Hand_X_BlendToSource,
 ## while fully on; the hang's IdleHandIK), as the last modifier leaves them.
 ## From 0.12 s after a hand is on (the body still rises to his shorter arms'
@@ -288,6 +316,7 @@ func _ready() -> void:
 	ok = await _until(func(): return hero.state == "MOVE", 150)
 	_check("stands on the top", ok and absf(hero.global_position.y - 3.0) < 0.1, str(hero.global_position))
 	hero.ctl["move"] = Vector2.ZERO
+	await _draw()
 	# back off the edge onto the ledge
 	await _place(Vector3(0, 3.0, -10.25), PI)
 	await _press("drop")

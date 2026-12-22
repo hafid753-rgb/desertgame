@@ -563,6 +563,10 @@ func layering() -> Dictionary:
 		if _ovr_w > 0.001:
 			var ov := 0.0 if c == "Layering_Arm_L_Add" or c == "Layering_Arm_R_Add" else AglsLibrary.curve_at(POSES, c, _ovr_t * FPS)
 			out[c] = lerpf(out[c], ov, _ovr_w)
+		if action in EQUIP_CLIPS and action_w > 0.001:
+			# the overlay's Start state: the equip clip's own layering curves
+			# (no hand IK, no spine aim, no arm additive while he draws)
+			out[c] = lerpf(out[c], AglsLibrary.curve_at(action, c, action_t * FPS), action_w)
 		if clip_curves.has(c):
 			out[c] = clampf(float(out[c]) + float(clip_curves[c]), 0.0, 1.0)
 	return out
@@ -1207,7 +1211,7 @@ func ik_targets() -> Dictionary:
 ## RightHand: from the mannequin's socket (sockets.json, mannequin space) and
 ## the mannequin's RightHand at Unreal's rest, in the imported frames.
 static var _socket_cache := {}
-static func socket_relative(name: String = "hand_RifleSocket") -> Transform3D:
+static func socket_relative(name: String = "hand_RifleSocket", bone := "RightHand") -> Transform3D:
 	if _socket_cache.has(name):
 		return _socket_cache[name]
 	var js: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://game/art/third_party/agls/sockets.json"))
@@ -1215,7 +1219,7 @@ static func socket_relative(name: String = "hand_RifleSocket") -> Transform3D:
 	# row-major 4x4 (glTF/mannequin space)
 	var b := Basis(Vector3(m[0], m[4], m[8]), Vector3(m[1], m[5], m[9]), Vector3(m[2], m[6], m[10]))
 	var g := Transform3D(b, Vector3(m[3], m[7], m[11]))
-	var rel := AglsLibrary.ue_rest("RightHand").affine_inverse() * g
+	var rel := AglsLibrary.ue_rest(bone).affine_inverse() * g
 	_socket_cache[name] = rel
 	return rel
 
@@ -1260,6 +1264,42 @@ func play_action(clip: String) -> void:
 	action_w = 1.0
 
 
+## ALS_OverlayState_Rifle, Start state, entered from the Default overlay (a
+## ledge climb sets it): the rifle drawn from the back, then a 0.35 s crossfade
+## to Loop. ALS_AttachPropToHand (0.4261 s) moves it from the back to the hand.
+const EQUIP_CLIPS := ["agls_rifle/ALSv2_Equip_Rifle_Stand", "agls_rifle/ALSv2_Equip_Rifle_Crouch"]
+const EQUIP_ATTACH := 0.4261
+const EQUIP_CROSSFADE := 0.35
+
+
+## The rifle on his back, relative to UpperChest: where the equip clip's hand
+## takes it at the notify (muzzle down, flat on the back; the unequip clip puts
+## it back within 4 cm), moved by AGLS's own shift for a man with a pack
+## (Rifle_Attachment -> Rifle_Attachment_Backpack: 18 cm right, 5 cm back).
+func back_rest() -> Transform3D:
+	var cache := {}
+	var uc := _clip_global(EQUIP_CLIPS[0], "UpperChest", EQUIP_ATTACH, cache).orthonormalized()
+	var hand := _clip_global(EQUIP_CLIPS[0], "RightHand", EQUIP_ATTACH, cache).orthonormalized()
+	var out := uc.affine_inverse() * hand * socket_relative()
+	out.origin += socket_relative("Rifle_Attachment_Backpack", "UpperChest").origin - socket_relative("Rifle_Attachment", "UpperChest").origin
+	return Transform3D(out.basis.orthonormalized(), out.origin)
+
+
+func equipping() -> bool:
+	return action in EQUIP_CLIPS
+
+
+## 1 while the rifle is still on his back, 0 in his hand. AGLS snaps it at the
+## notify; eased over 0.08 s here (ours), his hand being behind the shoulder.
+func equip_on_back() -> float:
+	return 1.0 - smoothstep(EQUIP_ATTACH, EQUIP_ATTACH + 0.08, action_t) if equipping() else 0.0
+
+
+func stop_action() -> void:
+	action = ""
+	action_w = 0.0
+
+
 func tick_action(delta: float, fade_after: float = INF) -> void:
 	if action == "":
 		return
@@ -1267,7 +1307,11 @@ func tick_action(delta: float, fade_after: float = INF) -> void:
 	var a := _anim(action)
 	var length := a.length if a else 0.0
 	var end := minf(length, fade_after)
+	var fade_rate := 6.0
+	if equipping():
+		end = length - EQUIP_CROSSFADE
+		fade_rate = 1.0 / EQUIP_CROSSFADE
 	if action_t > end:
-		action_w = maxf(0.0, action_w - delta * 6.0)
+		action_w = maxf(0.0, action_w - delta * fade_rate)
 		if action_w <= 0.0:
 			action = ""

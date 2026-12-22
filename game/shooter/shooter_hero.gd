@@ -121,6 +121,9 @@ var _air_t := 0.0
 var _montage := {}             # the traversal montage whose curves are in the pose: {clip, t, w}
 static var _HARD_CURVES := OS.get_cmdline_user_args().has("montagecurves=hard")   # audit
 var _carry := false            # a mantle with the rifle in the right hand
+static var _OLD_SLING := OS.get_cmdline_user_args().has("sling=old")   # audit: muzzle up, placed by eye
+static var _NO_EQUIP := OS.get_cmdline_user_args().has("equip=off")
+var _was_slung := false
 var _act_w := 0.0             # 0 normal, 1 climbing / rolling: the rifle layers fade by it
 var _ground_w := 1.0          # the leg layers ease back in after a move
 var _fade_overlay: PoseFade   # PoseFade pairs: fading by influence would strip
@@ -252,7 +255,7 @@ func _physics_process(delta: float) -> void:
 	# raising the aim waits on the rifle coming back round from the back
 	# after a climb or a roll (the grip would swing between relaxed and aimed)
 	var raise_rate := lerpf(7.0, 2.5, smoothstep(0.0, 1.0, _act_w))
-	aim_w = move_toward(aim_w, 1.0 if want_aim and _reload_t < 0.0 else 0.0, delta * (raise_rate if want_aim else 5.0))
+	aim_w = move_toward(aim_w, 1.0 if want_aim and _reload_t < 0.0 and not layer.equipping() else 0.0, delta * (raise_rate if want_aim else 5.0))
 	# a roll keeps AGLS's rotation mode, so the rifle overlay stays in its aim
 	# state while the aim is held: the roll's OverlayOverride window (0.33 to
 	# 1.17 s) is what takes the arms, blending in and back out over 0.3 s.
@@ -944,10 +947,10 @@ func _weapon(delta: float) -> void:
 			ammo += take
 			reserve -= take
 			_reload_t = -1.0
-	if (_pressed("reload") or (ammo == 0 and bool(ctl["fire"]))) and _reload_t < 0.0 and ammo < Rifle.MAG_SIZE and reserve > 0:
+	if (_pressed("reload") or (ammo == 0 and bool(ctl["fire"]))) and not layer.equipping() and _reload_t < 0.0 and ammo < Rifle.MAG_SIZE and reserve > 0:
 		_reload_t = 0.0
 		layer.play_action(RELOAD_CLIP)
-	if bool(ctl["fire"]) and _fire_cd <= 0.0 and ammo > 0 and _reload_t < 0.0 and aim_w > 0.55:
+	if bool(ctl["fire"]) and _fire_cd <= 0.0 and ammo > 0 and _reload_t < 0.0 and not layer.equipping() and aim_w > 0.55:
 		_fire_cd = FIRE_INTERVAL
 		_shoot()
 
@@ -1134,6 +1137,15 @@ func _animate(delta: float) -> void:
 	# vault and 2 m clips here are not AGLS v2's own yet: still slung.
 	_carry = _carry and state == "CLIMB"
 	var slung := state == "CLIMB" and not _carry
+	# back from a ledge the overlay is the rifle's again: its Start state draws
+	# the rifle from the back (AglsRifleLayer.EQUIP_CLIPS). Audit: equip=off
+	# (the rifle swept from the back to the hands, through his chest).
+	if slung:
+		if layer.equipping():
+			layer.stop_action()
+	elif _was_slung and not dead and not _NO_EQUIP:
+		layer.play_action(AglsRifleLayer.EQUIP_CLIPS[1 if crouched else 0])
+	_was_slung = slung
 	_act_w = move_toward(_act_w, 1.0 if slung else 0.0, delta / (0.22 if slung else 0.35))
 	var fade := smoothstep(0.0, 1.0, _act_w)
 	# (in the air too: landing, the planted feet ease onto the sand)
@@ -1156,7 +1168,7 @@ func _animate(delta: float) -> void:
 	hands.rifle_to = _sling_xf
 	if _sling_set:
 		hands.rifle_to_rel = _sling_rel
-	hands.rifle_to_w = fade
+	hands.rifle_to_w = maxf(layer.equip_on_back(), 0.0 if layer.equipping() else fade)
 	hands.right_fk = move_toward(hands.right_fk, 1.0 if (state == "MOVE" and not crawling) or _carry else 0.0, delta / 0.2)
 
 
@@ -1209,6 +1221,9 @@ var _sling_set := false
 func _sling() -> Transform3D:
 	var sk := model.skel
 	var ci := sk.find_bone("UpperChest")
+	if not _sling_set and not _OLD_SLING:
+		_sling_set = true
+		_sling_rel = layer.back_rest()
 	if not _sling_set:
 		_sling_set = true
 		# the body's axes in skeleton space, now (the rig's turn under the body)
