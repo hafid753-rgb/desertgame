@@ -2038,3 +2038,9 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - **Head:** the clip import mapped `Head`, the clips' bone is `head`, so all 23 sets had lost their head motion. Fixed in `tools/agls/godot_import.py`; re-import the sets. **It changes the signed-off walk too** (the head now moves as AGLS's).
 - `anim_audit -- stages=<first>-<last>` prints the right arm after every modifier: use it to find the stage a jump comes from.
 - Tests: shooter_test 51/51, climb_test 85/85.
+
+### Forward+ showed other colours than our films (2026-12-22)
+
+- All films so far were OpenGL (no graphics card here). In Forward+, which the game uses, North's shirt was pale mint. Two causes, fixed in `game/art/survivor/finish.gd`: his vertex colours are sRGB but were flagged linear; and greyscale textures (shirt, gloves) are not sRGB-decoded in Vulkan, so they are converted to RGB.
+- Check looks in Forward+ (see TEVRAGH_ZEINA.md, "Look, pass 2").
+- North's target proportions: NORTH_PROPORTIONS.md.

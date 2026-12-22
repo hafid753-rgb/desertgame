@@ -10,6 +10,14 @@ The lobby trim, pendant lighting, circular vanity mirrors and blue bed runners d
 
 Run godot --headless tests/tevragh_test.tscn to check 16 grab locations and standing clearance with the actual AglsLedges solver and check four terrain samples and count street cover points. The test does not play character montages or verify full movement.
 
+## Look, pass 2 (2026-12-22)
+
+- Judge it in Forward+, the renderer the game ships with. Without a graphics card: install `mesa-vulkan-drivers`, set `VK_ICD_FILENAMES` to `lvp_icd.json`, pass `--rendering-method forward_plus`. OpenGL shows different colours.
+- `zeina_window.gdshader` (batch key `Window`): interior mapping, a room 4.6 m wide behind every pane, with drapes, a headboard and a lamp in about a quarter of the rooms. No geometry. Panes facing a real room stay `Rail` (clear).
+- `zeina_weather.gdshader`: rain runs under slab edges only, sand at the foot of walls and on what faces up, formwork joints in ceilings, plaster relief.
+- `_shopfront` (jambs, transom, kick plate) and `_planting` (its own random stream) are drawn only: no new collision. tevragh_test: 16 ledges, 98 cover points, 45 suites, 0 failures.
+- The survey view had no lights of its own and drew every shaded surface black: it calls `_zeina_light` now.
+
 ## References and scope
 
 The curved frontage, bronze screens, porte cochère and lobby draw on photographs from [FASQ Hotel](https://www.fasqhotel.com/) and its [gallery](https://www.fasqhotel.com/galerie/). No photographs are distributed. The address and [OpenStreetMap](https://www.openstreetmap.org/node/14065985846) place the hotel by Avenue Moktar Ould Daddah. Map reference © OpenStreetMap contributors, ODbL. Their pins differ. The dimensions, rear elevation, surrounding compounds, damage, scaffold and playable layout are artistic estimates. This is a hotel district scene, not a survey of the whole commune. Material credits are in game/art/third_party/pbr/CREDITS.md.

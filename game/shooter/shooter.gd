@@ -42,6 +42,7 @@ func _ready() -> void:
 		_build_zeina()
 		# without the private AGLS export the map opens as a survey (MAP.patch)
 		if args.has("survey") or not ResourceLoader.exists("res://game/art/third_party/agls/agls_cover.glb"):
+			_zeina_light()
 			print("[Tevragh Zeina] Map survey. Shooter mode requires the private AGLS export.")
 			add_child(preload("res://game/shooter/district_survey.gd").new())
 			return

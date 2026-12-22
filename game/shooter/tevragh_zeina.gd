@@ -21,6 +21,7 @@ var route: Array[Vector3] = []
 
 func build() -> void:
 	rng.seed = 180810
+	green.seed = 41
 	cover.name = "StreetCover"
 	structure.name = "HotelAndDistrict"
 	add_child(cover)
@@ -52,9 +53,16 @@ func build() -> void:
 			weather.shader = preload("res://game/shooter/zeina_weather.gdshader")
 			weather.set_shader_parameter("grit",grit)
 			weather.set_shader_parameter("aggregate",preload("res://game/art/third_party/pbr/clay_plaster_diff_2k.jpg"))
+			weather.set_shader_parameter("relief",preload("res://game/art/third_party/pbr/clay_plaster_nor_gl_2k.jpg"))
 			weather.set_shader_parameter("metal",key=="Steel")
 			weather.set_shader_parameter("asphalt",key=="Asphalt")
 			mi.material_override = weather
+			add_child(mi)
+			continue
+		if key == "Window":
+			var pane := ShaderMaterial.new()
+			pane.shader = preload("res://game/shooter/zeina_window.gdshader")
+			mi.material_override = pane
 			add_child(mi)
 			continue
 		var mat := StandardMaterial3D.new()
@@ -65,8 +73,9 @@ func build() -> void:
 			mat.roughness = 0.24
 		elif key == "Rail":
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			mat.albedo_color = Color(0.68,0.86,0.87,0.55)
-			mat.roughness = 0.36
+			mat.albedo_color = Color(0.80,0.95,0.93,0.26)
+			mat.roughness = 0.07
+			mat.metallic_specular = 0.7
 		elif key == "Light":
 			mat.emission_enabled = true
 			mat.emission = Color("ffb751")
@@ -199,7 +208,7 @@ func _deck(y: float, podium := false) -> void:
 		var color := GLASS.lerp(STONE,0.24) if y<ROOF-0.01 else STONE
 		var broken := rng.randf()<0.22
 		if broken and y<ROOF-0.01:
-			_tri(a,b,a+Vector3.UP*high*rng.randf_range(0.1,0.85),color,"Glazing")
+			_tri(a,b,a+Vector3.UP*high*rng.randf_range(0.1,0.85),color,"Rail")
 			continue
 		_panel(a,b,high,color,"Rail" if y<ROOF-0.01 else "Plaster",true)
 		_rod(a,a+Vector3.UP*high,0.018,IRON,4)
@@ -232,7 +241,7 @@ func _rooms(y: float) -> void:
 			if bay==1 or bay==2:
 				_panel(l,r,3.39,CHAR,"Steel",true)
 				if rng.randf()>0.12+burn:
-					_panel(l+out*0.035,r+out*0.035,2.74,GLASS.lerp(CHAR,rng.randf()*0.7),"Glazing")
+					_panel(l+out*0.035,r+out*0.035,2.74,GLASS.lerp(CHAR,rng.randf()*0.7),"Window")
 				else:
 					_tri(l+out*0.04,r+out*0.04,l+out*0.04+Vector3.UP*rng.randf_range(0.1,1.5),GLASS,"Glazing")
 				_rod(l+out*0.06,l+out*0.06+Vector3.UP*2.8,0.043,IRON)
@@ -260,7 +269,8 @@ func _hotel() -> void:
 			for i in 4:
 				_rod(Vector3(x-0.18+i*0.12,0,z-0.24),Vector3(x-0.18+i*0.12,7.76,z-0.24),0.035,COPPER)
 		if abs(x)>4:
-			_box(Vector3(x,1.98,4),Vector3(3.96,3.96,0.19),GLASS.darkened(0.4),true,0,"Glazing")
+			_box(Vector3(x,1.98,4),Vector3(3.96,3.96,0.19),GLASS.darkened(0.4),true,0,"Window")
+			_shopfront(x)
 		if abs(x)<23 and x!=0:
 			for k in 4:
 				var pane := Vector3(x-1.95+k*0.975,PORCH,5.4)
@@ -427,10 +437,13 @@ func _street() -> void:
 		_wreck(Vector3(data[0],0,data[1]),data[2])
 	for i in [-28,-9,7,21,34]:
 		_box(Vector3(i,0.53,-11),Vector3(4.2,1.06,0.86),STONE,true,0,"Plaster",true)
-		_box(Vector3(i,1.04,-11),Vector3(4.21,0.04,0.75),SOOT)
-		for j in 12:
-			var a := Vector3(i+rng.randf_range(-1.8,1.8),1.06,-11)
-			_tri(a,a+Vector3.RIGHT*0.15,a+Vector3(rng.randf()-0.5,rng.randf()*0.75,0.18),Color("796236"),"Fabric")
+		# a cast lip round the soil, bronze fins below as on the valet kiosk
+		for z in [-0.40,0.40]:
+			_box(Vector3(i,1.09,-11+z),Vector3(4.28,0.07,0.12),STONE.lightened(0.1))
+		for x in [-2.08,2.08]:
+			_box(Vector3(i+x,1.09,-11),Vector3(0.12,0.07,0.80),STONE.lightened(0.1))
+		_box(Vector3(i,0.05,-11),Vector3(4.24,0.10,0.90),IRON)
+		_planting(Vector3(i,1.065,-11),Vector2(4.1,0.74),0.85)
 	for i in 33:
 		var p := Vector3(rng.randf_range(-62,62),0,rng.randf_range(-39,-12))
 		_drift(p,rng.randf_range(2,7),rng.randf_range(0.7,2),rng.randf_range(0.1,0.46))
@@ -766,6 +779,41 @@ func _tree(p: Vector3,h: float) -> void:
 			_tri(a+u,a+v,a+Y*1.4,Color("565736").lightened(rng.randf()*0.13),"Fabric")
 			_tri(a+v,a+u,a-Y*1.12,Color("43452d"),"Fabric")
 
+# Slim frames over the ground-floor glass: jambs, a transom and a kick plate.
+func _shopfront(x: float) -> void:
+	for k in 4:
+		_box(Vector3(x-1.95+k*1.3,1.98,3.88),Vector3(0.055,3.94,0.07),IRON,false,0,"Steel")
+	_box(Vector3(x,2.92,3.88),Vector3(3.94,0.06,0.08),IRON,false,0,"Steel")
+	_box(Vector3(x,0.13,3.87),Vector3(3.94,0.26,0.05),IRON,false,0,"Steel")
+
+# A trough of planting: soil, then arching leaves in clumps. Its own random
+# stream, so the rest of the street keeps its layout.
+var green := RandomNumberGenerator.new()
+
+func _planting(top: Vector3, size: Vector2, tall := 1.0) -> void:
+	_box(top+Y*0.004,Vector3(size.x-0.12,0.012,size.y-0.12),Color("4a3626"))
+	var clumps := maxi(2,roundi(size.x/0.42))
+	for i in clumps:
+		var p := top+Vector3((i+0.5)/clumps*size.x-size.x*0.5+green.randf_range(-0.08,0.08),0,green.randf_range(-0.22,0.22)*size.y)
+		var tint := Color("5d6b3b").lerp(Color("8d8350"),green.randf()*0.7)
+		var h := tall*green.randf_range(0.42,0.88)
+		var blades := green.randi_range(16,24)
+		for j in blades:
+			var yaw := TAU*j/blades+green.randf_range(-0.2,0.2)
+			var out := Vector3(cos(yaw),0,sin(yaw))
+			var wide := out.cross(Y)*green.randf_range(0.013,0.026)*(1.0+h)
+			var reach := h*green.randf_range(0.35,0.95)
+			var lift := h*green.randf_range(0.55,1.0)
+			var last := p
+			var lw := wide
+			for k in range(1,5):
+				var f := k/4.0
+				var q := p+out*reach*pow(f,1.35)+Y*lift*(f*1.55-0.75*f*f)
+				var w := wide*(1.0-f*0.94)
+				_quad(last-lw,last+lw,q+w,q-w,tint.lightened(0.16*f+green.randf()*0.05),"Fabric")
+				last = q
+				lw = w
+
 func _forecourt() -> void:
 	# Opposite FASQ, parking bays flank the Palais des Congrès approach.
 	for lot in geo.parking:
@@ -841,9 +889,7 @@ func _terraces() -> void:
 		for x in [-18,-12,12,18]:
 			var p := Vector3(x,y,0.78)
 			_box(p+Y*0.36,Vector3(2.6,0.72,0.75),SOOT,true)
-			for i in 70:
-				var a := p+Vector3(rng.randf_range(-1.25,1.25),0.72,rng.randf_range(-0.36,0.36))
-				_tri(a,a+Vector3(0.14,0,0.1),a+Vector3(rng.randf_range(-0.36,0.36),rng.randf_range(0.18,0.76),0.06),Color("565f37").lightened(rng.randf()*0.14),"Fabric")
+			_planting(p+Y*0.72,Vector2(2.6,0.75))
 
 # A continuous walkable route. The treads use a smooth collision plane
 # so feet can advance without a separate step-up controller.
