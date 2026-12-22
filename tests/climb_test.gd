@@ -44,6 +44,33 @@ func _press(key: String, frames := 1) -> void:
 	await _frames(1)
 
 
+## The drawn wrists against the hand goals (Retarget_Hand_X_BlendToSource,
+## while fully on; the hang's IdleHandIK), as the last modifier leaves them.
+## From 0.12 s after a hand is on (the body still rises to his shorter arms'
+## reach), and not the left hand once it is back on the rifle.
+var _palms := 0.0
+var _palm_on := [0.0, 0.0]
+var _palm_wait := 0.12         # a running hurdle, mantle or vault: 0.05, the touch is that short
+var _palms_n := 0
+func _read_palms() -> void:
+	var m := hero.model as AglsMan
+	if m.inertia.last_dt <= 1e-6:
+		return
+	for i in 2:
+		var g := Vector3.INF
+		_palm_on[i] = float(_palm_on[i]) + m.inertia.last_dt if m.source_hands.source_w[i] > 0.99 else 0.0
+		if i == 0 and hero.state == "CLIMB" and (m.skel.get_node("RifleGrip") as AglsRifleLayer)._grip_w > 0.01:
+			continue
+		if float(_palm_on[i]) > _palm_wait:
+			g = hero.global_transform * (m.source_hands.source_goals[i] as Vector3)
+		elif hero.climbing.state == "HANG" and hero.climbing.moving == 0 and m.climb_hands.alpha[i] > 0.98:
+			g = m.climb_hands.targets[i]
+		if g != Vector3.INF:
+			var h := m.skel.global_transform * m.skel.get_bone_global_pose(m.skel.find_bone(["LeftHand", "RightHand"][i])).origin
+			_palms = maxf(_palms, h.distance_to(g))
+			_palms_n += 1
+
+
 ## Runs at the block at `x` with this speed and jumps. The montage's attach
 ## point at the end of its first FrontLedge window against the ledge itself.
 func _traverse(at: Vector3, speed: float) -> Dictionary:
@@ -65,6 +92,10 @@ func _traverse(at: Vector3, speed: float) -> Dictionary:
 	for w in a["warps"]:
 		if w["target"] == "FrontLedge" and we < 0.0:
 			we = float(w["end"])
+	_palms = 0.0
+	_palms_n = 0
+	_palm_wait = 0.05 if String(out["clip"]).contains("_1_0_run") else 0.12
+	hero.model.skel.skeleton_updated.connect(_read_palms)
 	for i in 300:
 		await get_tree().physics_frame
 		if hero.state != "CLIMB":
@@ -73,6 +104,9 @@ func _traverse(at: Vector3, speed: float) -> Dictionary:
 		if t >= we and out["miss"] > 8.0:
 			var p: Vector3 = hero.global_position + hero.global_basis * hero.climbing.bone_at(a["clip"], "attach", t)
 			out["miss"] = p.distance_to(a["targets"]["FrontLedge"])
+	hero.model.skel.skeleton_updated.disconnect(_read_palms)
+	_check("the hands hold the ledge where AGLS's do (%s)" % String(out["clip"]).get_file(), _palms_n > 0 and _palms < 0.02,
+		"%.1f cm off at most in %d readings" % [_palms * 100.0, _palms_n])
 	out["done"] = hero.state == "MOVE"
 	out["y"] = hero.global_position.y
 	hero.ctl["move"] = Vector2.ZERO
@@ -228,6 +262,13 @@ func _ready() -> void:
 	_check("braced: the wall is under his feet", not hero.climbing.free_hang)
 	await _frames(15)
 	_check("the hands meet the ledge", absf(hero.climbing.hand_fit) < 0.4, "fit %.2f" % hero.climbing.hand_fit)
+	await _frames(45)
+	_palms = 0.0
+	_palms_n = 0
+	hero.model.skel.skeleton_updated.connect(_read_palms)
+	await _frames(20)
+	hero.model.skel.skeleton_updated.disconnect(_read_palms)
+	_check("hanging, the hands hold still where AGLS's do", _palms_n > 3 and _palms < 0.02, "%.1f cm off at most in %d readings" % [_palms * 100.0, _palms_n])
 	hero.ctl["move"] = Vector2(1, 0)
 	await _frames(45)
 	var moved := hero.global_position.x - hp.x

@@ -25,6 +25,21 @@ var hold := true
 var alpha_target := Vector2.ZERO
 var alpha := Vector2.ZERO
 var pre_ik := [Vector3.ZERO, Vector3.ZERO]
+## AGLS's IK retargeter, BlendToSource: the wrists where the source mannequin
+## has them in the clip, by Retarget_Hand_L / _R_BlendToSource. Our man's arms
+## are shorter: on their angles alone his hands stop under and short of the
+## ledge. `source_goals` are in `source_space`'s frame (the capsule).
+## Its own instance (`source_only`), after the overlay and the rifle's hands: the
+## retargeter is the last thing AGLS does to the arms.
+var source_only := false
+var source_space: Node3D
+var source_goals := [Vector3.ZERO, Vector3.ZERO]
+var source_w := Vector2.ZERO
+## How far beyond an arm's reach the source goals are (m, below 0: slack) and
+## the way there (world), of the arm that lacks most.
+var source_lack := 0.0
+var source_dir := Vector3.ZERO
+const REACH := 0.985           # of the arm's length: not quite straight
 var _ids := []
 var _cache := AglsPassCache.new()
 static var _OFF := OS.get_cmdline_user_args().has("climbhandik=off")   # audit
@@ -42,9 +57,12 @@ func _process_modification_with_delta(dt: float) -> void:
 	if _ids.is_empty():
 		for arm in ARMS:
 			_ids.append([sk.find_bone(arm[0]), sk.find_bone(arm[1]), sk.find_bone(arm[2])])
+	var gx := sk.global_transform
+	if source_only:
+		_to_source(sk, gx)
+		return
 	alpha.x = AglsClimbFeetIK.finterp_to(alpha.x, alpha_target.x, dt, INTERP)
 	alpha.y = AglsClimbFeetIK.finterp_to(alpha.y, alpha_target.y, dt, INTERP)
-	var gx := sk.global_transform
 	for i in 2:
 		pre_ik[i] = gx * AglsPoseHistory.global_pose(sk, int(_ids[i][2])).origin
 		if hold:
@@ -104,3 +122,27 @@ func _two_bone(sk: Skeleton3D, ib: Array, g: Array, goal: Vector3, alpha_: float
 	sk.set_bone_pose_rotation(ib[0], sk.get_bone_pose_rotation(ib[0]).slerp(la.basis.get_rotation_quaternion(), alpha_))
 	sk.set_bone_pose_rotation(ib[1], sk.get_bone_pose_rotation(ib[1]).slerp(lb.basis.get_rotation_quaternion(), alpha_))
 	sk.set_bone_pose_rotation(ib[2], sk.get_bone_pose_rotation(ib[2]).slerp(lc.basis.get_rotation_quaternion(), alpha_))
+
+
+func _to_source(sk: Skeleton3D, gx: Transform3D) -> void:
+	source_dir = Vector3.ZERO
+	var touched := []
+	for i in 2:
+		if source_space == null or source_w[i] <= 1e-3:
+			continue
+		var g := []
+		for b in _ids[i]:
+			g.append(AglsPoseHistory.global_pose(sk, b))
+		var a := (g[0] as Transform3D).origin
+		var b := (g[1] as Transform3D).origin
+		var c := (g[2] as Transform3D).origin
+		var goal := source_space.global_transform * (source_goals[i] as Vector3)
+		var arm := goal - gx * a
+		var lack := arm.length() - ((gx.basis * (b - a)).length() + (gx.basis * (c - b)).length()) * REACH
+		if source_dir == Vector3.ZERO or lack > source_lack:
+			source_lack = lack
+			source_dir = arm.normalized()
+		_two_bone(sk, _ids[i], g, gx.affine_inverse() * goal, clampf(source_w[i], 0.0, 1.0))
+		touched += _ids[i]
+	if not touched.is_empty():
+		_cache.record(sk, touched)

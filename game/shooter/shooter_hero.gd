@@ -1086,6 +1086,7 @@ func _animate(delta: float) -> void:
 		# (the montage's time this frame, then on to the next)
 		layer.override_state = ROLL_OVERLAY_OVERRIDE if _ovr_left > 0.0 and state == "MOVE" else 0
 		_ovr_left -= delta
+	climbing.source_hands(delta)
 	# a montage's curves carry its weight, as its pose does: in over its
 	# BlendIn, and out over the blend-out time while it plays on
 	if _carry and state == "CLIMB":
@@ -1116,7 +1117,7 @@ func _animate(delta: float) -> void:
 	_roll_camera(delta)
 	# the step out past a high wall's end (the capsule stays in cover)
 	var along := AglsCover.right_of(AglsCover.normal_to_vector(cover_normal)) if cover_normal != Vector3.ZERO else Vector3.ZERO
-	model.position = model.mm_offset + global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta) + Vector3.FORWARD * climbing.hand_fit_fwd
+	model.position = model.mm_offset + global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta) + Vector3.FORWARD * climbing.hand_fit_fwd + climbing.source_lift
 	# a climb fades the rifle layers out (and the rifle onto the back) and back
 	# in after; the grounded leg layers return more slowly, so the feet
 	# settle onto the sand instead of snapping to it

@@ -1985,6 +1985,24 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - **The gun's constant offset from the aim** (about 7.5 deg sideways, 8 down) is AGLS's: hand_r of ALS_Props_Rifle_Aim_Sweep frame 15 (level aim) times hand_RifleSocket points 8.0 sideways, 9.9 down, while its ik_hand_gun is straight. RifleDefinition_AK47 has no attachment offset; AGLS_IntertactionAimingControl is for loot, ammo and melee only. Straightening it would be ours: ask first.
 - Skeleton poses can only be read inside `skeleton_updated`: read outside, head, chest and hand all showed the same number.
 
+### The hands on the ledge (2026-12-22, the owner: "hand placement")
+
+- **Fault:** in every obstacle climb the wrists came 8..20 cm low and ~8 cm short of the ledge, on the wall's face. His arms and hands are smaller than the mannequin's and played on its joint angles.
+- **AGLS:** the traversal clips carry `Retarget_Hand_L / _R_BlendToSource`: its IK retargeter puts the hands where the source mannequin's are, while they hold on. The port used the curve for the rifle only.
+- **Port:** `tools/agls/source_hands.py` exports the mannequin's wrists from the `attach` bone (the ledge) to `source_hands.json` (gitignored). `AglsClimbing.source_hands` sets the goals and weights, a second `AglsClimbHandsIK` (`source_only`, after PostInertia, before the rifle's grip) solves them. Audit `srchands=off`.
+  - Measured from `attach`, not the root: Godot's retarget scales root and attach by 1.034 (his height), which put root-relative goals 5..7 cm low.
+  - Last in the stack: our `chest_straighten` in the rifle's HANDS pass moved hands solved before it by 3 cm.
+- **Rebuild order:** source_hands.py after build.py and montage_warps.py.
+- **Ours, not AGLS's** (procedural):
+  - `source_lift`: the body rises up to 15 cm for as long as his arms cannot reach the goals.
+  - `_hand_size`: the hang's wrists 2..3 cm further in and up, for a hand 12.4 cm to the second finger joint against 16.8. Audit `handsize=off`.
+  - `_held`: up from the hang the hands go from the hang's hold to the clip's without letting go (anim_audit "hang > climb up" 4.3 cm; 10.8 without).
+  - Grabs from the ground have no such curve: weighted by how near the mannequin's hand is to its hold.
+- **Two old mistakes found on the way:**
+  - `_hang_goals`: a ledge point's normal is already its forward (Cpp_DynamicClimbingComponent.cpp:2316); it was turned a second time, wrists 4..7 cm inside the wall.
+  - `AglsContactIK` still pulled the hands after AGLS's IK and hid that. It gives way now (`climb_hands_weight`, audit `oldhands`).
+- Tests: climb_test, the drawn wrists within 2 cm of the goals on 15 traversals and in the hang.
+
 ### The rifle drawn behind the hands, and the jerk out of the roll back (2026-12-22)
 
 - **Seen on film only.** Coming up from an aimed roll back the rifle left both hands for two frames while every number said grip error 0.

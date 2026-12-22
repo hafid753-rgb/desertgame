@@ -1271,6 +1271,88 @@ func _blend_out_condition(c: int) -> bool:
 	return false
 
 
+## The IK retargeter's hand goals for the clip he plays (source_hands.json, the
+## mannequin's wrists; tools/agls/source_hands.py), each frame of a climb and
+## through its blend-out. Weight: the clip's Retarget_Hand_X_BlendToSource, by
+## the montage's own weight. Audit: -- srchands=off.
+static var _src := {}
+static var _NO_SRC := OS.get_cmdline_user_args().has("srchands=off")
+var _held := []                # the hang's hand goals while he holds still there
+var _src_play := {}            # {clip (full name), t, w}
+## The body raised to where his shorter arms reach those goals (as fit_hands
+## does in the hang), in the capsule's frame. Only what lacks, by their weight.
+var source_lift := Vector3.ZERO
+const LIFT_MAX := 0.15
+func source_hands(delta: float) -> void:
+	var ik: AglsClimbHandsIK = model.get("source_hands")
+	if ik == null or _NO_SRC:
+		return
+	if _src.is_empty():
+		var f := "res://game/art/third_party/agls/source_hands.json"
+		_src = JSON.parse_string(FileAccess.get_file_as_string(f)) if FileAccess.file_exists(f) else {"_": {}}
+	if state == "HANG":
+		_held = _hang_goals(_ik_ledge) if moving == 0 and not _ik_ledge.is_empty() and _hand_ik_alpha.x > 0.5 and _hand_ik_alpha.y > 0.5 else []
+	var playing := state == "ACTION" and _src.has(String(action.get("clip", "")).get_file())
+	if playing:
+		if _src_play.get("clip", "") != action["clip"]:
+			_src_play = {"clip": action["clip"], "w": 0.0}
+			if not (action.get("ledge", {}) as Dictionary).is_empty():
+				_src_play["holds"] = _hang_goals(_ledge_points(action["ledge"]))
+			elif not _held.is_empty():
+				# up from the hang: the hands are on the ledge already and stay
+				# on it, from the hang's hold to the clip's by its blend in
+				_src_play["from"] = _held
+		_src_play["t"] = float(action["t"])
+		_src_play["w"] = minf(float(_src_play["w"]) + delta / maxf(montage_blend_in(), 1e-3), 1.0)
+		_held = []
+	elif not _src_play.is_empty():
+		_src_play["t"] += delta
+		_src_play["w"] -= delta / maxf(blend_out_time, 1e-3)
+		if float(_src_play["w"]) <= 0.0:
+			_src_play = {}
+	var want := Vector3.ZERO
+	if ik.source_dir != Vector3.ZERO and not _src_play.is_empty():
+		var u := hero.global_basis.inverse() * ik.source_dir
+		want = u * clampf(source_lift.dot(u) + ik.source_lack, 0.0, LIFT_MAX) * maxf(ik.source_w.x, ik.source_w.y)
+	source_lift = source_lift.lerp(want, 1.0 - exp(-30.0 * delta))
+	if state != "HANG":
+		_held = []
+	if _src_play.is_empty():
+		ik.source_w = Vector2.ZERO
+		return
+	var c: Dictionary = _src[String(_src_play["clip"]).get_file()]
+	var fr := float(_src_play["t"]) * 30.0
+	ik.source_space = hero
+	# from the ledge (attach): Godot's retarget scales the clip's root and
+	# attach to his height, the hand on the ledge stays its own size
+	var ledge_at := bone_at(_src_play["clip"], "attach", float(_src_play["t"]))
+	for i in 2:
+		var side: String = ["L", "R"][i]
+		var keys: Array = c[side]
+		var k := clampi(int(fr), 0, keys.size() - 1)
+		var a: Array = keys[k]
+		var b: Array = keys[mini(k + 1, keys.size() - 1)]
+		ik.source_goals[i] = ledge_at + Vector3(a[0], a[1], a[2]).lerp(Vector3(b[0], b[1], b[2]), clampf(fr - k, 0.0, 1.0))
+		var on := 0.0
+		if c.has("hold"):
+			# a grab from the ground has no such curve: its hand's way to where
+			# it holds, ended on the hang's own hand goal, and on as it nears
+			var left := (ik.source_goals[i] as Vector3) - ledge_at
+			on = 1.0 - smoothstep(0.08, 0.45, left.length())
+			if (_src_play.get("holds", []) as Array).is_empty():
+				on = 0.0
+			else:
+				ik.source_goals[i] = hero.global_transform.affine_inverse() * (_src_play["holds"][i] as Vector3) + left
+		else:
+			on = AglsLibrary.curve_ci(_src_play["clip"], "retarget_hand_%s_blendtosource" % side.to_lower(), fr)
+		var ease := smoothstep(0.0, 1.0, float(_src_play["w"]))
+		if _src_play.has("from") and playing:
+			ik.source_goals[i] = (hero.global_transform.affine_inverse() * (_src_play["from"][i] as Vector3)).lerp(ik.source_goals[i], ease)
+			ik.source_w[i] = lerpf(1.0, clampf(on, 0.0, 1.0), ease)
+		else:
+			ik.source_w[i] = ease * clampf(on, 0.0, 1.0)
+
+
 ## MantleStop: the capsule collides with the top's component again.
 func _mantle_stop(a: Dictionary) -> void:
 	var col = a["mantle"].get("collider")
@@ -1392,12 +1474,7 @@ func _normal_climbing_post(delta: float) -> void:
 	_fh_smooth = AglsClimbFeetIK.finterp_to(_fh_smooth, 1.0 if free_hang else 0.0, delta, 6.0)
 	var near := false
 	if not _ik_ledge.is_empty():
-		var z_off := lerpf(0.07, 0.10, _fh_smooth)
-		var goals := []
-		for i in 2:
-			var side: String = ["left", "right"][i]
-			var f_off := -0.04 if i == 0 else lerpf(-0.07, -0.03, _fh_smooth)
-			goals.append((_ik_ledge[side] as Vector3) - Vector3.UP * z_off + AglsTrace.normal_to_vector(_ik_ledge[side + "_n"]) * f_off)
+		var goals := _hang_goals(_ik_ledge)
 		# HandIKAlpha only while the goals' middle is within 80 cm of the capsule centre
 		near = (((goals[0] as Vector3) + (goals[1] as Vector3)) * 0.5).distance_to(hero.global_position + Vector3.UP * 0.9) < 0.8
 		if chik:
@@ -2055,6 +2132,31 @@ func _end_additive(delta: float) -> Array:
 	return [[a, t, float(_end_add["ref"]), w]]
 
 
+## AGLS's wrist offsets are for its mannequin's hand; his is smaller (12.4 cm
+## to the middle finger's second joint against 16.8), so with the same wrist
+## his fingers lay at the ledge's face. The wrist's shift (forward, up) that
+## puts them where the mannequin's hook over it (joint from wrist: 8.9 forward,
+## 10 up braced; 3.6, 14.3 hanging free). Ours, not AGLS's. Audit: handsize=off.
+static var _NO_SIZE := OS.get_cmdline_user_args().has("handsize=off")
+## IdleHandIK_L / _R: the ledge's points less HandsConstOffsetZ, moved along
+## their forward, which is the stored normal (into the wall).
+func _hang_goals(l: Dictionary) -> Array:
+	var z_off := lerpf(0.07, 0.10, _fh_smooth)
+	var grip := _hand_size()
+	var goals := []
+	for i in 2:
+		var side: String = ["left", "right"][i]
+		var f_off := -0.04 if i == 0 else lerpf(-0.07, -0.03, _fh_smooth)
+		goals.append((l[side] as Vector3) - Vector3.UP * (z_off - grip.y) + (l[side + "_n"] as Vector3) * (f_off + grip.x))
+	return goals
+
+
+func _hand_size() -> Vector2:
+	if _NO_SIZE:
+		return Vector2.ZERO
+	return Vector2(0.089, 0.100).lerp(Vector2(0.036, 0.143), _fh_smooth) * (1.0 - 0.124 / 0.168)
+
+
 ## The model's height offset that brings the hands onto the ledge (AGLS's
 ## CMC_HandsIK_Global does this per hand; here the body takes it).
 ##
@@ -2075,6 +2177,8 @@ func _fit_from(pts: Dictionary, l: Dictionary, fit: float, fit_f: float) -> Vect
 	var goal_y := ((l["left"]["location"] as Vector3).y + (l["right"]["location"] as Vector3).y) * 0.5 - lerpf(0.07, 0.10, _fh_smooth)
 	if OS.get_cmdline_user_args().has("climbfit=old"):   # audit: the fit before the hand IK port
 		goal_y = (l["origin"]["location"] as Vector3).y + 0.02
+	else:
+		goal_y += _hand_size().y
 	var want := clampf(goal_y - hy, -0.4, 0.4)
 	var into: Vector3 = l["origin"]["normal"]
 	var edge: Vector3 = l["origin"]["location"]

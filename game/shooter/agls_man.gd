@@ -69,6 +69,8 @@ var crawl_ik: AglsCrawlIK
 ## AGLS's climbing feet (FootsIK_ClimbingMode).
 var climb_feet: AglsClimbFeetIK
 var climb_hands: AglsClimbHandsIK
+## The traversal clips' hands on the ledge (AGLS's IK retargeter)
+var source_hands: AglsClimbHandsIK
 var stack: AglsBlendStack
 const V2 := "<agls_mm_v2>"
 var _gaits := {}            # clip -> {"dir": rad, "speed": m/s}
@@ -207,6 +209,10 @@ func build(_data: Dictionary = {}) -> void:
 	climb_hands = AglsClimbHandsIK.new()
 	climb_hands.name = "ClimbHandsIK"
 	skel.add_child(climb_hands)
+	source_hands = AglsClimbHandsIK.new()
+	source_hands.source_only = true
+	source_hands.name = "SourceHandsIK"
+	skel.add_child(source_hands)
 	climb_feet = AglsClimbFeetIK.new()
 	climb_feet.name = "ClimbFeetIK"
 	skel.add_child(climb_feet)
@@ -239,7 +245,7 @@ func finish_stack() -> void:
 	if crawl_ik:
 		order.append(crawl_ik)
 	order += _faded([by_phase.get(AglsRifleLayer.Phase.HANDS)])
-	for n in [post, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet]:
+	for n in [post, source_hands, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet]:
 		if n:
 			order.append(n)
 	var others := []
@@ -290,6 +296,8 @@ func contact_frame(body: CharacterBody3D, hang_ledge: Dictionary, is_braced: boo
 		climb_feet.forward = -body.global_basis.z
 		_climb_feet_inputs()
 		contact.climb_feet_weight = climb_feet.weight
+		if climb_hands and source_hands and not OS.get_cmdline_user_args().has("oldhands"):
+			contact.climb_hands_weight = climb_hands.alpha.max(source_hands.source_w)
 	if hang_ledge.is_empty():
 		contact.ledge = {}
 	else:

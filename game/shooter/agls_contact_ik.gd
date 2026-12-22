@@ -55,6 +55,9 @@ var braced := false
 var crawl_weight := 0.0
 ## AGLS's climbing feet (AglsClimbFeetIK) weight: the feet stand down to it.
 var climb_feet_weight := 0.0
+## The same for the hands (left, right): AglsClimbHandsIK has them, on the hang
+## or on a traversal clip's own goals.
+var climb_hands_weight := Vector2.ZERO
 var forward := Vector3.FORWARD # the body's facing (world): a straight limb's bend side
 var exclude: Array[RID] = []
 
@@ -140,6 +143,8 @@ func _pass(sk: Skeleton3D, dt: float) -> void:
 		var w := smoothstep(0.0, 1.0, float(l["w"])) * (1.0 - clampf(crawl_weight, 0.0, 1.0))
 		if l["foot"]:
 			w *= 1.0 - clampf(climb_feet_weight, 0.0, 1.0)
+		else:
+			w *= 1.0 - clampf(climb_hands_weight.x if l["name"] == "lh" else climb_hands_weight.y, 0.0, 1.0)
 		debug[l["name"]] = [w, (l["off"] as Vector3).length()]
 		if w <= 0.001:
 			if not on:
