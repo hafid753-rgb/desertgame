@@ -57,6 +57,21 @@ func _read_draw() -> void:
 	_draw_near = minf(_draw_near, Geometry3D.get_closest_point_to_segment(chest, a, b).distance_to(chest))
 
 
+## Grabbing a ledge the rifle swings to his back round his side, not through him.
+func _stow() -> void:
+	await _place(Vector3(0, 0, -9.1), 0.0)
+	await _frames(30)
+	_draw_near = INF
+	hero.model.skel.skeleton_updated.connect(_read_draw)
+	await _press("jump")
+	await _until(func(): return hero.climbing.state == "HANG", 150)
+	hero.model.skel.skeleton_updated.disconnect(_read_draw)
+	_check("grabbing a ledge, the rifle never passes through his chest", _draw_near > 0.12, "%.0f cm at the nearest" % (_draw_near * 100.0))
+	hero.climbing.let_go()
+	await _frames(90)
+	_draw_near = INF
+
+
 func _draw() -> void:
 	hero.model.skel.skeleton_updated.connect(_read_draw)
 	var started := false
@@ -317,6 +332,7 @@ func _ready() -> void:
 	_check("stands on the top", ok and absf(hero.global_position.y - 3.0) < 0.1, str(hero.global_position))
 	hero.ctl["move"] = Vector2.ZERO
 	await _draw()
+	await _stow()
 	# back off the edge onto the ledge
 	await _place(Vector3(0, 3.0, -10.25), PI)
 	await _press("drop")

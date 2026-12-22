@@ -2051,6 +2051,7 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - **AGLS:** a ledge climb sets the overlay to Default. Back on Rifle, `ALS_OverlayState_Rifle` runs its Start state (`ALSv2_Equip_Rifle_Stand` / `_Crouch`), then crossfades to Loop in 0.35 s. `ALS_AttachPropToHand` at 0.4261 s snaps the rifle from the back to the hand.
 - **Port:** `AglsRifleLayer.EQUIP_CLIPS`, `equip_on_back()`, and the clip's own layering curves in `layering()` (equip clips only; reload and recoil unchanged). No aiming, firing or reloading while he draws, as during a reload. Audit `equip=off`.
 - **Where it hangs:** `back_rest()`, from the clip at the notify: muzzle down, flat on the back. Moved by AGLS's own shift from `Rifle_Attachment` to `Rifle_Attachment_Backpack`. The sockets' rotations cannot be used alone: AGLS turns each weapon by an offset we have not found. Audit `sling=old`.
-- **Ours, not AGLS's:** the snap eased over 0.08 s; the crossfade starts 0.35 s before the clip's end (the transition's own rule was not decoded); the stow is still the plain 0.22 s move, AGLS plays `ALSv2_UnEquipRifle_HandR_*` at 1.15.
-- Tests: climb_test 88/88 (the old way fails 2). Film: jumpback_reel `-- climbover draw`.
+- **Ours, not AGLS's:** the snap eased over 0.08 s; the crossfade starts 0.35 s before the clip's end (the transition's own rule was not decoded); the stow on a ledge grab, a 0.22 s swing round his right side.
+- **Do not wire the unequip clip to ledges:** on a ledge AGLS zeroes it (`UnEquipModifyCurveAlpha`, the climbing tags), ends it early (`ShouldEarlyFinishUnEquip`) and snaps the rifle to the back. Tried on film: the rifle pops there while the hands still hold it, so the swing stays.
+- Tests: climb_test 89/89 (the old way fails 2). Film: jumpback_reel `-- climbover draw`.
 - **Not signed off by the owner.**
