@@ -1470,6 +1470,17 @@ choosers, montages), values ported, probe, tests, video.
     (half-life 0.1 s). Largest step 34 -> 14 cm (the leg's swing). Audit
     `ikswap=cut`; shooter_test "getting up, no foot drops...": 19 -> 4 cm.
   - shooter_test `_reversal_feet` (47 checks now): spike 10.4 -> 4.8 cm at 30 fps.
+- **Back roll, left foot, 2026-12-22.** `AglsFootPlacement` took
+  Disable_FootIK_R (DisableLegCurveName) as a switch at 0.5; the clips ramp
+  it over 4-6 frames, so it is an alpha. A foot held 30 cm off the clip
+  jumped onto it in one frame (26 cm). Now the leg targets and the pelvis
+  offset blend out by it. Audit `legdisable=switch`.
+  - How to look for these: `loco_probe -- script=X drawn` prints one line per
+    drawn frame. Use only passes with time elapsed (`inertia.last_dt > 0`):
+    a scrubbed clip's physics-tick passes look like 10-25 cm judder and are
+    never on screen. Scanned this way, 2026-12-22: rolls, aimed movement,
+    crouch, crawl and running have no other one-frame body jump. The head
+    moves ~25 cm in a frame when the test camera itself snaps 90 deg.
 - The owner's supervisor cleared AGLS for this educational project
   (2026-12-21). The public repo still gets no AGLS assets.
 - **Catching a ledge in the air / letting go (2026-12-21).** AGLS searches

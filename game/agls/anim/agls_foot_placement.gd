@@ -67,6 +67,7 @@ const TRACE_DOWN := 0.60
 var foot_speed := [0.0, 0.0]
 var disable_lock := [0.0, 0.0]
 var disable_leg := 0.0
+static var _SWITCH := OS.get_cmdline_user_args().has("legdisable=switch")  # audit
 
 ## The rifle overlay and its fade: the feet's IK bones (ik_foot_l / _r) after
 ## AGLS's layer blending (AglsRifleLayer.ik_feet). UE reads the input feet
@@ -233,21 +234,27 @@ func _process_modification_with_delta(delta: float) -> void:
 	var pr := spring(_pel - want, _pel_v, PELVIS_STIFFNESS, dt)
 	_pel = want + pr[0]
 	_pel_v = pr[1]
-	if disable_leg > 0.5:
+	# DisableLegCurveName (Disable_FootIK_R) is an alpha: the clips ramp it over
+	# 4-6 frames. Taken as a switch at 0.5 it threw a foot held 30 cm off the
+	# clip onto it in one frame (a back roll). Audit legdisable=switch.
+	var off := clampf(disable_leg, 0.0, 1.0)
+	if _SWITCH:
+		off = 1.0 if disable_leg > 0.5 else 0.0
+	if off >= 1.0:
 		_pel = Vector3.ZERO
 		_pel_v = Vector3.ZERO
+	var pel := _pel * (1.0 - off)
 	var hb: int = _bones["Hips"]
-	sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + gx.basis.inverse() * _pel)
+	sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + gx.basis.inverse() * pel)
 	for i in 2:
 		var t: Vector3 = tgt[i] + Vector3.UP * heel[i]
-		if disable_leg > 0.5:
-			t = fk[i] + _pel
+		t = t.lerp(fk[i], off)
 		targets[i].global_position = t
 		if poles.size() == 2:
 			var kn := gx * AglsPoseHistory.global_pose(sk, _bones[knees[i]]).origin
 			# UE LegIK bends the leg in its animated plane; upside down in a
 			# roll the pole ahead of the body would flip the knee
-			poles[i].global_position = kn + _pel + (Vector3.ZERO if fk_poles else model.global_basis * Vector3(0, 0, -0.6))
-	_raise = _pel.y
+			poles[i].global_position = kn + pel + (Vector3.ZERO if fk_poles else model.global_basis * Vector3(0, 0, -0.6))
+	_raise = pel.y
 	debug = {"pelvis": _pel, "lock_l": _lock[0], "lock_r": _lock[1], "off_l": _foff[0], "off_r": _foff[1],
 		"heel_l": heel[0], "heel_r": heel[1]}

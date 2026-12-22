@@ -212,6 +212,9 @@ func _ready() -> void:
 				print("nomod: ", c.name)
 				(c as SkeletonModifier3D).process_mode = Node.PROCESS_MODE_DISABLED
 				(c as SkeletonModifier3D).influence = 0.0
+	if OS.get_cmdline_user_args().has("drawn"):
+		h.model.skel.skeleton_updated.connect(_on_drawn_pass)
+		get_tree().process_frame.connect(_on_frame)
 	if OS.get_cmdline_user_args().has("layers"):
 		_hook_layers(h.model.skel)
 	if OS.get_cmdline_user_args().has("crawlik") and h.model.get("crawl_ik"):
@@ -520,6 +523,27 @@ func _hook_layers(sk: Skeleton3D) -> void:
 			var nm := "%s(%s)" % [c.name, sc.resource_path.get_file().get_basename() if sc else ""]
 			_lay_order.append(nm)
 			(c as SkeletonModifier3D).modification_processed.connect(_on_layer.bind(sk, nm, c))
+
+## user arg drawn: one line per drawn frame (its pass with time elapsed;
+## clips scrubbed in physics ticks make passes that are never seen)
+var _drawn := {}
+func _on_drawn_pass() -> void:
+	if h.model.inertia.last_dt <= 1e-6:   # a physics tick's pass, before process_frame
+		return
+	var sk: Skeleton3D = h.model.skel
+	var g := sk.global_transform
+	for b in ["Hips", "LeftToes", "RightToes", "Head", "LeftHand", "RightHand"]:
+		_drawn[b] = (g * sk.get_bone_global_pose(sk.find_bone(b)).origin).snappedf(0.001)
+	_drawn["rifle"] = h.rifle.global_position.snappedf(0.001)
+	_drawn["body"] = h.global_position.snappedf(0.001)
+
+func _on_frame() -> void:
+	if not _drawn.is_empty():
+		var l := "DR %d|%s|%s" % [Engine.get_process_frames(), h.state, _step]
+		for b in _drawn:
+			l += "|%s %s" % [b, _drawn[b]]
+		print(l)
+
 
 func _on_layer(sk: Skeleton3D, nm: String, m: SkeletonModifier3D) -> void:
 	# with `layers`: hips, toes and head after every modifier in the ta..tb window
