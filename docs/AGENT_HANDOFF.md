@@ -2089,4 +2089,11 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - `AglsContactIK.sole_floor`: the roll's rule (no ankle under 7 cm, AGLS's own lowest) also holds while standing or moving, and in `CMC_Climb_Drop_To_Ledge_01`. The lift fades (LIFT_HALF) when the foot clears the edge. Ours, a correction only. Audit `solefloor=off`.
 - Audit: worst sole under ground 11.1 cm -> 1.5 cm (drop to ledge 11.1, mantle 4.3, roll 3.2 before); no new jumps. `hang > jump up` body reads 4.8 or 5.9 from run to run with or without it.
 - New: audit option `walldbg` (which limb is in a wall), reel shot `ledgedrop`.
-- Still open, waiting for the owner's yes: rifle barrel into the ground when he lies down. The pack passes through the ground in a roll (AGLS's man carries none).
+- The pack passes through the ground in a roll (AGLS's man carries none).
+
+### All animations signed off; his build; the gun off the floor (2026-12-22)
+
+- **The owner signed off climbing, rolls and prone ("Yes, right" to each).** With walking, crouch and the rifle hold, every AGLS set is now approved. Do not change them without asking.
+- He then said "The character looks like slender man". Cause: 9.2 heads tall, and girths taken from a mesh with shorter limbs. `proportions.py <rig.blend> <out.blend> <neck.npy>` runs first now (before scarf.py and build.py): head to 7.5 heads and lower on its joint, neck, forearms and fingers thicker, the face's leaf bones moved with it. `body.py` has more muscle and `GIRTH`; the jacket's hem is 5 cm lower. No AGLS joint moved.
+- `AglsRifleLayer._off_the_floor` (GRIP phase; the owner said yes): when he lies down the muzzle went 25 cm into the ground, and the magazine lay 4 to 16 cm in it while prone. The gun pitches up round the grip (28 degrees at most), then lifts by what is left; both hands stay on it. Only in MOVE (rolls and climbs as approved). Frames with the gun under the floor in the ground reel 279 -> 3, worst 2 cm. Audit `gunfloor=off`; reel option `gundbg`.
+

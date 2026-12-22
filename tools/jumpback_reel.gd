@@ -423,6 +423,33 @@ func _feet_reel() -> void:
 
 ## user arg "ground": rolls, then prone (down, crawl, stop, up) on the grid,
 ## from his left, the camera going along with him.
+## The lowest point of the rifle's own mesh, world height.
+var _gun_pts := PackedVector3Array()
+func _lowest(g: Transform3D) -> float:
+	if _gun_pts.is_empty():
+		var inv := hero.rifle.global_transform.affine_inverse()
+		for m in hero.rifle.find_children("*", "MeshInstance3D", true, false):
+			if (m as MeshInstance3D).visible and (m as MeshInstance3D).mesh is ArrayMesh:
+				for v in (m as MeshInstance3D).mesh.get_faces():
+					_gun_pts.append(inv * ((m as MeshInstance3D).global_transform * v))
+		var lo := Vector3.INF
+		var hi := -Vector3.INF
+		for v in _gun_pts:
+			lo = lo.min(v)
+			hi = hi.max(v)
+		for z in [[-0.35, -0.2], [-0.2, 0.0], [0.0, 0.08], [0.08, 0.14], [0.14, 0.2], [0.2, 0.3], [0.3, 0.5], [0.5, 0.68]]:
+			var b := Vector3.INF
+			for v in _gun_pts:
+				if v.z >= z[0] and v.z < z[1] and v.y < b.y:
+					b = v
+			print("GUNLOW ", z, b)
+		print("GUNBOX ", lo, hi, " ", _gun_pts.size())
+	var low := INF
+	for i in range(0, _gun_pts.size(), 7):
+		low = minf(low, (g * _gun_pts[i]).y)
+	return low
+
+
 func _ground_reel() -> void:
 	_grid()
 	hero = ShooterHero.new()
@@ -469,6 +496,13 @@ func _ground_reel() -> void:
 			side_cam.global_position = c if i == 0 and st[0] == "idle" else side_cam.global_position.lerp(c, 0.2)
 			side_cam.look_at(side_cam.global_position + Vector3(3.6, -1.35, 1.2))
 			await get_tree().physics_frame
+			if OS.get_cmdline_user_args().has("gundbg"):     # the gun's low points and the hand over the floor, cm
+				await get_tree().process_frame
+				var g := hero.rifle.global_transform
+				var sk := hero.model.skel
+				var hand := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))).origin
+				print("GUN %s %d muzzle %.1f low %.1f butt %.1f hand %.1f pitch %.0f" % [st[0], i, (g * Rifle.MUZZLE).y * 100.0, _lowest(g) * 100.0,
+					(g * Vector3(0.0, 0.0, -0.30)).y * 100.0, hand.y * 100.0, rad_to_deg(asin(clampf(g.basis.z.normalized().y, -1.0, 1.0)))])
 	print("GROUND end ", Engine.get_frames_drawn())
 
 

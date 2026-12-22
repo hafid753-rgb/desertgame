@@ -22,5 +22,5 @@ AGLS's bone lengths stay as they are, or the clips stop fitting. Everything belo
 
 1. Jacket cut at the hip, belt line about 8 cm higher. Legs look longer with the same bones.
 2. Waist about 31 cm wide and 23 deep over the shirt; the width goes to shoulders and pack straps.
-3. Head size unchanged (about 8 heads); neck 2 to 3 cm shorter.
+3. Head: **corrected 2026-12-22.** This note said "unchanged, about 8 heads"; measured chin to crown he was 9.2 (20 cm head on 1.85 m) and the owner said he looked like Slender Man. Now 24.6 cm, 7.5 heads, neck 3 cm shorter. Forearms, neck, waist and fingers thicker (`tools/north/overhaul/proportions.py`, `GIRTH` in `body.py`). AGLS's joints are untouched.
 4. Boots and trousers darkest, jacket middle, scarf and bedroll lightest. Detail on chest and pack, thighs plain.

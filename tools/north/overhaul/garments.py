@@ -37,9 +37,9 @@ def wander(P, scale, seed):
 if which == 'jacket':
     def keep(c):
         s = 'l' if c[0] > 0 else 'r'; e, h = H('lowerarm_' + s), H('hand_' + s); t = (c - e) @ (h - e) / ((h - e) @ (h - e))
-        return c[2] > 0.90 and not (abs(c[0]) > .3 and t > 0.62)
+        return c[2] > 0.85 and not (abs(c[0]) > .3 and t > 0.62)
     G, F, _ = C.cut(b, keep); o = C.obj('jacket', G, F); C.subdiv(o, 2)
-    CUFF, HEM, BELT = 0.40, 0.955, 1.055
+    CUFF, HEM, BELT = 0.40, 0.905, 1.055
     C.trim(o, (0, 0, HEM), (0, 0, -1)); C.trim(o, (0, 0.02, 1.575), (0, -0.25, 1))
     for s in 'lr':
         e, h = H('lowerarm_' + s), H('hand_' + s); C.trim(o, e + (h - e) * CUFF, h - e)

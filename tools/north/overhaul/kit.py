@@ -53,7 +53,7 @@ J['V'] = creases(J['V'], J['F'], [((.10, -.08, 1.125), (.10, .10, .045), (.35, 0
 T['V'] = creases(T['V'], T['F'], [((.145, .09, .53), (.07, .06, .075), (.12, 0, 1), .034, .0085), ((.148, -.04, .455), (.07, .07, .05), (-.25, 0, 1), .036, .0060), ((.158, .06, .375), (.09, .09, .045), (.15, 0, 1), .030, .0080),
                                  ((.075, -.09, .905), (.06, .07, .05), (.62, 0, .78), .030, .0065), ((.09, .10, .84), (.07, .06, .04), (.2, 0, 1), .034, .0060), ((.13, -.05, .62), (.06, .06, .05), (.3, 0, 1), .038, .0050)], 90)
 js = Surf(J)
-h = [js.height(v) if v[2] > .93 else (-1, None) for v in T['V']]             # the trousers stay inside the jacket
+h = [js.height(v) if v[2] > .88 else (-1, None) for v in T['V']]             # the trousers stay inside the jacket
 T['V'] = T['V'] - np.array([n * max(0, q + .007) if n is not None and abs(q) < .05 else A(0, 0, 0) for q, n in h])
 # ---------------------------------------------------------------- the belt
 Z = 1.055
@@ -84,10 +84,10 @@ def seam(P, w=.009, t=.0012, mat='Canvas', col=OLIVE, both=True, bone='body', su
 
 
 # button front, a little off the middle as cloth hangs
-zs = np.linspace(1.478, .965, 13); line = np.array([front(.006 + .003 * np.sin(z * 17), z)[0] for z in zs])
+zs = np.linspace(1.478, .915, 14); line = np.array([front(.006 + .003 * np.sin(z * 17), z)[0] for z in zs])
 p, n, s = lay(js, line, .034, .0010, .009, tight=14); put(strip(p, n, s, .034, .0022, mat='Canvas', col=OLIVE, bone='body', crown=.0006))
 for e in (-.0145, .0145): put(stitches(p + s * e + n * .0024, n, mat='Thread', col=THREAD, bone='body'))
-for z in (1.46, 1.375, 1.29, 1.205, 1.12, .995):
+for z in (1.46, 1.375, 1.29, 1.205, 1.12, .985):
     i = int(np.argmin(abs(p[:, 2] - z))); put(button(p[i] + n[i] * .0026, n[i], mat='Horn', col=(.10, .065, .04), bone='body'))
 for sx in (1, -1):
     c, nn = front(sx * .098, 1.315); o = nrm(nn * A(1, 1, .3) + A(0, -.4, 0))

@@ -940,6 +940,56 @@ func left_grip() -> Transform3D:
 	return g.interpolate_with(_grip_at(POSES, _ovr_t), _ovr_w) if _ovr_w > 0.001 else g
 
 
+## Ours, not AGLS's (the owner's yes, 2026-12-22): lying down, its clips carry
+## the muzzle 24 cm into the ground and lie with the magazine in it. The gun is
+## first pitched up round the grip, FLOOR_PITCH at most, then lifted by what is
+## still under; the right hand goes with it and the left hand's grip follows.
+## Off in rolls and climbs (`floor_on`). Audit: gunfloor=off.
+static var _NO_GUN_FLOOR := OS.get_cmdline_user_args().has("gunfloor=off")
+const GUN_LOW := [Vector3(0.0, 0.072, 0.672), Vector3(0.0, 0.066, 0.42), Vector3(0.0, -0.134, 0.254), Vector3(0.0, -0.05, 0.166), Vector3(0.0, -0.06, 0.0), Vector3(0.0, -0.015, -0.303)]
+const FLOOR_GAP := 0.012
+const FLOOR_PITCH := deg_to_rad(28.0)
+const FLOOR_LIFT := 0.24
+var floor_on := false                # set on the HANDS layer by the hero
+var _floor_w := 0.0
+
+
+func _under(gun: Transform3D, space: PhysicsDirectSpaceState3D, k: int) -> float:
+	var p: Vector3 = gun * (GUN_LOW[k] as Vector3)
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, maxf(gun.origin.y, p.y) + 0.35, p.z), p + Vector3.DOWN * 0.05, 1)
+	var hit := space.intersect_ray(q)
+	if hit.is_empty() or (hit["normal"] as Vector3).y < 0.7:
+		return 0.0
+	return maxf((hit["position"] as Vector3).y + FLOOR_GAP - p.y, 0.0)
+
+
+func _off_the_floor(sk: Skeleton3D, gun: Transform3D, amount: float) -> Transform3D:
+	_floor_w = move_toward(_floor_w, 1.0 if source.floor_on else 0.0, _dt * 6.0)
+	var w := _floor_w * amount
+	if w <= 0.001:
+		return gun
+	var space := sk.get_world_3d().direct_space_state
+	var out := gun
+	var front := maxf(_under(gun, space, 0), _under(gun, space, 1))
+	if front > 0.0:
+		var barrel := gun.basis.z.normalized()
+		var axis := barrel.cross(Vector3.UP)
+		if axis.length() > 0.05:
+			out.basis = Basis(axis.normalized(), minf(front / 0.62, FLOOR_PITCH) * w) * out.basis
+	var lift := 0.0
+	for k in GUN_LOW.size():
+		lift = maxf(lift, _under(out, space, k))
+	out.origin.y += minf(lift, FLOOR_LIFT) * w
+	if out.is_equal_approx(gun):
+		return gun
+	var inv := sk.global_transform.affine_inverse()
+	var hand := out * source.socket.affine_inverse()
+	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * hand.origin, Vector3.INF)
+	_set_global_basis(sk, _ids["RightHand"], hand.basis)
+	# (an arm at full stretch falls short: the gun stays in the hand)
+	return (sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized() * source.socket
+
+
 func _grip(sk: Skeleton3D) -> void:
 	if rifle == null or source == null or not source.active:
 		return
@@ -955,6 +1005,9 @@ func _grip(sk: Skeleton3D) -> void:
 	var gun := hand * source.socket
 	if away > 0.0:
 		gun = gun.interpolate_with(source._rifle_to(sk), away)
+	if not _NO_GUN_FLOOR:
+		gun = _off_the_floor(sk, gun, 1.0 - away)
+		hand.origin = (g * sk.get_bone_global_pose(_ids["RightHand"])).origin
 	rifle.global_transform = gun
 	solved_hand = hand.origin
 	# Enable_HandIK_L: the overlay pose's own say whether the left hand is on
@@ -1295,8 +1348,8 @@ const EQUIP_CROSSFADE := 0.35
 ## clip's hand takes it at the notify (muzzle down, to the left; the unequip clip
 ## puts it back within 4 cm). The clip holds it to a bare back: with a pack that
 ## left it hanging in the air behind him. Ours: laid flat on the pack's back face
-## (North's rucksack: its straps' buckles stand 31 cm behind the chest joint).
-const ON_PACK := Vector3(-0.13, 0.0, -0.33)
+## (North's rucksack: its straps' buckles stand 32 cm behind the chest joint).
+const ON_PACK := Vector3(-0.13, 0.0, -0.342)
 
 
 func back_rest() -> Transform3D:

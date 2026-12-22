@@ -1174,6 +1174,7 @@ func _animate(delta: float) -> void:
 	# (onto his back AGLS plays no clip on a ledge, it snaps the rifle there:
 	# ShouldEarlyFinishUnEquip. The 0.22 s swing round his right side is ours.)
 	hands.rifle_to_w = maxf(layer.equip_on_back(), 0.0 if layer.equipping() else fade)
+	hands.floor_on = state == "MOVE"
 	hands.right_fk = move_toward(hands.right_fk, 1.0 if (state == "MOVE" and not crawling) or _carry else 0.0, delta / 0.2)
 
 

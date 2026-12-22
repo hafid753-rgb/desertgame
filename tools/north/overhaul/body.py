@@ -5,13 +5,16 @@ and the skin of his forearms.
 import gzip, json, os
 import numpy as np
 
-SHAPE = {   # target -> weight: lean and strong, 12 to 15 % fat, V-shaped
+SHAPE = {   # target -> weight: strong and solid, about 90 kg at 1.85 m
     'macrodetails/caucasian-male-young': 0.45, 'macrodetails/african-male-young': 0.55,
-    'macrodetails/universal-male-young-averagemuscle-averageweight': 0.40,
-    'macrodetails/universal-male-young-maxmuscle-averageweight': 0.45,
-    'macrodetails/universal-male-young-averagemuscle-minweight': 0.15,
-    'torso/torso-vshape-incr': 0.35, 'torso/measure-waist-circ-decr': 0.25,
+    'macrodetails/universal-male-young-averagemuscle-averageweight': 0.20,
+    'macrodetails/universal-male-young-maxmuscle-averageweight': 0.65,
+    'macrodetails/universal-male-young-maxmuscle-maxweight': 0.15,
+    'torso/torso-vshape-incr': 0.15,
 }
+# AGLS's limbs are longer than this mesh's at the same hip height, so its girths
+# alone left him thin (a slender man, the owner said): thicker round each bone
+GIRTH = {'pelvis': 1.06, 'spine': 1.07, 'neck': 1.12, 'clavicle': 1.04, 'upperarm': 1.14, 'lowerarm': 1.22, 'thigh': 1.05, 'calf': 1.08}
 
 
 def read_obj(path):
@@ -76,7 +79,7 @@ def load(data, rig):
         side = np.array([0., -1, 0]) if n.startswith(('clav', 'upper', 'lower', 'hand', 'index', 'middle', 'ring', 'pinky', 'thumb')) else np.array([1., 0, 0])
         A, B = frame(h0, t0, side), frame(h1, t1, side)
         k = np.linalg.norm(t1 - h1) / np.linalg.norm(t0 - h0) if a else size
-        S = np.diag([size, k, size])
+        gi = size * next((q for p, q in GIRTH.items() if n.startswith(p)), 1.0); S = np.diag([gi, k, gi])
         idx = np.array([int(p[0]) for p in pairs]); w = np.array([p[1] for p in pairs], float)
         q = (V[idx] - h0) @ A @ S @ B.T + h1
         out[idx] += q * w[:, None]; tot[idx] += w
