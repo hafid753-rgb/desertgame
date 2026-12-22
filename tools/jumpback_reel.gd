@@ -80,6 +80,10 @@ func _ready() -> void:
 		await _traverse_reel()
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("ground"):
+		await _ground_reel()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("feet"):
 		await _feet_reel()
 		get_tree().quit()
@@ -332,3 +336,54 @@ func _feet_reel() -> void:
 			hero.ctl["look"] = Vector2.ZERO
 			await _frames(70)
 	print("FEET end ", Engine.get_frames_drawn())
+
+
+## user arg "ground": rolls, then prone (down, crawl, stop, up) on the grid,
+## from his left, the camera going along with him.
+func _ground_reel() -> void:
+	_grid()
+	hero = ShooterHero.new()
+	hero.autopilot = true
+	add_child(hero)
+	cam = ShooterCamera.new()
+	cam.target = hero.model
+	add_child(cam)
+	hero.cam = cam
+	cam.exclude = [hero.get_rid()]
+	await _frames(10)
+	side_cam = Camera3D.new()
+	side_cam.fov = 40.0
+	add_child(side_cam)
+	# [label, seconds, move, aim, extra ctl {key: value}, held for s]
+	var steps := [
+		["idle", 0.6, Vector2.ZERO, false, {}, 0.0],
+		["run", 1.0, Vector2(0, 1), false, {}, 0.0],
+		["roll forward", 1.8, Vector2(0, 1), false, {"roll": Vector2(0, 1)}, 0.02],
+		["settle", 1.0, Vector2.ZERO, false, {}, 0.0],
+		["roll from standing", 1.8, Vector2.ZERO, false, {"roll": Vector2(0, 1)}, 0.02],
+		["aim", 0.8, Vector2.ZERO, true, {}, 0.0],
+		["roll right", 1.8, Vector2.ZERO, true, {"roll": Vector2(1, 0)}, 0.02],
+		["roll left", 1.8, Vector2.ZERO, true, {"roll": Vector2(-1, 0)}, 0.02],
+		["roll back", 1.8, Vector2.ZERO, true, {"roll": Vector2(0, -1)}, 0.02],
+		["settle 2", 1.0, Vector2.ZERO, false, {}, 0.0],
+		["lie down", 2.3, Vector2.ZERO, false, {"drop": true}, 0.7],
+		["crawl forward", 2.4, Vector2(0, 1), false, {}, 0.0],
+		["crawl stop", 1.2, Vector2.ZERO, false, {}, 0.0],
+		["get up", 2.0, Vector2.ZERO, false, {"drop": true}, 0.1],
+		["stand", 1.2, Vector2.ZERO, false, {"drop": true}, 0.1],
+	]
+	hero.global_position = Vector3(0, 0, 8)
+	for st in steps:
+		print("GROUND %s %d" % [st[0], Engine.get_frames_drawn()])
+		hero.ctl["move"] = st[2]
+		hero.ctl["aim"] = st[3]
+		var n := int(float(st[1]) * 60.0)
+		var held := maxi(int(float(st[5]) * 60.0), 1)
+		for i in n:
+			for k in (st[4] as Dictionary):
+				hero.ctl[k] = st[4][k] if i < held else (Vector2.ZERO if st[4][k] is Vector2 else false)
+			var c := hero.global_position + Vector3(-3.6, 1.9, -1.2)
+			side_cam.global_position = c if i == 0 and st[0] == "idle" else side_cam.global_position.lerp(c, 0.2)
+			side_cam.look_at(side_cam.global_position + Vector3(3.6, -1.35, 1.2))
+			await get_tree().physics_frame
+	print("GROUND end ", Engine.get_frames_drawn())

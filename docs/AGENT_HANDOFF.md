@@ -1967,3 +1967,10 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
   - Checked against AGLS: braking curves (3.6 m/s to 0 in 0.25 s), chooser speed bands (idles below 20 cm/s), interrupt rule, plant settings. All are the port's values. The stop clips carry no Modify_Deceleration.
   - Removing it means something AGLS does not have. Ask the owner first.
 - Ledge grab and climb-over pick the same clips and start times after the `attach` rebuild.
+
+### Rolls and prone rechecked on the grid (2026-12-22)
+
+- New shot: jumpback_reel `-- ground` (five rolls, lie down, crawl, stop, get up).
+- Body and feet: nothing new seen in the rolls or getting up.
+- **Lying down from standing:** the muzzle goes 21 cm into the ground for about 0.2 s. MM_Crawling_Transition_Stand_Idle's BasePose_Crawl curve only rises at 0.53..0.8 s, when he is almost flat, so the standing rifle pose is still on. Our layer follows the curve as authored. A ground limit for the muzzle would be ours, not AGLS's: ask the owner first.
+- Measure the muzzle node, not the rifle's bounding box: the box's corners read 10-20 cm too low.
