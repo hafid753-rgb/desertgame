@@ -160,6 +160,10 @@ func _contact(pd: Dictionary, label: String) -> void:
 		return
 	var c: Dictionary = contact[seg]
 	var hanging := label.begins_with("CLIMB/HANG")
+	if OS.get_cmdline_user_args().has("rolldbg") and (label.begins_with("ROLL") or seg.begins_with("aim > side") or seg.begins_with("aim > back")):
+		var lf: Vector3 = pd["vals"]["LeftFoot"]
+		var rf: Vector3 = pd["vals"]["RightFoot"]
+		print("RD f%d %s t %.3f L %s R %s hero %s" % [frame, label, hero.model.clip_time, lf.snapped(Vector3.ONE * 0.01), rf.snapped(Vector3.ONE * 0.01), hero.global_position.snapped(Vector3.ONE * 0.01)])
 	for f in ["LeftFoot", "RightFoot"]:
 		var p: Vector3 = pd["vals"][f]
 		# from just above the ankle: a ray from higher catches a ledge top the
@@ -170,8 +174,9 @@ func _contact(pd: Dictionary, label: String) -> void:
 			if OS.get_cmdline_user_args().has("walldbg"):
 				print("WALL|%s|%s|%s|%s" % [seg, f, label, p.snapped(Vector3.ONE * 0.001)])
 		var touching := false
+		var sole := INF
 		if not hit.is_empty():
-			var sole: float = p.y - ANKLE - (hit["position"] as Vector3).y
+			sole = p.y - ANKLE - (hit["position"] as Vector3).y
 			if not hanging:
 				c["pen"] = maxf(c["pen"], -sole)
 				if -sole > 0.03 and OS.get_cmdline_user_args().has("pendbg=" + seg.get_slice(" ", 0)):
@@ -184,7 +189,7 @@ func _contact(pd: Dictionary, label: String) -> void:
 				pv = [p, true, 0]
 			pv[2] = int(pv[2]) + 1
 			if OS.get_cmdline_user_args().has("slidedbg=" + seg.get_slice(" ", 0)):
-				print("SL f%d %s %s n%d hero %s vel %s" % [frame, f, p.snapped(Vector3.ONE * 0.01), int(pv[2]), hero.global_position.snapped(Vector3.ONE * 0.01), hero.velocity.snapped(Vector3.ONE * 0.01)])
+				print("SL f%d %s %s %s n%d sole %.3f hero %s vel %s" % [frame, label, f, p.snapped(Vector3.ONE * 0.01), int(pv[2]), sole, hero.global_position.snapped(Vector3.ONE * 0.01), hero.velocity.snapped(Vector3.ONE * 0.01)])
 			if int(pv[2]) >= 4:
 				var start: Vector3 = pv[0]
 				c["slide"] = maxf(c["slide"], Vector2(p.x - start.x, p.z - start.z).length())

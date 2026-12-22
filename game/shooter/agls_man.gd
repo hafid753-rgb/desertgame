@@ -287,6 +287,8 @@ func _faded(group: Array) -> Array:
 ## The IK correction layer's inputs for this frame.
 func contact_frame(body: CharacterBody3D, hang_ledge: Dictionary, is_braced: bool) -> void:
 	contact.feet_on = not (_plant and _plant.active)
+	# (the hero hands the model "CLIMB" for any move; its own state says roll)
+	contact.clip_feet = _roll_feet(String(body.get("state")) == "ROLL")
 	contact.forward = -body.global_basis.z
 	contact.exclude = [body.get_rid()]
 	contact.braced = is_braced
@@ -308,6 +310,31 @@ func contact_frame(body: CharacterBody3D, hang_ledge: Dictionary, is_braced: boo
 		var o: Dictionary = hang_ledge["origin"]
 		var into: Vector3 = o["normal"]
 		contact.ledge = {"point": o["location"], "into": into, "along": into.cross(Vector3.UP).normalized()}
+
+
+var _roll_feet_was := [0.0, 0.0]
+
+
+## A roll's foot contacts from its own clip's FootSpeed curves, as AGLS's
+## FootPlacement reads them (planted under 60 cm/s, released over 90; the
+## roll's Disable_FootIK curves only switch AGLS's leg IK off in the air):
+## [left, right], 1 planted, 0 in the air; -1 outside a roll.
+func _roll_feet(rolling: bool) -> Array:
+	var clip := String(clip_override)
+	if not rolling or clip == "" or clip_time < 0.0:
+		_roll_feet_was = [0.0, 0.0]
+		return [-1.0, -1.0]
+	var cv := AglsLibrary.curves(clip)
+	var out := [-1.0, -1.0]
+	for i in 2:
+		var cn: String = ["FootSpeed_L", "FootSpeed_R"][i]
+		if not cv.has(cn):
+			continue
+		var fs := AglsLibrary.curve_at(clip, cn, clip_time * 30.0)
+		var was: bool = float(_roll_feet_was[i]) > 0.5
+		out[i] = 1.0 if fs < (90.0 if was else 60.0) else 0.0
+		_roll_feet_was[i] = out[i]
+	return out
 
 
 func set_armed(_on: bool, _force: bool = false) -> void:
@@ -509,9 +536,18 @@ func _matched(delta: float, info: Dictionary) -> void:
 	_cur_dir = ""
 
 
-## The blend time of the next switch back to motion matching (a montage's
-## blend-out sets it, e.g. the rolls' BP_NotifyState_MontageBlendOut 0.25 s).
+## The blend time of the next switch back to motion matching.
 var next_blend := 0.18
+var _slot_out := {}
+
+
+## A montage stopped with a blend-out (UE Montage_Stop, Standard blend): the
+## next switch back to motion matching keeps `clip` playing from `time` on the
+## blend stack's slot and fades it out linearly over `blend` seconds, in place
+## of inertializing the cut (e.g. the rolls' BP_NotifyState_MontageBlendOut,
+## Force Blend Out, 0.25 s).
+func montage_blend_out(clip: String, time: float, blend: float) -> void:
+	_slot_out = {"clip": clip, "time": time, "blend": blend}
 
 
 ## Grounded locomotion by the AGLS rewrite (spec phase 4): AglsAnimCore runs
@@ -534,8 +570,13 @@ func _matched_v2(delta: float, info: Dictionary) -> void:
 		anim_name = V2
 		anim.pause()
 		stack.active = true
-		if inertia and use_inertia:
+		stack.slot = {}
+		var a: Animation = anim.get_animation(String(_slot_out["clip"])) if not _slot_out.is_empty() else null
+		if a:
+			stack.blend_out_slot(a, AglsLibrary.curves(String(_slot_out["clip"])), float(_slot_out["time"]), float(_slot_out["blend"]))
+		elif inertia and use_inertia:
 			inertia.transition(next_blend)
+		_slot_out = {}
 		next_blend = 0.18
 	core.update(delta, {"pos": body.origin, "vel": info.get("vel", Vector3.ZERO),
 		"input": info.get("move_input", Vector3.ZERO), "params": info.get("move_params", {}),

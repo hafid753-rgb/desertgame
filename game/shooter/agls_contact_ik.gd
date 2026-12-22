@@ -39,6 +39,7 @@ extends SkeletonModifier3D
 const ANKLE := 0.085           # ankle above the sole (bind pose)
 const TIP_CLEAR := 0.007       # a fingertip's bone line over a ledge top (the pad)
 const PALM_R := 0.012          # half the hand's thickness at the knuckles
+const AIR_CLEAR := 0.02        # a foot a roll's clip has in the air: its sole at least this far up
 const CONTACT_ON := 0.03       # sole within this of the ground: in contact
 const CONTACT_OFF := 0.06
 const PIN_SPEED := 0.6         # m/s: a foot slower than this holds still
@@ -59,6 +60,10 @@ var braced := false
 var crawl_weight := 0.0
 ## AGLS's climbing feet (AglsClimbFeetIK) weight: the feet stand down to it.
 var climb_feet_weight := 0.0
+## A roll: each foot's contact in AGLS's clip, from its FootSpeed curve as
+## AGLS's FootPlacement reads it (AglsMan._roll_feet): [left, right], 1
+## planted, 0 in the air, -1 not known (this layer's own rule then).
+var clip_feet := [-1.0, -1.0]
 var forward := Vector3.FORWARD # the body's facing (world): a straight limb's bend side
 var exclude: Array[RID] = []
 
@@ -132,11 +137,13 @@ func _pass(sk: Skeleton3D, dt: float) -> void:
 		var on := false
 		var ground_n := Vector3.UP
 		var palm := Vector3.INF
+		var quick := false
 		if l["foot"]:
 			var r := _foot(l, p, space, dt)
 			want = r[0]
 			on = r[1]
 			ground_n = r[2]
+			quick = r[3]
 		elif not (l["kids"] as Array).has(-1):
 			palm = Vector3.ZERO
 			for k in l["kids"]:
@@ -167,9 +174,10 @@ func _pass(sk: Skeleton3D, dt: float) -> void:
 		# spring-smoothed offset, faded weight
 		# out of a solid at once (a limb in a wall reads at a glance); the
 		# rest smoothed and faded
-		var k := 1.0 - exp(-0.6931 * dt / (HALF * 0.35 if push != Vector3.ZERO else HALF))
+		quick = quick or push != Vector3.ZERO
+		var k := 1.0 - exp(-0.6931 * dt / (HALF * 0.35 if quick else HALF))
 		l["off"] = (l["off"] as Vector3).lerp(want if on else l["off"], k)
-		l["w"] = move_toward(float(l["w"]), 1.0 if on else 0.0, dt / (FADE * 0.35 if push != Vector3.ZERO else FADE))
+		l["w"] = move_toward(float(l["w"]), 1.0 if on else 0.0, dt / (FADE * 0.35 if quick else FADE))
 		var w := smoothstep(0.0, 1.0, float(l["w"])) * (1.0 - clampf(crawl_weight, 0.0, 1.0))
 		if l["foot"]:
 			w *= 1.0 - clampf(climb_feet_weight, 0.0, 1.0)
@@ -197,7 +205,7 @@ func _pass(sk: Skeleton3D, dt: float) -> void:
 		_keep_orientation(sk, ids[2], to_sk.basis * basis_keep)
 
 
-## Feet: [world offset, correcting?, ground normal].
+## Feet: [world offset, correcting?, ground normal, quick (unsmoothed)?].
 func _foot(l: Dictionary, p: Vector3, space: PhysicsDirectSpaceState3D, dt: float) -> Array:
 	var prev: Vector3 = l["prev"]
 	var speed := 0.0 if prev == Vector3.INF else Vector2(p.x - prev.x, p.z - prev.z).length() / dt
@@ -211,6 +219,34 @@ func _foot(l: Dictionary, p: Vector3, space: PhysicsDirectSpaceState3D, dt: floa
 			var gy: float = (hit["position"] as Vector3).y
 			var sole := p.y - ANKLE - gy
 			n = hit["normal"]
+			var cf: float = clip_feet[0 if l["name"] == "lf" else 1]
+			if cf >= 0.0:
+				# a roll: the foot's contact is the clip's own (AGLS's FootSpeed
+				# plant rule). The blend into the roll brings the push-off foot
+				# down early, before the clip plants it, and it skated there.
+				l["clipped"] = true
+				l["step_t"] = -1.0
+				if cf < 0.5:
+					# in the air in AGLS's clip: off the ground, not held
+					l["pin"] = Vector3.INF
+					if sole < AIR_CLEAR:
+						off.y = AIR_CLEAR - sole
+						on = true
+				else:
+					# planted in AGLS's clip: held where it came down (any heel
+					# lift is the clip's), never under the ground
+					if l["pin"] == Vector3.INF:
+						l["pin"] = Vector3(p.x, 0.0, p.z)
+					var pin: Vector3 = l["pin"]
+					off.x = pin.x - p.x
+					off.z = pin.z - p.z
+					off.y = maxf(-sole, 0.0)
+					on = true
+				return [off, on, n, true]
+			if l.get("clipped", false):
+				# out of a roll: its holds end with it
+				l["clipped"] = false
+				l["pin"] = Vector3.INF
 			var pinned: bool = l["pin"] != Vector3.INF
 			var contact := sole < (CONTACT_OFF if pinned else CONTACT_ON)
 			if feet_on:
@@ -265,7 +301,7 @@ func _foot(l: Dictionary, p: Vector3, space: PhysicsDirectSpaceState3D, dt: floa
 			if wf > 0.0:
 				off += into * gap * wf
 				on = true
-	return [off, on, n]
+	return [off, on, n, false]
 
 
 ## Hands on the ledge while hanging, from the hand's palm point and its

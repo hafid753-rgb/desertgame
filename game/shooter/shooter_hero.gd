@@ -610,7 +610,7 @@ func _roll_tick(delta: float) -> void:
 		model.clip_override = ""
 		model.clip_time = -1.0
 		if model is AglsMan:
-			(model as AglsMan).next_blend = float(_roll["blend_out"])
+			(model as AglsMan).montage_blend_out(String(_roll["clip"]), t1, float(_roll["blend_out"]))
 		movement.target_yaw = _face_yaw
 		var keep := Vector2(velocity.x, velocity.z).normalized() * minf(Vector2(velocity.x, velocity.z).length(), RUN)
 		velocity = Vector3(keep.x, 0.0, keep.y)

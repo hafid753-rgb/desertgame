@@ -39,6 +39,15 @@ var root_velocity := Vector3.ZERO
 ## MaxActiveBlends drops the oldest player whatever its weight, which would
 ## snap the pose; the owner inertializes the cut instead (AglsMan).
 var dropped_weight := 0.0
+## UE's Slot node over the stack while a montage blends out (Montage_Stop:
+## FAlphaBlend with the montage's BlendOut option, AGLS's rolls Linear): the
+## montage plays on while its weight falls 1 -> 0 over the blend-out time and
+## the slot lerps pose and curves toward it by that weight (a curve one side
+## lacks counts as 0, FBlendedCurve's union). No root motion comes from it:
+## the stopped montage is no longer the root-motion instance.
+## {anim: Animation, curves (lowercase name -> per-frame values at 30 fps),
+## time, t, total, w}
+var slot := {}
 
 
 static func family_of(clip: String) -> String:
@@ -108,9 +117,25 @@ func clear() -> void:
 	players.clear()
 
 
+## Starts a montage's blend-out on the slot: `a` (the montage's clip, with its
+## curves {name: per-frame values at 30 fps}) from `time`, fading out linearly
+## over `blend` seconds.
+func blend_out_slot(a: Animation, curves: Dictionary, time: float, blend: float) -> void:
+	var low := {}
+	for k in curves:
+		low[str(k).to_lower()] = curves[k]
+	slot = {"anim": a, "curves": low, "time": time, "t": 0.0, "total": maxf(blend, 1e-4), "w": 1.0}
+
+
 ## The newest player plays at `rate` (the matcher's WantedPlayRate).
 func advance(dt: float, rate := 1.0) -> void:
 	_pending_dt += dt
+	if not slot.is_empty():
+		slot["t"] = float(slot["t"]) + dt
+		slot["time"] = minf(float(slot["time"]) + dt, (slot["anim"] as Animation).length)
+		slot["w"] = 1.0 - clampf(float(slot["t"]) / float(slot["total"]), 0.0, 1.0)
+		if float(slot["w"]) <= 0.0:
+			slot = {}
 	if players.is_empty():
 		return
 	players[0]["rate"] = rate
@@ -168,6 +193,14 @@ func curve(cname: String) -> float:
 	var v := 0.0
 	for p in players:
 		v += float(p["w"]) * d.curve(String(p["clip"]), cname, float(p["time"]))
+	if not slot.is_empty():
+		var arr: Array = (slot["curves"] as Dictionary).get(cname, [])
+		var sv := 0.0
+		if not arr.is_empty():
+			var f := clampf(float(slot["time"]) * 30.0, 0.0, arr.size() - 1.0)
+			var i := int(floor(f))
+			sv = lerpf(float(arr[i]), float(arr[mini(i + 1, arr.size() - 1)]), f - i)
+		v = lerpf(v, sv, float(slot["w"]))
 	return v
 
 
@@ -178,7 +211,7 @@ func curve_found(cname: String) -> bool:
 	for p in players:
 		if float(p["w"]) > 0.0 and d.has_curve(String(p["clip"]), cname):
 			return true
-	return false
+	return not slot.is_empty() and (slot["curves"] as Dictionary).has(cname)
 
 
 func _track_map(a: Animation, sk: Skeleton3D) -> PackedInt32Array:
@@ -240,6 +273,24 @@ func apply_to(sk: Skeleton3D) -> void:
 					br = -br
 				rot[b] = r0.slerp(br, k)
 			acc[b] = tot
+	# the slot's montage over the stack (a bone its clip has no track for is at
+	# the reference pose in the montage's pose)
+	if not slot.is_empty() and float(slot["w"]) > 1e-6:
+		var sa: Animation = slot["anim"]
+		var sm := _track_map(sa, sk)
+		var st := clampf(float(slot["time"]), 0.0, sa.length)
+		var sw := float(slot["w"])
+		for b in n:
+			if acc[b] <= 0.0:
+				continue
+			var pt := sm[b * 2]
+			var rt := sm[b * 2 + 1]
+			var bp := sa.position_track_interpolate(pt, st) if pt >= 0 else sk.get_bone_rest(b).origin
+			var br := sa.rotation_track_interpolate(rt, st) if rt >= 0 else sk.get_bone_rest(b).basis.get_rotation_quaternion()
+			pos[b] = pos[b].lerp(bp, sw)
+			if rot[b].dot(br) < 0.0:
+				br = -br
+			rot[b] = rot[b].slerp(br, sw)
 	for b in n:
 		if acc[b] > 0.0:
 			sk.set_bone_pose_position(b, pos[b])
