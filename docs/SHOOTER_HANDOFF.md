@@ -219,6 +219,8 @@ AK hold, through the layering port. Next, in this order:
 
 Hurdles, vaults, high vaults, 1 m mantles and 2 / 2.5 m climbs now run AGLS's own chooser, motion-matched start and warp windows, with the rifle in the right hand. Details, exporter fixes and known limits: AGENT_HANDOFF.md, "Traversal". Waiting for the owner's verdict.
 
+New character (North) in the game, AGLS elbow rule for the rifle hands, head motion restored in every clip: AGENT_HANDOFF.md, "North in the game". Waiting for the owner's verdict.
+
 ## Godot 4.7 gotchas found here
 
 - The modified skeleton pose is only readable inside `skeleton_updated`;

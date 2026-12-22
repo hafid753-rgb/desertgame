@@ -2137,6 +2137,7 @@ func _end_additive(delta: float) -> Array:
 ## his fingers lay at the ledge's face. The wrist's shift (forward, up) that
 ## puts them where the mannequin's hook over it (joint from wrist: 8.9 forward,
 ## 10 up braced; 3.6, 14.3 hanging free). Ours, not AGLS's. Audit: handsize=off.
+var _hand_len := 0.0
 static var _NO_SIZE := OS.get_cmdline_user_args().has("handsize=off")
 ## IdleHandIK_L / _R: the ledge's points less HandsConstOffsetZ, moved along
 ## their forward, which is the stored normal (into the wall).
@@ -2154,7 +2155,11 @@ func _hang_goals(l: Dictionary) -> Array:
 func _hand_size() -> Vector2:
 	if _NO_SIZE:
 		return Vector2.ZERO
-	return Vector2(0.089, 0.100).lerp(Vector2(0.036, 0.143), _fh_smooth) * (1.0 - 0.124 / 0.168)
+	if _hand_len <= 0.0:                    # from his own skeleton: North's is the mannequin's
+		var sk := model.skel
+		_hand_len = sk.get_bone_global_rest(sk.find_bone("LeftHand")).origin.distance_to(
+			sk.get_bone_global_rest(sk.find_bone("LeftMiddleIntermediate")).origin)
+	return Vector2(0.089, 0.100).lerp(Vector2(0.036, 0.143), _fh_smooth) * (1.0 - _hand_len / 0.168)
 
 
 ## The model's height offset that brings the hands onto the ledge (AGLS's

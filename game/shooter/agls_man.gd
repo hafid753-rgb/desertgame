@@ -82,6 +82,10 @@ static var _gait_cache := {}
 
 
 const NORTH := "res://game/art/survivor/North.glb"
+## North on AGLS's own skeleton (tools/north/): local too, used when present.
+## Audit: -- north=old, classic_hero.
+const NORTH_RIG := "res://game/art/survivor/NorthRig.glb"
+var joints: NorthJoints
 
 
 func build(_data: Dictionary = {}) -> void:
@@ -91,6 +95,9 @@ func build(_data: Dictionary = {}) -> void:
 	# (the .import beside it is in the repo, so exists() holds even where the
 	# GLB itself is missing: fall back to the original body when it won't load)
 	var ps: PackedScene = load(NORTH) as PackedScene if survivor else null
+	if bool(_data.get("survivor", false)) and ResourceLoader.exists(NORTH_RIG) and not OS.get_cmdline_user_args().has("north=old"):
+		ps = load(NORTH_RIG) as PackedScene
+		survivor = ps != null
 	if ps == null:
 		survivor = false
 		ps = load(BODY) as PackedScene
@@ -205,6 +212,11 @@ func build(_data: Dictionary = {}) -> void:
 	contact = AglsContactIK.new()
 	contact.name = "ContactIK"
 	skel.add_child(contact)
+	if NorthJoints.fits(skel):
+		joints = NorthJoints.new()
+		joints.name = "NorthJoints"
+		skel.add_child(joints)
+		joints.setup(skel)
 	# DLC_V3_Climbing NormalClimbing's hand IK (IdleHandIK + TwoBoneIK)
 	climb_hands = AglsClimbHandsIK.new()
 	climb_hands.name = "ClimbHandsIK"
@@ -245,7 +257,7 @@ func finish_stack() -> void:
 	if crawl_ik:
 		order.append(crawl_ik)
 	order += _faded([by_phase.get(AglsRifleLayer.Phase.HANDS)])
-	for n in [post, source_hands, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet]:
+	for n in [post, source_hands, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet, joints]:
 		if n:
 			order.append(n)
 	var others := []

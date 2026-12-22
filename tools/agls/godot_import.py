@@ -57,6 +57,9 @@ def bone_map_block():
     i = s.index('"nodes": {')
     j = s.index('\n}\n}', i)
     block = s[i:j + 4]
+    # AGLS's bone is "head" (UAL2's is "Head", and Godot's names are case
+    # sensitive): left as it was, no clip ever moved his head.
+    block = block.replace('"bone_map/Head":&"Head"', '"bone_map/Head":&"head"')
     # The man (man_body.glb.import) is imported with Fix Silhouette; the
     # clips must be too, or every bone keeps the UE mannequin's A-pose rest
     # silhouette and plays rotated by the difference (arms ~50 deg). The
@@ -75,7 +78,7 @@ def write_import(glb):
     nodes = bone_map_block()
     if os.path.exists(p):
         t = open(p).read()
-        if 'bone_map/Hips' in t and 'fix_silhouette' in t:
+        if 'bone_map/Hips' in t and 'fix_silhouette' in t and '"bone_map/Head":&"Head"' not in t:
             return
         t = re.sub(r'_subresources=\{.*?\}\n(?=gltf/)', '_subresources={\n' + nodes + '\n}\n', t, flags=re.S)
     else:

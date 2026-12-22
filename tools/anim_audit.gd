@@ -278,6 +278,18 @@ func _ready() -> void:
 	cam.exclude = [hero.get_rid()]
 	await _frames(10)
 	for a in OS.get_cmdline_user_args():
+		if a.begins_with("stages="):           # stages=<first>-<last>: the right hand after every modifier
+			var span := a.substr(7).split("-")
+			for c in hero.model.skel.get_children():
+				if c is SkeletonModifier3D:
+					(c as SkeletonModifier3D).modification_processed.connect(func():
+						if frame < int(span[0]) or frame > int(span[1]) or hero.model.inertia.last_dt < 1e-6:
+							return
+						var sk: Skeleton3D = hero.model.skel
+						var o := []
+						for b in ["Hips", "Chest", "RightUpperArm", "RightLowerArm", "RightHand"]:
+							o.append((sk.get_bone_global_pose(sk.find_bone(b)).origin * 100.0).snapped(Vector3.ONE * 0.1))
+						print("ST f%d %s %s" % [frame, c.name if not String(c.name).begins_with("@") else c.get_script().get_global_name(), o]))
 		if a.begins_with("off="):
 			var cls := a.substr(4)
 			for c in hero.model.skel.get_children():

@@ -22,3 +22,6 @@ game/art/survivor/North.glb
 # North: AGLS data and the owner's likeness stay local
 *.blend
 *.blend1
+game/art/survivor/NorthRig.glb
+game/art/survivor/NorthRig.glb.import
+game/art/survivor/NorthRig_*

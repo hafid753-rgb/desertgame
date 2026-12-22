@@ -780,6 +780,13 @@ func _rotate_global(sk: Skeleton3D, id: int, axis: Vector3, angle: float) -> voi
 	sk.set_bone_pose_rotation(id, (pg.inverse() * Quaternion(axis.normalized(), angle) * g).normalized())
 
 
+## AnimGraphNode_TwoBoneIK_1 / _4 (hand_l, hand_r): JointTarget is the hand in
+## BCS_ParentBoneSpace with no offset, the forearm's origin: the elbow where the
+## pose has it. A fixed point under the shoulder swung the elbow at zero IK
+## weight too, and flipped it when the hand passed over that point.
+static var _OLD_ELBOW := OS.get_cmdline_user_args().has("elbow=old")
+
+
 func _hands(sk: Skeleton3D) -> void:
 	if rifle == null:
 		return
@@ -854,7 +861,7 @@ func _hands(sk: Skeleton3D) -> void:
 	ik_w *= _arm_kept("R")
 	var lik := left_ik * _arm_kept("L")
 	var goal_r := Transform3D(Basis(fk_r.basis.get_rotation_quaternion().slerp(want_r.basis.get_rotation_quaternion(), ik_w)), fk_r.origin.lerp(want_r.origin, ik_w))
-	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * goal_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25))
+	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * goal_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25) if _OLD_ELBOW else Vector3.INF)
 	_set_global_basis(sk, _ids["RightHand"], goal_r.basis)
 	var hand := sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])
 	var at := hand.orthonormalized() * socket
@@ -864,7 +871,7 @@ func _hands(sk: Skeleton3D) -> void:
 		var want_l := _want(uc, comp, tg, "l", k)
 		var lsh := (sk.global_transform * sk.get_bone_global_pose(_ids["LeftUpperArm"])).origin
 		var lh := (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).origin
-		BoyLimbIK._solve(sk, _ids["LeftUpperArm"], _ids["LeftLowerArm"], _ids["LeftHand"], inv * lh.lerp(want_l.origin, lik), inv * (lsh + Vector3.DOWN * 0.5 - side * 0.2))
+		BoyLimbIK._solve(sk, _ids["LeftUpperArm"], _ids["LeftLowerArm"], _ids["LeftHand"], inv * lh.lerp(want_l.origin, lik), inv * (lsh + Vector3.DOWN * 0.5 - side * 0.2) if _OLD_ELBOW else Vector3.INF)
 		var lg := (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).basis.get_rotation_quaternion()
 		_set_global_basis(sk, _ids["LeftHand"], Basis(lg.slerp(want_l.basis.get_rotation_quaternion(), lik)))
 	solved_left = (sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"])).origin
@@ -944,7 +951,7 @@ func _grip(sk: Skeleton3D) -> void:
 	var lsh := (g * sk.get_bone_global_pose(_ids["LeftUpperArm"])).origin
 	var reach := (g * sk.get_bone_global_pose(_ids["LeftLowerArm"])).origin.distance_to(lsh) \
 		+ (g * sk.get_bone_global_pose(_ids["LeftHand"])).origin.distance_to((g * sk.get_bone_global_pose(_ids["LeftLowerArm"])).origin)
-	BoyLimbIK._solve(sk, _ids["LeftUpperArm"], _ids["LeftLowerArm"], _ids["LeftHand"], inv * lh.lerp(want.origin, w), inv * (lsh + Vector3.DOWN * 0.5 - side * 0.2))
+	BoyLimbIK._solve(sk, _ids["LeftUpperArm"], _ids["LeftLowerArm"], _ids["LeftHand"], inv * lh.lerp(want.origin, w), inv * (lsh + Vector3.DOWN * 0.5 - side * 0.2) if _OLD_ELBOW else Vector3.INF)
 	var lg := (g * sk.get_bone_global_pose(_ids["LeftHand"])).basis.get_rotation_quaternion()
 	_set_global_basis(sk, _ids["LeftHand"], Basis(lg.slerp(want.basis.get_rotation_quaternion(), w)))
 	solved_left = (g * sk.get_bone_global_pose(_ids["LeftHand"])).origin

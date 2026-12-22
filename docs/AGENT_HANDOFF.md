@@ -2029,3 +2029,12 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - **Never commit** the .blend or North.glb: AGLS data and the owner's likeness.
 - North's old mesh is only a stand-in on it. Face, muscle, metacarpal and most kit bones have no weights yet.
 - **Before he goes in the game:** the twist and half-way joints are Blender constraints; Godot needs them as a SkeletonModifier3D. Import with the humanoid BoneMap as the AGLS clips are. His hip height is the mannequin's, so the retarget's 1.034 scale goes to 1.
+
+### North in the game, the elbow and the head (2026-12-22)
+
+- `tools/north/export_game.py <rig.blend>` writes `game/art/survivor/NorthRig.glb` and its import (gitignored, private). `AglsMan` uses it when present; audits `north=old`, `classic_hero`.
+- `NorthJoints` (last modifier) drives his half-way and twist joints. Audit `northjoints=off`.
+- **Elbow:** AGLS's hand TwoBoneIK nodes (`_1`, `_4`) take the joint target from the hand's parent bone with no offset: the elbow where the pose has it. `AglsRifleLayer` aimed it at a fixed point under the shoulder, at zero IK weight too, and it flipped in one frame while dropping to a ledge. Audit `elbow=old`. "top > drop to ledge" 29.4 -> 8.1 cm, body-sum 124.4 -> 103.1.
+- **Head:** the clip import mapped `Head`, the clips' bone is `head`, so all 23 sets had lost their head motion. Fixed in `tools/agls/godot_import.py`; re-import the sets. **It changes the signed-off walk too** (the head now moves as AGLS's).
+- `anim_audit -- stages=<first>-<last>` prints the right arm after every modifier: use it to find the stage a jump comes from.
+- Tests: shooter_test 51/51, climb_test 85/85.
