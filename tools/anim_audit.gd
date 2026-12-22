@@ -163,6 +163,8 @@ func _contact(pd: Dictionary, label: String) -> void:
 		var hit := _ray(p + Vector3.UP * 0.06, p + Vector3.DOWN * 0.4)
 		if _inside(p, 0.02):
 			c["wall"] += 1
+			if OS.get_cmdline_user_args().has("walldbg"):
+				print("WALL f%d %s %s %s" % [frame, label, f, p.snapped(Vector3.ONE * 0.01)])
 		var touching := false
 		if not hit.is_empty():
 			var sole: float = p.y - ANKLE - (hit["position"] as Vector3).y
@@ -189,6 +191,8 @@ func _contact(pd: Dictionary, label: String) -> void:
 		var p: Vector3 = pd["vals"][h]
 		if _inside(p, 0.02):
 			c["wall"] += 1
+			if OS.get_cmdline_user_args().has("walldbg"):
+				print("WALL f%d %s %s %s" % [frame, label, h, p.snapped(Vector3.ONE * 0.01)])
 		if hanging:
 			# the ledge edge in front of the hand: the wall face (a level ray
 			# along the body's forward), then the top just past it

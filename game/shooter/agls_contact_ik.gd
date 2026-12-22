@@ -65,6 +65,14 @@ var exclude: Array[RID] = []
 ## No ankle lower than AGLS's own roll clips have one (7.1 cm). Ours, at once
 ## and unsmoothed: the height itself is continuous. Audit: rollfloor=off.
 var in_roll := false
+## The same rule on two more blends: out of a traversal into standing (4 cm
+## under), and the drop to a ledge, where the capsule sinks before the clip has
+## brought the foot over the edge (11 cm). The lift is let go over LIFT_HALF,
+## not at once, when the foot clears the edge. Audit: solefloor=off.
+var sole_floor := false
+const LIFT_HALF := 0.05
+const LIFT_MAX := 0.16
+static var _NO_SOLE := OS.get_cmdline_user_args().has("solefloor=off")
 const ROLL_ANKLE := 0.07
 static var _NO_FLOOR := OS.get_cmdline_user_args().has("rollfloor=off")
 
@@ -158,11 +166,19 @@ func _pass(sk: Skeleton3D, dt: float) -> void:
 			var floor_hit := _ray(space, p + Vector3.UP * 0.4, p + Vector3.DOWN * 0.2)
 			if not floor_hit.is_empty():
 				least = (floor_hit["position"] as Vector3).y + ROLL_ANKLE
-		if w <= 0.001 and p.y >= least:
+		var at: Vector3 = p + (l["off"] as Vector3) * w
+		var lift := float(l.get("lift", 0.0)) * exp(-0.6931 * dt / LIFT_HALF)
+		if sole_floor and l["foot"] and not in_roll and not _NO_SOLE:
+			var under := _ray(space, p + Vector3.UP * 0.2, p + Vector3.DOWN * 0.1)
+			if not under.is_empty() and (under["normal"] as Vector3).y > 0.7:
+				var need: float = (under["position"] as Vector3).y + ROLL_ANKLE - at.y
+				lift = maxf(lift, minf(need, LIFT_MAX))
+		l["lift"] = lift if lift > 0.0005 else 0.0
+		if w <= 0.001 and p.y >= least and float(l["lift"]) == 0.0:
 			if not on:
 				l["off"] = Vector3.ZERO
 			continue
-		var target: Vector3 = p + (l["off"] as Vector3) * w
+		var target: Vector3 = at + Vector3.UP * float(l["lift"])
 		target.y = maxf(target.y, least)
 		var basis_keep := end_g.basis
 		if l["foot"] and ground_n != Vector3.UP:

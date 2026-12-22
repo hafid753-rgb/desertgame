@@ -294,6 +294,7 @@ func _faded(group: Array) -> Array:
 func contact_frame(body: CharacterBody3D, hang_ledge: Dictionary, is_braced: bool) -> void:
 	contact.feet_on = not (_plant and _plant.active) or (_in_roll and ground_feet_alpha() < 0.01)
 	contact.in_roll = _in_roll
+	contact.sole_floor = (String(body.get("state")) == "MOVE" and contact.crawl_weight <= 0.0) or clip_override.ends_with("CMC_Climb_Drop_To_Ledge_01")
 	contact.forward = -body.global_basis.z
 	contact.exclude = [body.get_rid()]
 	contact.braced = is_braced

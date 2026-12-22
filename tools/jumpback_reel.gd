@@ -95,6 +95,10 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("corner"):
 		await _corner()
 		return
+	if OS.get_cmdline_user_args().has("ledgedrop"):
+		await _ledge_drop()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("mantle"):
 		await _mantle()
 		get_tree().quit()
@@ -159,6 +163,35 @@ func _ready() -> void:
 	hero.ctl["move"] = Vector2.ZERO
 	await _frames(60)
 	get_tree().quit()
+
+
+## user arg "ledgedrop": from standing on a 3 m top down to hang from its edge,
+## let go, land; filmed from the side.
+func _ledge_drop() -> void:
+	_box(Vector3(0, 1.5, -11.5), Vector3(3, 3, 3), Color(0.55, 0.30, 0.18))
+	hero = ShooterHero.new()
+	hero.autopilot = true
+	add_child(hero)
+	cam = ShooterCamera.new()
+	cam.target = hero.model
+	add_child(cam)
+	hero.cam = cam
+	cam.exclude = [hero.get_rid()]
+	side_cam = Camera3D.new()
+	side_cam.fov = 36.0
+	add_child(side_cam)
+	side_cam.global_position = Vector3(6.4, 3.3, -7.6)
+	side_cam.look_at(Vector3(0, 2.7, -10.0))
+	hero.global_position = Vector3(0, 3.0, -10.25)
+	hero.rotation.y = PI
+	hero._face_yaw = PI
+	cam.yaw = PI
+	await _frames(60)
+	await _press("drop")
+	await _until(func(): return hero.climbing.state == "HANG", 150)
+	await _frames(60)
+	await _press("drop")
+	await _frames(100)
 
 
 ## user arg "corner": hanging, along a 3 m wall and round its outer corner,

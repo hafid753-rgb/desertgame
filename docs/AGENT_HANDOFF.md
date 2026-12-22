@@ -2083,3 +2083,10 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - The old radio, carabiner and leather sling are gone. The scarf, pouch and hem bones have no motion of their own yet.
 - **Outputs (.blend, .glb, .npy) carry his likeness and AGLS data: never commit.** Credits to keep are in North's own CREDITS.txt; add MakeHuman base mesh (CC0).
 
+
+### Feet out of a mantle and onto a ledge drop (2026-12-22)
+
+- `AglsContactIK.sole_floor`: the roll's rule (no ankle under 7 cm, AGLS's own lowest) also holds while standing or moving, and in `CMC_Climb_Drop_To_Ledge_01`. The lift fades (LIFT_HALF) when the foot clears the edge. Ours, a correction only. Audit `solefloor=off`.
+- Audit: worst sole under ground 11.1 cm -> 1.5 cm (drop to ledge 11.1, mantle 4.3, roll 3.2 before); no new jumps. `hang > jump up` body reads 4.8 or 5.9 from run to run with or without it.
+- New: audit option `walldbg` (which limb is in a wall), reel shot `ledgedrop`.
+- Still open, waiting for the owner's yes: rifle barrel into the ground when he lies down. The pack passes through the ground in a roll (AGLS's man carries none).
