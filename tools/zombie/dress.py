@@ -1,5 +1,5 @@
 """The zombies dressed: the scavenger's shirt and trousers fall from the new bodies, are torn, thinned and opened
-flat; skin under them is drawn in. python3 dress.py <scavenger pipeline dir> [worker|guard]
+flat; skin under them is drawn in. python3 dress.py <scavenger pipeline dir> [worker|guard|elder|merchant|herder] (the last three wear tools/people's wardrobe)
 -> <dir>/work/zd_<name>.npy  {parts: [{name, V, F, vm, uf, uv, vn, W}], ...}"""
 import os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); MAN = os.path.abspath(sys.argv[1]); sys.path[:0] = [MAN, HERE]; os.chdir(MAN)
@@ -9,6 +9,7 @@ from scipy.spatial import cKDTree
 from scipy.sparse import coo_matrix
 from lib import joints
 import pattern as PT, tatter as TT
+import importlib.util as _iu; _s = _iu.spec_from_file_location('skirt', os.path.join(HERE, '../people/skirt.py')); SKIRT = _iu.module_from_spec(_s); _s.loader.exec_module(SKIRT)
 from pattern import tris, vnorm, nrm
 t0 = time.time(); log = lambda *a: print('>>', *a, round(time.time() - t0, 1), 's', flush=True); ld = lambda n: np.load('work/%s.npy' % n, allow_pickle=True); ss = TT.ss
 R, OLD, low = ld('reom').item(), ld('fit').item(), ld('low'); Vs, A = OLD['V'], OLD['A']; mi = np.asarray(R['mi']); SK = np.array(sorted({i for f, m in zip(R['F'], mi) if m in (3, 4, 5, 6) for i in f})); bF = tris([f for f, m in zip(R['F'], mi) if m in (3, 4, 5, 6)]); names = list(OLD['B']); BW = np.stack([OLD['B'][k] for k in names], 1); tree = cKDTree(Vs[SK])
@@ -64,21 +65,37 @@ def full(P, M, legs=True):
 
 
 OLD_BONES = {k: (np.asarray(v[0]), np.asarray(v[1])) for k, v in np.load('work/rig.npy', allow_pickle=True).item().items()}
-SET = {'worker': dict(kin=.30, faces=(13000, 9500), gap=.0045), 'guard': dict(kin=.6, faces=(13000, 9500), gap=.0050)}
+SET = {'worker': dict(kin=.30, faces=(13000, 9500), gap=.0045), 'guard': dict(kin=.6, faces=(13000, 9500), gap=.0050),
+       'elder': dict(kin=.35, gap=.0050, parts=(('pants', 'pants2', 5000), ('robe', 'w_robe', 11500))), 'merchant': dict(kin=.75, gap=.0050, parts=(('pants', 'w_seroual', 7000), ('daraa', 'w_daraa_mechanic', 11000))),
+       'herder': dict(kin=.45, gap=.0050, parts=(('pants', 'w_seroual', 7000), ('daraa', 'w_daraa_driver', 10500)))}
+TOP = ('shirt', 'robe', 'daraa')
 for name in ([a for a in sys.argv[2:] if a in SET] or list(SET)) if __name__ == '__main__' else []:
     c, Z = SET[name], ld('z_' + name).item(); body = Z['V'].copy(); parts = []; J = joints(body)
-    if name == 'worker':                                       # barefoot: the AGLS foot stands on a 3 cm sole, his comes down to the ground
+    if name != 'guard':                                        # barefoot: the AGLS foot stands on a 3 cm sole, his comes down to the ground
         ank = A['foot_l'][2]; m = body[:, 2] < ank; body[m, 2] = ank - (ank - body[m, 2]) * (ank - .002) / (ank - body[m, 2].min()); Z['V'] = body
-    for part, src, n in (('shirt', 'shirt2', c['faces'][0]), ('pants', 'pants2', c['faces'][1])):
+    for part, src, n in c.get('parts') or (('shirt', 'shirt2', c['faces'][0]), ('pants', 'pants2', c['faces'][1])):
         g = ld(src).item(); P, F = np.asarray(g['V'], float), np.asarray(g['F'], int); z = P[:, 2]; pin = 0
-        kin = c['kin'] + (1 - c['kin']) * (np.maximum(ss(z, 1.43, 1.49), ss(np.abs(P[:, 0]), .30, .40)) if part == 'shirt' else ss(z, .98, 1.04)); Q, N, bad = fall(P, F, kin, body, c['gap'] + (.004 if part == 'pants' else .0065) * (1 if part == 'shirt' else 1), pin); W = None
+        kin = c['kin'] + (1 - c['kin']) * (np.maximum(ss(z, 1.43, 1.49), ss(np.abs(P[:, 0]), .30, .40) * (z > .95)) if part in TOP else ss(z, .98, 1.04)); Q, N, bad = fall(P, F, kin, body, c['gap'] + (.004 if part == 'pants' else .0065), pin); W = None
         if name == 'guard' and part == 'pants': k = Q[:, 2] < .40; ex = np.clip((.40 - Q[k, 2]) / .10, 0, 1); ax = np.where((Q[k, 0] > 0)[:, None], A['calf_l'] + (A['foot_l'] - A['calf_l']) * .8, A['calf_r'] + (A['foot_r'] - A['calf_r']) * .8); o = Q[k, :2] - ax[:, :2]; Q[k, :2] += nrm(o) * (.016 * np.sin(np.pi * np.clip(ex, 0, 1) * .85))[:, None]; Q[k, 2] = .40 - (.40 - Q[k, 2]) * 1.42      # bloused over the boots
         lf = TT.left(name, part, Q, A); keep = (lf[F] > -.014).any(1); F2 = F[keep]; used = np.unique(F2); mp = -np.ones(len(Q), int); mp[used] = np.arange(len(used)); hiV, hiF = Q[used], mp[F2]; lv, lfc = thin(hiV, hiF, n * keep.mean())
         gone = TT.left(name, part, lv, A); d_, i_ = cKDTree(hiV).query(lv); orig = P[used][i_]                                            # weights: from where that cloth lay on the scavenger
-        G = graph(lfc, len(lv)); W = full(lv, base(orig, G=G, it=6), legs=part != 'shirt'); parts.append(dict(name=part, set='cloth', V=lv, F=lfc, hiV=hiV, hiF=hiF, W=W)); log(name, part, 'still under the skin', round(bad, 4), 'faces', len(lfc), 'of', len(hiF))
+        G = graph(lfc, len(lv))
+        if part in ('robe', 'daraa'):                          # below the belt it hangs on bones of its own
+            ZJ, hem, chain = SKIRT.chains(lv); M_ = base(orig, G=G, it=16); W = full(lv, M_, legs=False); arm = sum(M_[:, names.index(k)] for k in names if k.startswith(('upperarm', 'lowerarm', 'hand'))); s_ = (1 - ss(lv[:, 2], .985, 1.045)) * (1 - ss(arm, .15, .5)) * (np.abs(lv[:, 0]) < .38); K_ = SKIRT.weights(lv, lfc, ZJ); W = {k: W.get(k, 0) * (1 - s_) + K_.get(k, 0) * s_ for k in set(W) | set(K_)}; Z['chain'] = chain
+        else: W = full(lv, base(orig, G=G, it=6), legs=part != 'shirt')
+        parts.append(dict(name=part, set='cloth', V=lv, F=lfc, hiV=hiV, hiF=hiF, W=W)); log(name, part, 'still under the skin', round(bad, 4), 'faces', len(lfc), 'of', len(hiF))
+    # the haouli he still has on (tools/people/haouli.py who=z_<name>)
+    for part, n in (('wrap', 5200), ('veil', 2800)):
+        f_ = 'work/w_%s_z_%s.npy' % (part, name)
+        if os.path.exists(f_):
+            g = np.load(f_, allow_pickle=True).item(); hiV, hiF = thin(g['V'], g['F'], 120000); hiF = hiF if (np.cross(hiV[hiF[:, 1]] - hiV[hiF[:, 0]], hiV[hiF[:, 2]] - hiV[hiF[:, 0]]) * (hiV[hiF[:, 0]] - [0, .05, 1.66])).sum() > 0 else hiF[:, ::-1]; keep = (TT.left(name, part, hiV, A)[hiF] > -.010).any(1); hiF = hiF[keep]; u_ = np.unique(hiF); m_ = -np.ones(len(hiV), int); m_[u_] = np.arange(len(u_)); hiV, hiF = hiV[u_], m_[hiF]; lv, lfc = thin(hiV, hiF, n); t_ = ss(lv[:, 2], 1.535, 1.625) if part == 'veil' else np.ones(len(lv)); parts.append(dict(name=part, set='cloth', V=lv, F=lfc, hiV=hiV, hiF=hiF, W={'head': t_, 'neck_01': (1 - t_) * .7, 'spine_03': (1 - t_) * .3})); log(name, part, len(lfc))
     # the pattern: opened, laid out at one scale, packed on one sheet
     at = []
-    for q in parts: q['lv'], q['lf'], q['share'] = q['V'], q['F'], 1.0; vm, f, uv = PT.unwrap(q); U2, nc = PT.flat(q, vm, f, uv); at.append((vm, f, U2)); log(q['name'], 'charts', nc)
+    for q in parts:
+        q['lv'], q['lf'], q['share'] = q['V'], q['F'], 1.0; nm = q['name']
+        if nm in ('wrap', 'veil'): x_ = xatlas.Atlas(); x_.add_mesh(q['V'].astype(np.float32), q['F'].astype(np.uint32), vnorm(q['V'], q['F']).astype(np.float32)); co = xatlas.ChartOptions(); co.max_cost = 4.0; pk_ = xatlas.PackOptions(); pk_.create_image = False; x_.generate(co, pk_); vm, f, uv = x_.get_mesh(0); vm, f, uv = vm.astype(int), f.astype(int), uv.astype(float) * [x_.width, x_.height]
+        else: q['name'] = 'shirt' if nm in TOP else nm; vm, f, uv = PT.unwrap(q); q['name'] = nm
+        U2, nc = PT.flat(q, vm, f, uv); at.append((vm, f, U2)); log(q['name'], 'charts', nc)
     area = sum(np.linalg.norm(np.cross(q['V'][q['F'][:, 1]] - q['V'][q['F'][:, 0]], q['V'][q['F'][:, 2]] - q['V'][q['F'][:, 0]]), axis=1).sum() / 2 for q in parts); guess = np.sqrt(2048 ** 2 * .86 / area)
     for tpu in guess * np.arange(1.0, .4, -.02):
         a2 = xatlas.Atlas(); [a2.add_uv_mesh(U2.astype(np.float32), f.astype(np.uint32)) for vm, f, U2 in at]; po = xatlas.PackOptions(); po.create_image = False; po.resolution = 2048; po.padding = 4; po.rotate_charts = True; po.rotate_charts_to_axis = False; po.bilinear = True; po.max_chart_size = 2044; po.texels_per_unit = float(tpu); a2.generate(xatlas.ChartOptions(), po)
@@ -98,7 +115,7 @@ for name in ([a for a in sys.argv[2:] if a in SET] or list(SET)) if __name__ == 
     for i in SK:
         h = hide.ray_cast(Vector(body[i] - BN[i] * .004), Vector(BN[i]), .10)
         if h[0] is not None: sink[i] = 1; far[i] = h[3]
-    openly = np.maximum(np.where(body[:, 2] > .95, TT.left(name, 'shirt', body, A), -1), np.where((body[:, 2] < 1.04) & (np.abs(body[:, 0]) < .30), TT.left(name, 'pants', body, A), -1)); s = sink * ss(openly, .006, .045); G = graph(bF, len(body))
+    top_ = next(q['name'] for q in parts if q['name'] in TOP); openly = np.maximum(np.where(body[:, 2] > (.95 if top_ == 'shirt' else .50), TT.left(name, top_, body, A), -1), np.where((body[:, 2] < 1.04) & (np.abs(body[:, 0]) < .30), TT.left(name, 'pants', body, A), -1)); s = sink * ss(openly, .006, .045); G = graph(bF, len(body))
     for _ in range(3): s = np.minimum(s, .5 * s + .5 * (G[0] @ s) / G[1][:, 0])
     skin = body - BN * (s * .008)[:, None]; hand = np.abs(body[:, 0]) > .54; skin[hand] = body[hand]; log(name, 'skin covered', round(float((s[SK] > .5).mean()), 2))
-    np.save('work/zd_%s.npy' % name, dict(parts=parts, body=body, skin=skin, cover=s, X=Z['X'], BN=BN, ppm=a2.texels_per_unit / 1000), allow_pickle=True); log('saved', name)
+    np.save('work/zd_%s.npy' % name, dict(parts=parts, body=body, skin=skin, cover=s, X=Z['X'], BN=BN, ppm=a2.texels_per_unit / 1000, chain=Z.get('chain')), allow_pickle=True); log('saved', name)

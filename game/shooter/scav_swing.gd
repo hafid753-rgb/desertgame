@@ -63,8 +63,11 @@ func setup(sk: Skeleton3D) -> void:
 	var all := []
 	for c in COAT:
 		for side in "lr":
-			all.append(["coat_%s%s_1" % [c[0], side], "coat_%s%s_3" % [c[0], side], 0.14, 0.012, c[1], c[2], c[3], true])
-	all.append_array(HUNG)
+			# the last bone reaches as far down as the one before it
+			var last := sk.get_bone_global_rest(sk.find_bone("coat_%s%s_3" % [c[0], side])).origin
+			var reach := last.distance_to(sk.get_bone_global_rest(sk.find_bone("coat_%s%s_2" % [c[0], side])).origin)
+			all.append(["coat_%s%s_1" % [c[0], side], "coat_%s%s_3" % [c[0], side], reach, 0.012, c[1], c[2], c[3], true])
+	all.append_array(HUNG.filter(func(h: Array) -> bool: return sk.find_bone(h[0]) >= 0 and sk.find_bone(h[1]) >= 0))
 	setting_count = all.size()
 	for i in all.size():
 		var s: Array = all[i]

@@ -268,7 +268,7 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 	var r := matcher.update(dt, dbs, interrupt, {"traj": traj, "pose": history.pose,
 		"mesh_yaw": s.get("mesh_yaw", s["capsule_yaw"]), "origin": traj.position_at(0.0)}, rate_range)
 	if stack:
-		if r["jump"] or stack.players.is_empty():
+		if (r["jump"] or stack.players.is_empty()) and String(r["clip"]) != "":
 			stack.push(String(r["clip"]), float(r["time"]), _next_blend if _next_blend > 0.0 else (0.3 if just_landed else 0.5))
 			_next_blend = -1.0
 		stack.advance(dt, float(r["rate"]))

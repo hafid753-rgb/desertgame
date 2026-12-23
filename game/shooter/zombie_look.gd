@@ -37,9 +37,15 @@ static func _plain(c: Color, rough: float, spec := 0.5) -> StandardMaterial3D:
 
 
 static func _make(key: String) -> Material:
-	if key.begins_with("Scav "):                      # the guard's boots are the scavenger's
-		return preload("res://game/art/survivor/scav_finish.gd")._make(key)
+	if key.begins_with("Scav "):                      # the guard's boots are the scavenger's, and some belts
+		var m := preload("res://game/art/survivor/scav_finish.gd")._make(key) as ShaderMaterial
+		m.shader = preload("res://game/shooter/zombie_gear.gdshader")
+		return m
 	match key:
+		"Z Flesh":
+			var m := ShaderMaterial.new()
+			m.shader = preload("res://game/shooter/zombie_flesh.gdshader")
+			return m
 		"Z Mouth":
 			return _plain(Color(0.115, 0.022, 0.018), 0.32)
 		"Z Teeth":

@@ -7,12 +7,61 @@ as a starting point to improve, not as finished work.
 
 
 ## Branch `shooterrealismzombies` (23 December, 15:16, his words: "Push to github, shooterrealismzombies")
-`shooter-realism` plus the work for his trailer: four people hold the street against a wave of zombies while one
-mends the pickup, four others rush them and take it, all of it the game running. So far: `tools/people/` (their
-clothes: `cast.py` who wears what, `wardrobe.py` daraa, seroual and field dress cut on the scavenger's body and
-draped by `drape.c`, `haouli.py` the turbans, `gear.py` chest rig, cartridge belts, sandals, `shape.py` the heads)
-and two more AGLS sets in `tools/agls/build.py` (`agls_work`: bench, valve, chest, gate, boxes; `agls_melee`: blows,
-kicks, the paired ones, getting up). The models go to `game/art/people/`, gitignored like the scavenger's.
+`shooter-realism` plus the work for his request of 14:29: "Can zombies have dismemberment and wear mauritanian attire ?
+Can we do a trailer 4 peoples fighting a wave of zombies while one of them is fixing a car as soon as he finishes the
+car fix another 4 rush them and steal the car do it all in gameplay do varriations of the character make sure they are
+wearing either military, Mauritanian wear or mix of both with the new visual style u created".
+
+**What it is:** a mode, `game/shooter/breakdown.tscn` (class `Breakdown`), and the trailer is that mode running. The
+pickup has stopped before Fasq; the mechanic mends it, the player and two others keep the dead off him, and when it runs
+four others rush them, take it and drive off, if they are let. It ends `taken`, `kept`, `lost` (the mechanic dies) or
+`killed`; Enter starts again. After `--`: `auto` (the game plays the player too, `breakdown_hands.gd`), `repair=<s>`
+(85), `wave=<n>` (28), `seed=<n>`, `film` (nobody the story needs can die too soon: the robbers and the mechanic are
+hard to kill there, not in play).
+
+- **The others are the player's own class.** `Fighter extends ShooterHero`: a small mind fills the same `ctl` as hands do,
+  `FighterEyes` stands in for the camera. So they walk, aim, reload, climb onto the bed and drive with AGLS's movement,
+  overlay, traversal and vehicle code. Jobs: HOLD, WORK, GO, WHEEL, BED, WAIT. Blows are AGLS's `agls_melee` clips (the
+  rifle's butt; the mechanic's hand and foot while the rifle is on his back); knocked down, he lies in the first frame of
+  `ALS_CLF_GetUp_Front`, because `.._FallOnGround_01` ends with him on his feet again. They die by AGLS's physics asset.
+- **The player has the blow too now: V.** `play()` / `_strike()` moved up into `ShooterHero`. `climbs = false` keeps the
+  others from AGLS's mid-air ledge grabs (the mechanic hopped onto the bonnet).
+- **The eight** (`tools/people/`: `cast.py` who wears what, `wardrobe.py` daraa, seroual and field dress cut on the
+  scavenger's body and draped by `drape.c`, `haouli.py` the turbans, `gear.py` rig, belts, sandals, `under.py` cloth under
+  straps and over boots, `shape.py` the heads): scavenger (the player), mechanic, sergeant, nomad; chief, gunner, driver,
+  runner. `line.tscn` photographs them. No army's insignia.
+- **The dead** (`tools/zombie/`): five in what they wore: worker, guard, elder, merchant, herder. Limbs come off by AGLS's
+  rule (`zombie.gd` `take_hit` / `_break`: a body's 1.0 loses damage x 0.04 x 0.6..1): the shader hides what is past the
+  cut (`zombie_cut.gdshaderinc`), a mesh of that limb alone (`Zombie_piece_1..5`) is thrown as a body, a cap closes the
+  stump. A leg gone: he falls and crawls; the head, or both hands of a crawler: dead. Dark and dry, on purpose.
+- **How they come:** `Breakdown.TIDE`: a few, a trickle, then most of them together in the last third of the repair.
+- **Turn in place:** `mm_data.py` took a montage's name for its clip's. AGLS's 45 degree turns play `MM_.._045_L/R_Smooth`,
+  which had never been exported; standing men did not step round on small turns.
+
+**Filming it here** (no GPU): `tools/breakdown/film.tscn`, shots in `cuts.gd`. The run is the same every time for a seed, so
+one pass without pictures gives the times and shots can be filmed in parts (`only=3,4`). Steps that are not drawn: set
+`disable_3d` on the viewport; with the render loop stopped instead each costs 2 s. Two shots that overlap in time go
+into separate runs (the fog blends with the frame before). 2 to 3 s a frame at 1280x720; one renderer at a time (memory).
+`override.cfg` in the root (not committed) sets the thread count and MSAA for that machine.
+
+**Local, never committed:** `game/art/people/`, `game/art/zombie/`, everything under `third_party/agls/`. Without them the scene
+opens the street and says so.
+
+**Checks:** `tests/breakdown_test.tscn` (24) beside the six older ones (climb 89, shooter 51, locomotion 24, zombies 36,
+pickup 18, tevragh), all passing on 12-23.
+
+**What he has:** the trailer `Fasq_pickup_trailer.mp4` (54 s; frames and sound joined by `tools/breakdown/cut.py`) and the
+private `Breakdown_for_the_game.zip`: the people, all five of the dead, and every file under `third_party/agls/` that differs from
+the private repo's `godot-export` branch. It replaces the zip of 14:41, which had left out `mm/databases.json`,
+`montages.json`, `schemas.json`, `curves.json` and four more: with old ones of those under new code the animation is wrong.
+**Compare with that branch (its large files are LFS pointers: compare the sha256), not with the last zip.**
+
+**In play it costs** about 33 ms a tick on the two-core test machine with 15 of the dead and eight people; `Breakdown._spare()` poses
+those beyond 11 m every second tick and beyond 30 m every third (Unreal's Update Rate Optimisation), 22 % less than without. Not in films.
+
+**Known:** the clips' fingers are AGLS's, so the spanner lies across an open palm when his arm hangs. No footsteps yet.
+How hard it is to keep the pickup: three full games by the automatic player at the normal settings (seeds 1 to 3) came through
+the wave each time; twice it was taken, once he was killed. No person has played it yet.
 
 ## 1. The owner and his rules
 
@@ -2178,7 +2227,7 @@ The street itself is in [TEVRAGH_ZEINA.md](TEVRAGH_ZEINA.md), "Look, pass 3".
 ### The owner's AGLS data was behind (found 2026-12-23)
 
 - The private repo's `godot-export` branch is of 2026-12-20 (dc79cc7). Three commits of 12-22 needed rebuilt data that can't be in this repo: the traversal chooser (ca654f6), the hands on ledges (ec6508d, `source_hands.json`) and the head motion (0dda88e, every `.glb.import` and `bone_frames.json`). The zips he got that day held only the character. **So what he saw on his own machine may have been old animation under new code.**
-- His zip of 12-23 has all of it: every file in `game/art/third_party/agls/` that differs from the branch or is new. Compare by git blob hash when the next one is made.
+- His zip of 12-23, 14:41 was meant to have all of it and did not (first chapter); `Breakdown_for_the_game.zip` of that night does.
 - `tools/codex_setup.sh` would put the older branch back, so it now stops when newer data is there (`--force` overrides). Updating the branch is a push to his private repo: ask him first.
 
 ### This workspace

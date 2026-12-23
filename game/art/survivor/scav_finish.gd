@@ -10,6 +10,10 @@ const ON_PACK := Vector3(-0.13, 0.0, -0.402)
 const TILES := {"coat": 37.6, "cloth": 51.4, "gear": 55.6}
 ## The same for the 25 mm tile of pores on his skin maps.
 const PORES := {"face": 11.5, "arms": 47.0}
+## The people round him (tools/people/): materials called "P <who> <sheet>".
+const PEOPLE := "res://game/art/people/"
+const PEOPLE_PORES := {"Face": 11.5, "Arms": 47.0, "Legs": 50.0, "Torso": 40.0}
+const PEOPLE_TILES := 64.0
 
 
 static func is_him(actor: Node) -> bool:
@@ -25,12 +29,15 @@ static func apply(actor: Node3D) -> Array[StandardMaterial3D]:
 	flash.emission_enabled = true
 	flash.emission = Color.BLACK
 	var made := {}
+	var person := not actor.find_children("Person_cloth*", "MeshInstance3D", true, false).is_empty()
 	for m: MeshInstance3D in actor.find_children("*", "MeshInstance3D", true, false):
 		for i in m.mesh.get_surface_count():
 			var src := m.mesh.surface_get_material(i)
 			var key := src.resource_name if src else ""
 			if not made.has(key):
 				made[key] = _make(key)
+				if key == "Scav Iris" and person:                       # theirs are brown
+					(made[key] as StandardMaterial3D).albedo_color = Color(0.42, 0.33, 0.27)
 			if made[key]:
 				m.set_surface_override_material(i, made[key])
 		if not m.name.begins_with("Scav_eyes") and not m.name.begins_with("Scav_hair"):
@@ -48,15 +55,37 @@ static func lids(actor: Node3D) -> Array:
 	return out
 
 
-static func _tex(n: String) -> Texture2D:
+static func _tex(n: String, dir := DIR) -> Texture2D:
 	for e in [".png", ".jpg"]:                                       # the owner's zip holds the large sheets as jpg
-		if ResourceLoader.exists(DIR + n + e):
-			return load(DIR + n + e) as Texture2D
-	push_warning("The scavenger's texture %s is missing" % n)
+		if ResourceLoader.exists(dir + n + e):
+			return load(dir + n + e) as Texture2D
+	push_warning("The texture %s is missing" % (dir + n))
 	return null
 
 
+## "P nomad Cloth", "P nomad Face" ...
+static func _person(key: String) -> Material:
+	var k := key.split(" ")
+	var sheet := "%s_%s" % [k[1], k[2]]
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://game/art/survivor/scav_cloth.gdshader") if k[2] == "Cloth" else preload("res://game/art/survivor/scav_skin.gdshader")
+	m.set_shader_parameter("colour", _tex(sheet + "_c", PEOPLE))
+	m.set_shader_parameter("orm", _tex(sheet + "_r", PEOPLE))
+	m.set_shader_parameter("relief", _tex(sheet + "_n", PEOPLE))
+	if k[2] == "Cloth":
+		m.set_shader_parameter("cloth", _tex(sheet + "_w", PEOPLE))
+		m.set_shader_parameter("canvas", _tex("canvas_tile"))
+		m.set_shader_parameter("canvas_tiles", PEOPLE_TILES)
+		m.set_shader_parameter("fuzz", 0.07)                       # (bazin is smooth: against the sun its folds had white edges)
+	else:
+		m.set_shader_parameter("pores", _tex("pore_tile"))
+		m.set_shader_parameter("pore_tiles", PEOPLE_PORES.get(k[2], 20.0))
+	return m
+
+
 static func _make(key: String) -> Material:
+	if key.begins_with("P "):
+		return _person(key)
 	match key:
 		"Scav Coat", "Scav Cloth", "Scav Gear":
 			var s := key.trim_prefix("Scav ").to_lower()

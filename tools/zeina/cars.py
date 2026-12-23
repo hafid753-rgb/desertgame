@@ -296,6 +296,42 @@ def plate(s, view, x, y):
     a = a[:, ::-1] if view == 'front' else a; reg *= 1 - a * 0.95
 
 
+def engine(m):
+    """Under the bonnet: an old four-cylinder and what hangs round it. x to the nose, z to its right."""
+    c = 'carplain'; iron, alu, blk, rub, rusty = (0.17, 0.165, 0.155), (0.42, 0.41, 0.39), (0.05, 0.05, 0.052), (0.035, 0.035, 0.037), (0.24, 0.125, 0.07); red, white = (0.42, 0.05, 0.03), (0.62, 0.60, 0.52)
+    m.box(c, (1.66, 0.69, 0.0), (0.62, 0.30, 0.38), 0.03, iron); m.box(c, (1.66, 0.865, 0.0), (0.60, 0.07, 0.27), 0.012, alu); m.box(c, (1.655, 0.930, 0.0), (0.55, 0.075, 0.165), 0.024, (0.10, 0.17, 0.25)); m.lathe(c, [(0.0, 0.0), (0.030, 0.0), (0.030, 0.022), (0.024, 0.028), (0.0, 0.028)], (1.83, 0.966, 0.0), 12, C=blk)
+    for x in np.linspace(1.44, 1.88, 6): m.rod(c, (x, 0.905, 0.075), (x, 0.905, 0.092), 0.008, sides=6, C=alu); m.rod(c, (x, 0.905, -0.092), (x, 0.905, -0.075), 0.008, sides=6, C=alu)
+    for i, x in enumerate((1.45, 1.59, 1.73, 1.87)):                          # exhaust on one side, intake on the other, a lead to every plug
+        m.tube(c, [(x, 0.845, 0.13), (x, 0.850, 0.20), (x * 0.93 + 0.116, 0.80, 0.265), (x * 0.70 + 0.49, 0.70, 0.28)], 0.021, 7, rusty); m.tube(c, [(x, 0.85, -0.13), (x, 0.885, -0.19), (x * 0.6 + 0.66, 0.90, -0.25)], 0.020, 7, alu); m.tube(c, [(x, 0.885, 0.10), (x, 0.965, 0.115), (1.50 + 0.03 * i, 1.000 - 0.004 * i, 0.10), (1.38, 0.955, 0.11 + 0.012 * i)], 0.0055, 5, (0.30, 0.12, 0.02))
+    m.tube(c, [(1.42, 0.70, 0.28), (1.90, 0.70, 0.28)], 0.030, 8, rusty); m.lathe(c, [(0.0, 0.0), (0.038, 0.0), (0.042, 0.05), (0.030, 0.07), (0.0, 0.072)], (1.375, 0.885, 0.13), 12, C=blk); m.box(c, (1.65, 0.895, -0.255), (0.42, 0.055, 0.075), 0.02, alu)
+    m.lathe(c, [(0.0, 0.0), (0.140, 0.0), (0.146, 0.010), (0.146, 0.068), (0.138, 0.078), (0.045, 0.084), (0.018, 0.084), (0.016, 0.098), (0.0, 0.098)], (1.63, 0.925, -0.275), 22, C=blk); m.tube(c, [(1.74, 0.960, -0.34), (1.86, 0.965, -0.42), (2.02, 0.935, -0.47), (2.12, 0.90, -0.49)], 0.034, 9, rub)
+    m.box(c, (2.120, 0.755, 0.0), (0.045, 0.36, 0.86), 0.006, (0.075, 0.075, 0.072)); m.box(c, (2.118, 0.945, 0.0), (0.066, 0.045, 0.86), 0.012, blk); m.lathe(c, [(0.0, 0.0), (0.030, 0.0), (0.030, 0.014), (0.0, 0.016)], (2.118, 0.968, 0.25), 12, C=alu); m.box(c, (2.080, 0.755, 0.0), (0.020, 0.33, 0.46), 0.006, blk)
+    for z in np.linspace(-0.42, 0.42, 57): m.box(c, (2.096, 0.755, z), (0.004, 0.34, 0.0035), 0, (0.16, 0.155, 0.14))
+    for a in np.linspace(0, 2 * math.pi, 6)[:-1]: m.box(c, (2.045, 0.755 + 0.085 * math.sin(a), 0.085 * math.cos(a)), (0.012, 0.115, 0.055), 0.004, (0.30, 0.29, 0.10), pitch=0.0, yaw=0.0)
+    for y, z, r in ((0.755, 0.0, 0.050), (0.62, 0.0, 0.072), (0.80, 0.215, 0.040), (0.665, -0.215, 0.050)): m.rod(c, (1.975, y, z), (2.010, y, z), r, sides=16, C=iron)
+    q = [(0.805, 0.0), (0.842, 0.205), (0.800, 0.257), (0.60, 0.075), (0.545, 0.0), (0.62, -0.250), (0.700, -0.262), (0.805, 0.0)]; m.tube(c, [(1.993, y, z) for y, z in q], 0.007, 5, rub); m.rod(c, (1.80, 0.80, 0.215), (1.97, 0.80, 0.215), 0.062, sides=14, C=alu); m.rod(c, (1.80, 0.665, -0.225), (1.97, 0.665, -0.225), 0.058, sides=12, C=iron)
+    m.tube(c, [(2.09, 0.935, 0.12), (2.02, 0.965, 0.11), (1.96, 0.950, 0.07), (1.94, 0.90, 0.02)], 0.022, 9, rub); m.tube(c, [(2.10, 0.62, -0.30), (2.03, 0.60, -0.28), (1.94, 0.64, -0.12)], 0.024, 9, rub)
+    m.box(c, (1.985, 0.845, 0.575), (0.235, 0.185, 0.165), 0.008, blk); m.box(c, (1.985, 0.942, 0.575), (0.238, 0.014, 0.168), 0.004, (0.20, 0.20, 0.20))
+    for x, col, w in ((2.065, red, [(1.99, 0.985, 0.42), (1.86, 0.96, 0.33), (1.82, 0.84, 0.25)]), (1.905, blk, [(1.80, 0.985, 0.52), (1.62, 0.93, 0.50), (1.45, 0.90, 0.47)])): m.rod(c, (x, 0.948, 0.575), (x, 0.968, 0.575), 0.011, sides=8, C=alu); m.box(c, (x, 0.970, 0.565), (0.032, 0.014, 0.045), 0.004, col); m.tube(c, [(x, 0.970, 0.55)] + w, 0.0085, 6, col)
+    m.box(c, (2.01, 0.870, -0.625), (0.150, 0.165, 0.110), 0.022, white); m.lathe(c, [(0.0, 0.0), (0.027, 0.0), (0.027, 0.020), (0.0, 0.022)], (2.01, 0.952, -0.625), 12, C=(0.04, 0.10, 0.28)); m.tube(c, [(2.05, 0.93, -0.60), (2.09, 0.965, -0.40), (2.12, 0.972, -0.10), (2.118, 0.972, 0.22)], 0.007, 5, rub)
+    m.rod(c, (1.245, 0.935, -0.46), (1.310, 0.935, -0.46), 0.112, 0.100, 20, C=blk); m.rod(c, (1.310, 0.935, -0.46), (1.455, 0.935, -0.46), 0.020, sides=10, C=alu); m.box(c, (1.395, 0.978, -0.46), (0.095, 0.040, 0.045), 0.010, white)
+    m.box(c, (1.2415, 0.90, 0.0), (0.010, 0.20, 1.10), 0.003, (0.15, 0.135, 0.115)); m.tube(c, [(1.27, 0.985, 0.62), (1.27, 0.995, 0.30), (1.265, 0.99, 0.0), (1.27, 0.995, -0.25)], 0.011, 6, rub); m.tube(c, [(1.27, 0.985, 0.62), (1.50, 0.965, 0.665), (1.80, 0.945, 0.665), (1.93, 0.955, 0.63)], 0.009, 6, rub)
+    m.tube(c, [(1.27, 0.90, 0.24), (1.40, 0.93, 0.27), (1.55, 0.88, 0.22)], 0.013, 7, rub); m.tube(c, [(1.27, 0.90, 0.31), (1.42, 0.945, 0.34), (1.60, 0.90, 0.24)], 0.013, 7, rub); m.box(c, (2.158, 0.955, 0.0), (0.030, 0.030, 0.090), 0.006, alu)
+
+
+def tools():
+    """What he mends it with: a tin toolbox, a spanner, the rod that holds the bonnet up."""
+    c = 'carplain'; steel = (0.40, 0.40, 0.39); red = (0.34, 0.055, 0.035)
+    m = Mesh('car_toolbox'); m.box(c, (0, 0.085, 0), (0.42, 0.17, 0.20), 0.010, red); m.box(c, (0, 0.174, 0), (0.43, 0.012, 0.21), 0.004, (0.25, 0.04, 0.028)); m.box(c, (0, 0.255, -0.112), (0.42, 0.15, 0.022), 0.006, red, pitch=0.0); m.tube(c, [(-0.10, 0.330, -0.112), (-0.09, 0.365, -0.112), (0.09, 0.365, -0.112), (0.10, 0.330, -0.112)], 0.008, 7, steel)
+    for i, (x, l, a) in enumerate(((-0.13, 0.24, 0.15), (-0.05, 0.20, -0.2), (0.04, 0.26, 0.05), (0.13, 0.18, 0.3))): m.rod(c, (x - l / 2 * math.sin(a), 0.190, -l / 2 * math.cos(a) * 0.6), (x + l / 2 * math.sin(a), 0.195, l / 2 * math.cos(a) * 0.6), 0.008, sides=6, C=steel if i % 2 else blk_)
+    m.box(c, (0.02, 0.180, 0), (0.40, 0.012, 0.18), 0.003, (0.12, 0.11, 0.10)); B.put(m)
+    m = Mesh('car_spanner'); m.box(c, (0, 0, 0), (0.012, 0.150, 0.0065), 0.0025, steel)                   # along y, held in its middle
+    for y, k in ((0.088, 1), (-0.088, -1)):
+        a = np.linspace(math.radians(40), math.radians(320), 15) if k > 0 else np.linspace(0, 2 * math.pi, 19); m.tube(c, [(0.015 * math.cos(t + math.pi / 2 * (1 if k > 0 else 0)) * 1.0, y + 0.015 * math.sin(t + math.pi / 2 * (1 if k > 0 else 0)) + 0.004 * k, 0) for t in a], 0.0058, 6, steel)
+    B.put(m); m = Mesh('car_hoodprop'); m.rod(c, (0, 0, 0), (0, 0.78, 0), 0.0055, sides=6, C=(0.09, 0.09, 0.095)); B.put(m)
+
+
+blk_ = (0.05, 0.05, 0.05)
 def pickup():
     F = Field((-2.62, 0.20, -0.0125), (2.42, 1.86, 0.95)); X, Y, Z = F.X, F.Y, F.Z; crown = 0.035 * (Z / 0.8) ** 2
     low = [(2.20, 0.46), (2.26, 0.58), (2.27, 0.80), (2.235, 0.955), (2.15, 1.010), (1.60, 1.055), (1.08, 1.090), (0.6, 1.10), (-0.52, 1.10), (-0.53, 1.085), (-2.44, 1.085), (-2.475, 1.05), (-2.475, 0.60), (-2.42, 0.50), (-1.9, 0.44), (1.80, 0.42)]
@@ -312,8 +348,11 @@ def pickup():
     bed = np.maximum.reduce([X + 0.565, -2.425 - X, Z - 0.755, 0.735 - Y]); arch = np.maximum.reduce([np.abs(X + 1.42) - 0.47, 0.56 - Z, Y - 0.90]); bed = np.maximum(bed, -arch)
     cavity = np.maximum.reduce([hull + 0.030, X - 1.20, -0.485 - X, 0.47 - Y]); gap = np.maximum.reduce([np.abs(X + 0.535) - 0.0125, 0.70 - Y])
     shell = np.maximum.reduce([hull, -cavity, -win, -bed, -gap])
+    # the engine bay under a bonnet that opens: its outline is the one painted on the sheet
+    hood_p = [(2.19, -0.5), (2.19, 0.0), (2.17, 0.45), (2.09, 0.725), (1.20, 0.745), (1.17, 0.70), (1.20, 0.0), (1.20, -0.5)]; hood = np.maximum(F.view(hood_p, 'x', 'z', 0.03), 0.90 - Y)
+    well = np.maximum(np.hypot(X - 1.42, Y - 0.40) - R, 0.46 - Z); bay = np.maximum.reduce([hull + 0.028, X - 2.165, 1.235 - X, 0.50 - Y, Z - 0.720, 0.030 - well]); shell = np.maximum.reduce([shell, -bay, -np.maximum(hood, -0.050 - hull)])
     door_p = [(0.985, 1.095), (1.000, 0.70), (0.955, 0.475), (-0.385, 0.470), (-0.415, 1.10), (-0.375, 1.655), (0.500, 1.632)]; dp = np.maximum(F.view(door_p, 'x', 'y', 0.03), 0.60 - Z)
-    m = Mesh('car_pickup'); P, T = surface(F, np.maximum(shell, -dp), 11500, [(hull, dp), (hull, gap)]); skin(m, 'car_pickup', 'carplain_dark', F, hull, P, T, lambda c, n: wells((1.42, -1.42), 0.40, R)(c, n) | (np.abs(c[:, 0] + 0.535) < 0.02) & (n[:, 0] > 0.5)); lip(m, F, hull, door_p)
+    m = Mesh('car_pickup'); P, T = surface(F, np.maximum(shell, -dp), 13500, [(hull, dp), (hull, gap), (hull, hood)]); skin(m, 'car_pickup', 'carplain_dark', F, hull, P, T, lambda c, n: wells((1.42, -1.42), 0.40, R)(c, n) | (np.abs(c[:, 0] + 0.535) < 0.02) & (n[:, 0] > 0.5)); lip(m, F, hull, door_p)
     blk = (0.09, 0.09, 0.095)
     zz = np.linspace(-0.82, 0.82, 13); arc = [2.315 - 0.10 * (abs(z) / 0.82) ** 2.6 for z in zz]
     for h0, h1, o, c in ((0.555, 0.690, 0.0, blk),):
@@ -334,7 +373,11 @@ def pickup():
             for a in np.linspace(-0.12, math.pi + 0.12, 25):
                 x, y = xw + R * math.cos(a), 0.40 + R * math.sin(a); t = np.linspace(0.95, 0.6, 141); d = at(F, body, np.stack([np.full_like(t, x), np.full_like(t, y), t], 1)); k = np.nonzero(d < 0)[0]; q.append([x, y, s * (t[k[0]] if len(k) else 0.80)])
             m.tube('carplain', q, 0.020, 7, blk)
-    glass(m, F, cab, np.minimum(fw, bw), 420); m.box('carplain', (1.02, 1.02, 0), (0.40, 0.22, 1.44), 0.05, (0.13, 0.12, 0.115)); seats(m, 0.12, 0.55, 2, (0.20, 0.18, 0.15), 0.66); B.put(m)
+    glass(m, F, cab, np.minimum(fw, bw), 420); m.box('carplain', (1.02, 1.02, 0), (0.40, 0.22, 1.44), 0.05, (0.13, 0.12, 0.115)); seats(m, 0.12, 0.55, 2, (0.20, 0.18, 0.15), 0.66); engine(m); B.put(m)
+    # the bonnet: its frame underneath, hinged at the back edge (the origin)
+    HB = np.array([1.215, 1.062, 0.0]); hv = np.maximum.reduce([hull, -(hull + 0.020), hood + 0.005]); m = Mesh('car_pickup_hood'); m.at(-HB); P, T = surface(F, hv, 2600, [(hull, hood + 0.005), (hull + 0.020, hood + 0.005)]); skin(m, 'car_pickup', 'carplain_dark', F, hull, P, T)
+    under = lambda x, z: next(float(y) for y in np.arange(1.12, 0.90, -0.002) if at(F, hull, np.array([[x, y, abs(z)]]))[0] < 0) - 0.030; bar = lambda a, b, r=0.016, n=9: m.tube('carplain', [(x, under(x, z), z) for x, z in np.linspace(a, b, n)], r, 6, (0.30, 0.29, 0.27))
+    bar((2.10, -0.60), (2.10, 0.60)); bar((1.27, -0.62), (1.27, 0.62)); bar((2.08, -0.60), (1.28, -0.64)); bar((2.08, 0.60), (1.28, 0.64)); bar((2.08, -0.30), (1.30, 0.0)); bar((2.08, 0.30), (1.30, 0.0)); B.put(m)
     m = Mesh('car_pickup_steering'); wheelring(m, (0, 0, 0), r=0.195); B.put(m)
     # the doors, hinged at their front edge: origin on the hinge
     edge = F.view(door_p, 'x', 'y', 0.03) + 0.005; dv = np.maximum.reduce([hull, -(hull + 0.052), -win, edge, 0.62 - Z]); v, f, _, _ = marching_cubes(np.pad(dv, 1, constant_values=1.0), 0.0); v = crease(F, (v - 1) * S + F.lo, [(hull, edge), (hull + 0.052, edge)])
@@ -378,4 +421,4 @@ def pickup():
     s.save('pickup')
 
 
-saloon(); pickup(); B.save(os.path.join(OUT, 'cars.glb'))
+saloon(); pickup(); tools(); B.save(os.path.join(OUT, 'cars.glb'))

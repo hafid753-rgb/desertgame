@@ -52,7 +52,7 @@ func at_door() -> DrivenPickup:
 	if hero.state != "MOVE" or hero.crouched or hero.crawling or hero.aim_w > 0.15 or not hero.is_on_floor() or hero.layer.equipping():
 		return null
 	for c: DrivenPickup in hero.get_tree().get_nodes_in_group("vehicles"):
-		if c.driver != null or c.global_basis.y.y < 0.8 or c.speed_kmh() > LEAVE_KMH:
+		if c.driver != null or c.broken or c.global_basis.y.y < 0.8 or c.speed_kmh() > LEAVE_KMH:
 			continue
 		var me := hero.global_position + Vector3.UP * 0.9
 		if me.distance_to(c.global_transform * TRIGGER) > NEAR:

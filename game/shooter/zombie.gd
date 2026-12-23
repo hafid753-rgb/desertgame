@@ -12,6 +12,7 @@ extends CharacterBody3D
 ## ragdoll. Numbers in comments are AGLS's, in its centimetres.
 
 signal killed_by_hero(z: Zombie)
+signal came_off(z: Zombie, bone: String, at: Vector3)
 
 enum Mind { ROUNDS, HEARD, SIGHT, LOST }
 
@@ -58,6 +59,11 @@ const FALLS := ["Z_StandToCrawl_FallOnFloorFront", "Z_StandToCrawl_FallOnFloorFr
 var target: ShooterHero
 var who := "worker"
 var seed_value := 0
+## One of a wave: he knows where people are, comes at `pace`, and goes for the
+## nearest of them.
+var hunts := false
+var pace := AglsZombieCore.Gait.SPRINT
+var _choice := 0.0
 ## The rounds he walks: places, one after the other.
 var rounds := PackedVector3Array()
 var model: ZombieModel
@@ -138,7 +144,27 @@ func _chest(h: ShooterHero) -> Vector3:
 	return h.global_position + Vector3.UP * (1.25 if not h.crawling else 0.35)
 
 
+## The nearest of those alive, if there are several; the one he is after has
+## a little in hand.
+func _choose(dt: float) -> void:
+	_choice -= dt
+	if _choice > 0.0 and target and not target.dead:
+		return
+	_choice = _rng.randf_range(0.4, 0.8) if hunts else 0.6          # (those in the street keep their own luck: hearing, waiting)
+	var best := target
+	var bs := INF
+	for p: ShooterHero in get_tree().get_nodes_in_group("people"):
+		if p.dead or not p.visible or p.state == "DRIVE":
+			continue
+		var d := p.global_position.distance_to(global_position) + (0.0 if p == target else 1.2) + (2.5 if p.state == "RIDE" else 0.0)
+		if d < bs and (hunts or p == target or d < SIGHT):
+			bs = d
+			best = p
+	target = best
+
+
 func _senses(dt: float) -> void:
+	_choose(dt)
 	_deaf = maxf(0.0, _deaf - dt)
 	_heard = maxf(0.0, _heard - dt * 0.25)
 	var sees := false
@@ -153,6 +179,9 @@ func _senses(dt: float) -> void:
 			var q := PhysicsRayQueryParameters3D.create(eye, eye + to)
 			q.collision_mask = 1
 			sees = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	if hunts and target and not target.dead:
+		sees = true
+		detection = 1.0
 	_sees = sees
 	_seen_since = 0.0 if sees else _seen_since + dt
 	if sees:
@@ -250,7 +279,7 @@ func _think(dt: float) -> void:
 			_gait_t -= dt
 			if _gait_t <= 0.0:                                  # decided once a second: always at a sprint
 				_gait_t = 1.0
-				gait = AglsZombieCore.Gait.SPRINT
+				gait = pace
 			_goal = target.global_position
 			if _flat(global_position, _goal) < 0.30 + RADIUS + ShooterHero.RADIUS:
 				_goal = Vector3.INF
@@ -410,7 +439,7 @@ static func _turn(yaw: float, to: float, dt: float, rate: float) -> float:
 func _attack(dt: float) -> void:
 	var l := model.layer
 	l.near = 0.0
-	if target == null or target.dead or _fall_down:
+	if target == null or target.dead or _fall_down or not (_armed("Left") or _armed("Right")):
 		return
 	var to := target.global_position - global_position
 	var d := Vector2(to.x, to.z).length()
@@ -428,6 +457,8 @@ func _attack(dt: float) -> void:
 			var may: Array = STRIKES
 			if absf(rad_to_deg(a)) > 20.0:
 				may = STRIKES.filter(func(s: Array) -> bool: return s[2] == ("Left" if a > 0.0 else "Right"))
+			if not (_armed("Left") and _armed("Right")):
+				may = STRIKES.filter(func(s: Array) -> bool: return _armed(s[2]))
 			var s: Array = may[_rng.randi() % may.size()]
 			l.play_strike(s[0], float(s[1]) * _rng.randf_range(0.95, 1.1))
 			_struck.erase("strike")
@@ -447,7 +478,7 @@ func _blow(id: Variant, hand: String, t: float, from: float, long: float) -> voi
 		if t < from:
 			_struck.erase(id)
 		return
-	if _struck.has(id):
+	if _struck.has(id) or not _armed(hand):
 		return
 	var at := model.at_bone(hand + "Hand")
 	var half := maxf(target._half - ShooterHero.RADIUS, 0.0)
@@ -507,6 +538,8 @@ func take_hit(amount: float, from: Vector3, at: Vector3, dir: Vector3, head := f
 	_push(dir)
 	ShooterFx.blood_puff(get_tree().current_scene, at, -dir, dir)
 	_splash(at, dir)
+	if float(_limbs[bone]) <= 0.01:
+		_break(bone, at, dir)
 	if health <= 0.0:
 		_die(velocity, at, punch)
 		return true
@@ -521,6 +554,26 @@ func take_hit(amount: float, from: Vector3, at: Vector3, dir: Vector3, head := f
 			_go_down()
 			break
 	return false
+
+
+## BreakPhysicAssetBodies: what is shot through comes off, with all below it.
+## Without a head he is dead; without arms he cannot tear, and one who already
+## crawls lies still.
+func _break(bone: String, at: Vector3, dir: Vector3) -> void:
+	var v := velocity * 0.6 + dir * _rng.randf_range(1.6, 3.0) + Vector3.UP * _rng.randf_range(1.0, 2.4)
+	if not model.sever(bone, v):
+		return
+	came_off.emit(self, bone, at)
+	ShooterFx.sound("hit_heavy", at, 2.0)
+	for i in 2:
+		ShooterFx.blood_puff(get_tree().current_scene, at + dir * 0.05 * i, (Vector3.UP * 0.7 - dir * 0.4).normalized(), dir)
+		_splash(at, (dir + Vector3(_rng.randf_range(-0.5, 0.5), -0.3, _rng.randf_range(-0.5, 0.5))).normalized())
+	if model.gone.has("Head") or (crawling and model.gone.has("LeftHand") and model.gone.has("RightHand")):
+		health = 0.0
+
+
+func _armed(hand: String) -> bool:
+	return not model.gone.has(hand + "Hand")
 
 
 ## CalculateHitDirection: the small hit's place in the additive blend space.

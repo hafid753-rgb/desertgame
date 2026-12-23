@@ -554,7 +554,7 @@ def main():
     for m in EXTRA_MONTAGES:
         MONTAGES.setdefault(m, None)
     names = sorted({e['anim'] for d in dbs.values() for e in d['entries'] if e['enabled']}
-                   | {'MM_' + m[len('MMAM_'):] for m in EXTRA_MONTAGES} | set(EXTRA_CLIPS))
+                   | {montage_info(files[m])['sequence'] for m in EXTRA_MONTAGES if m in files} | set(EXTRA_CLIPS))   # (not always the montage's name: MMAM_.._045_R plays MM_.._045_R_Smooth)
     bones = read_skeleton(SK)
     clips, curves, bad = {}, {}, []
     for nm in names:

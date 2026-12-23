@@ -1,6 +1,8 @@
 """Bakes the detailed parts onto the game mesh and paints them.
-python3 bake.py <coat|cloth|gear> [size] -> work/tx_<set>_c.png (colour), _n.png (OpenGL normal), _r.png (occlusion, roughness, metal)"""
-import sys, time, os
+python3 bake.py <coat|cloth|gear> [size] -> work/tx_<set>_c.png (colour), _n.png (OpenGL normal), _r.png (occlusion, roughness, metal)
+Others use it too (tools/people): LOW, HIGH and BODY name their files in work/, PAINT the module with their recipes."""
+import sys, time, os, importlib
+ENV = os.environ.get
 import numpy as np
 from types import SimpleNamespace as NS
 from numba import njit, prange
@@ -8,11 +10,11 @@ from scipy.spatial import cKDTree
 from embreex import rtcore_scene as rtcs
 from embreex.mesh_construction import TriangleMesh
 from PIL import Image
-import noise3 as nz, paint
+import noise3 as nz; paint = importlib.import_module(ENV('PAINT', 'paint'))
 from normals import corner_normals
 ST = sys.argv[1]; RES = int(sys.argv[2]) if len(sys.argv) > 2 else 4096; ONLY = sys.argv[3].split(',') if len(sys.argv) > 3 else None; t0 = time.time(); log = lambda *a: print('>>', *a, round(time.time() - t0, 1), 's', flush=True)
-low = np.load('work/low.npy', allow_pickle=True); hi = np.load('work/high.npy', allow_pickle=True).item(); HP, DE = hi['parts'], hi['decals']; nrm = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-12)
-AC = os.path.exists('work/hattr.npy') and np.load('work/hattr.npy', allow_pickle=True).item()
+low = np.load('work/%s.npy' % ENV('LOW', 'low'), allow_pickle=True); hi = np.load('work/%s.npy' % ENV('HIGH', 'high'), allow_pickle=True).item(); HATTR = 'work/hattr.npy' if ENV('LOW', 'low') == 'low' else 'work/hattr_%s.npy' % ENV('LOW'); SOFT = ('daraa', 'wrap', 'veil', 'robe'); HP, DE = hi['parts'], hi['decals']; nrm = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-12)
+AC = os.path.exists(HATTR) and np.load(HATTR, allow_pickle=True).item()
 
 
 def curvature(V, F, N, rings=1):
@@ -24,9 +26,9 @@ def curvature(V, F, N, rings=1):
     return s
 
 
-ANG = lambda m, name: -1.1 if name in ('coat', 'shirt', 'pants', 'scarf', 'bag', 'lid') or m in ('Glove', 'Boot', 'Tape', 'Rag', 'Rag2', 'Blanket', 'Rope', 'Cord', 'Lens', 'Flask', 'Felt') else .5
+ANG = lambda m, name: -1.1 if name in ('coat', 'shirt', 'pants', 'scarf', 'bag', 'lid') + SOFT or m in ('Glove', 'Boot', 'Tape', 'Rag', 'Rag2', 'Blanket', 'Rope', 'Cord', 'Lens', 'Flask', 'Felt') else .5
 def attr(q, name):
-    V, F = np.asarray(q['V'], float), np.asarray(q['F'], int); N = np.zeros_like(V); n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); [np.add.at(N, F[:, k], n) for k in range(3)]; N = nrm(N); q['N'] = N; q['CN'] = corner_normals(V, F, ANG(q['mat'], name)); q['curv'] = curvature(V, F, N, 2 if name in ('coat', 'shirt', 'pants', 'scarf') else 1)
+    V, F = np.asarray(q['V'], float), np.asarray(q['F'], int); N = np.zeros_like(V); n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]); [np.add.at(N, F[:, k], n) for k in range(3)]; N = nrm(N); q['N'] = N; q['CN'] = corner_normals(V, F, ANG(q['mat'], name)); q['curv'] = curvature(V, F, N, 2 if name in ('coat', 'shirt', 'pants', 'scarf') + SOFT else 1)
 
 
 for q in HP: attr(q, q['name'])
@@ -34,14 +36,14 @@ for q in DE: attr(q, q['part'])
 log('normals and curvature')
 # ------------------------------------------------------------------ open sky at every detailed vertex, among everything he wears
 if not AC or AC['n'] != sum(len(q['V']) for q in HP) + sum(len(q['V']) for q in DE):
-    f = np.load('work/fit.npy', allow_pickle=True).item(); R = np.load('work/reom.npy', allow_pickle=True).item(); bF = np.array([[p[0], p[i], p[i + 1]] for p, m in zip(R['F'], R['mi']) if m in (3, 4, 5, 6) for i in range(1, len(p) - 1)]); sc = rtcs.EmbreeScene(); keep = [TriangleMesh(sc, np.asarray(q['V'], np.float32), np.asarray(q['F'], np.int32)) for q in HP] + [TriangleMesh(sc, f['V'].astype(np.float32), bF.astype(np.int32))]
+    f = np.load('work/%s.npy' % ENV('BODY', 'fit'), allow_pickle=True).item(); R = np.load('work/reom.npy', allow_pickle=True).item(); bF = np.array([[p[0], p[i], p[i + 1]] for p, m in zip(R['F'], R['mi']) if m in (3, 4, 5, 6) for i in range(1, len(p) - 1)]); sc = rtcs.EmbreeScene(); keep = [TriangleMesh(sc, np.asarray(q['V'], np.float32), np.asarray(q['F'], np.int32)) for q in HP] + [TriangleMesh(sc, f['V'].astype(np.float32), bF.astype(np.int32))]
     K = 160; i_ = np.arange(K) + .5; z = np.sqrt(1 - i_ / K); r = np.sqrt(i_ / K); a = i_ * 2.399963; hemi = np.stack([r * np.cos(a), r * np.sin(a), z], 1); ao = []; rng = np.random.default_rng(0)
     for q in HP + DE:
         V, N = np.asarray(q['V'], float), q['N']; x = nrm(np.cross(N, np.where(np.abs(N[:, 2:3]) < .9, [[0, 0, 1.]], [[1., 0, 0]]))); y = np.cross(N, x); ph = rng.uniform(0, 6.283, len(V)); x, y = x * np.cos(ph)[:, None] + y * np.sin(ph)[:, None], y * np.cos(ph)[:, None] - x * np.sin(ph)[:, None]; o = np.zeros((len(V), 2))
         for s in range(0, len(V), 8000):
             v = slice(s, s + 8000); D = (hemi[None, :, :1] * x[v][:, None] + hemi[None, :, 1:2] * y[v][:, None] + hemi[None, :, 2:] * N[v][:, None]).reshape(-1, 3).astype(np.float32); O = np.repeat(V[v] + N[v] * .0012, K, 0).astype(np.float32); t = sc.run(O, D, dists=np.full(len(O), .25, np.float32), query='DISTANCE').reshape(-1, K); o[v, 0] = (np.minimum(t, .25) / .25).mean(1) ** 1.0; o[v, 1] = (np.minimum(t, .03) / .03).mean(1)
         ao.append(o.astype(np.float32))
-    AC = dict(n=sum(len(q['V']) for q in HP) + sum(len(q['V']) for q in DE), ao=ao); np.save('work/hattr.npy', AC, allow_pickle=True); log('open sky')
+    AC = dict(n=sum(len(q['V']) for q in HP) + sum(len(q['V']) for q in DE), ao=ao); np.save(HATTR, AC, allow_pickle=True); log('open sky')
 def clear_specks(q, o):
     """Points that some layer beneath pokes through are pitch dark for no reason: small dark islands take their neighbours' light."""
     F, n = np.asarray(q['F'], int), len(q['V']); dark = o[:, 0] < .10; k = dark[F[:, [0, 1, 2]]] & dark[F[:, [1, 2, 0]]]
@@ -105,7 +107,7 @@ def target(name, src_set):
 for j, (i, q) in enumerate(L):
     ix = sel[cut[j]:cut[j + 1]]
     if not len(ix): continue
-    hp = HP[i]; ov = target(q['name'], ST); G = [hp] + ov; sc = rtcs.EmbreeScene(); kp = [TriangleMesh(sc, np.asarray(g['V'], np.float32), np.asarray(g['F'], np.int32)) for g in G]; off = .012 if q['name'] == 'coat' else .009 if q['name'] in ('pants', 'shirt', 'scarf', 'bag', 'lid') else .0022 if q['mat'] in ('Rope', 'Cord', 'Steel', 'Brass') else .0045; aux = paint.prepare(hp, q['name'])
+    hp = HP[i]; ov = target(q['name'], ST); G = [hp] + ov; sc = rtcs.EmbreeScene(); kp = [TriangleMesh(sc, np.asarray(g['V'], np.float32), np.asarray(g['F'], np.int32)) for g in G]; off = .012 if q['name'] == 'coat' else .009 if q['name'] in ('pants', 'shirt', 'scarf', 'bag', 'lid') + SOFT else .0022 if q['mat'] in ('Rope', 'Cord', 'Steel', 'Brass') else .0045; aux = paint.prepare(hp, q['name'])
     for s in range(0, len(ix), 1500000):
         ii = ix[s:s + 1500000]; r, c = ii // RES, ii % RES; ti = tri[r, c]; u, v = b1[r, c], b2[r, c]; w = np.stack([1 - u - v, u, v], 1)[..., None]; f = TF[ti]; P = (TV[f] * w).sum(1); N = nrm((TN[f] * w).sum(1)); T = nrm((TT[f] * w).sum(1)); B = nrm((TB[f] * w).sum(1)); m = len(P)
         D = -N; O = P + N * off; res = sc.run(O.astype(np.float32), D.astype(np.float32), output=1); g, pr, uu, vv = res['geomID'].copy(), res['primID'].copy(), res['u'].copy(), res['v'].copy(); bad = (pr < 0) | (res['tfar'] > 2.4 * off)

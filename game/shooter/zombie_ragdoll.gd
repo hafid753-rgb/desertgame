@@ -15,6 +15,7 @@ const AXES := [Vector3.AXIS_X, Vector3.AXIS_Y, Vector3.AXIS_Z]
 
 static var _data := {}
 var bodies := {}                   # bone -> PhysicalBone3D
+var without := {}                  # bodies he has lost
 var started := false
 var _joints: Array[Dictionary] = []
 var _sk: Skeleton3D
@@ -62,6 +63,8 @@ func fall(sk: Skeleton3D, vel: Dictionary, at := Vector3.INF, punch := 0.0) -> v
 	_sk = sk
 	_start = {"vel": vel, "at": at, "punch": punch}
 	for r: Dictionary in data()["bodies"]:
+		if without.has(r["bone"]):
+			continue
 		var rest := AglsLibrary.ue_rest(r["bone"]).basis.orthonormalized()
 		var pb := PhysicalBone3D.new()
 		pb.name = "Body_" + String(r["bone"])
@@ -121,6 +124,8 @@ func _let_go() -> void:
 	physical_bones_start_simulation()
 	var ps := PhysicsServer3D
 	for j: Dictionary in data()["joints"]:
+		if without.has(j["parent"]) or without.has(j["child"]):
+			continue
 		var a: PhysicalBone3D = bodies[j["parent"]]
 		var b: PhysicalBone3D = bodies[j["child"]]
 		var fa := _frame(AglsLibrary.ue_rest(j["parent"]).basis.orthonormalized(), j["a"])

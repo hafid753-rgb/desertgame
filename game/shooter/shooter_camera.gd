@@ -111,7 +111,7 @@ func _process(delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	var q := PhysicsRayQueryParameters3D.create(_pivot_s, want)
 	q.exclude = exclude
-	q.collision_mask = 1
+	q.collision_mask = 1 | DrivenPickup.CAMERA_ONLY
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty():
 		want = (hit["position"] as Vector3) + (_pivot_s - want).normalized() * 0.2

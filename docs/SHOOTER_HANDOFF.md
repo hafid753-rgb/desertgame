@@ -45,10 +45,15 @@ Space jump/climb/vault (crouched: stand up), Left Alt tap crouch / stand
 (also drops onto a ledge at an edge, lets go while hanging), Left Alt hold
 0.5 s crawl / get up, double-tap a direction to roll, Left Ctrl walk.
 **1** rifle, **2** M9, **3** Desert Eagle (the same key again: one hand or two). At a pickup's door **E** gets in
-and out; driving: WASD, Space handbrake, Shift all gears, F lights.
+and out; driving: WASD, Space handbrake, Shift all gears, F lights. **V** a blow with the rifle's butt.
 
 New on 2026-12-23 (details in AGENT_HANDOFF.md, last chapter): the avenue rebuilt, two pistols from AGLS, a
 pickup he can drive, AGLS's zombies (`zombies=<n>`), `tests/zombie_test.tscn`, `tests/pickup_test.tscn`.
+
+On the branch `shooterrealismzombies` (same day; first chapter of AGENT_HANDOFF.md): **the breakdown**,
+`game/shooter/breakdown.tscn`: hold the street with two others while the mechanic mends the pickup, then keep it from
+the four who come for it. Eight people in Mauritanian and field dress, zombies in daraa and haouli whose limbs come
+off, `tools/breakdown/` which films it, `tests/breakdown_test.tscn`.
 
 ## Setup on a new machine
 

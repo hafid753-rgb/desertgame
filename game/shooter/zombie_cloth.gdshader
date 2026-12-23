@@ -10,7 +10,17 @@ uniform sampler2D relief : hint_normal, repeat_disable, filter_linear_mipmap_ani
 uniform sampler2D canvas : hint_default_white, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float canvas_tiles = 46.0;
 
+#include "res://game/shooter/zombie_cut.gdshaderinc"
+
+void vertex() {
+	limb = UV2;
+}
+
 void fragment() {
+	float left = cut_left(UV, 0.030);
+	if (left < 0.0) {
+		discard;
+	}
 	vec4 c = texture(colour, UV);
 	vec3 o = texture(orm, UV).rgb;
 	vec3 w = texture(canvas, UV * canvas_tiles).rgb;
@@ -19,6 +29,8 @@ void fragment() {
 	n += (w.rg * 2.0 - 1.0) * 0.5 * dry;
 	NORMAL_MAP = vec3(clamp(n, -0.98, 0.98) * 0.5 + 0.5, 1.0);
 	ALBEDO = c.rgb * mix(1.0, 1.0 + (w.b - 0.61) * 1.5, 0.45 * dry) * (FRONT_FACING ? 1.0 : 0.45);
+	float soaked = smoothstep(0.085, 0.0, left + 0.03 * cut_noise(UV * 70.0));            // round a cut
+	ALBEDO = mix(ALBEDO, vec3(0.035, 0.006, 0.005), soaked * 0.92);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	AO = o.r;

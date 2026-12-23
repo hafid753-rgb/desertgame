@@ -142,7 +142,7 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 	var r := matcher.update(dt, dbs, interrupt, {"traj": traj, "pose": history.pose, "mesh_yaw": mesh_yaw,
 		"origin": traj.position_at(0.0)}, Vector2(0.85, 1.15))
 	if stack:
-		if r["jump"] or stack.players.is_empty():
+		if (r["jump"] or stack.players.is_empty()) and String(r["clip"]) != "":      # (nothing found yet on his first frame)
 			var blend := 0.5 if speed < 0.60 and fut_speed < 0.20 else 0.32 if gait == Gait.WALK else 0.3 if colliding else 0.5
 			stack.push(String(r["clip"]), float(r["time"]), _next_blend if _next_blend > 0.0 else blend)
 			_next_blend = -1.0

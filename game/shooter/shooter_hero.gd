@@ -5,7 +5,7 @@ extends CharacterBody3D
 ## Keyboard and mouse: WASD move, mouse look, right button aim, left button
 ## fire, E take/leave cover, R reload, Shift sprint, Ctrl walk, Tab swap
 ## shoulder, 1 the rifle, 2 the M9, 3 the Desert Eagle (its key again: one hand
-## or two).
+## or two), V a blow with the rifle's butt.
 ## A demo or a test drives the same `ctl` dictionary (autopilot = true).
 ##
 ## AGLS parts: the cover component (AglsCover, a port of Cpp_CoverSystemV2),
@@ -17,6 +17,7 @@ signal shot(hit: bool, killed: bool, headshot: bool)
 signal weapon_changed(title: String, how: String)
 signal no_room
 signal hurt(amount: float)
+signal took(what: String, at: Vector3)     # a blow given, a man thrown down
 signal died
 
 const RUN := 3.75     # AGLS MovementPreset_Relaxed run (fwd)
@@ -72,6 +73,10 @@ var vehicle: AglsVehicle
 var drive_hands: DriveHands
 var hint := ""                # what E would do here
 
+## Who he is (tools/people/cast.py; "" the scavenger) and whom he does not shoot at.
+var person := ""
+var side := "crew"
+
 var ctl := {"move": Vector2.ZERO, "look": Vector2.ZERO, "aim": false, "fire": false, "cover": false,
 	"reload": false, "sprint": false, "swap": false, "walk": false, "weapon": 0}
 var autopilot := false
@@ -79,7 +84,7 @@ var autopilot := false
 ## running (from a sprint it walks), sprint overrides it, and letting go of
 ## sprint returns to the run.
 var gait: int = AglsMovement.Gait.RUN
-var state := "MOVE"           # MOVE, COVER, CLIMB (ledges, traversal), ROLL, DRIVE, DEAD
+var state := "MOVE"           # MOVE, COVER, CLIMB (ledges, traversal), ROLL, DRIVE, DEAD; and for the others WORK, RIDE (on a truck's bed)
 var health := 100.0
 var ammo := Rifle.MAG_SIZE
 var reserve := 150
@@ -88,6 +93,8 @@ var kills := 0
 var shots_fired := 0
 var shots_hit := 0
 var aim_w := 0.0
+var climbs := true            # takes hold of what is before him when his feet leave the ground
+var bite := 1.0               # what of a round's worth his do to people (the dead take all of it)
 var cover_normal := Vector3.ZERO
 var cover_low := false
 var cover_side := "R"         # AGLS LeftSideCover: which way he looks along the wall
@@ -161,6 +168,7 @@ var _was := {}
 
 
 func _ready() -> void:
+	add_to_group("people")
 	collision_layer = 2
 	collision_mask = 1 | 4
 	floor_snap_length = 0.5
@@ -178,10 +186,10 @@ func _ready() -> void:
 	model = AglsMan.new()
 	(model as AglsMan).mm_v2 = true
 	add_child(model)
-	model.build({"survivor": not OS.get_cmdline_user_args().has("classic_hero")})
+	model.build({"person": person} if person != "" else {"survivor": not OS.get_cmdline_user_args().has("classic_hero")})
 	rifle = Rifle.new()
 	guns = [rifle]
-	if Pistol.available():
+	if Pistol.available() and person == "":
 		guns.append(Pistol.make("m9"))
 		guns.append(Pistol.make("deagle"))
 	for g in guns:
@@ -260,6 +268,7 @@ func _read_input() -> void:
 			_taps[k[0]] = now
 		_taps[str(k[0]) + "_down"] = down
 	ctl["reload"] = Input.is_key_pressed(KEY_R)
+	ctl["strike"] = Input.is_key_pressed(KEY_V)
 	ctl["sprint"] = Input.is_key_pressed(KEY_SHIFT)
 	ctl["swap"] = Input.is_key_pressed(KEY_TAB)
 	ctl["walk"] = Input.is_key_pressed(KEY_CTRL)      # IA_Walk
@@ -282,6 +291,15 @@ func _physics_process(delta: float) -> void:
 		if autopilot:
 			ctl["look"] = Vector2.ZERO
 	_since_hurt += delta
+	_butt_cd = maxf(0.0, _butt_cd - delta)
+	if not dead:
+		_clip_tick(delta)
+		if _clip != "" and state == "MOVE":
+			ctl["move"] = Vector2.ZERO                             # (a blow takes all of him)
+			ctl["aim"] = false
+			ctl["fire"] = false
+		elif _pressed("strike"):
+			_try_strike()
 	if not dead and _since_hurt > 4.0:
 		health = minf(100.0, health + 22.0 * delta)
 	if dead:
@@ -339,10 +357,10 @@ func _physics_process(delta: float) -> void:
 				_try_uncrouch()   # ALS JumpAction: crouching, the jump stands him up
 			else:
 				_jump()
-		elif not is_on_floor() and not _NO_AIR_TRAVERSAL and climbing.try_traversal_in_air(_cam_basis_move(), test_move(global_transform, Vector3.DOWN * 0.04)):
+		elif climbs and not is_on_floor() and not _NO_AIR_TRAVERSAL and climbing.try_traversal_in_air(_cam_basis_move(), test_move(global_transform, Vector3.DOWN * 0.04)):
 			state = "CLIMB"
 			_carry = true
-		elif not is_on_floor() and _air_t > 0.12 and climbing.try_grab_in_air(_cam_basis_move() if _cam_basis_move().length() > 0.3 else -global_basis.z):
+		elif climbs and not is_on_floor() and _air_t > 0.12 and climbing.try_grab_in_air(_cam_basis_move() if _cam_basis_move().length() > 0.3 else -global_basis.z):
 			state = "CLIMB"
 	match state:
 		"MOVE":
@@ -353,15 +371,28 @@ func _physics_process(delta: float) -> void:
 			_climb(delta)
 		"ROLL":
 			_roll_tick(delta)
+		"WORK":
+			_work(delta)
+		"RIDE":
+			_ride(delta)
 		"DRIVE":
 			vehicle.tick(delta)
 			if not vehicle.active():
 				cam.vehicle = null
 				cam.exclude = [get_rid()]
-	if state not in ["CLIMB", "ROLL", "DRIVE"]:
+	if state not in ["CLIMB", "ROLL", "DRIVE", "WORK"]:
 		_weapon(delta)
 	_animate(delta)
 	_prev = ctl.duplicate()
+
+
+## What only the others do (Fighter).
+func _work(_delta: float) -> void:
+	pass
+
+
+func _ride(_delta: float) -> void:
+	pass
 
 
 ## Into the vehicle: the camera backs off behind it (AGLS's own spring arm).
@@ -371,12 +402,117 @@ func _enter_drive() -> void:
 	cam.exclude = [get_rid(), vehicle.car.get_rid()]
 
 
+var _armed := true            # false: his rifle lies on the ground
 var _hip_t := 0.0             # a click without aiming keeps the pistol up this long
 var _aim_slower := 1.0
 
 
 func _clip_length(clip: String) -> float:
 	return model.anim.get_animation(clip).length if model.anim.has_animation(clip) else 3.0
+
+
+# --- a blow with the rifle ----------------------------------------------------------
+
+const BUTT := 1.55            # how near for it
+const BUTT_AGAIN := 1.35
+## [clip, when it lands, how long]: AGLS's own.
+const BUTTS := [["agls_melee/AGLS_MeleeFight_Rifle_AttackSingle_01", 0.42, 1.30], ["agls_melee/AGLS_MeleeFight_Rifle_AttackSingle_02", 0.42, 1.33]]
+var _clip := ""               # a whole-body clip of the moment
+var _clip_t := 0.0
+var _clip_end := 0.0
+var _then := ""
+var _butt := {}
+var _butt_cd := 0.0
+var _blows := 0
+
+
+## A clip that takes all of him (a blow, a fall, getting up).
+func play(clip: String, secs := -1.0, then := "", from := 0.0) -> void:
+	_clip = clip
+	_clip_t = from
+	_clip_end = from + (secs if secs > 0.0 else _clip_length(clip))
+	_then = then
+
+
+func _clip_tick(delta: float) -> void:
+	if _clip == "":
+		return
+	_clip_t += delta
+	if not _butt.is_empty() and _clip_t >= float(_butt["at"]):
+		_land()
+	if _clip_t >= _clip_end - 0.12:
+		var next := _then
+		_clip = ""
+		_then = ""
+		if next != "":
+			_clip_over(next)
+
+
+func _clip_over(_next: String) -> void:
+	pass
+
+
+## V: at the nearest of the dead before him or upon him, or at the air.
+func _try_strike() -> void:
+	if state != "MOVE" or crawling or crouched or _clip != "" or _butt_cd > 0.0 or rifle.hold != "rifle" or not _armed or layer.equipping() or not is_on_floor():
+		return
+	var best: Node3D = null
+	var bs := BUTT + 0.35
+	for z: Zombie in get_tree().get_nodes_in_group("zombies"):
+		if z.dead or z.crawling or absf(z.global_position.y - global_position.y) > 0.9:
+			continue
+		var to := z.global_position - global_position
+		var s := to.length() + (0.0 if to.normalized().dot(cam.flat_forward()) > 0.0 else 0.5)
+		if s < bs:
+			bs = s
+			best = z
+	if side != "":
+		for p: ShooterHero in get_tree().get_nodes_in_group("people"):
+			if p.side != side and not p.dead and p.global_position.distance_to(global_position) < bs:
+				bs = p.global_position.distance_to(global_position)
+				best = p
+	_reload_t = -1.0
+	_strike(best)
+
+
+## The butt of the rifle, AGLS's own clip; it throws him back a step.
+func _strike(z: Node3D) -> void:
+	var b: Array = BUTTS[_blows % BUTTS.size()]
+	_blows += 1
+	if not model.anim.has_animation(b[0]):
+		_butt_cd = 3.0
+		return
+	var to := z.global_position - global_position if z else cam.flat_forward()
+	_face_yaw = atan2(-to.x, -to.z)
+	rotation.y = _face_yaw
+	movement.target_yaw = _face_yaw
+	_butt = {"on": z, "at": b[1]}
+	_butt_cd = BUTT_AGAIN
+	play(b[0], float(b[2]))
+	layer.play_action(b[0], 0.12)
+
+
+func _land() -> void:
+	var z: Node3D = _butt["on"]
+	_butt = {}
+	if z == null or not is_instance_valid(z) or z.global_position.distance_to(global_position) > BUTT + 0.55:
+		return
+	var dir := (z.global_position - global_position)
+	dir.y = 0.0
+	dir = dir.normalized()
+	var at := z.global_position + Vector3.UP * 1.45
+	ShooterFx.sound("hit_heavy", at, 2.0)
+	took.emit("butt", at)
+	if z is Zombie:
+		var q := z as Zombie
+		if not q.dead:
+			q.take_hit(9.0, global_position, q.model.at_bone("Head"), dir, false, "UpperChest")
+			if not q.dead:
+				q.velocity += dir * 3.2
+				if not q.crawling and not q._fall_down:
+					q.model.play("MM_Zombie_BumpHit_FF_to_BF", 0.0, 1.0, 1.28, 0.12, 0.3)
+	elif z is Fighter:
+		(z as Fighter).knock_down(global_position)
 
 
 # --- changing weapons ---------------------------------------------------------------
@@ -1272,8 +1408,8 @@ func _shoot() -> void:
 	dir = (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * spread).normalized()
 	_spread = minf(_spread + 0.25, 1.0)
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 300.0)
-	q.exclude = cam.exclude
-	q.collision_mask = 1 | 4
+	q.exclude = cam.exclude + friends()
+	q.collision_mask = 1 | 2 | 4
 	var hit := space.intersect_ray(q)
 	var end := from + dir * 300.0
 	var hit_enemy := false
@@ -1305,13 +1441,39 @@ func _shoot() -> void:
 			shots_hit += 1
 			if killed:
 				kills += 1
+		elif col is ShooterHero:
+			var o := col as ShooterHero
+			head = end.y - o.global_position.y > o._half * 2.0 - 0.27
+			killed = o.take_shot((HEAD_DAMAGE if head else rifle.damage) * bite, from, end, dir, head)
+			hit_enemy = true
+			shots_hit += 1
+			if killed:
+				kills += 1
 		else:
 			ShooterFx.impact(get_tree().current_scene, end, hit["normal"])
 	rifle.fire_fx(end)
 	cam.shake(0.22)
-	ShooterFx.shot_sound(rifle.muzzle.global_position, true, rifle.sound)
+	ShooterFx.shot_sound(rifle.muzzle.global_position, person == "", rifle.sound)
 	get_tree().call_group("zombies", "hear", global_position)
 	shot.emit(hit_enemy, killed, head)
+
+
+## Those on his side: his rounds go past them, and he past theirs.
+func friends() -> Array[RID]:
+	var out: Array[RID] = []
+	for p: ShooterHero in get_tree().get_nodes_in_group("people"):
+		if p.side == side:
+			out.append(p.get_rid())
+	return out
+
+
+## A round from someone else. Returns true if it killed him.
+func take_shot(amount: float, from: Vector3, at: Vector3, dir: Vector3, _head := false) -> bool:
+	if dead:
+		return false
+	ShooterFx.hit_puff(get_tree().current_scene, at, -dir)
+	take_hit(amount, from)
+	return dead
 
 
 func take_hit(amount: float, from: Vector3) -> void:
@@ -1332,6 +1494,17 @@ func take_hit(amount: float, from: Vector3) -> void:
 		died.emit()
 
 
+## A car: it throws him aside, and hurts him by its speed.
+func run_over(v: Vector3, car: Node3D) -> void:
+	if state in ["DRIVE", "RIDE"]:
+		return
+	var out := (global_position - car.global_position).slide(v.normalized())
+	out.y = 0.0
+	out = out.normalized() if out.length() > 0.05 else v.normalized().cross(Vector3.UP)
+	velocity = v * 0.5 + out * 4.5 + Vector3.UP * 1.6
+	take_hit(clampf((v.length() - 2.0) * 7.0, 5.0, 90.0), car.global_position)
+
+
 func is_exposed_to(p: Vector3) -> bool:
 	# a crouched body behind a low wall is hidden; standing or aiming is not
 	var space := get_world_3d().direct_space_state
@@ -1342,6 +1515,8 @@ func is_exposed_to(p: Vector3) -> bool:
 
 
 func _cover_clip() -> String:
+	if _clip != "":
+		return _clip
 	if state != "COVER":
 		return ""
 	var aiming := aim_w > 0.15
@@ -1353,12 +1528,17 @@ func _cover_clip() -> String:
 	return COVER_CLIPS[key] % cover_side
 
 
+## Where in it he is; -1: it plays by itself.
+func _cover_time() -> float:
+	return -1.0
+
+
 func _animate(delta: float) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length()
-	var acting := state in ["CLIMB", "ROLL", "DRIVE"]
+	var acting := state in ["CLIMB", "ROLL", "DRIVE", "WORK"]
 	if not dead and not acting:
 		model.clip_override = _cover_clip()
-		model.clip_time = -1.0
+		model.clip_time = _cover_time()
 	var info := {
 		"state": "CLIMB" if acting else ("AIR" if not is_on_floor() and _air_t > 0.15 and state == "MOVE" else "MOVE"),
 		"move": speed / RUN,
@@ -1462,7 +1642,7 @@ func _animate(delta: float) -> void:
 	# mantle is done with the rifle in the right hand (_carry). The hurdle,
 	# vault and 2 m clips here are not AGLS v2's own yet: still slung.
 	_carry = _carry and state == "CLIMB"
-	var slung := (state == "CLIMB" and not _carry) or state == "DRIVE"
+	var slung := (state == "CLIMB" and not _carry) or state in ["DRIVE", "WORK"]
 	# back from a ledge the overlay is the rifle's again: its Start state draws
 	# the rifle from the back (AglsRifleLayer.EQUIP_CLIPS). Audit: equip=off
 	# (the rifle swept from the back to the hands, through his chest).
@@ -1483,9 +1663,9 @@ func _animate(delta: float) -> void:
 	_was = now
 	# (a roll's own Disable_FootIK curves switch its foot IK: ground_feet_alpha)
 	var roll_feet: bool = state == "ROLL" and model is AglsMan and (model as AglsMan)._in_roll
-	_ground_w = 0.0 if (acting and not roll_feet) or airborne else move_toward(_ground_w, 1.0, delta / 0.35)
+	_ground_w = 0.0 if (acting and not roll_feet) or airborne or state == "RIDE" else move_toward(_ground_w, 1.0, delta / 0.35)
 	_fade_ground.weight = smoothstep(0.0, 1.0, _ground_w) * ((model as AglsMan).ground_feet_alpha() if model is AglsMan else 1.0)
-	var on := not dead and _act_w < 0.999
+	var on := not dead and _act_w < 0.999 and _armed
 	layer.active = on
 	hands.active = on
 	_fade_overlay.weight = 1.0 - fade

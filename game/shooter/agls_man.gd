@@ -88,13 +88,16 @@ const NORTH_RIG := "res://game/art/survivor/NorthRig.glb"
 ## The scavenger (tools/scavenger/), the player since North was replaced: on the
 ## same skeleton, local for the AGLS joints in it. Audit: -- man=north.
 const SCAVENGER := "res://game/art/survivor/Scavenger.glb"
+## The people round him (tools/people/cast.py): build({"person": "nomad"}).
+const PERSON := "res://game/art/people/Person_%s.glb"
 const ScavFinish := preload("res://game/art/survivor/scav_finish.gd")
 var joints: NorthJoints
 var coat: ScavCoat
 var cloth_swing: ScavSwing
 ## [mesh, blend shape] of the eyelids
 var _lids := []
-var _blink_in := 2.0
+const LIDS := 0.15                 # how far his lids are down in the desert's light
+var _blink_in := randf_range(0.4, 4.0)
 var _blink_t := 0.0
 
 
@@ -105,7 +108,10 @@ func build(_data: Dictionary = {}) -> void:
 	# holds for it even where the GLB is missing: then load() gives null.)
 	var ps: PackedScene = null
 	var args := OS.get_cmdline_user_args()
-	if bool(_data.get("survivor", false)):
+	var who := String(_data.get("person", ""))
+	if who != "" and ResourceLoader.exists(PERSON % who):
+		ps = load(PERSON % who) as PackedScene
+	elif bool(_data.get("survivor", false)) or who != "":
 		for p: String in [SCAVENGER, NORTH_RIG, NORTH]:
 			if (p == SCAVENGER and (args.has("man=north") or args.has("north=old"))) or (p == NORTH_RIG and args.has("north=old")):
 				continue
@@ -148,7 +154,8 @@ func build(_data: Dictionary = {}) -> void:
 		if ScavFinish.is_him(rig):
 			_flash_mats.assign(ScavFinish.apply(rig))
 			_lids = ScavFinish.lids(rig)
-			AglsRifleLayer.on_pack = ScavFinish.ON_PACK
+			if who == "":
+				AglsRifleLayer.on_pack = ScavFinish.ON_PACK
 		else:
 			_flash_mats.assign(preload("res://game/art/survivor/finish.gd").apply(rig))
 	else:
@@ -329,7 +336,7 @@ func _blink(delta: float, state: String) -> void:
 		_blink_t = 0.14
 		_blink_in = randf_range(2.0, 5.0) if randf() > 0.2 else 0.25
 	_blink_t = maxf(0.0, _blink_t - delta)
-	var shut := 1.0 if state == "DEAD" else sin(_blink_t / 0.14 * PI)
+	var shut := 1.0 if state == "DEAD" else maxf(LIDS, sin(_blink_t / 0.14 * PI))
 	for l in _lids:
 		(l[0] as MeshInstance3D).set_blend_shape_value(l[1], shut)
 

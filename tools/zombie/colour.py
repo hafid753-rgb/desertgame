@@ -58,7 +58,12 @@ def ao(sc, S, far=.12):
 
 
 MEN = {'worker': dict(mel=.70, dead=(.95, .98, .78), tone=.74, grey=.70, seed=100, base=(.285, .280, .240), leg=(.060, .066, .080)),
-       'guard': dict(mel=.92, dead=(1.02, .93, .74), tone=1.30, grey=.58, seed=200, base=(.235, .175, .105), leg=(.235, .175, .105))}
+       'guard': dict(mel=.92, dead=(1.02, .93, .74), tone=1.30, grey=.58, seed=200, base=(.235, .175, .105), leg=(.235, .175, .105)),
+       # in what people wear here: robes of bazin, a haouli
+       'elder': dict(mel=.45, dead=(.97, .97, .80), tone=.86, grey=.74, seed=300, base=(.560, .530, .450), leg=(.300, .280, .230), wrap=(.500, .470, .395), stitch=(.34, .25, .11)),
+       'merchant': dict(mel=.70, dead=(.98, .97, .78), tone=1.0, grey=.66, seed=400, base=(.085, .165, .270), leg=(.125, .120, .110), wrap=(.052, .054, .060), stitch=(.42, .38, .28)),
+       'herder': dict(mel=1.0, dead=(1.02, .92, .76), tone=1.35, grey=.60, seed=500, base=(.180, .092, .045), leg=(.190, .170, .130), wrap=(.170, .040, .022), stitch=(.36, .27, .13))}
+TOP = ('shirt', 'robe', 'daraa')
 from lib import joints
 for name in [a for a in sys.argv[2:] if a in MEN] or list(MEN):
     M, D = MEN[name], ld('zd_' + name).item(); body, X = D['body'], D['X']; J = joints(body); sd = M['seed']; BN = D['BN']; allF = np.array([[q[0], q[k], q[k + 1]] for q, m in zip(R['F'], mi) if m in (0, 3, 4, 5, 6, 7) for k in range(1, len(q) - 1)]); wd = []
@@ -95,13 +100,13 @@ for name in [a for a in sys.argv[2:] if a in MEN] or list(MEN):
         if part in ('Face', 'Torso'):
             q = P - mouth; dn = -q[:, 2]; side = np.abs(q[:, 0] - .10 * np.clip(dn, 0, .2)) / (.021 + .16 * np.clip(dn, 0, .25)); front = ss(.075 - (P[:, 1] - mouth[1]), 0, .05); bl = np.maximum(bl, front * ss(dn, -.016, .004) * ss(1.25 - side, 0, .55) * ss(.30 - dn, 0, .22) * ss(st_ + .55 * fl + .62 - 1.4 * dn / .3, .05, .45)); lp = np.linalg.norm(q / V3(.036, .05, .021), axis=1); bl = np.maximum(bl, ss(1.35 - lp - .35 * fl, 0, .5))
         for c, r, dp, s in wd: q = P - c; dn = -q[:, 2]; rr = float(max(r[0], r[1])); bl = np.maximum(bl, ss(np.linalg.norm(q[:, :2], axis=1) * -1 + rr * 1.15, 0, rr * .6) * ss(dn, -.004, .012) * ss(.17 - dn, 0, .14) * ss(st_ + .3 * fl + .25, .05, .4))
-        if part == 'Arms': tip = ss(np.abs(P[:, 0]), .585, .665); bl = np.maximum(bl, tip * ss(fl + .5 * n1 + (.28 if name == 'worker' else .10), 0, .5) * .95)
+        if part == 'Arms': tip = ss(np.abs(P[:, 0]), .585, .665); bl = np.maximum(bl, tip * ss(fl + .5 * n1 + (.28 if name in ('worker', 'elder') else .10), 0, .5) * .95)
         thick = ss(bl, .45, .95); Cb = V3(.085, .0095, .0070) * (1 - .62 * thick)[:, None] * (.85 + .3 * fl)[:, None]; C = C + (Cb - C) * (bl * .93)[:, None]; h = h + .10 * thick + .05 * bl * fl; ro = ro + (.42 + .15 * fl - ro) * bl * .85
         # dust of the street, earth on feet, hands and knees
         up = ss(N[:, 2], .15, .9); du = np.clip(.10 + .34 * up + .25 * n2, 0, 1) * ss(n3 + .6 * n1, -.7, .6); C = to(C, (.30, .205, .125), du * .42); ft = np.maximum(ss(.16 - P[:, 2], 0, .15), ss(np.abs(P[:, 0]), .60, .70) * .7); hv = np.clip(-(pack[:, 1] - .5) * 3, 0, 1); C = to(C, (.052, .036, .024), ft * np.clip(.42 + .6 * n2 + .5 * n3 + hv, 0, 1) * .85); ro = ro + (.86 - ro) * np.clip(du * .5 + ft * .5, 0, 1)
         return np.clip(C, .002, .8), h, np.clip(ro, .25, .95)
     if 'cloth' not in sys.argv:
-        for m, part, n in ((3, 'Face', 2048), (5, 'Arms', 2048), (4, 'Torso', 1024), (6, 'Legs', 2048 if name == 'worker' else 1024)):
+        for m, part, n in ((3, 'Face', 2048), (5, 'Arms', 2048), (4, 'Torso', 1024), (6, 'Legs', 2048 if name != 'guard' else 1024)):
             F, U = [], []
             for i in np.nonzero(mi == m)[0]:
                 q = R['F'][i]
@@ -121,23 +126,26 @@ for name in [a for a in sys.argv[2:] if a in MEN] or list(MEN):
         if (Nf[0] * N[m][0]).sum() < 0: hiN[m] = -hiN[m]
     tb = np.zeros((n, n), np.int32); tb[S.mask] = 1; f = FF[S.tri]; bu = np.linalg.norm; q0 = VV[f]; e1, e2 = q0[:, 1] - q0[:, 0], q0[:, 2] - q0[:, 0]; dd = P - q0[:, 0]; a11, a12, a22 = (e1 * e1).sum(1), (e1 * e2).sum(1), (e2 * e2).sum(1); b1_, b2_ = (dd * e1).sum(1), (dd * e2).sum(1); de = np.maximum(a11 * a22 - a12 ** 2, 1e-18); u = (a22 * b1_ - a12 * b2_) / de; v = (a11 * b2_ - a12 * b1_) / de; wb = np.stack([1 - u - v, u, v], 1)[..., None]
     Tt = nrm((TA[f] * wb).sum(1)); Bt = np.cross(N, Tt) * (SG[f] * wb[..., 0]).sum(1)[:, None]; tn = np.stack([(hiN * Tt).sum(1), (hiN * Bt).sum(1), np.maximum((hiN * N).sum(1), .1)], 1).astype(np.float32); log(name, 'folds')
-    shirt = part == 0; n1, n2, n3 = fb(P, 120, 4, sd + 11), fb(P, 34, 4, sd + 12), fb(P, 9, 4, sd + 13); C = np.where(shirt[:, None], V3(*M['base']), V3(*M['leg'])).astype(np.float32)
+    nm_ = [q['name'] for q in D['parts']]; shirt = np.isin(part, [k for k, m_ in enumerate(nm_) if m_ in TOP]); hw = np.isin(part, [k for k, m_ in enumerate(nm_) if m_ in ('wrap', 'veil')]); n1, n2, n3 = fb(P, 120, 4, sd + 11), fb(P, 34, 4, sd + 12), fb(P, 9, 4, sd + 13); C = np.where(shirt[:, None], V3(*M['base']), V3(*M['leg'])).astype(np.float32)
+    if 'wrap' in M: C[hw] = V3(*M['wrap'])
+    if 'stitch' in M:                                        # embroidery at the neck and on the pocket, worn thin
+        f_ = shirt & (P[:, 1] < .045) & (P[:, 2] > 1.20); en = np.where(P[:, 2] > 1.318, np.abs(P[:, 0]) - np.interp(P[:, 2], [1.318, 1.333, 1.378, 1.44, 1.52, 1.60], [.0, .014, .030, .058, .090, .104]), np.hypot(P[:, 0], P[:, 2] - 1.318)) * 1000; zg = np.abs((P[:, 2] * 1000 / 9) % 1 - .5) * 2; w_ = np.clip(ss(en, 1.2, 2.2) * ss(6 - en, 0, 1) + ss(1.3 - np.abs(en - 10 - 3.2 * zg), 0, .8) + ss(1.1 - np.abs(en - 17), 0, .6) + ss(1.0 - np.abs(en - 33), 0, .6), 0, 1) * f_ * ss(fb(P, 14, 4, sd + 33), -.35, .05); a_, b_ = (P[:, 0] - .098) * 1000, (P[:, 2] - 1.245) * 1000; ed_ = np.minimum(74 - np.abs(a_), 86 - np.abs(b_)); w_ = np.maximum(w_, f_ * (ss(1.2 - np.abs(ed_ - 3), 0, .7) * .7 + (ed_ > 0) * ss(1.3 - np.abs(86 - b_ - 11 - 3.4 * (np.abs((a_ / 10) % 1 - .5) * 2)), 0, .8)) * ss(fb(P, 14, 4, sd + 34), -.35, .05)); C = to(C, V3(*M['stitch']), np.clip(w_, 0, 1) * .85)
     if name == 'guard':                                                          # desert pattern: three tones in soft-edged blots
         a, b = fb(P, (150, 150, 80), 3, sd + 14, gain=.42), fb(P + .7, (120, 120, 60), 3, sd + 15, gain=.42); C = to(C, (.120, .082, .050), ss(a, .16, .20)); C = to(C, (.105, .100, .058), ss(b, .24, .28)); C = to(C, (.34, .275, .185), ss(-b - .3 * a, .42, .46))
-    left = np.where(shirt, TT.left(name, 'shirt', P, A), TT.left(name, 'pants', P, A)); hs = TT.small(P, sd + 20, .62); left = np.minimum(left, hs); thread = fb(P, (1.6, 1.6, 9), 2, sd + 21); left = left + .0045 * thread + .003 * n3; frayed = ss(.030 - left, 0, .028)
+    left = np.full(len(P), .5); [left.__setitem__(part == k, TT.left(name, m_, P[part == k], A)) for k, m_ in enumerate(nm_)]; hs = TT.small(P, sd + 20, .62); left = np.minimum(left, hs); thread = fb(P, (1.6, 1.6, 9), 2, sd + 21); left = left + .0045 * thread + .003 * n3; frayed = ss(.030 - left, 0, .028)
     # wrinkles the simulation is too coarse for; seams along the charts' edges
     wr = np.abs(fb(P, (26, 26, 60), 4, sd + 22, gain=.55)); bend = np.maximum.reduce([np.exp(-(np.linalg.norm(P - A[k_], axis=1) / .13) ** 2) for k_ in ('lowerarm_l', 'lowerarm_r', 'calf_l', 'calf_r', 'upperarm_l', 'upperarm_r', 'thigh_l', 'thigh_r')]); h = (1 - np.exp(-(wr / .16) ** 2)) * -0.0 + np.exp(-(wr / .13) ** 2) * -(.55 + .9 * bend) * ss(n1 + .5 * bend, -.6, .5) + .35 * n2
     edge = EDT(S.mask).ravel()[S.ix] / np.maximum(S.sx, .2); seam = np.exp(-((edge - 5.5) / 1.3) ** 2); h = h - .45 * seam + .35 * ss(6 - edge, 0, 5); C = mul(C, (.72, .72, .74), seam * .6)
     C = C * (1 + .10 * n2 + .08 * n3)[:, None]; hid = np.clip(ss(n1 + .4 * n2, -.2, .7), 0, 1); C = mul(C, (.62, .53, .42), .35 + .6 * hid); sweat = ss(.17 - np.minimum(np.linalg.norm(P - A['upperarm_l'] + V3(0, 0, .09), axis=1), np.linalg.norm(P - A['upperarm_r'] + V3(0, 0, .09), axis=1)), 0, .10); C = mul(C, (.62, .55, .45), sweat * .7 * shirt)
     dirt = np.clip(ss(.62 - P[:, 2], 0, .35) * .8 + np.maximum(np.exp(-(np.linalg.norm(P - A['calf_l'] - V3(0, -.05, 0), axis=1) / .10) ** 2), np.exp(-(np.linalg.norm(P - A['calf_r'] - V3(0, -.05, 0), axis=1) / .10) ** 2)) * .9 + frayed * .45 + .28 * ss(n1, .2, .8), 0, 1) * np.clip(.62 + .55 * n2 + .3 * n3, 0, 1); C = to(C, (.075, .050, .032), dirt * .80); dust = np.clip(.18 + .35 * ss(N[:, 2], .1, .9) + .3 * n2, 0, 1); C = to(C, (.31, .215, .135), dust * .38)
     # blood: down the front from his mouth, round every wound, and spatter
-    st_ = fb(P, (12, 12, 120), 4, sd + 23); bl = np.zeros(len(P), np.float32); q = P - mouth; dn = -q[:, 2]; amt = {'worker': (.30, .36), 'guard': (.19, .22)}[name]; bl = np.maximum(bl, ss(mouth[1] + .125 - P[:, 1], 0, .05) * ss(1.2 - np.abs(q[:, 0] - .03) / (.050 + .18 * np.clip(dn, 0, .30)) + .5 * n2, 0, .7) * ss(amt[1] - dn + .10 * st_, 0, amt[0]) * shirt)
+    st_ = fb(P, (12, 12, 120), 4, sd + 23); bl = np.zeros(len(P), np.float32); q = P - mouth; dn = -q[:, 2]; amt = {'worker': (.30, .36), 'guard': (.19, .22), 'elder': (.34, .42), 'merchant': (.22, .28), 'herder': (.26, .32)}[name]; bl = np.maximum(bl, ss(mouth[1] + .125 - P[:, 1], 0, .05) * ss(1.2 - np.abs(q[:, 0] - .03) / (.050 + .18 * np.clip(dn, 0, .30)) + .5 * n2, 0, .7) * ss(amt[1] - dn + .10 * st_, 0, amt[0]) * (shirt | hw))
     for c, r, dp, s in wd: q = P - c; d = np.linalg.norm(q / (V3(*r) * 2.3 + .012), axis=1); dn = -q[:, 2]; bl = np.maximum(bl, ss(1.30 - d + .55 * n2 + .15 * n3, 0, .5)); bl = np.maximum(bl, ss(float(r[0]) * 1.3 - np.linalg.norm(q[:, :2], axis=1), 0, .02) * ss(dn, 0, .02) * ss(.26 - dn, 0, .2) * ss(st_ + .25, 0, .4) * .9)
-    if name == 'worker': bl = np.maximum(bl, ss(np.abs(P[:, 0]), .36, .46) * ss(n2 + .4 * n1, -.1, .5) * .9 * shirt)
+    if name in ('worker', 'elder'): bl = np.maximum(bl, ss(np.abs(P[:, 0]), .36, .46) * ss(n2 + .4 * n1, -.1, .5) * .9 * shirt)
     near_ = ss(.55 - np.linalg.norm(P - mouth - V3(0, 0, -.18), axis=1), 0, .45)
     for fr, sq, cut, big_ in ((15, .62, .80, .26), (34, .80, .74, .20), (70, 1., .70, .20)):      # few large drops that ran a little, more small ones
         f1, _, kk = nz.cells(P * V3(1, 1, sq) + .0035 * np.stack([n3, n2, n3 * 0], 1), fr, sd + 24 + fr); bg = np.clip((kk - cut) / (1 - cut), 0, 1) ** 2.4; bl = np.maximum(bl, ss((.04 + big_ * bg) * (1 + .45 * n3) - f1, 0, .05) * (kk > cut) * near_ * ss(n2 + near_, .1, .7))
     thick = ss(bl, .5, .98); rimb = np.exp(-((bl - .22) / .13) ** 2) * (bl > .03); C = C * (1 - .30 * rimb)[:, None]; C = C + (V3(.050, .0068, .0050) * (1 - .55 * thick)[:, None] * (.85 + .3 * n3)[:, None] - C) * (np.clip(bl * 1.05, 0, 1) * .90)[:, None]
     C = to(C, C * .35 + V3(.02, .014, .009), ss(.010 - left, 0, .009) * .75); lt = ss(.004 - left, 0, .003) * ss(thread, -.1, .5); C = to(C, np.clip(C * 1.9 + .03, 0, .6), lt * .5)
-    o = np.clip(ao(sc, S, .10) * 1.25, 0, 1); C = C * (.60 + .40 * o)[:, None]; ro = np.clip(.90 - .28 * thick - .10 * sweat * shirt, .4, 1); al = ss(left, -.0004, .0010)
+    o = np.clip(ao(sc, S, .10) * 1.25, 0, 1); C = C * (.60 + .40 * o)[:, None]; ro = np.clip(.90 - .28 * thick - .10 * sweat * shirt, .4, 1); al = np.where(hw & (left > .02), 1, ss(left, -.0004, .0010))
     save(np.concatenate([srgb(S.put(np.clip(C, .002, .8))), S.put(al)[..., None]], -1), name + '_Cloth_c'); save(S.put(S.relief(h, tn) * .5 + .5), name + '_Cloth_n'); save(S.put(np.stack([o, ro, 0 * ro], 1)), name + '_Cloth_r'); log(name, 'cloth')

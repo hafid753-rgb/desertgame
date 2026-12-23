@@ -1732,6 +1732,7 @@ func hip_rest() -> Transform3D:
 const ON_PACK := Vector3(-0.13, 0.0, -0.342)
 ## The same for whoever is playing (the scavenger's pack is deeper: scav_finish.gd).
 static var on_pack := ON_PACK
+var pack := Vector3.INF            # the same for one man only (who carries none: closer)
 
 
 func back_rest() -> Transform3D:
@@ -1742,7 +1743,7 @@ func back_rest() -> Transform3D:
 	var barrel := Vector3(out.basis.z.x, out.basis.z.y, 0.0).normalized()
 	var top := Vector3(out.basis.y.x, out.basis.y.y, 0.0)
 	top = (top - barrel * top.dot(barrel)).normalized()
-	return Transform3D(Basis(top.cross(barrel), top, barrel), Vector3(on_pack.x, out.origin.y, on_pack.z))
+	return Transform3D(Basis(top.cross(barrel), top, barrel), Vector3(on_pack.x if pack == Vector3.INF else pack.x, out.origin.y, on_pack.z if pack == Vector3.INF else pack.z))
 
 
 func equipping() -> bool:

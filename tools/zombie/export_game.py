@@ -9,7 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.jo
 import godot_import
 arg = sys.argv[1:]; PLAIN = 'plain' in arg; to = [a[3:] for a in arg if a.startswith('to=')]; W = os.path.join(arg[0], 'work'); OUT = os.path.abspath(to[0] if to else os.path.join(HERE, '../../game/art/zombie')); os.makedirs(OUT, exist_ok=True)
 TEMPLATE = re.search(r"IMPORT = '''(.*?)'''", open(os.path.join(HERE, '../scavenger/export_game.py')).read(), re.S).group(1).replace('res://game/art/survivor/Scavenger_tex/', 'res://game/art/zombie/')
-for n in ('worker', 'guard'):
+for n in ('worker', 'guard', 'elder', 'merchant', 'herder'):
+    if not os.path.exists(os.path.join(W, 'Zombie_%s.glb' % n)): continue
     glb = os.path.join(OUT, 'Zombie_%s.glb' % n); shutil.copy(os.path.join(W, 'Zombie_%s.glb' % n), glb)
     if os.path.exists(glb + '.import'): os.remove(glb + '.import')
     godot_import.write_import(glb); t = open(glb + '.import').read().replace('third_party/agls/Zombie_', 'zombie/Zombie_'); t = re.sub(r'"PATH:[^"]*"', '"PATH:Zombie_rig/Skeleton3D"', t, count=1).replace('"bone_map/Root":&"root"', '"bone_map/Root":&""'); open(glb + '.import', 'w').write(t)

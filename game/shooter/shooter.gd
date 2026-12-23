@@ -28,9 +28,20 @@ var climb_tower_top := 0.0
 var ledge_wall_base := 0.0
 var ground_mat: Material
 @export var map := "ksar"
+## "breakdown": the pickup, the four who mend it and the four who want it
+## (Breakdown; game/shooter/breakdown.tscn, or -- mode=breakdown)
+@export var mode := ""
+var breakdown: Breakdown
 ## the owner's scene flag (game/shooter/tevragh_zeina.tscn): map = "zeina"
 @export var tevragh_zeina := false
 var district: Node3D
+var with := {}                 # a test's settings, over those of the command line
+
+
+func _args() -> Dictionary:
+	var a := super()
+	a.merge(with, true)
+	return a
 
 
 func _ready() -> void:
@@ -38,6 +49,10 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	realistic = not args.has("painted")
 	map = String(args.get("map", "zeina" if tevragh_zeina else map))
+	mode = String(args.get("mode", mode))
+	if mode == "breakdown" and not Breakdown.available():
+		push_warning("The breakdown needs the people, the dead and AGLS's work clips (all local): the street opens without it")
+		mode = ""
 	_build_environment()
 	if map == "zeina":
 		_build_zeina()
@@ -90,7 +105,7 @@ func _ready() -> void:
 	hero.cam = cam
 	cam.exclude = [hero.get_rid()]
 
-	var n := int(args.get("enemies", "7"))
+	var n := int(args.get("enemies", "7" if mode == "" else "0"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(args.get("seed", "7"))
 	# the raiders hold the camp, between its walls and the ksar's north wall
@@ -109,7 +124,7 @@ func _ready() -> void:
 	hero.enemies = raiders
 
 	if ZombieModel.available():
-		_raise_zombies(int(args.get("zombies", "2" if map == "zeina" else "0")), rng)
+		_raise_zombies(int(args.get("zombies", ("2" if map == "zeina" else "0") if mode == "" else "0")), rng)
 	print("[shooter] actors %d ms" % (Time.get_ticks_msec() - t0))
 	shud = ShooterHud.new()
 	shud.hero = hero
@@ -125,9 +140,18 @@ func _ready() -> void:
 		covers.scan(district.get_children().filter(func(n): return n.name == "StreetCover"), ZEINA_COVER_CENTER, 48.0)
 	else:
 		covers.scan(world.get_children(), ksar_center, 48.0)
-	if not zombies.is_empty() and map == "zeina":
+	var stopped: DrivenPickup = Breakdown.place_truck(self) if mode == "breakdown" and map == "zeina" else null
+	if map == "zeina" and (not zombies.is_empty() or stopped):
 		_walkable()
 	print("[shooter] covers %d points, %d ms" % [covers.points.size(), Time.get_ticks_msec() - t0])
+	if stopped:
+		for i in 3:
+			await get_tree().physics_frame                # (the navigation map takes the mesh in)
+		breakdown = Breakdown.new()
+		breakdown.name = "Breakdown"
+		breakdown.main = self
+		breakdown.truck = stopped
+		add_child(breakdown)
 	ready_for_play = true
 	if args.has("demo"):
 		demo = ShooterDemo.new()

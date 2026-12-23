@@ -2,6 +2,7 @@ extends Node3D
 ## Looks at a zombie in the engine: pictures of the body, or a strip of frames
 ## of what it does. No AI: the actions are driven from here.
 ## -- who=worker act=stand|walk|run|sprint|attack|strike|scream|look|hit|crawl|fall|die out=/tmp/z every=0.3 n=8 cam=3q|front|side|face|back
+##    [cut=LeftLowerArm,Head: what comes off at the moment the action starts]
 var who := "worker"
 var act := "stand"
 var out := "/tmp/z"
@@ -110,6 +111,8 @@ func _process(dt: float) -> void:
 	var go := not _started and _t >= warm * 0.9
 	if go:
 		_started = true
+		for b in _arg("cut", "").split(",", false):
+			print("LOOK cut ", b, " ", model.sever(b, Vector3(0.6 if b.begins_with("Left") else -0.6, 2.2, 0.4)))
 		match act:
 			"strike":
 				model.layer.play_strike("Z_Attacking_IdleSingleAttack_HandR_01", 1.15)

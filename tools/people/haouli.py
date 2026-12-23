@@ -27,15 +27,22 @@ SEED = {'open': 3, 'veiled': 11, 'loose': 21}[KIND] + sum(map(ord, WHO)) % 97; H
 skull = V[(V[:, 2] > 1.60)]; R0 = G(hull(skull), (16, 12), mode=('wrap', 'nearest')) + HAIR; H = np.zeros((NT, NP_)); LAY = np.zeros((NT, NP_)); SA = np.zeros((NT, NP_, 2)); Q0 = C0 + DIR * R0[..., None]
 
 
+def round_pole(A, k=1.6):
+    """Evens out along the circles, more where they are small: near the crown the grid is far finer than the cloth."""
+    A = A.copy(); c = np.cos(EL)
+    for j in np.nonzero(c < .75)[0]: A[:, j] = G1(A[:, j], min(k / max(c[j], 1e-3), NT / 3), mode='wrap')
+    return A
+
+
 def band(H, zf, zb, q, w, T, pl, k):
-    yf, yb = -.045, .175; p = (zf - zb) / (yf - yb); n = nrm(np.array([-q, -p, 1.])); c = (zf - p * yf); Q = C0 + DIR * (R0 + H)[..., None]; a = ((Q[..., 2] - (c + p * Q[..., 1] + q * Q[..., 0])) * n[2])          # across the turn, metres
-    s = np.unwrap(np.arctan2(Q[..., 0], -(Q[..., 1] - C0[1])), axis=0); L = s * .105; rg = np.random.default_rng(SEED + k); wob = lambda sc, ph: np.sin(s * sc + ph); wv = w * (1 + .12 * wob(2, rg.uniform(0, 6)) + .07 * wob(5, rg.uniform(0, 6))); a = a + .0045 * wob(1, rg.uniform(0, 6)) + .0030 * wob(3, rg.uniform(0, 6)); u = a / wv; m = np.abs(u) < 1
+    yf, yb = -.045, .175; p = (zf - zb) / (yf - yb); n = nrm(np.array([-q, -p, 1.])); c = (zf - p * yf); Q = C0 + DIR * (R0 + round_pole(G(H, (14, 10), mode=('wrap', 'nearest'))))[..., None]; a = ((Q[..., 2] - (c + p * Q[..., 1] + q * Q[..., 0])) * n[2])          # across the turn, metres
+    s = np.unwrap(np.arctan2(Q[..., 0], -(Q[..., 1] - C0[1])), axis=0); L = s * .105; rg = np.random.default_rng(SEED + k); wob = lambda sc, ph: np.sin(s * sc + ph); wv = w * (1 + .12 * wob(2, rg.uniform(0, 6)) + .07 * wob(5, rg.uniform(0, 6))); a = a + .0045 * wob(1, rg.uniform(0, 6)) + .0030 * wob(3, rg.uniform(0, 6)); u = a / wv; q_ = Q - C0; rin = np.linalg.norm(q_ - (q_ @ n)[..., None] * n, axis=-1); crown = ss(rin, .040, .072); m = (np.abs(u) < 1) & (rin > .040)
     # what it lies on, taken along the turn and evened out, so it bridges the steps underneath
     under = np.zeros(NT)
     for i in range(NT): v = H[i][m[i]]; under[i] = np.percentile(v, 72) if len(v) else 0
-    under = G1(np.maximum(under, G1(under, 22, mode='wrap')), 12, mode='wrap'); base = np.maximum(under[:, None] * .94, H * .985)
+    under = G1(np.maximum(under, G1(under, 22, mode='wrap')), 12, mode='wrap'); base = np.maximum(under[:, None] * .94 * crown, H * .985)
     P = np.stack([np.cos(s) * .105, np.sin(s) * .105, a], -1).reshape(-1, 3) + k * .7; r1 = nz.fbm(P, (70, 70, 15), 3, SEED + 7 * k).reshape(NT, NP_); r2 = nz.fbm(P, (38, 38, 6.5), 3, SEED + 7 * k + 1).reshape(NT, NP_); r3 = nz.fbm(P, (16, 16, 3.2), 2, SEED + 7 * k + 2).reshape(NT, NP_); drift = nz.fbm(np.stack([np.cos(s) * .105, np.sin(s) * .105, a * 0 + k], -1).reshape(-1, 3), 130, 2, SEED + 40 + k).reshape(NT, NP_)
-    prof = np.clip(1 - np.abs(u) ** 3.2, 0, 1) ** .42; pleat = np.abs(np.sin(np.pi * (pl * .5 * u + .55 * drift + .10 * r1))) ** .55; t = T * prof * (.62 + .38 * pleat) + prof ** .5 * (.0016 * r1 + .0010 * r2 + .00045 * r3); new = np.where(m, base + t, 0); top = new > H; H2 = np.where(top, new, H); LAY[top & m] = k + 1; SA[top & m] = np.stack([L, a], -1)[top & m]; return H2
+    prof = np.clip(1 - np.abs(u) ** 3.2, 0, 1) ** .42; pleat = np.abs(np.sin(np.pi * (pl * .5 * u + .55 * drift + .10 * r1))) ** .55; t = (T * prof * (.62 + .38 * pleat) + prof ** .5 * (.0016 * r1 + .0010 * r2 + .00045 * r3)) * crown; new = np.where(m, base + t, 0); top = new > H; H2 = np.where(top, new, H); LAY[top & m] = k + 1; SA[top & m] = np.stack([L, a], -1)[top & m]; return H2
 
 
 # the first layer lies over the whole head like a cloth laid on it, gathered towards the back
@@ -44,7 +51,7 @@ rt = np.random.default_rng(SEED); mir = 1 if not WHO or rt.random() < .5 else -1
 for k, b in enumerate(TURNS): b = list(b); b[2] *= mir; (b.__setitem__(0, b[0] + rt.uniform(-.003, .003)), b.__setitem__(1, b[1] + rt.uniform(-.006, .006)), b.__setitem__(2, b[2] + rt.uniform(-.04, .04))) if WHO else None; H = band(H, *b, k)
 H = np.maximum(H, 0); cover = LAY > 0; Hs = G(H, (26, 18), mode=('wrap', 'nearest')); H = MOST * (1 - np.exp(-Hs / MOST)) + 1.25 * (H - Hs)
 # the lowest turn hugs the head: it swells out from the skin like a roll, no brim standing off
-low = np.array([np.nonzero(c)[0].min() if c.any() else 0 for c in cover]); low = G1(low.astype(float), 6, mode='wrap'); up = np.maximum(np.arange(NP_)[None] - low[:, None], 0) * (EL[1] - EL[0]) * R0; H = np.minimum(H, .0035 + np.sqrt(2 * .016 * up)); H = np.where(cover, H, 0); H = .55 * H + .45 * G(H, (1.2, .8), mode=('wrap', 'nearest')); E = np.where(cover, 1.0, 0.0); E = G(E, (1.6, 1.2), mode=('wrap', 'nearest')); lift = np.where(cover, H * ss(E, .30, .80), 0); X = C0 + DIR * (R0 - HAIR * (1 - ss(E, .25, .75)) * 1.5 + lift)[..., None]; keep = E > .18
+low = np.array([np.nonzero(c)[0].min() if c.any() else 0 for c in cover]); low = G1(low.astype(float), 6, mode='wrap'); up = np.maximum(np.arange(NP_)[None] - low[:, None], 0) * (EL[1] - EL[0]) * R0; H = np.minimum(H, .0035 + np.sqrt(2 * .016 * up)); H = np.where(cover, H, 0); H = .55 * H + .45 * G(H, (1.2, .8), mode=('wrap', 'nearest')); H = round_pole(H); top_ = ss(np.degrees(el), 60, 76); H = H * (1 - top_) + G(round_pole(H, 9.0), (0, 16), mode=('wrap', 'nearest')) * top_; E = np.where(cover, 1.0, 0.0); E = G(E, (1.6, 1.2), mode=('wrap', 'nearest')); lift = np.where(cover, H * ss(E, .30, .80), 0); X = C0 + DIR * (R0 - HAIR * (1 - ss(E, .25, .75)) * 1.5 + lift)[..., None]; keep = E > .18
 # faces, the pole closed
 ids = np.arange(NT * NP_).reshape(NT, NP_); a, b, c, d = ids, np.roll(ids, -1, 0), np.roll(np.roll(ids, -1, 0), -1, 1), np.roll(ids, -1, 1); q = np.stack([a, b, c, d], -1)[:, :-1].reshape(-1, 4); k_ = keep.ravel()[q].all(1); q = q[k_]; F = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); u = np.unique(F); mp = -np.ones(NT * NP_, int); mp[u] = np.arange(len(u)); WV, WF, WS = X.reshape(-1, 3)[u], mp[F], np.c_[LAY.ravel()[u], SA.reshape(-1, 2)[u]]; ar = np.linalg.norm(np.cross(WV[WF[:, 1]] - WV[WF[:, 0]], WV[WF[:, 2]] - WV[WF[:, 0]]), axis=1); WF = WF[ar > 1e-12]
 np.save('work/w_wrap_%s.npy' % OUT, dict(V=WV, F=WF, s=WS), allow_pickle=True); log('wrap', len(WV), 'points', 'top', WV[:, 2].max().round(3), 'front edge', WV[(np.abs(WV[:, 0]) < .01) & (WV[:, 1] < 0), 2].min().round(3), 'thickest', round(float(H.max() * 1000), 1), 'mm')
@@ -58,15 +65,17 @@ if KIND == 'veiled': top = np.interp(a_[:, 0], [0, 12, 35, 60, 85, 110, 180], [1
 elif KIND == 'open': top = np.interp(a_[:, 0], [0, 25, 45, 65, 85, 110, 180], [1.606, 1.612, 1.636, 1.676, 1.712, 1.708, 1.670])
 else: top = np.interp(a_[:, 0], [0, 30, 60, 90, 180], [1.585, 1.588, 1.600, 1.625, 1.640])
 # from what it touches it hangs straight to the next thing it touches, a little hollow between
-Rh = RR.copy(); lo, hi = 0, None
+Rh = RR.copy()
 for i in range(NT):
     m = Z <= top[i] + .004; z, r = Z[m], RR[i][m]; pts = np.stack([z, r], 1); hull_ = []
     for p in pts:                                                            # the outer envelope of the profile
         while len(hull_) >= 2 and (hull_[-1][0] - hull_[-2][0]) * (p[1] - hull_[-2][1]) - (hull_[-1][1] - hull_[-2][1]) * (p[0] - hull_[-2][0]) >= 0: hull_.pop()
         hull_.append(p)
-    hull_ = np.array(hull_); env = np.interp(z, hull_[:, 0], hull_[:, 1]); Rh[i][m] = r + (env - r) * .80
-Rh = G(Rh, (5, 2), mode=('wrap', 'nearest')); side = np.sin(np.radians(np.clip(a_, 0, 90))); sag = zz + .070 * side ** 2 * (1 if KIND != 'loose' else .4); P = np.stack([np.cos(tt) * .085, np.sin(tt) * .085, sag], -1).reshape(-1, 3); r0 = nz.fbm(P, (110, 110, 34), 3, SEED + 60).reshape(NT, NZ); r1 = nz.fbm(P, (60, 60, 13), 3, SEED + 61).reshape(NT, NZ); r2 = nz.fbm(P, (28, 28, 5.5), 3, SEED + 62).reshape(NT, NZ); fold = np.abs(np.sin(np.pi * (sag / .021 + 1.1 * r0 + .25 * np.sin(tt * 2 + SEED)))) ** .7; dn = ss(top[:, None] - zz, .0, .020); H2 = .0042 + dn * (.0062 * fold * (.6 + .5 * ss(1.66 - zz, 0, .1)) + .0018 * r1 + .0007 * r2); hem = np.exp(-((top[:, None] - .0045 - zz) / .0045) ** 2); H2 = H2 + .0016 * hem
-X2 = np.stack([ax[0] + np.sin(tt) * (Rh + H2), ax[1] - np.cos(tt) * (Rh + H2), zz], -1); d_ = top[:, None] - zz; rim = np.clip(1 - d_ / .003, 0, 1) * (d_ > 0); rr = (Rh + H2 * np.sqrt(np.clip(1 - rim ** 2, 0, 1))); X2 = np.stack([ax[0] + np.sin(tt) * rr, ax[1] - np.cos(tt) * rr, zz], -1); keep = zz <= top[:, None]; ids = np.arange(NT * NZ).reshape(NT, NZ); q = np.stack([ids, np.roll(ids, -1, 0), np.roll(np.roll(ids, -1, 0), -1, 1), np.roll(ids, -1, 1)], -1)[:, :-1].reshape(-1, 4); q = q[keep.ravel()[q].all(1)]; F = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); u = np.unique(F); mp = -np.ones(NT * NZ, int); mp[u] = np.arange(len(u)); VV, VF = X2.reshape(-1, 3)[u], mp[F]
+    hull_ = np.array(hull_); env = np.interp(z, hull_[:, 0], hull_[:, 1]); Rh[i][m] = r + (env - r) * .80; Rh[i][~m] = Rh[i][m][-1]
+Rh = G(Rh, (5, 2), mode=('wrap', 'nearest')); lo_z = Z[0]; vv = np.linspace(0, 1, NZ); zz = lo_z + (top[:, None] - lo_z) * vv[None]; Rh = np.stack([np.interp(zz[i], Z, Rh[i]) for i in range(NT)]); tt = np.repeat(TH[:, None], NZ, 1); a_ = np.abs((np.degrees(tt) + 180) % 360 - 180)          # its rows run along its upper edge
+side = np.sin(np.radians(np.clip(a_, 0, 90))); sag = zz + .070 * side ** 2 * (1 if KIND != 'loose' else .4); P = np.stack([np.cos(tt) * .085, np.sin(tt) * .085, sag], -1).reshape(-1, 3); f3 = lambda mm, o, k: nz.fbm(P, mm, o, SEED + k).reshape(NT, NZ); r0, r1, r2, r3 = f3((110, 110, 34), 3, 60), f3((60, 60, 13), 3, 61), f3((28, 28, 5.5), 3, 62), f3((80, 80, 60), 2, 63)
+ph = sag / .024 + 1.9 * r0 + .8 * r3 + .3 * np.sin(tt * 2 + SEED); fold = (.5 + .5 * np.cos(2 * np.pi * ph)) ** 1.5 * np.clip(.55 + .9 * r3, .08, 1.1); fine = (.5 + .5 * np.cos(2 * np.pi * (ph * 2.3 + 1.3 * r1))) ** 1.6 * np.clip(.4 + .8 * r0, 0, 1); dn = ss(top[:, None] - zz, .0, .024); H2 = .0040 + dn * (.0066 * fold * (.55 + .6 * ss(1.66 - zz, 0, .1)) + .0016 * fine + .0018 * r1 + .0008 * r2); hem = np.exp(-((top[:, None] - .0045 - zz) / .0045) ** 2); H2 = H2 + .0014 * hem
+d_ = top[:, None] - zz; rim = np.clip(1 - d_ / .003, 0, 1); rr = Rh + H2 * np.sqrt(np.clip(1 - rim ** 2, 0, 1)); X2 = np.stack([ax[0] + np.sin(tt) * rr, ax[1] - np.cos(tt) * rr, zz], -1); ids = np.arange(NT * NZ).reshape(NT, NZ); q = np.stack([ids, np.roll(ids, -1, 0), np.roll(np.roll(ids, -1, 0), -1, 1), np.roll(ids, -1, 1)], -1)[:, :-1].reshape(-1, 4); F = np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]); u = np.arange(NT * NZ); VV, VF = X2.reshape(-1, 3), F
 np.save('work/w_veil_%s.npy' % OUT, dict(V=VV, F=VF, s=np.c_[np.full(len(u), 20.), (tt * .085).ravel()[u], P[u][:, 2]]), allow_pickle=True); log('veil', len(VV), 'points')
 if 'look' in sys.argv:
     clear(); import view; hd = view.mesh('head', V, [q for q, m in zip(R['F'], R['mi']) if m in (0, 3, 4) and V[q].mean(0)[2] > 1.35], (.5, .35, .26, 1)); w = view.mesh('w', WV, WF.tolist(), (.16, .17, .20, 1)); v = view.mesh('v', VV, VF.tolist(), (.17, .18, .21, 1)); sc = np.load('work/scarf.npy', allow_pickle=True).item(); view.mesh('s', sc['V'], sc['F'], (.18, .19, .22, 1)); bpy.context.scene.display.shading.show_specular_highlight = False

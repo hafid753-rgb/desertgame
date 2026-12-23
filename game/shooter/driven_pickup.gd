@@ -55,6 +55,12 @@ const SEAT := Vector3(0.17, 0.355, -0.36)
 const DOOR_OPEN := 50.0
 const HINGE := Vector3(0.985, 0.78, -0.80)
 const WHEEL_AT := Vector3(0.62, 1.10, -0.36)
+## The bonnet: hinged at its back edge (ZeinaProps.HOOD), held up by a rod.
+const HOOD_OPEN := 54.0
+const PROP_FOOT := Vector3(2.135, 0.965, 0.60)
+const PROP_HEAD := Vector3(0.60, -0.045, 0.585)         # on the bonnet, from its hinge
+## Its bed: the floor, and places to stand or crouch on it.
+const BED := 0.752
 
 var paint := "white"
 var look_state := "dusty"
@@ -69,12 +75,19 @@ var rpm := 0.0
 var gear := 1                 # 1.. forward, -1.. reverse
 var steer := 0.0              # the front wheels' angle now, rad (+ left)
 var lights := false
+var broken := false           # it does not run until somebody has mended it
+var hood := 0.0               # how far the bonnet is open
 var ground_at := Callable()   # (Vector3) -> float: 0 road .. 1 loose sand
 var grounded := 0
 
 var _model: Node3D
 var _door: Node3D
 var _rim: Node3D
+var _hood: Node3D
+var _lid: CollisionShape3D         # the raised bonnet, for the player's camera alone
+const CAMERA_ONLY := 16
+var _prop: MeshInstance3D
+var _steam: CPUParticles3D
 var _rim_rest := Basis.IDENTITY
 var _hubs: Array[Node3D] = []
 var _press := [0.0, 0.0, 0.0, 0.0]
@@ -108,7 +121,9 @@ func _ready() -> void:
 	pm.friction = 0.35
 	pm.bounce = 0.05
 	physics_material_override = pm
-	for b in [[Vector3(4.46, 0.52, 1.66), Vector3(0, 0.76, 0)], [Vector3(1.55, 0.72, 1.36), Vector3(0.33, 1.34, 0)]]:
+	# (outside as one block; the bed is hollow, a man can stand in it)
+	for b in [[Vector3(4.46, 0.25, 1.66), Vector3(0, 0.625, 0)], [Vector3(2.76, 0.27, 1.66), Vector3(0.85, 0.885, 0)], [Vector3(1.70, 0.27, 0.07), Vector3(-1.38, 0.885, 0.795)],
+			[Vector3(1.70, 0.27, 0.07), Vector3(-1.38, 0.885, -0.795)], [Vector3(0.07, 0.27, 1.52), Vector3(-2.195, 0.885, 0)], [Vector3(1.55, 0.72, 1.36), Vector3(0.33, 1.34, 0)]]:
 		var cs := CollisionShape3D.new()
 		var bx := BoxShape3D.new()
 		bx.size = b[0]
@@ -124,6 +139,7 @@ func _ready() -> void:
 			if m is ShaderMaterial and n.mesh.surface_get_material(i) == ZeinaProps.material("carglass"):
 				(m as ShaderMaterial).set_shader_parameter("dust", 0.16)
 	_door = _model.find_child("car_pickup_door_l", true, false)
+	_hood = _model.find_child("car_pickup_hood", true, false)
 	_rim = _model.find_child("car_pickup_steering", true, false)
 	_rim_rest = _rim.basis
 	for n in ["WheelFL", "WheelFR", "WheelRL", "WheelRR"]:
@@ -160,6 +176,51 @@ func seat_place() -> Transform3D:         # his root in the seat, facing the nos
 ## His door is on the left and hinged at its front edge: outwards is -Y.
 func set_door(open: float) -> void:
 	_door.rotation.y = -deg_to_rad(DOOR_OPEN) * open
+
+
+func set_hood(open: float) -> void:
+	hood = clampf(open, 0.0, 1.0)
+	_hood.rotation.z = deg_to_rad(HOOD_OPEN) * hood
+	if _lid == null and hood > 0.0:
+		var lid := StaticBody3D.new()
+		lid.collision_layer = CAMERA_ONLY
+		lid.collision_mask = 0
+		_lid = CollisionShape3D.new()
+		_lid.shape = BoxShape3D.new()
+		(_lid.shape as BoxShape3D).size = Vector3(0.97, 0.06, 1.46)
+		_lid.position = Vector3(0.485, 0.0, 0.0)
+		lid.add_child(_lid)
+		_hood.add_child(lid)
+	if _lid:
+		_lid.disabled = hood < 0.2
+	if _prop == null and hood > 0.0:
+		_prop = MeshInstance3D.new()
+		_prop.mesh = ZeinaProps.mesh("car_hoodprop")
+		_hood.get_parent().add_child(_prop)
+	if _prop:
+		_prop.visible = hood > 0.97
+		var head: Vector3 = _hood.transform * PROP_HEAD
+		var y := (head - PROP_FOOT)
+		var x := y.cross(Vector3.BACK).normalized()
+		_prop.transform = Transform3D(Basis(x, y / 0.78, x.cross(y).normalized()), PROP_FOOT)
+
+
+## It stands with its bonnet up and steams.
+func break_down() -> void:
+	broken = true
+	engine_on = false
+	set_hood(1.0)
+	if _steam == null:
+		_steam = _steam_from()
+	_steam.emitting = true
+
+
+## Mended: the engine turns over and idles, whoever sits in it.
+func mend() -> void:
+	broken = false
+	if _steam:
+		_steam.emitting = false
+	start_engine(true)
 
 
 func speed_kmh() -> float:
@@ -229,6 +290,9 @@ static func torque_at(r: float) -> float:
 
 func _physics_process(dt: float) -> void:
 	if driver == null and freeze:
+		if engine_on or _loud > 0.01:                    # left running
+			rpm = lerpf(rpm, IDLE_RPM if engine_on else 0.0, 1.0 - exp(-6.0 * dt))
+			_sounds(dt)
 		return
 	if driver == null:
 		throttle = 0.0
@@ -359,7 +423,8 @@ func _physics_process(dt: float) -> void:
 		_still += dt
 		if _still > 0.6:
 			freeze = true
-			_quiet()
+			if not engine_on:
+				_quiet()
 	else:
 		_still = 0.0
 
@@ -413,16 +478,18 @@ func _run_over() -> void:
 	b.size = Vector3(4.7, 1.1, 1.85)
 	q.shape = b
 	q.transform = global_transform * Transform3D(Basis.IDENTITY, Vector3(0.12 * signf(v.dot(global_basis.x)), 0.85, 0))
-	q.collision_mask = 4
+	q.collision_mask = 2 | 4
 	for h in get_world_3d().direct_space_state.intersect_shape(q, 6):
 		var who = h["collider"]
-		if who == null or not who.has_method("take_hit") or bool(who.get("dead")):
+		if who == null or not who.has_method("take_hit") or bool(who.get("dead")) or who == driver:
 			continue
-		if Time.get_ticks_msec() - int(_hit.get(who, -9999)) < 600:
+		if Engine.get_physics_frames() - int(_hit.get(who, -9999)) < 36:
 			continue
-		_hit[who] = Time.get_ticks_msec()
+		_hit[who] = Engine.get_physics_frames()
 		var at: Vector3 = (who as Node3D).global_position + Vector3.UP
-		if who is Zombie:
+		if who is ShooterHero:
+			(who as ShooterHero).run_over(v, self)
+		elif who is Zombie:
 			(who as Zombie).run_over(v, at, 200.0 if v.length() > 6.0 else 45.0)
 		else:
 			who.call("take_hit", 200.0 if v.length() > 6.0 else 45.0, global_position, at, v.normalized(), false)
@@ -544,6 +611,48 @@ func _dust_from(i: int) -> CPUParticles3D:
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(p)
 	p.position = Vector3(AXLES[1] - 0.25, 0.12, TRACK * (-1.0 if i % 2 == 0 else 1.0))
+	return p
+
+
+## Steam from under the bonnet, thin and white.
+func _steam_from() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = 34
+	p.lifetime = 2.6
+	p.preprocess = 2.0
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(0.10, 0.02, 0.16)
+	p.direction = Vector3(0.1, 1, 0)
+	p.spread = 14.0
+	p.initial_velocity_min = 0.35
+	p.initial_velocity_max = 0.75
+	p.gravity = Vector3(0.28, 0.16, 0.10)
+	p.damping_min = 0.1
+	p.damping_max = 0.3
+	p.scale_amount_min = 0.55
+	p.scale_amount_max = 1.25
+	p.angle_max = 360.0
+	p.angular_velocity_min = -30.0
+	p.angular_velocity_max = 30.0
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 0.18))
+	cv.add_point(Vector2(1, 1.0))
+	p.scale_amount_curve = cv
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0.0))
+	g.add_point(0.12, Color(1, 1, 1, 0.42))
+	g.add_point(0.5, Color(1, 1, 1, 0.20))
+	g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0.0))
+	p.color_ramp = g
+	p.color = Color(0.93, 0.92, 0.90, 0.55)
+	var m := QuadMesh.new()
+	m.size = Vector2(0.55, 0.55)
+	m.material = ShooterFx.dust_material()
+	p.mesh = m
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(p)
+	p.position = Vector3(1.95, 0.98, 0.12)
 	return p
 
 

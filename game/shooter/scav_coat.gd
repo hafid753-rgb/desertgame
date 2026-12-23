@@ -28,7 +28,7 @@ func setup(sk: Skeleton3D) -> void:
 			bones.append([b, sk.get_bone_global_rest(b).basis.orthonormalized(), p[1], p[2], p[3]])
 		var pouch := sk.find_bone("pouch_f" + String(side[0]))
 		_legs.append({"hips": hips, "hip": hip, "knee": knee, "sx": side[2], "flex0": atan2(v0.z, -v0.y), "side0": asin(v0.normalized().x * float(side[2])),
-			"bones": bones, "pouch": pouch, "pouch0": sk.get_bone_global_rest(pouch).basis.orthonormalized()})
+			"bones": bones, "pouch": pouch, "pouch0": sk.get_bone_global_rest(pouch).basis.orthonormalized() if pouch >= 0 else Basis.IDENTITY})
 
 
 func _process_modification_with_delta(_delta: float) -> void:
@@ -45,5 +45,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 			var o := clampf(out, -0.12, 1.4) * float(b[4])
 			var r := Basis(Vector3.BACK, o * float(l["sx"])) * Basis(Vector3.RIGHT, -f)
 			sk.set_bone_pose_rotation(b[0], (inv * r * (b[1] as Basis)).get_rotation_quaternion())
+		if int(l["pouch"]) < 0:                                    # nothing hangs on that side of his belt
+			continue
 		var pf := maxf(flex - 0.5, 0.0) * 0.5
 		sk.set_bone_pose_rotation(l["pouch"], (inv * Basis(Vector3.RIGHT, -pf) * (l["pouch0"] as Basis)).get_rotation_quaternion())

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode diffuse_burley, specular_schlick_ggx, sss_mode_skin;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx, sss_mode_skin;
 // Dead skin: the painted map (tools/zombie/colour.py), pores up close, wet where
 // the map is smooth (blood, open flesh).
 
@@ -11,7 +11,17 @@ uniform float pore_tiles = 10.0;
 uniform float pore_depth : hint_range(0.0, 2.0) = 0.7;
 uniform vec3 tone : source_color = vec3(1.0);
 
+#include "res://game/shooter/zombie_cut.gdshaderinc"
+
+void vertex() {
+	limb = UV2;
+}
+
 void fragment() {
+	float left = cut_left(UV, 0.012);
+	if (left < 0.0) {
+		discard;
+	}
 	vec3 o = texture(orm, UV).rgb;
 	vec3 p = texture(pores, UV * pore_tiles).rgb;
 	float wet = smoothstep(0.50, 0.34, o.g);
@@ -19,6 +29,11 @@ void fragment() {
 	n += (p.rg * 2.0 - 1.0) * pore_depth * (1.0 - wet);
 	NORMAL_MAP = vec3(clamp(n, -0.98, 0.98) * 0.5 + 0.5, 1.0);
 	ALBEDO = texture(colour, UV).rgb * tone * mix(1.0, 0.74 + 0.30 * p.b, 0.5 * (1.0 - wet));
+	float torn = smoothstep(0.045, 0.0, left + 0.014 * cut_noise(UV * 120.0));
+	ALBEDO = mix(ALBEDO, vec3(0.060, 0.009, 0.007), torn * 0.95);
+	if (!FRONT_FACING) {
+		ALBEDO = vec3(0.045, 0.008, 0.006);
+	}
 	AO = o.r;
 	AO_LIGHT_AFFECT = 0.35;
 	ROUGHNESS = clamp(o.g + (1.0 - p.b) * 0.16 * (1.0 - wet), 0.0, 1.0);

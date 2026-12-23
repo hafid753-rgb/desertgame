@@ -187,6 +187,9 @@ const PAINTS := {
 const WHEELS := {"saloon": [1.315, -1.325, 0.305, 0.765, 1.0], "pickup": [1.42, -1.42, 0.390, 0.765, 1.29]}      # front x, rear x, radius, half track, wheel scale
 
 
+const HOOD := Vector3(1.215, 1.062, 0.0)        # the pickup's bonnet hangs on its back edge
+
+
 ## A car standing on the ground at the node's origin, its nose along +X.
 ## state: dusty, stripped (no wheels, on blocks), wreck (burnt out, on its rims), clean.
 static func car(kind: String, paint := "white", state := "dusty", seed_ := 1) -> Node3D:
@@ -216,7 +219,7 @@ static func car(kind: String, paint := "white", state := "dusty", seed_ := 1) ->
 		soot.set_shader_parameter("base", Color(0.10, 0.075, 0.06))
 	var parts := [["car_" + kind, Vector3.ZERO]]
 	if kind == "pickup":
-		parts += [["car_pickup_door_l", Vector3(0.985, 0.78, -0.80)], ["car_pickup_door_r", Vector3(0.985, 0.78, 0.80)], ["car_pickup_steering", Vector3(0.62, 1.10, -0.36)]]
+		parts += [["car_pickup_hood", HOOD], ["car_pickup_door_l", Vector3(0.985, 0.78, -0.80)], ["car_pickup_door_r", Vector3(0.985, 0.78, 0.80)], ["car_pickup_steering", Vector3(0.62, 1.10, -0.36)]]
 		if not burnt and rng.randf() < 0.6:
 			parts.append(["car_pickup_bar", Vector3.ZERO])
 	if paint == "taxi":

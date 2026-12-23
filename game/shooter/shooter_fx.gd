@@ -153,7 +153,7 @@ static func shot_sound(at: Vector3, near: bool, gun := "ak47") -> void:
 	p.finished.connect(p.queue_free)
 
 
-static func _burst(parent: Node, at: Vector3, normal: Vector3, color: Color, count: int, size: float, speed: float, life: float) -> void:
+static func _burst(parent: Node, at: Vector3, normal: Vector3, color: Color, count: int, size: float, speed: float, life: float, thick := 0.85) -> void:
 	_ensure()
 	var p := CPUParticles3D.new()
 	p.one_shot = true
@@ -176,7 +176,7 @@ static func _burst(parent: Node, at: Vector3, normal: Vector3, color: Color, cou
 	curve.add_point(Vector2(1, 1.3))
 	p.scale_amount_curve = curve
 	var g := Gradient.new()
-	g.set_color(0, Color(color, 0.85))
+	g.set_color(0, Color(color, thick))
 	g.set_color(1, Color(color, 0.0))
 	p.color_ramp = g
 	var m := QuadMesh.new()
@@ -191,7 +191,7 @@ static func _burst(parent: Node, at: Vector3, normal: Vector3, color: Color, cou
 
 ## A round into sand or mud brick: a puff of the wall's dust and sparks.
 static func impact(parent: Node, at: Vector3, normal: Vector3) -> void:
-	_burst(parent, at, normal, Color(0.86, 0.66, 0.52), 10, 1.0, 3.5, 0.9)
+	_burst(parent, at, normal, Color(0.50, 0.385, 0.285), 11, 1.0, 3.5, 0.9, 0.40)
 	var s := CPUParticles3D.new()
 	s.one_shot = true
 	s.amount = 5

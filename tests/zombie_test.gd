@@ -215,6 +215,8 @@ func _death() -> void:
 		for i in 240:
 			await _frames(1)
 			for j: Dictionary in ZombieRagdoll.data()["joints"]:
+				if not (rag.bodies.has(j["parent"]) and rag.bodies.has(j["child"])):
+					continue                              # (shot off)
 				var a: PhysicalBone3D = rag.bodies[j["parent"]]
 				var b: PhysicalBone3D = rag.bodies[j["child"]]
 				var bone := z.model.skel.find_bone(j["child"])
