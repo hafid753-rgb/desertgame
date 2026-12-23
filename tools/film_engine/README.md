@@ -67,6 +67,7 @@ without a screen. They need `FILM_WORK`: a folder with the film's work folder (`
 | `fight_mix.py` | the sound of such a stretch, from the list of what was heard |
 | `slip.sh` | walks him at any picture rate without drawing and measures whether his clothes stay in place |
 | `mac.sh` | the scene alone as a Mac program |
+| `msl.sh` | puts every compute shader through the way it goes on a Mac (SPIRV-Cross to Metal) and says what would fail there |
 | `cmpall.py`, `cmplook.py`, `drift.py` | how far a game picture is from the film's, by surface, by distance, by place |
 | `clip.py`, `pairs.py`, `three.py` | film and game together, as a video or a picture |
 | `pack.py` | all data into the packs |

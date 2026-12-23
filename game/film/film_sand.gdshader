@@ -34,6 +34,13 @@ uniform vec3 u_mid;                                    // middle of the sheets, 
 
 float radius(int j) { return j == 0 ? 0.0 : j < 400 ? 0.05 + 0.15 * float(j) : j < 973 ? 60.0 * pow(1.0034, float(j - 400)) : 420.0 * pow(1.0068, float(j - 973)); }
 
+// how high the rings lie at a place, between their corners
+float ring_height(vec2 q) {
+	float r = length(q); float j = clamp(r < 60.0 ? (r - 0.05) / 0.15 : r < 420.0 ? 400.0 + log(r / 60.0) / log(1.0034) : 973.0 + log(r / 420.0) / log(1.0068), 0.0, 1343.0); float i = fract(atan(q.y, q.x) / 6.28318530718) * 3904.0;
+	ivec2 a = ivec2(int(i) % 3904, int(j)); ivec2 b = ivec2((a.x + 1) % 3904, a.y + 1); vec2 f = fract(vec2(i, j));
+	return mix(mix(texelFetch(u_rings, a, 0).x, texelFetch(u_rings, ivec2(b.x, a.y), 0).x, f.x), mix(texelFetch(u_rings, ivec2(a.x, b.y), 0).x, texelFetch(u_rings, b, 0).x, f.x), f.y);
+}
+
 void vertex() {
 	ivec2 c = ivec2(u_tile.xy + 0.5) + ivec2(VERTEX.xz + 0.5); int which = int(u_tile.z + 0.5); vec3 p; vec4 n;
 	if (which < 2) {
@@ -44,9 +51,11 @@ void vertex() {
 			if (t > 0.0 && o.x + o.y > 0) { h = mix(h, 0.5 * (texelFetch(u_sheet0, c - o, 0).xy + texelFetch(u_sheet0, c + o, 0).xy), t); n = mix(n, 0.5 * (texelFetch(u_sheet0_n, c - o, 0) + texelFetch(u_sheet0_n, c + o, 0)), t); }
 		} else { edge_ = ss(u_mid.z - 1.0, u_mid.z - 0.2, m); }
 		p.z = mix(h.x, h.y, edge_); n.xy = mix(n.xy, n.zw, edge_);
+		// (far from the middle of the rings their squares are large and lie on the highest ground of each: there the fine sheet comes up to them before it ends)
+		float t = ss(u_mid.z - 5.0, u_mid.z - 1.2, m); if (t > 0.0) { p.z = mix(p.z, ring_height(p.xy), t); }
 	} else {
 		float a = 6.28318530718 * float(c.y) / 3904.0; ivec2 q = ivec2(c.y % 3904, c.x); p.xy = radius(c.x) * vec2(cos(a), sin(a)); p.z = texelFetch(u_rings, q, 0).x; n = texelFetch(u_rings_n, q, 0).xyxy;
-		p.z -= 0.06 * ss(0.0, 0.5, u_mid.z - max(abs(p.x - u_mid.x), abs(p.y - u_mid.y))); edge_ = 1.0;
+		float in_ = u_mid.z - max(abs(p.x - u_mid.x), abs(p.y - u_mid.y)); p.z -= 0.06 * ss(0.0, 0.5, in_) + 1.5 * ss(1.2, 2.6, in_); edge_ = 1.0;      // (and under it they are well out of the way: they would come through on every slope)
 	}
 	bare = n.zw; wp = from_film(p); vec3 f = from_film(vec3(n.xy, sqrt(max(1.0 - dot(n.xy, n.xy), 0.0)))); VERTEX = (VIEW_MATRIX * vec4(wp, 1.0)).xyz; NORMAL = normalize((VIEW_MATRIX * vec4(f, 0.0)).xyz);
 }
