@@ -55,6 +55,6 @@ func _process_modification_with_delta(_dt: float) -> void:
 	var pg := (sk.global_transform * sk.get_bone_global_pose(parent)).basis.get_rotation_quaternion()
 	var g := hx.basis.get_rotation_quaternion()
 	sk.set_bone_pose_rotation(_hand, (pg.inverse() * turn * g).normalized())
-	# the off hand was placed on the uncorrected grip: place it again
+	# the hands met on the uncorrected grip: once more
 	if off_hand and off_hand.weight > 0.001:
-		off_hand.target.global_position = off_hand._rear_target(sk)
+		off_hand.meet(sk)

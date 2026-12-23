@@ -109,6 +109,8 @@ func build(masonry: Material, wood: Material) -> void:
 		var gm := SphereMesh.new()
 		gm.radius = 0.09
 		gm.height = 0.18
+		gm.radial_segments = 16
+		gm.rings = 8
 		glow.mesh = gm
 		var gmat := StandardMaterial3D.new()
 		gmat.emission_enabled = true
@@ -156,7 +158,10 @@ func _use(p: Player) -> void:
 	Juice.play("grab", global_position, 0.7, -3.0)
 	await get_tree().create_timer(3.2).timeout
 	p.heal_full()
-	p.spawn_point = global_position + Vector3(0, 0.2, 2.4)
+	var wakes := global_position + Vector3(0, 0.2, 2.4)
+	if p.hover_ground:
+		wakes.y = p.hover_ground.height(wakes.x, wakes.z)      # (standing on the sand there, not dropped on to it)
+	p.spawn_point = wakes
 	var rested := false
 	if night:
 		p.play_busy("REST", 3.0)

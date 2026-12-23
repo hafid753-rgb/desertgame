@@ -74,6 +74,6 @@ func _process_modification_with_delta(_delta: float) -> void:
 		sk.set_bone_pose_scale(_head, Vector3.ONE * head_scale / 0.8)
 	# skeleton space: +Z is the rig's forward, so +X rotation leans forward
 	_bend(sk, _chest, Vector3.RIGHT, hunch)
-	var t := Time.get_ticks_msec() * 0.001
+	var t := Engine.get_physics_frames() / 60.0
 	_bend(sk, _head, Vector3.RIGHT, head_drop)
 	_bend(sk, _head, Vector3.BACK, 0.2 + sin(t * 0.7) * 0.07)

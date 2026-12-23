@@ -126,6 +126,8 @@ func plan(dt: float) -> Dictionary:
 		shift = Vector3.ZERO
 		p.start = bytes(from).to_float32_array()
 		p.moved = rig.moved
+		p.turned = rig.turned
+		p.about = rig.about
 		from = ""
 		_new = true
 	base += shift
@@ -201,12 +203,18 @@ func upload(p: Dictionary) -> void:
 		x.resize(np * 4)
 		t.resize(np * 4)
 		for i in np:
-			x[i * 4] = s[i * 6] + p.moved.x - p.now[0]
-			x[i * 4 + 1] = s[i * 6 + 1] + p.moved.y - p.now[1]
+			var at := Vector2(s[i * 6] + p.moved.x, s[i * 6 + 1] + p.moved.y)
+			var go := Vector2(s[i * 6 + 3], s[i * 6 + 4])
+			if p.turned != 0.0:
+				at = p.about + (at - p.about).rotated(p.turned)
+				go = go.rotated(p.turned)
+			x[i * 4] = at.x - p.now[0]
+			x[i * 4 + 1] = at.y - p.now[1]
 			x[i * 4 + 2] = s[i * 6 + 2] + p.moved.z - p.now[2]
 			x[i * 4 + 3] = rest[i * 4 + 3]
-			for k in 3:
-				t[i * 4 + k] = s[i * 6 + 3 + k]
+			t[i * 4] = go.x
+			t[i * 4 + 1] = go.y
+			t[i * 4 + 2] = s[i * 6 + 5]
 		rd.buffer_update(buf.x, 0, np * 16, x.to_byte_array())
 		rd.buffer_update(buf.t, 0, np * 16, t.to_byte_array())
 

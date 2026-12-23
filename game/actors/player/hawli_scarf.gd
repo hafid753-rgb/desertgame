@@ -24,6 +24,8 @@ var shoulder_y := 1.1
 
 var _p := PackedVector3Array()
 var _o := PackedVector3Array()
+var _q := PackedVector3Array()   # as shown
+var _root := Vector3.ZERO
 var _mesh := ImmediateMesh.new()
 var _mi := MeshInstance3D.new()
 var _acc := 0.0
@@ -40,6 +42,12 @@ const WIND_MS := 6.0            # Wind's bend units -> m/s
 const STROUHAL := 0.2
 var _flut := 0.0
 
+
+# where the picture shows him
+var _shown := Transform3D.IDENTITY
+var _neck := Transform3D.IDENTITY
+var _body := Transform3D.IDENTITY
+var _head := Vector3.ZERO
 
 var trim := Color(1.0, 0.82, 0.36)
 var _vertex_colors := false
@@ -76,26 +84,50 @@ func _reset(at: Vector3, back: Vector3) -> void:
 		_o[i] = _p[i]
 
 
+## Who wears it says when his pose is ready and where the picture shows him
+## (BoyModel._after_pose): from then on it no longer runs by itself.
+func follow(delta: float, shown: Transform3D) -> void:
+	set_process(false)
+	_shown = shown
+	_move(delta)
+
+
 func _process(delta: float) -> void:
+	_move(delta)
+
+
+func _move(delta: float) -> void:
 	if anchor == null or not is_instance_valid(anchor):
 		return
-	var root := anchor.global_position
-	var back := anchor.global_transform.basis.z.normalized()
+	_neck = _shown * anchor.global_transform
+	_body = _shown * body_root.global_transform if body_root else Transform3D(Basis(), _neck.origin - Vector3(0, 1.0, 0))
+	_head = (_shown * head_node.global_transform).origin if head_node else Vector3(0, -99, 0)
+	var root := _neck.origin
+	var back := _neck.basis.z.normalized()
 	if _p.size() != segments + 1 or _p[0].distance_to(root) > 3.0:
 		_reset(root, back)
+		_root = root
 	_t += delta
 	_acc += minf(delta, 0.1)
 	var h := 1.0 / 90.0
 	while _acc >= h:
 		_acc -= h
-		_step(h, root, back)
+		# (his neck where it was at that moment, not where it is in the end)
+		_step(h, _root.lerp(root, clampf(1.0 - _acc / maxf(delta, 1e-4), 0.0, 1.0)), back)
+	_root = root
+	# the cloth moves in steps of 1/90 s, pictures come when they come: each
+	# point is shown as far on as time has gone since the last step
+	_q.resize(_p.size())
+	for i in _p.size():
+		_q[i] = _p[i] + (_p[i] - _o[i]) * (_acc / h)
+	_q[0] = root
 	_draw()
 
 
 func _step(h: float, root: Vector3, back: Vector3) -> void:
-	var ground := (body_root.global_position.y if body_root else root.y - 1.1) + 0.04
-	var axis := body_root.global_position if body_root else root - Vector3(0, 1.0, 0)
-	var side := anchor.global_transform.basis.x.normalized()
+	var ground := (_body.origin.y if body_root else root.y - 1.1) + 0.04
+	var axis := _body.origin
+	var side := _neck.basis.x.normalized()
 	var vt := (_p[segments] - _o[segments]) / h
 	var u_tail := (Wind.wind_at(_p[segments]) * WIND_MS - vt).length()
 	_flut += TAU * minf(STROUHAL * u_tail / width, 11.0) * h
@@ -129,8 +161,8 @@ func _step(h: float, root: Vector3, back: Vector3) -> void:
 				_p[i] = a + corr * 0.5
 				_p[i + 1] = b - corr * 0.5
 		# stay off the head, outside the daraa and above the sand
-		var basis := body_root.global_transform.basis.orthonormalized() if body_root else Basis()
-		var hc := head_node.global_position if head_node else Vector3(0, -99, 0)
+		var basis := _body.basis.orthonormalized()
+		var hc := _head
 		for i in range(1, segments + 1):
 			var p := _p[i]
 			var dh := p - hc
@@ -159,12 +191,12 @@ func _step(h: float, root: Vector3, back: Vector3) -> void:
 func _draw() -> void:
 	_mesh.clear_surfaces()
 	var total := seg_len * segments
-	var prev_side := anchor.global_transform.basis.x.normalized()
+	var prev_side := _neck.basis.x.normalized()
 	var lefts: Array[Vector3] = []
 	var rights: Array[Vector3] = []
 	var nrms: Array[Vector3] = []
 	for i in segments + 1:
-		var dir := (_p[mini(i + 1, segments)] - _p[maxi(i - 1, 0)]).normalized()
+		var dir := (_q[mini(i + 1, segments)] - _q[maxi(i - 1, 0)]).normalized()
 		# flat ribbon carried along by parallel transport (gentle twist, no flips)
 		var side := (prev_side - dir * prev_side.dot(dir)).normalized()
 		if side.length() < 0.1:
@@ -173,8 +205,8 @@ func _draw() -> void:
 		prev_side = side
 		var k := float(i) / segments
 		var wdt := width * (1.0 - smoothstep(0.82, 1.0, k) * 0.55)
-		lefts.append(_p[i] - side * wdt * 0.5)
-		rights.append(_p[i] + side * wdt * 0.5)
+		lefts.append(_q[i] - side * wdt * 0.5)
+		rights.append(_q[i] + side * wdt * 0.5)
 		nrms.append(side.cross(dir).normalized())
 	if not _vertex_colors:
 		_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)

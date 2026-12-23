@@ -12,10 +12,17 @@ extends SkeletonModifier3D
 ##    swing-weight layer), the rear-hand point GRIP_GAP down the handle; the
 ##    left wrist target keeps the same wrist-to-fist offset as the right hand
 ##    (both forearms come from the same side of the grip); the elbow pole
-##    points down and out.
+##    points down and out. What the left arm lacks the left shoulder comes
+##    forward, as far as it needs to and no further; then the right arm gives:
+##    with two hands on a grip both come to the middle. (The chest used to turn
+##    as well, by 20 deg at once as soon as a millimetre was missing. It
+##    carries both the shoulder and the sword, so it brought them no nearer,
+##    but it threw the blade half a metre in one tick.)
 ##  * ALIGN (after the IK): the left hand turns (shortest arc) so its fingers
 ##    wrap the handle the same way as the right hand's.
-## `weight` (0..1) is eased by the model per state.
+## `weight` (0..1) is eased by the model per state; `miss` tells it when the
+## grip is out of the left hand's reach altogether: a long thrust is struck
+## with one hand, and the other goes where the swordsman of the clip has it.
 
 enum Phase { PLACE, ALIGN }
 
@@ -29,6 +36,11 @@ var target: Node3D
 var pole: Node3D
 var weight := 0.0
 var reach_error := 0.0                   # last frame: left hand to its target (m), tests
+## With the shoulders turned as far as they go: what the left arm lacks (m).
+var miss := 0.0
+## And how much of that the right arm gives, drawn in towards him (m, set by
+## the model).
+var pull := 0.15
 var _ids := {}
 
 
@@ -36,12 +48,25 @@ func _ready() -> void:
 	var sk := get_skeleton()
 	if sk == null:
 		return
-	for n in ["RightHand", "LeftHand", "LeftLowerArm", "LeftUpperArm", "UpperChest", "LeftShoulder"]:
+	for n in ["RightHand", "RightLowerArm", "RightUpperArm", "LeftHand", "LeftLowerArm", "LeftUpperArm", "LeftShoulder"]:
 		_ids[n] = sk.find_bone(n)
 
 
-## Turn limits (rad): chest twist toward the grip, collarbone protraction.
-const LIMIT := {"UpperChest": 0.35, "LeftShoulder": 0.35}
+## How far the collarbone comes forward (rad).
+const LIMIT := 0.35
+
+
+func _left_shoulder(sk: Skeleton3D) -> Vector3:
+	return sk.global_transform * sk.get_bone_global_pose(_ids["LeftUpperArm"]).origin
+
+
+## The right hand by `by` (world, m); the blade keeps the way it points.
+func _draw_in(sk: Skeleton3D, by: Vector3) -> void:
+	var ri: int = _ids["RightHand"]
+	var g := sk.get_bone_global_pose(ri)
+	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], ri, g.origin + sk.global_basis.inverse() * by, Vector3.INF)
+	var pg := sk.get_bone_global_pose(_ids["RightLowerArm"]).basis.get_rotation_quaternion()
+	sk.set_bone_pose_rotation(ri, (pg.inverse() * g.basis.get_rotation_quaternion()).normalized())
 
 
 func _rear_target(sk: Skeleton3D) -> Vector3:
@@ -50,6 +75,18 @@ func _rear_target(sk: Skeleton3D) -> Vector3:
 	var lead := sword.origin
 	var rear := lead - (sword.basis.y).normalized() * GRIP_GAP
 	return rear + (rh.origin - lead)
+
+
+## Both hands to the grip where it is now: what the left arm lacks the right
+## arm gives. (Once more after BoyBladeGround has turned the blade in the sand.)
+func meet(sk: Skeleton3D) -> void:
+	var tgt := _rear_target(sk)
+	var from := _left_shoulder(sk)
+	var lack := from.distance_to(tgt) - _arm_length(sk) * 0.97
+	if lack > 0.0:
+		_draw_in(sk, (from - tgt).normalized() * minf(lack, pull) * weight)
+		tgt = _rear_target(sk)
+	target.global_position = tgt
 
 
 func _arm_length(sk: Skeleton3D) -> float:
@@ -69,36 +106,40 @@ func _rotate_global(sk: Skeleton3D, id: int, axis: Vector3, angle: float) -> voi
 
 func _process_modification_with_delta(_dt: float) -> void:
 	var sk := get_skeleton()
-	if sk == null or _ids.is_empty() or weight <= 0.001:
+	if sk == null or _ids.is_empty():
 		return
-	var rh := sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])
-	var sword := rh * hand_mount
 	if phase == Phase.PLACE:
 		var tgt := _rear_target(sk)
-		# out of the left arm's reach: turn into the grip as a swordsman does,
-		# first the chest (it carries the right hand too, so the target is
-		# recomputed), then the collarbone forward; anatomical limits
+		# out of the left arm's reach: the collarbone comes forward by just what
+		# is missing. With a the shoulder and b the grip from the bone's own
+		# joint, phi the angle between them, the shoulder turned by th is
+		#   d^2 = a^2 + b^2 - 2 a b cos(phi - th)
+		# from the grip: solved for d = reach
 		var reach := _arm_length(sk) * 0.97
-		for bone in ["UpperChest", "LeftShoulder"]:
-			var sh := sk.global_transform * sk.get_bone_global_pose(_ids["LeftUpperArm"]).origin
-			if sh.distance_to(tgt) <= reach:
-				break
-			var id: int = _ids[bone]
-			var pivot := sk.global_transform * sk.get_bone_global_pose(id).origin
-			var a := sh - pivot
-			var b := tgt - pivot
-			var axis := a.cross(b)
-			if axis.length() < 1e-5:
-				continue
-			var ang := minf(a.angle_to(b), LIMIT[bone]) * weight
-			_rotate_global(sk, id, axis.normalized(), ang)
-			tgt = _rear_target(sk)
-		target.global_position = tgt
+		var id: int = _ids["LeftShoulder"]
+		var pivot := sk.global_transform * sk.get_bone_global_pose(id).origin
+		var a := _left_shoulder(sk) - pivot
+		var b := tgt - pivot
+		var axis := a.cross(b)
+		var turn := 0.0
+		if (b - a).length() > reach and axis.length() > 1e-5:
+			var c := (a.length_squared() + b.length_squared() - reach * reach) / (2.0 * a.length() * b.length())
+			turn = clampf(a.angle_to(b) - (acos(c) if c < 1.0 else 0.0), 0.0, LIMIT)
+			axis = axis.normalized()
+		miss = maxf(0.0, (a.rotated(axis, turn) if turn > 0.0 else a).distance_to(b) - reach)
+		if turn * weight > 1e-4:
+			_rotate_global(sk, id, axis, turn * weight)
+		if weight <= 0.001:
+			return
+		meet(sk)
 		var elbow := sk.global_transform * sk.get_bone_global_pose(_ids["LeftLowerArm"]).origin
 		var down_out := (Vector3.DOWN + model.global_basis.x * -0.6).normalized()
 		pole.global_position = elbow + down_out * 0.4
 		return
 	# ALIGN: fingers (bone +Y) of the left hand along the right hand's fingers
+	if weight <= 0.001:
+		return
+	var rh := sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])
 	var lid: int = _ids["LeftHand"]
 	var lg := sk.global_transform * sk.get_bone_global_pose(lid)
 	reach_error = lg.origin.distance_to(target.global_position)
@@ -106,11 +147,10 @@ func _process_modification_with_delta(_dt: float) -> void:
 	var have := (lg.basis.y).normalized()
 	if want.dot(have) > 0.9999:
 		return
-	var turn := Quaternion(have, want)
-	turn = Quaternion.IDENTITY.slerp(turn, clampf(weight, 0.0, 1.0))
+	var round_ := Quaternion.IDENTITY.slerp(Quaternion(have, want), clampf(weight, 0.0, 1.0))
 	# apply in the parent's frame: new_global = turn * old_global
 	var parent := sk.get_bone_parent(lid)
 	var pg := (sk.global_transform * sk.get_bone_global_pose(parent)).basis.get_rotation_quaternion() if parent >= 0 else sk.global_basis.get_rotation_quaternion()
 	var old_g := lg.basis.get_rotation_quaternion()
-	var new_g := turn * old_g
+	var new_g := round_ * old_g
 	sk.set_bone_pose_rotation(lid, (pg.inverse() * new_g).normalized())

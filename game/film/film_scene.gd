@@ -246,6 +246,8 @@ var blink_ := -1.0                   ## (tests: lids closed this far)
 ## t: how far the film has got; night: how long the stars have been out (the film's own time, unless he does as he likes)
 func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 	time = t
+	if land:
+		land.seen_in(cam.get_viewport())
 	if (face != null and night < 0.0 and t < CUT) != close:
 		_cut()
 	if close:
@@ -325,6 +327,7 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 		var vp := cam.get_viewport()
 		boy.screen = Vector2i(vp.get_visible_rect().size * vp.scaling_3d_scale)
 		boy.eye = FilmBoy.to_film(cam.global_transform.origin)
+		boy.zoom = cam.get_camera_projection().x.x
 		boy.hero = where_
 		_dark_ones()
 		boy.at(t, dt)
@@ -451,6 +454,7 @@ func _rest(t: float, dt: float) -> void:
 	var vp := cam.get_viewport()
 	boy.screen = Vector2i(vp.get_visible_rect().size * vp.scaling_3d_scale)
 	boy.eye = FilmBoy.to_film(cam.global_transform.origin)
+	boy.zoom = cam.get_camera_projection().x.x
 	boy.hero = Vector2.ZERO
 	boy.blink = 0.0
 	boy.at(t, dt)

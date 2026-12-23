@@ -99,7 +99,8 @@ func build(mat: Callable, keep := 0.25) -> void:
 	body_m = mat.call("bodyskin")
 	hair_m = mat.call("hair")
 	_part(_hair(keep), hair_m, ["lean0", "lean1", "hair_soft", "hair_lamp"])
-	hair_m.set_shader_parameter("u_widen", pow(1.0 / keep, 0.95))
+	hair_i = parts.back()
+	hair_m.set_shader_parameter("u_widen", hair_wide)
 	hair_m.set_shader_parameter("u_lobes", _lobes())
 	_eight()
 	sword = Node3D.new()
@@ -236,7 +237,6 @@ static func _load(path: String, spare: PackedFloat32Array, first: int, curve: Pa
 	return m
 
 
-## strands as ribbons that turn to the lens: rest place in the head's own centimetres, how it runs, which lock leads it and how far along
 ## what one hair sends on, 24 rows of 25 angles round it; the last column holds the sum, for light from everywhere
 func _lobes() -> ImageTexture:
 	var a := bytes("hair_lobes").to_float32_array()
@@ -256,22 +256,79 @@ func _lobes() -> ImageTexture:
 	return ImageTexture.create_from_image(im)
 
 
+## strands as ribbons that turn to the lens: rest place in the head's own centimetres, how it runs, which lock leads it and how far along.
+## Again and again with half the strands (they come in no order, so the first ones cover all of his head), the last ones with fewer points along each too
+const HAIR := [[1, 40], [2, 40], [4, 14], [8, 14]]
+const HAIR_FINE := 0.00055                                                          ## so large (m) may a point of the picture be there, before strands are left out: they would be far thinner than it
+const HAIR_LIFT := 0.07
+var hair_i: MeshInstance3D
+var hair_ := []                                                                    ## the meshes
+var hair_wide := 1.0
+var hair_used := 0
+var zoom := 1.25                                                                   ## of the lens: twice its millimetres to the width of the film
+var hair_less := true
+
+
 func _hair(keep: float) -> ArrayMesh:
 	var b := FilmData.bytes(D + "hair.buf")                                            # made ready by pack/unpack.glsl: places, (how it runs, half its width), (lock, how far along), triangles
 	var all := 15000
 	var k := 40
 	var v := all * k * 2
 	strands = mini(all, int(60000 * keep))
-	var c := strands * k * 2
-	var a := []
-	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = b.slice(0, c * 12).to_vector3_array()
-	a[Mesh.ARRAY_CUSTOM0] = b.slice(v * 12, v * 12 + c * 16).to_float32_array()
-	a[Mesh.ARRAY_TEX_UV] = b.slice(v * 28, v * 28 + c * 8).to_vector2_array()
-	a[Mesh.ARRAY_INDEX] = b.slice(v * 36, v * 36 + strands * (k - 1) * 24).to_int32_array()
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	return m
+	hair_used = strands
+	hair_wide = pow(1.0 / keep, 0.95)
+	hair_.clear()
+	for h: Array in HAIR:
+		var n: int = strands / int(h[0])
+		var a := []
+		a.resize(Mesh.ARRAY_MAX)
+		if int(h[1]) == k:
+			var c := n * k * 2
+			a[Mesh.ARRAY_VERTEX] = b.slice(0, c * 12).to_vector3_array()
+			a[Mesh.ARRAY_CUSTOM0] = b.slice(v * 12, v * 12 + c * 16).to_float32_array()
+			a[Mesh.ARRAY_TEX_UV] = b.slice(v * 28, v * 28 + c * 8).to_vector2_array()
+			a[Mesh.ARRAY_INDEX] = b.slice(v * 36, v * 36 + n * (k - 1) * 24).to_int32_array()
+		else:
+			var m := int(h[1])
+			var at_ := PackedByteArray()
+			var how := PackedByteArray()
+			var lock := PackedByteArray()
+			for i in n:
+				for j in m:
+					var q := (i * k + j * (k - 1) / (m - 1)) * 2
+					at_.append_array(b.slice(q * 12, (q + 2) * 12))
+					how.append_array(b.slice(v * 12 + q * 16, v * 12 + (q + 2) * 16))
+					lock.append_array(b.slice(v * 28 + q * 8, v * 28 + (q + 2) * 8))
+			a[Mesh.ARRAY_VERTEX] = at_.to_vector3_array()
+			a[Mesh.ARRAY_CUSTOM0] = how.to_float32_array()
+			a[Mesh.ARRAY_TEX_UV] = lock.to_vector2_array()
+			var ix := PackedInt32Array()
+			ix.resize(n * (m - 1) * 6)
+			var w := 0
+			for i in n:
+				for j in m - 1:
+					var q := (i * m + j) * 2
+					for o in [0, 1, 2, 1, 3, 2]:
+						ix[w] = q + o
+						w += 1
+			a[Mesh.ARRAY_INDEX] = ix
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		hair_.append(mesh)
+	return hair_[0]
+
+
+## how large (m) a point of the picture is where his head is: from that, how many strands are drawn and lit. Those about to go grow thin while the others grow wide, so nothing jumps
+func hair_seen(point: float) -> void:
+	var x := clampf(log(point / HAIR_FINE) / log(2.0), 0.0, HAIR.size() - 1.0) if hair_less else 0.0
+	var l := int(x)
+	var t := smoothstep(0.4, 1.0, x - l)
+	hair_i.mesh = hair_[l]
+	hair_used = strands / int(HAIR[l][0])
+	hair_m.set_shader_parameter("u_points", HAIR[l][1])
+	hair_m.set_shader_parameter("u_widen", hair_wide * pow(int(HAIR[l][0]) * (1.0 + t), 0.95))
+	hair_m.set_shader_parameter("u_lift", 1.0 + HAIR_LIFT * (l + t))
+	hair_m.set_shader_parameter("u_going", Vector2(hair_used / 2 if t > 0.0 else 1000000, 1.0 - t))
 
 
 ## his sitting still is wanted too (before build)
@@ -601,6 +658,7 @@ func at(t: float, dt: float) -> void:
 	sword.transform = posed(hold) if own else rigid(swords, at_, w)
 	var hx := posed(Transform3D(live.rig.D[live.rig.ix.head], live.rig.X[live.rig.ix.head])) * head_rest() if own else head_xf(at_, w)
 	hair_m.set_shader_parameter("u_head%d" % parity, Projection(hx))
+	hair_seen(from_film(eye).distance_to(hx.origin) * 2.0 / (zoom * maxf(screen.x, 1.0)))
 	face.transform = hx
 	lash_m.set_shader_parameter("u_blink", blink)
 	var kn := PackedFloat32Array()
@@ -756,7 +814,7 @@ func _work(kn: PackedFloat32Array, hn: PackedFloat32Array, at_: Array, w: Packed
 	_run(cl, "trace", 4096, PackedInt32Array([0, 4096, 3, 0]), seen)
 	_run(cl, "trace", 64, PackedInt32Array([0, 64, 4, 0]), seen)
 	cl = _mark(cl, "hair")
-	_run(cl, "hair", strands * 10, PackedInt32Array([strands * 10, 0, 0, 0]))
+	_run(cl, "hair", hair_used * 10, PackedInt32Array([hair_used * 10, 0, 0, 0]))
 	rd.compute_list_bind_compute_pipeline(cl, pipe.guide)
 	rd.compute_list_bind_uniform_set(cl, sets["guide%d" % par], 0)
 	var g := PackedFloat32Array()

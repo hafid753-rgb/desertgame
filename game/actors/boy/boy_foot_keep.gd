@@ -34,6 +34,12 @@ var _hips := -1
 const TOE_OUT := deg_to_rad(8.0)
 const HEADING_ALIGN := 1.0
 var _bind: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY]
+## On the sword his soles lie on the blade's flat instead (set by BoyModel):
+## the front foot turned towards the nose, the back one nearly across.
+var on_board := false
+var board_up := Vector3.UP
+var board_nose := Vector3.FORWARD
+const BOARD_TURN := [deg_to_rad(62.0), deg_to_rad(80.0)]
 var _ready_binds := false
 
 
@@ -68,25 +74,36 @@ func _process_modification_with_delta(_dt: float) -> void:
 	var skq := sk.global_basis.get_rotation_quaternion()
 	for i in 2:
 		var fb: int = _feet[i]
-		var w := float(plant.planted[i])
+		var w := 1.0 if on_board else float(plant.planted[i]) * smoothstep(0.0, 1.0, plant.say)
 		correction[i] = 0.0
 		if fb < 0 or w <= 0.001:
 			continue
 		var g := skq * sk.get_bone_global_pose(fb).basis.get_rotation_quaternion()
 		var s := (g * _bind[i]).normalized()
+		if on_board:
+			# his chest is to the right of the way he goes
+			var fb_dir := board_nose.rotated(board_up, -BOARD_TURN[i])
+			fb_dir = (fb_dir - board_up * fb_dir.dot(board_up)).normalized()
+			var flat_q := Basis(board_up.cross(fb_dir).normalized(), board_up, fb_dir).get_rotation_quaternion()
+			var gb := (flat_q * _bind[i].inverse()).normalized()
+			var pq := skq * sk.get_bone_global_pose(sk.get_bone_parent(fb)).basis.get_rotation_quaternion()
+			correction[i] = rad_to_deg(s.angle_to(flat_q))
+			sk.set_bone_pose_rotation(fb, (pq.inverse() * gb).normalized())
+			continue
 		var f := s * Vector3(0, 0, 1)
 		f.y = 0.0
 		if f.length() < 1e-3:
 			continue
 		f = f.normalized()
-		# a planted foot points where his hips point (the legs turn with the
-		# hips, BoyOrientWarp included), toes out a little; the clip and the
-		# lock left it up to ~45 deg off (duck feet, sideways feet)
+		# a planted foot points where his hips pointed when it came down (the
+		# legs turn with the hips, BoyOrientWarp included), toes out a little;
+		# the clip and the lock left it up to ~45 deg off (duck feet, sideways
+		# feet). While he turns over it the sole stays as it was set down
 		var hq := skq * sk.get_bone_global_pose(_hips).basis.get_rotation_quaternion()
 		var hf := hq * Vector3(0, 0, 1)
 		hf.y = 0.0
 		if hf.length() > 1e-3:
-			var want_f := hf.normalized().rotated(Vector3.UP, TOE_OUT if i == 0 else -TOE_OUT)
+			var want_f := hf.normalized().rotated(Vector3.UP, (TOE_OUT if i == 0 else -TOE_OUT) - float(plant.turned_over[i]))
 			f = f.slerp(want_f, HEADING_ALIGN).normalized()
 		var level := Basis(Vector3.UP.cross(f).normalized(), Vector3.UP, f).get_rotation_quaternion()
 		var n: Vector3 = plant.ground_n[i]

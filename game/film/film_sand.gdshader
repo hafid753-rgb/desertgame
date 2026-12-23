@@ -20,68 +20,87 @@ uniform float u_air = 1.0;                            // 0: no haze in between (
 uniform bool u_close = false;                         // before the cut the sand he sits on and the dunes far behind him have lamps of their own
 uniform vec3 u_far_c[3];
 uniform vec3 u_far_moon = vec3(0.0, 0.0, 1.0);
-varying vec3 wp; varying vec2 bare; varying float edge_; varying float square_;      // (how large the squares of the ground are here)
+varying vec3 wp; varying vec2 grid_; varying float edge_; varying float square_;      // (where in the sheet it lies, in squares; how large the squares of the ground are here)
 
 instance uniform vec4 u_tile = vec4(0.0);              // first square across, first down, which sheet: 0, 1 fine sheets round him, 2 to 5 wide ones where he is far from the middle of the rings, 6 rings out to the horizon
 uniform sampler2D u_sheet0 : filter_nearest, repeat_disable;       // height with ripples, bare
 uniform sampler2D u_sheet1 : filter_nearest, repeat_disable;
-uniform sampler2D u_sheet0_n : filter_nearest, repeat_disable;     // facing with ripples (x, y), bare (x, y)
-uniform sampler2D u_sheet1_n : filter_nearest, repeat_disable;
+uniform sampler2D u_sheet0_n : filter_linear, repeat_disable;     // facing with ripples (x, y), bare (x, y)
+uniform sampler2D u_sheet1_n : filter_linear, repeat_disable;
 uniform sampler2D u_rings : filter_nearest, repeat_disable;
-uniform sampler2D u_rings_n : filter_nearest, repeat_disable;
+uniform sampler2D u_rings_n : filter_linear, repeat_enable;
 uniform vec4 u_win0; uniform vec4 u_win1;              // corner x, y, size of a square, squares along a side
 uniform vec3 u_mid;                                    // middle of the sheets, how far they reach
-uniform sampler2DArray u_wide_h : filter_nearest, repeat_disable;     // the wide sheets: height with the crests kept, bare
-uniform sampler2DArray u_wide_n : filter_nearest, repeat_disable;
+uniform sampler2D u_rings_c : filter_nearest, repeat_disable;         // the rings with every second corner (height, place), with every fourth (height, place)
+uniform sampler2DArray u_wide_h : filter_nearest, repeat_disable;     // the wide sheets: see make.glsl, 7
+uniform sampler2DArray u_wide_n : filter_linear, repeat_disable;
 uniform vec4 u_wide_win[4];
 uniform vec4 u_wide_mid[4];                            // middle, how far it reaches (0: they are not there), where it lies in the two above
-uniform bool u_plain = false;                          // (small pictures: the wide sheets and the rings are drawn with every second corner)
+uniform float u_waves = 4.0;                           // squares of more than 2.3 cm lose the ripples: in the two fine sheets they come from so many times farther off
+uniform float u_few = 120.0;                           // half the points along the picture, for every point that a double square may be large in it (film_land.gd, seen_in)
 
 float radius(int j) { return j == 0 ? 0.0 : j < 400 ? 0.05 + 0.15 * float(j) : j < 973 ? 60.0 * pow(1.0034, float(j - 400)) : 420.0 * pow(1.0068, float(j - 973)); }
-
-// how high the rings lie at a place, between their corners
-float ring_height(vec2 q) {
-	float r = length(q); float j = clamp(r < 60.0 ? (r - 0.05) / 0.15 : r < 420.0 ? 400.0 + log(r / 60.0) / log(1.0034) : 973.0 + log(r / 420.0) / log(1.0068), 0.0, 1343.0); float i = fract(atan(q.y, q.x) / 6.28318530718) * 3904.0;
-	ivec2 a = ivec2(int(i) % 3904, int(j)); ivec2 b = ivec2((a.x + 1) % 3904, a.y + 1); vec2 f = fract(vec2(i, j));
-	return mix(mix(texelFetch(u_rings, a, 0).x, texelFetch(u_rings, ivec2(b.x, a.y), 0).x, f.x), mix(texelFetch(u_rings, ivec2(a.x, b.y), 0).x, texelFetch(u_rings, b, 0).x, f.x), f.y);
-}
-
 float inside(vec3 m, vec2 p) { return m.z - max(abs(p.x - m.x), abs(p.y - m.y)); }      // how far inside a sheet
 
-// how high a wide sheet lies at a place, on the triangles it is made of
-float wide_height(int l, vec2 q) {
-	vec4 w = u_wide_win[l]; vec2 f = (q - w.xy) / w.z; ivec3 a = ivec3(clamp(ivec2(floor(f)), ivec2(0), ivec2(1023)), int(u_wide_mid[l].w + 0.5)); f = clamp(f - vec2(a.xy), 0.0, 1.0); ivec2 o = ivec2(0, 1);
-	vec4 h = vec4(texelFetch(u_wide_h, a, 0).x, texelFetch(u_wide_h, a + o.yxx, 0).x, texelFetch(u_wide_h, a + o.xyx, 0).x, texelFetch(u_wide_h, a + o.yyx, 0).x);
-	return f.x > f.y ? h.x + f.x * (h.y - h.x) + f.y * (h.w - h.y) : h.x + f.y * (h.z - h.x) + f.x * (h.w - h.z);
+// Far from the lens the ground needs fewer corners: every second, then every fourth. The engine leaves them out piece by piece (film_land.gd, _tile), by the distance of
+// the piece's nearest point. Before that comes, each such corner has slid on to the triangles of the coarser net, by its own distance: so pieces of different fineness
+// always meet, and nothing jumps. lens: where it stands (x, y), and from how many times its own size on a square is drawn as one with its neighbours (half that distance)
+float fewer(vec2 p, float square, vec3 lens, vec2 later) { vec2 x = length(p - lens.xy) / (square * lens.z * later); return ss(1.6, 1.96, x.x) + ss(3.2, 3.92, x.y); }      // 0: every corner, 1: every second, 2: every fourth
+
+struct Corner { vec3 p; vec2 g; };                    // where a corner stands, and where in its sheet that is (in squares; on the rings: ring, column): one beside a crest has gone to stand on it (make.glsl)
+vec2 gone(int n) { return vec2(ivec2(n % 64, n / 64) - 31) / 62.0; }
+
+// k: only every so manyth corner is used
+Corner corner(int which, ivec2 c, int k) {
+	Corner o; o.g = vec2(c);
+	if (which < 2) {
+		c = min(c, ivec2(1024)); vec4 w = which == 0 ? u_win0 : u_win1; vec2 h = which == 0 ? texelFetch(u_sheet0, c, 0).xy : texelFetch(u_sheet1, c, 0).xy; o.p = vec3(w.xy + vec2(c) * w.z, h.x);
+		if (which == 1) { o.p.z = mix(h.x, h.y, ss(1.0, 0.2, inside(u_mid, o.p.xy))); }                      // (towards the edge its ripples end)
+	} else if (which < 6) {                                                            // the wide sheets: under the finer one inside it each goes down a little, then well out of the way
+		int l = which - 2; vec4 w = u_wide_win[l]; vec4 h = texelFetch(u_wide_h, ivec3(k < 4 ? c.x : c.x < 1024 ? c.x + 1 : 1023, c.y, int(u_wide_mid[l].w + 0.5)), 0); int n = int(h.w + 0.5);
+		o.g += gone(k == 1 ? n % 4096 : n / 4096) * float(k); o.p = vec3(w.xy + o.g * w.z, k == 1 ? h.x : h.z);
+		if (l == 0) { float i = inside(u_mid, o.p.xy); o.p.z -= 0.02 * ss(0.0, 0.3, i) + 0.5 * ss(0.5, 1.2, i); }
+		else { float i = inside(u_wide_mid[l - 1].xyz, o.p.xy) / w.z; o.p.z -= w.z * (0.16 * ss(4.0, 6.7, i) + 4.1 * ss(8.0, 15.0, i)); }
+	} else {
+		ivec2 at = ivec2(c.y % 3904, c.x); float h;
+		if (k == 1) { h = texelFetch(u_rings, at, 0).x; } else { vec4 t = texelFetch(u_rings_c, at / 2, 0); h = k == 2 ? t.x : t.z; o.g += gone(int((k == 2 ? t.y : t.w) + 0.5)).yx * float(k); }
+		int j = min(int(o.g.x), 1343); float r = mix(radius(j), radius(j + 1), o.g.x - float(j)); float a = 6.28318530718 * o.g.y / 3904.0; o.p = vec3(r * cos(a), r * sin(a), h);
+		if (u_wide_mid[3].z > 0.0) { float i = inside(u_wide_mid[3].xyz, o.p.xy); o.p.z -= 0.3 * ss(20.0, 24.0, i) + 10.0 * ss(30.0, 40.0, i); }
+		else { float i = inside(u_mid, o.p.xy); o.p.z -= 0.06 * ss(0.0, 0.5, i) + 1.5 * ss(1.2, 2.6, i); }
+	}
+	return o;
+}
+
+// where a corner of the full net lies on a coarser one (whose triangles share the edge from the first to the last corner of a square)
+Corner on_net(int which, ivec2 c, int k) {
+	ivec2 a = c - (c & ivec2(k - 1)); if (a == c) { return corner(which, c, k); }
+	vec2 f = vec2(c - a) / float(k); bool x = f.x > f.y; if (!x) { f = f.yx; }
+	Corner o = corner(which, a, k); Corner m = corner(which, a + (x ? ivec2(k, 0) : ivec2(0, k)), k); Corner e = corner(which, a + ivec2(k), k); o.p += f.x * (m.p - o.p) + f.y * (e.p - m.p); o.g += f.x * (m.g - o.g) + f.y * (e.g - m.g); return o;
 }
 
 void vertex() {
-	ivec2 c = ivec2(u_tile.xy + 0.5) + ivec2(VERTEX.xz + 0.5); int which = int(u_tile.z + 0.5); vec3 p; vec4 n;
-	if (which < 2) {
-		vec4 w = which == 0 ? u_win0 : u_win1; vec2 h = which == 0 ? texelFetch(u_sheet0, c, 0).xy : texelFetch(u_sheet1, c, 0).xy; n = which == 0 ? texelFetch(u_sheet0_n, c, 0) : texelFetch(u_sheet1_n, c, 0);
-		p.xy = w.xy + vec2(c) * w.z; float m = max(abs(p.x - u_mid.x), abs(p.y - u_mid.y)); edge_ = 0.0; square_ = w.z;
-		if (which == 0) {                                                             // towards its edge the fine sheet lies down on the corners of the wide one
-			float t = ss(0.86, 0.97, m / (w.w * w.z * 0.5)); ivec2 o = c & ivec2(1);
-			if (t > 0.0 && o.x + o.y > 0) { h = mix(h, 0.5 * (texelFetch(u_sheet0, c - o, 0).xy + texelFetch(u_sheet0, c + o, 0).xy), t); n = mix(n, 0.5 * (texelFetch(u_sheet0_n, c - o, 0) + texelFetch(u_sheet0_n, c + o, 0)), t); }
-		} else { edge_ = ss(u_mid.z - 1.0, u_mid.z - 0.2, m); }
-		p.z = mix(h.x, h.y, edge_); n.xy = mix(n.xy, n.zw, edge_);
-		// (far from the middle of the rings their squares are large and lie on the highest ground of each: there the fine sheet comes up to them before it ends)
-		float t = ss(u_mid.z - 5.0, u_mid.z - 1.2, m); if (t > 0.0) { p.z = mix(p.z, u_wide_mid[0].z > 0.0 ? wide_height(0, p.xy) : ring_height(p.xy), t); }
-	} else if (which < 6) {                                                            // the wide sheets: each lies a little below the finer one inside it, and comes to the height of the next before it ends
-		int l = which - 2; vec4 w = u_wide_win[l]; vec4 m = u_wide_mid[l]; ivec3 a = ivec3(c, int(m.w + 0.5)); p.xy = w.xy + vec2(c) * w.z; vec3 h = texelFetch(u_wide_h, a, 0).xyz; p.z = u_plain ? h.z : h.x; n = texelFetch(u_wide_n, a, 0).zwzw; edge_ = 1.0; square_ = w.z;
-		float t = 1.0 - ss(16.0, 87.0, inside(m.xyz, p.xy) / w.z); if (t > 0.0) { p.z = mix(p.z, l < 3 ? wide_height(l + 1, p.xy) : ring_height(p.xy), t); }
-		if (l == 0) { float i = inside(u_mid, p.xy); p.z -= 0.02 * ss(0.0, 0.3, i) + 0.5 * ss(0.5, 1.2, i); }
-		else { float i = inside(u_wide_mid[l - 1].xyz, p.xy) / w.z; p.z -= w.z * (0.16 * ss(0.0, 2.7, i) + 4.1 * ss(4.0, 10.9, i)); }
-	} else {
-		float a = 6.28318530718 * float(c.y) / 3904.0; ivec2 q = ivec2(c.y % 3904, c.x); p.xy = radius(c.x) * vec2(cos(a), sin(a)); p.z = texelFetch(u_rings, q, 0).x; n = texelFetch(u_rings_n, q, 0).xyxy;
-		float r = radius(c.x); square_ = r * (r < 420.0 ? 0.0034 : 0.0057); edge_ = 1.0;
-		if (u_wide_mid[3].z > 0.0) { float i = inside(u_wide_mid[3].xyz, p.xy); p.z -= 0.3 * ss(0.0, 4.0, i) + 10.0 * ss(10.0, 20.0, i); }
-		else { float i = inside(u_mid, p.xy); p.z -= 0.06 * ss(0.0, 0.5, i) + 1.5 * ss(1.2, 2.6, i); }      // (and under it they are well out of the way: they would come through on every slope)
-	}
-	bare = n.zw; wp = from_film(p); vec3 f = from_film(vec3(n.xy, sqrt(max(1.0 - dot(n.xy, n.xy), 0.0)))); VERTEX = (VIEW_MATRIX * vec4(wp, 1.0)).xyz; NORMAL = normalize((VIEW_MATRIX * vec4(f, 0.0)).xyz);
+	ivec2 c = ivec2(u_tile.xy + 0.5) + ivec2(VERTEX.xz + 0.5); int which = int(u_tile.z + 0.5); vec3 lens = vec3(CAMERA_POSITION_WORLD.x, -CAMERA_POSITION_WORLD.z, u_few * PROJECTION_MATRIX[0][0]); vec2 p; float square;
+	if (which < 6) { vec4 w = u_win0; if (which == 1) { w = u_win1; } else if (which > 1) { w = u_wide_win[which - 2]; } p = w.xy + vec2(c) * w.z; square = w.z; square_ = w.z; }
+	else { float r = radius(c.x); float a = 6.28318530718 * float(c.y) / 3904.0; p = r * vec2(cos(a), sin(a)); square = max(r, 60.0) * 0.0016094; square_ = r * (r < 420.0 ? 0.0034 : 0.0057); }      // (how wide they are; further in they are as good as this, for their length)
+	float few = fewer(p, square, lens, which == 0 ? vec2(1.0, u_waves) : which == 1 ? vec2(u_waves) : vec2(1.0));
+	if (which == 0) { float t = ss(0.86, 0.97, 1.0 - inside(vec3(u_mid.xy, 0.5 * u_mid.z), p) / (0.5 * u_mid.z)); if (t > 0.0) { few = max(few, t * (1.0 + fewer(p, u_win1.z, lens, vec2(u_waves)))); } }      // towards its edge the fine sheet lies down on the corners of the wider one
+	int i = int(few); Corner o = on_net(which, c, 1 << i); float t = few - float(i); if (t > 0.0) { Corner q = on_net(which, c, 2 << i); o.p = mix(o.p, q.p, t); o.g = mix(o.g, q.g, t); }
+	edge_ = which == 0 ? 0.0 : which == 1 ? ss(1.0, 0.2, inside(u_mid, p)) : 1.0; square_ *= max(few, 1.0); grid_ = o.g; wp = from_film(o.p); VERTEX = (VIEW_MATRIX * vec4(wp, 1.0)).xyz;
 }
 
-vec3 around(vec3 p, vec3 n) {
+// how the ground faces at a point of the picture: looked up as finely as it was drawn up, however few corners the piece has. With ripples (x, y) | bare (x, y)
+vec4 facing(vec2 p) {
+	int which = int(u_tile.z + 0.5); vec4 n;
+	if (which == 0) {
+		n = textureLod(u_sheet0_n, (grid_ + 0.5) / 1025.0, 0.0); float t = ss(0.86, 0.97, max(abs(p.x - u_mid.x), abs(p.y - u_mid.y)) / (u_win0.w * u_win0.z * 0.5));
+		if (t > 0.0) { n = mix(n, textureLod(u_sheet1_n, ((p - u_win1.xy) / u_win1.z + 0.5) / 1025.0, 0.0), t); }
+	} else if (which == 1) { n = textureLod(u_sheet1_n, (grid_ + 0.5) / 1025.0, 0.0); n.xy = mix(n.xy, n.zw, edge_); }
+	else if (which < 6) { n = textureLod(u_wide_n, vec3((grid_ + 0.5) / 1025.0, floor(u_wide_mid[which - 2].w + 0.5)), 0.0).zwzw; }
+	else { n = textureLod(u_rings_n, vec2((grid_.y + 0.5) / 3904.0, (grid_.x + 0.5) / 1345.0), 0.0).xyxy; }
+	return n;
+}
+
+vec3 around(vec3 p, vec3 n, vec2 bare) {
 	vec2 q = vec2((p.x + 9.8) / 19.6, (p.y + 4.9) / 14.7); float r = length(p.xy); vec2 f = vec2(atan(p.y, p.x) / (2.0 * PI) + 0.5 / 640.0, clamp(log(max(r, 4.0) / 4.0) / log(1300.0), 0.5 / 288.0, 1.0 - 0.5 / 288.0));
 	float e = ss(0.0, 0.06, min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y)));
 	vec4 a = mix(textureLod(u_far[0], f, 0.0), textureLod(u_near[0], q, 0.0), e); vec4 b = mix(textureLod(u_far[1], f, 0.0), textureLod(u_near[1], q, 0.0), e);
@@ -132,14 +151,14 @@ void fragment() {
 	float g = px * 1150.0; float gr = mix(rnd(p * 1150.0), 0.5, clamp(1.0 - 1.0 / max(g, 1.0), 0.0, 1.0));
 	c = mix(c, mix(vec3(0.17, 0.088, 0.042), vec3(0.66, 0.48, 0.31), gr), 0.30);
 	float k = fall(length(p - hero)); c *= k;
-	vec3 n = normalize(NORMAL); vec3 nf = to_film((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	vec4 fc = facing(p.xy); vec3 nf = normalize(vec3(fc.xy, sqrt(max(1.0 - dot(fc.xy, fc.xy), 0.0)))); vec3 n = (VIEW_MATRIX * vec4(from_film(nf), 0.0)).xyz;
 	vec3 vf = to_film((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	if (edge_ >= 1.0 && d > 30.0) {                                                // the squares round a far crest off and cut it a little low here and there, and a sliver of what lies behind shows: it takes the light of the near face, as the sharp crest itself would
 		vec2 to = normalize(vf.xy + vec2(1e-6)) * max(square_ * 1.32, px); float own = max(0.02, 2.5 * dot(nf, vf)); vec3 best = nf; float more = 0.0;
 		for (int i = 1; i < 4; i++) { vec3 m = far_facing(p.xy + to * float(i)); float q = dot(m, vf) - own; if (q > more) { more = q; best = m; } }
 		if (more > 0.0) { nf = normalize(mix(nf, best, ss(0.0, 0.08, more))); n = (VIEW_MATRIX * vec4(from_film(nf), 0.0)).xyz; }
 	}
-	float nv = max(dot(n, VIEW), 0.0); vec3 amb = around(p, nf); vec2 hq = (p.xy - u_patch.xy) / u_patch.z; float he = max(abs(hq.x), abs(hq.y));
+	float nv = max(dot(n, VIEW), 0.0); vec3 amb = around(p, nf, fc.zw); vec2 hq = (p.xy - u_patch.xy) / u_patch.z; float he = max(abs(hq.x), abs(hq.y));
 	if (he < 1.0) { amb *= mix(clamp(textureLod(u_his_shade, p.xy / (2.0 * u_patch.z), 0.0).rgb, vec3(0.0), vec3(1.2)), vec3(1.0), ss(0.75, 1.0, he)); }
 	for (int i = 0; i < u_inks; i++) { vec3 m = u_ink[i].xyz - p; float q = max(dot(m, m), u_ink[i].w * u_ink[i].w); amb *= 1.0 - 0.85 * clamp((dot(m, nf) + 0.3 * u_ink[i].w) / sqrt(q), 0.0, 1.0) * u_ink[i].w * u_ink[i].w / q; }
 	float far_ = (1.0 - exp(-max(-VERTEX.z * length(VIEW / VIEW.z) - 25.0, 0.0) / 720.0)) * u_air;

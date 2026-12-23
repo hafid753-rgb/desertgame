@@ -29,7 +29,7 @@ var where := {}                                       ## set of the land's own t
 var on := 0                                           ## which of the two pairs of sheets is seen
 var mat: ShaderMaterial
 var him := Vector2.ZERO
-var prints: Array[Array] = []                         ## his footsteps: x, y, cos, sin, depth, foot; a trough: from x, y, to x, y, depth, 0, width, how high the sand lies beside it, 1 if it goes on from the last one
+var prints: Array[Array] = []                         ## his footsteps: x, y, cos, sin, depth, foot; a trough: from x, y, to x, y, depth, 0, width, how high the sand lies beside it, 1 if it goes on from the last one; a piece of the sword's trail: see trail()
 var late: Array = []                                  ## feet that sank in while the next sheets were already being made
 var stamped := false
 var rd: RenderingDevice
@@ -41,8 +41,15 @@ var sets := {}
 var todo: Array[Callable] = []
 var busy := false
 var next_mid := HOME
-var near_: Array[Array] = [[], [], [], [], [], []]
+const ACROSS := CELLS / TILE                       ## so many tiles are a sheet across
+const LOWEST := -22.0                               ## no ground lies lower, none higher
+const HIGHEST := 26.0
+var near_: Array[Array] = [[], [], [], [], [], []]    ## the tiles of the sheets
+var sheets_: Array[Node3D] = []                    ## what they hang on: a sheet is moved as a whole
+var under_: Array[Rect2i] = [Rect2i(), Rect2i(), Rect2i(), Rect2i(), Rect2i(), Rect2i()]      ## tiles that lie wholly under a finer sheet
 var far_: Array[MeshInstance3D] = []
+var far_box: Array[Vector4] = []                    ## where each of the rings' tiles lies (least x, y, greatest x, y)
+var far_in := PackedInt32Array()                    ## those near enough to the middle to come under the fine sheets
 var tab: PackedByteArray
 var radii: PackedFloat32Array
 
@@ -51,7 +58,7 @@ func build(material: ShaderMaterial, sky: PackedVector3Array, near_map: Texture2
 	mat = material
 	tab = FilmData.bytes(DIR + "land.buf")
 	radii = tab.slice(tab.size() - RINGS * 4).to_float32_array()
-	for n in ["far_h", "far_n", "h00", "h01", "h10", "h11", "n00", "n01", "n10", "n11", "ground0", "ground1", "sky0", "sky1", "high0", "high1"]:
+	for n in ["far_h", "far_n", "far_c", "h00", "h01", "h10", "h11", "n00", "n01", "n10", "n11", "ground0", "ground1", "sky0", "sky1", "high0", "high1"]:
 		pic[n] = Texture2DRD.new()
 	pic.wide_h = Texture2DArrayRD.new()
 	pic.wide_n = Texture2DArrayRD.new()
@@ -63,6 +70,7 @@ func build(material: ShaderMaterial, sky: PackedVector3Array, near_map: Texture2
 	RenderingServer.call_on_render_thread(_prepare.bind(s, near_map, far_map))
 	mat.set_shader_parameter("u_rings", pic.far_h)
 	mat.set_shader_parameter("u_rings_n", pic.far_n)
+	mat.set_shader_parameter("u_rings_c", pic.far_c)
 	mat.set_shader_parameter("u_wide_h", pic.wide_h)
 	mat.set_shader_parameter("u_wide_n", pic.wide_n)
 	_tell_wide()
@@ -71,74 +79,87 @@ func build(material: ShaderMaterial, sky: PackedVector3Array, near_map: Texture2
 
 # ---------------------------------------------------------------- what is drawn
 func _tiles() -> void:
-	var m := _tile(1)
-	fine_ = m
-	var one := func(tile: Vector4) -> MeshInstance3D:
+	var m := _tile()
+	var finest := _tile(waves)
+	var one := func(tile: Vector4, square: float, of: Node3D) -> MeshInstance3D:
 		var i := MeshInstance3D.new()
-		i.mesh = m
+		i.mesh = finest if tile.z == 0.0 else m
 		i.material_override = mat
-		i.lod_bias = 1000.0
+		i.lod_bias = square
 		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		i.set_instance_shader_parameter("u_tile", tile)
-		add_child(i)
+		of.add_child(i)
 		return i
+	# The boxes are only for the engine to know what is in the picture, and how far off (over the ground: so they are high enough for the lens to be level with them)
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	for l in 2 + WIDE:
-		for y in CELLS / TILE:
-			for x in CELLS / TILE:
-				if l == 1 and x >= 4 and x < 12 and y >= 4 and y < 12:
-					continue
-				near_[l].append([one.call(Vector4(x * TILE, y * TILE, l, 0)), x, y])
+		var s := Node3D.new()
+		add_child(s)
+		s.visible = l < 2
+		sheets_.append(s)
+		var side := _cell(l) * TILE
+		for y in ACROSS:
+			for x in ACROSS:
+				var i: MeshInstance3D = null
+				if l != 1 or x < 4 or x >= 12 or y < 4 or y >= 12:                       # (there lies the finest)
+					i = one.call(Vector4(x * TILE, y * TILE, l, 0), _cell(l) * (waves if l == 1 else 1.0), s)
+					i.custom_aabb = AABB(Vector3(x * side, -13.0, -(y + 1) * side), Vector3(side, 26.0, side)) if l < 2 else AABB(Vector3(x * side, LOWEST, -(y + 1) * side), Vector3(side, HIGHEST - LOWEST, side))
+				near_[l].append(i)
 	for a in COLS / TILE:
 		for r in (RINGS - 1) / TILE:
-			var i: MeshInstance3D = one.call(Vector4(r * TILE, a * TILE, 2 + WIDE, 0))
+			var i: MeshInstance3D = one.call(Vector4(r * TILE, a * TILE, 2 + WIDE, 0), maxf(radii[(r + 1) * TILE], 60.0) * TAU / COLS, self)
 			var box := AABB()
 			for q in 5:
 				var w := TAU * (a * TILE + q * TILE / 4.0) / COLS
 				for k: float in [radii[r * TILE], radii[(r + 1) * TILE] * 1.0004]:
 					var p := Vector3(k * cos(w), 0.0, -k * sin(w))
 					box = AABB(p, Vector3.ZERO) if q == 0 and k == radii[r * TILE] else box.expand(p)
-			box.position.y = -45.0
-			box.size.y = 90.0
+			box.position.y = LOWEST
+			box.size.y = HIGHEST - LOWEST
 			i.custom_aabb = box
-			i.set_meta("box", box)
 			far_.append(i)
+			far_box.append(Vector4(box.position.x, -box.end.z, box.end.x, -box.position.z))
+			if radii[r * TILE] < (WIDE_FROM + reach) * 1.5:
+				far_in.append(far_.size() - 1)
 
 
-## a piece of ground, TILE squares across; every: only one corner in so many
-func _tile(every: int) -> ArrayMesh:
-	var n := TILE / every
+## a piece of ground, TILE squares across. From some way off the engine draws it with every second corner only, then with every fourth: `lod_bias` is how large its squares are,
+## and u_few in the shader says the same in the same numbers. later: the last step comes from so many times farther off
+func _tile(later := 1.0) -> ArrayMesh:
 	var v := PackedVector3Array()
-	var ix := PackedInt32Array()
-	for j in n + 1:
-		for i in n + 1:
-			v.append(Vector3(i * every, 0, j * every))
-	for j in n:
-		for i in n:
-			var a := j * (n + 1) + i
-			ix.append_array([a, a + n + 2, a + 1, a, a + n + 1, a + n + 2])
+	for j in TILE + 1:
+		for i in TILE + 1:
+			v.append(Vector3(i, 0, j))
+	var few := func(k: int) -> PackedInt32Array:
+		var ix := PackedInt32Array()
+		for j in range(0, TILE, k):
+			for i in range(0, TILE, k):
+				var a := j * (TILE + 1) + i
+				var b := a + k * (TILE + 1)
+				ix.append_array([a, b + k, a + k, a, b, b + k])
+		return ix
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = v
-	arr[Mesh.ARRAY_INDEX] = ix
+	arr[Mesh.ARRAY_INDEX] = few.call(1)
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {2.0 / points: few.call(2), 4.0 * later / points: few.call(4)})
 	return m
 
 
-var fine_: ArrayMesh
-var plain_: ArrayMesh
+static var waves := 4.0                               ## the ripples are lost with squares of more than two CELLs: those come from so many times farther off
+static var points := 8.0                              ## so many points of the picture may two squares be wide together, before they are drawn as one
+var seen_ := 0.0
 
 
-## in a small picture the far dunes need only a quarter of their triangles
-func plain(yes: bool) -> void:
-	if yes and plain_ == null:
-		plain_ = _tile(2)
-	for i in far_:
-		i.mesh = plain_ if yes else fine_
-	for l in range(2, 2 + WIDE):
-		for t in near_[l]:
-			(t[0] as MeshInstance3D).mesh = plain_ if yes else fine_
-	mat.set_shader_parameter("u_plain", yes)
+## the picture that is being made of it: how many points it has, that is what the fineness goes by
+func seen_in(vp: Viewport) -> void:
+	var w := vp.get_visible_rect().size.x * vp.scaling_3d_scale
+	if w != seen_:
+		seen_ = w
+		vp.mesh_lod_threshold = 1.0 / vp.scaling_3d_scale
+		mat.set_shader_parameter("u_few", w / (2.0 * points))
+		mat.set_shader_parameter("u_waves", waves)
 
 
 func _show(k: int, m: Vector2) -> void:
@@ -150,23 +171,36 @@ func _show(k: int, m: Vector2) -> void:
 		mat.set_shader_parameter("u_sheet%d" % l, pic["h%d%d" % [k, l]])
 		mat.set_shader_parameter("u_sheet%d_n" % l, pic["n%d%d" % [k, l]])
 		mat.set_shader_parameter("u_win%d" % l, Vector4(o.x, o.y, c, CELLS))
-		for t in near_[l]:
-			var a := o + Vector2(t[1], t[2]) * (TILE * c)
-			(t[0] as MeshInstance3D).custom_aabb = AABB(Vector3(a.x, -60.0, -a.y - TILE * c), Vector3(TILE * c, 120.0, TILE * c))
+		sheets_[l].position = Vector3(o.x, height(m), -o.y)
 	mat.set_shader_parameter("u_mid", Vector3(m.x, m.y, reach))
-	_uncover()
+	if wide:
+		_cover(2, m, reach - 1.4)
+	else:
+		_cover_rings(far_in, m, reach - 1.2)
 
 
-## what lies wholly under a finer sheet is not drawn
-func _uncover() -> void:
-	var under := func(b: AABB, m: Vector2, far: float) -> bool:
-		return maxf(maxf(absf(b.position.x - m.x), absf(b.end.x - m.x)), maxf(absf(-b.position.z - m.y), absf(-b.end.z - m.y))) <= far
-	for l in range(2, 2 + WIDE):
-		for t in near_[l]:
-			var i: MeshInstance3D = t[0]
-			i.visible = wide and not under.call(i.custom_aabb, mid if l == 2 else wide_mid[l - 3], reach - 1.4 if l == 2 else _cell(l - 1) * CELLS / 2.0 - 13.0 * _cell(l))
-	for i in far_:
-		i.visible = not under.call(i.get_meta("box"), wide_mid[WIDE - 1] if wide else mid, _cell(1 + WIDE) * CELLS / 2.0 - 24.0 if wide else reach - 1.2)
+## what lies wholly under a finer sheet (middle m, so far across to each side) is not drawn
+func _cover(l: int, m: Vector2, half: float) -> void:
+	var side := _cell(l) * TILE
+	var o: Vector2 = (m - (wide_mid[l - 2] as Vector2)) / side + Vector2.ONE * (ACROSS / 2.0)
+	var a := Vector2i((o - Vector2.ONE * (half / side)).ceil()).clampi(0, ACROSS)
+	var b := Vector2i((o + Vector2.ONE * (half / side)).floor()).clampi(0, ACROSS)
+	var r := Rect2i(a, (b - a).maxi(0))
+	if r == under_[l]:
+		return
+	for q: Array in [[under_[l], true], [r, false]]:
+		for y in range((q[0] as Rect2i).position.y, (q[0] as Rect2i).end.y):
+			for x in range((q[0] as Rect2i).position.x, (q[0] as Rect2i).end.x):
+				(near_[l][y * ACROSS + x] as MeshInstance3D).visible = q[1]
+	under_[l] = r
+
+
+func _cover_rings(which: PackedInt32Array, m: Vector2, half: float) -> void:
+	for i in which:
+		var b := far_box[i]
+		var seen := b.x < m.x - half or b.y < m.y - half or b.z > m.x + half or b.w > m.y + half
+		if far_[i].visible != seen:
+			far_[i].visible = seen
 
 
 # ---------------------------------------------------------------- the wide sheets
@@ -222,21 +256,27 @@ func _follow_wide(all: bool, dt: float) -> void:
 			wide_on[wide_l - 2] = 1 - wide_on[wide_l - 2]
 			wide_mid[wide_l - 2] = wide_next
 			wide_made[wide_l - 2] = true
+			var l := wide_l
 			wide_l = -1
 			if not wide_made.has(false):
+				var first := not wide
 				wide = true
-				_show_wide()
+				_show_wide(-1 if first else l)
 
 
-func _show_wide() -> void:
+## l: only this one has moved
+func _show_wide(l := -1) -> void:
 	_tell_wide()
-	for l in range(2, 2 + WIDE):
-		var c := _cell(l)
-		var o: Vector2 = wide_mid[l - 2] - Vector2.ONE * (CELLS / 2.0 * c)
-		for t in near_[l]:
-			var q := o + Vector2(t[1], t[2]) * (TILE * c)
-			(t[0] as MeshInstance3D).custom_aabb = AABB(Vector3(q.x, -60.0, -q.y - TILE * c), Vector3(TILE * c, 120.0, TILE * c))
-	_uncover()
+	for k in range(2, 2 + WIDE):
+		if l < 0 or k == l:
+			sheets_[k].visible = wide
+			sheets_[k].position = Vector3(wide_mid[k - 2].x - ACROSS / 2.0 * TILE * _cell(k), 0.0, -wide_mid[k - 2].y + ACROSS / 2.0 * TILE * _cell(k))
+	if wide:
+		_cover(2, mid, reach - 1.4)
+		for k in range(3, 2 + WIDE):
+			_cover(k, wide_mid[k - 3], _cell(k - 1) * CELLS / 2.0 - 13.0 * _cell(k))
+	if l < 0 or l == 1 + WIDE:
+		_cover_rings(PackedInt32Array(range(far_.size())), wide_mid[WIDE - 1] if wide else mid, _cell(1 + WIDE) * CELLS / 2.0 - 24.0 if wide else reach - 1.2)
 
 
 ## the shaders hear where the wide sheets lie
@@ -307,6 +347,7 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 		pipe[n] = rd.compute_pipeline_create(sh[n])
 	_image("far_h", Vector2i(COLS, RINGS), RenderingDevice.DATA_FORMAT_R32_SFLOAT)
 	_image("far_n", Vector2i(COLS, RINGS), RenderingDevice.DATA_FORMAT_R16G16_SFLOAT)
+	_image("far_c", Vector2i(COLS / 2, (RINGS + 1) / 2), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
 	_image("wide_h", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT, 2 * WIDE)
 	_image("wide_n", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, 2 * WIDE)
 	for i in 2 * WIDE:                                                        # (each of them on its own, to be drawn into)
@@ -332,7 +373,7 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 	for k in 2:
 		buf["where%d" % k] = rd.storage_buffer_create(48 + RINGS * 4)
 		for l in 2 + WIDE:
-			sets["make%d%d" % [k, l]] = rd.uniform_set_create([uni(I, 0, [img.far_h]), uni(I, 1, [img.far_n]), uni(I, 2, [img["h%d%d" % [k, l]]]), uni(I, 3, [img["n%d%d" % [k, l]]])], sh.make, 1)
+			sets["make%d%d" % [k, l]] = rd.uniform_set_create([uni(I, 0, [img.far_h]), uni(I, 1, [img.far_n]), uni(I, 2, [img["h%d%d" % [k, l]]]), uni(I, 3, [img["n%d%d" % [k, l]]]), uni(I, 4, [img.far_c])], sh.make, 1)
 		sets["land%d" % k] = bind(sh.around, 1, k)
 		sets["around%d" % k] = rd.uniform_set_create([uni(I, 0, [img["ground%d" % k]]), uni(I, 1, [img["sky%d" % k]]), uni(B, 2, [buf["horizon%d" % k]]), uni(T, 3, [_samp(true, false), RenderingServer.texture_get_rd_texture(near_map.get_rid())]), uni(T, 4, [_samp(true, true), RenderingServer.texture_get_rd_texture(far_map.get_rid())]), uni(B, 5, [buf.sky]), uni(I, 6, [img["high%d" % k]])], sh.around, 0)
 
@@ -347,12 +388,12 @@ func bind(shader: RID, at_: int, k: int) -> RID:
 		uni(T, 4, [near_s, img.wide_h]), uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 5, [buf.wide])], shader, at_)
 
 
-func _make(k: int, l: int, at_: Rect2i, what: int, m: Vector2, a := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])) -> void:
+func _make(k: int, l: int, at_: Rect2i, what: int, m: Vector2, a := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0]), more := 0) -> void:
 	var c := _cell(l)
 	var p := PackedInt32Array([at_.position.x, at_.position.y, at_.size.x, at_.size.y]).to_byte_array()
 	p.append_array(PackedFloat32Array([m.x - CELLS / 2.0 * c, m.y - CELLS / 2.0 * c, c, 0]).to_byte_array())
 	p.append_array(a.to_byte_array())
-	p.append_array(PackedInt32Array([what, CELLS + 1, 0, 0]).to_byte_array())
+	p.append_array(PackedInt32Array([what, CELLS + 1, more, 0]).to_byte_array())
 	var cl := rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(cl, pipe.make)
 	rd.compute_list_bind_uniform_set(cl, sets.tab, 0)
@@ -393,6 +434,8 @@ func _plan(k: int, m: Vector2, first: bool, at_: Vector2) -> void:
 		for y in range(0, RINGS, 96):
 			todo.append(_make.bind(0, 0, Rect2i(0, y, COLS, mini(96, RINGS - y)), 0, m))
 		todo.append(_make.bind(0, 0, Rect2i(0, 0, COLS, RINGS), 1, m))
+		for y in range(0, (RINGS + 1) / 2, 96):
+			todo.append(_make.bind(0, 0, Rect2i(0, y, COLS / 2, mini(96, (RINGS + 1) / 2 - y)), 9, m))
 	todo.append(_place.bind(k, m))
 	for l in 2:
 		for y in range(0, N, 128):
@@ -420,7 +463,10 @@ func _press(k: int, m: Vector2, p: Array, deep: float) -> void:
 		for l in 2:
 			var r := _trough_box(m, l, p)
 			if r.size.x > 0 and r.size.y > 0:
-				_make(k, l, r, 5, m, PackedFloat32Array([p[0], p[1], p[2], p[3], p[6], p[4], p[7], p[8]]))
+				if p.size() > TRAIL:
+					_make(k, l, r, 8, m, PackedFloat32Array([p[0], p[1], p[2], p[3], p[6], p[4], p[7], p[TRAIL]]), int((p[8] as float) * 1000.0))
+				else:
+					_make(k, l, r, 5, m, PackedFloat32Array([p[0], p[1], p[2], p[3], p[6], p[4], p[7], p[8]]))
 		return
 	for l in 2:
 		var r := _box(m, l, Vector2(p[0], p[1]), 0.31)
@@ -436,7 +482,7 @@ func _box(m: Vector2, l: int, p: Vector2, r: float) -> Rect2i:
 
 func _trough_box(m: Vector2, l: int, p: Array) -> Rect2i:
 	var c := (Vector2(p[0], p[1]) + Vector2(p[2], p[3])) * 0.5
-	return _box(m, l, c, Vector2(p[0], p[1]).distance_to(c) + (p[6] as float) * 0.9 + 0.02)
+	return _box(m, l, c, Vector2(p[0], p[1]).distance_to(c) + (p[6] as float) * (1.9 if p.size() > TRAIL else 0.9) + 0.02)
 
 
 ## sand pushed aside from one place to another (they may be the same): where he rolled, slid or came down
@@ -451,6 +497,52 @@ func trough(from: Vector2, to: Vector2, width: float, deep: float, beside: float
 	RenderingServer.call_on_render_thread(_dig.bind(on, mid, p))
 	if busy and stamped:
 		late.append([p, 0.0])
+
+
+## the trail of the sword he rides on, a piece further: what lies less than OPENS behind him deepens with every piece
+const TRAIL := 9                                     ## (a piece of it has one number more than a trough: how far behind him it ends)
+const OPENS := 4.5
+var tail: Array = []                                  ## its last pieces, the newest at the end
+
+
+func trail(from: Vector2, to: Vector2, width: float, deep: float, beside: float) -> void:
+	var far := from.distance_to(to)
+	if far < 0.004:
+		return
+	var begins := 0.0
+	if tail.is_empty() or Vector2(tail[-1][2], tail[-1][3]).distance_to(from) > 0.02:
+		tail.clear()
+	else:
+		var last: Array = tail[-1]
+		begins = last[8] + Vector2(last[0], last[1]).distance_to(Vector2(last[2], last[3]))
+	for p: Array in tail:
+		p[TRAIL] += far
+	var piece := [from.x, from.y, to.x, to.y, deep, 0.0, width, beside, begins, 0.0]
+	prints.append(piece)
+	if prints.size() > 400:
+		prints.pop_front()
+	tail.append(piece)
+	if rd:
+		RenderingServer.call_on_render_thread(_open.bind(on, mid, tail.duplicate(true)))
+		if busy and stamped:
+			for p: Array in tail:
+				if not late.any(func(q: Array) -> bool: return is_same(q[0], p)):
+					late.append([p, 0.0])
+	while not tail.is_empty() and tail[0][TRAIL] > OPENS:
+		tail.pop_front()
+
+
+func _open(k: int, m: Vector2, pieces: Array) -> void:
+	for p: Array in pieces:
+		_press(k, m, p, 0.0)
+	for l in 2:
+		var r := Rect2i()
+		for p: Array in pieces:
+			var b := _trough_box(m, l, p).grow(2).intersection(Rect2i(0, 0, CELLS + 1, CELLS + 1))
+			if b.size.x > 0 and b.size.y > 0:
+				r = b if r.size.x == 0 else r.merge(b)
+		if r.size.x > 0:
+			_make(k, l, r, 3, m)
 
 
 func _dig(k: int, m: Vector2, p: Array) -> void:
@@ -491,6 +583,7 @@ func _sink(k: int, m: Vector2, p: Array, deep: float) -> void:
 ## no footprints any more: the sheets are drawn up again where he is, a piece at a time
 func clear() -> void:
 	prints.clear()
+	tail.clear()
 	late.clear()
 	bare = true
 
@@ -509,6 +602,7 @@ func follow(p: Vector2, all := false, dt := 1.0 / 60.0) -> void:
 	var per := 60.0 * clampf(going.length() / 3.0, 1.0, 3.0)                       # pieces a second
 	var to := p + going * (1.5 * PIECES / per)                                       # where he is halfway through the time the next pair is seen
 	if not ready_ and not busy:
+		_follow_wide(true, dt)                                                   # (what lies round the fine sheets is there before their light is worked out)
 		busy = true
 		next_mid = HOME + ((p / STEP).round() * STEP if p.length() > 0.8 else Vector2.ZERO)
 		_plan(0, next_mid, true, p)

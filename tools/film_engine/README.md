@@ -63,7 +63,6 @@ without a screen. They need `FILM_WORK`: a folder with the film's work folder (`
 | `play.sh` | the scene plays itself: sits, stands up, walks by a plan |
 | `game.sh` | the same inside the game's project, with the game's player and its buttons |
 | `jbot.sh`, `dry.sh`, `final2.sh` | the stretch of the gameplay video: he runs, rides his sword and fights by himself; `dry.sh` without pictures, `final2.sh` the whole of it in parts at once |
-| `lens_way.py` | plans the way of the lens through a fight that has been played |
 | `fight_mix.py` | the sound of such a stretch, from the list of what was heard |
 | `slip.sh` | walks him at any picture rate without drawing and measures whether his clothes stay in place |
 | `mac.sh` | the scene alone as a Mac program |

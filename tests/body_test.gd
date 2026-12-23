@@ -15,6 +15,8 @@ extends Node
 ##  5 WEAPON     through every state the sword is armed in: the grip stays
 ##               in the right fist, the left hand on the handle when two-
 ##               handed, the blade never through his own body or the ground
+##  6 TIED TO HIM the scarf and the light behind the blade are drawn in the
+##               world by themselves: they begin where the picture shows him
 ## godot --path . --fixed-fps 60 res://tests/body_test.tscn  (needs a display)
 
 var passed := 0
@@ -62,6 +64,7 @@ func _ready() -> void:
 	await _upper_body_test()
 	await _feet_test()
 	await _weapon_test()
+	await _tied_test()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
 
@@ -400,22 +403,22 @@ func _upper_body_test() -> void:
 	_check("upper body: the chest joins a wide gaze (5-35 deg)", chest > 5.0 and chest < 35.0, "%.0f deg" % chest)
 	# strafing, sword drawn: the chest keeps to the target, the hips follow
 	body.rotation.y = 0.0
-	boy.set_armed(true)
-	await _settle(20, {"state": "MOVE", "move": 0.0})
+	boy.set_armed(true, true)
+	await _settle(40, {"state": "MOVE", "move": 0.0, "foe": 3.0})          # (on guard: someone is there)
 	var cf := {}
 	var chest_yaw := func() -> float:
 		var z: Vector3 = _gx("UpperChest").basis.z
 		return Vector2(z.x, z.z).angle()
 	_cb = func() -> void:
 		cf["now"] = chest_yaw.call()
-	await _settle(5, {"state": "MOVE", "move": 0.0, "look_at": body.global_position + Vector3(0, 1.3, -5)})
+	await _settle(5, {"state": "MOVE", "move": 0.0, "foe": 3.0, "look_at": body.global_position + Vector3(0, 1.3, -5)})
 	var c0: float = cf["now"]
 	_cb = func() -> void:
 		cf["dev"] = maxf(cf.get("dev", 0.0), rad_to_deg(absf(angle_difference(chest_yaw.call(), c0))))
 	for i in 150:
 		var v := Vector3(-1.3, 0, 0)
 		body.global_position += v / 60.0
-		boy.animate(1.0 / 60.0, {"state": "MOVE", "move": 0.18, "vel": v, "look_at": body.global_position + Vector3(0, 1.3, -5)})
+		boy.animate(1.0 / 60.0, {"state": "MOVE", "move": 0.18, "vel": v, "foe": 3.0, "look_at": body.global_position + Vector3(0, 1.3, -5)})
 		await get_tree().physics_frame
 	_cb = Callable()
 	_check("upper body: strafing, the chest stays square to the target (< 30 deg)", cf.get("dev", 99.0) < 30.0, "%.0f deg" % cf.get("dev", 99.0))
@@ -454,7 +457,9 @@ func _sole_pitch(i: int) -> float:
 
 func _feet_test() -> void:
 	boy.set_armed(false)
-	# a 12 deg ramp rising ahead (+Z of the ramp = -Z of the boy)
+	# a 12 deg ramp rising ahead (+Z of the ramp = -Z of the boy), clear of
+	# the flat floor: where it dipped under that, the foot behind him stood on
+	# the floor and was judged by the ramp
 	var ramp := StaticBody3D.new()
 	ramp.collision_layer = Combat.LAYER_WORLD
 	var cs := CollisionShape3D.new()
@@ -464,7 +469,7 @@ func _feet_test() -> void:
 	ramp.add_child(cs)
 	add_child(ramp)
 	var slope := deg_to_rad(12.0)
-	var at := body.global_position + Vector3(30, 0, 0)
+	var at := body.global_position + Vector3(30, 3, 0)
 	ramp.global_transform = Transform3D(Basis(Vector3.RIGHT, slope), at + Vector3(0, 0, 0) + Vector3(0, -0.1 / cos(slope), 0))
 	await get_tree().physics_frame
 	body.global_position = at
@@ -509,7 +514,7 @@ func _seg_seg(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -> float:
 func _weapon_test() -> void:
 	body.rotation.y = 0.0
 	body.global_position = Vector3.ZERO
-	boy.set_armed(true)
+	boy.set_armed(true, true)          # in his hand at once (he takes a moment to draw it)
 	var blade: Node = boy.blade
 	var w := {"grip": 0.0, "off": 0.0, "off_n": 0, "pen": 0.0, "pen_at": "", "ground": 0.0, "ground_at": ""}
 	var label := [""]
@@ -534,8 +539,9 @@ func _weapon_test() -> void:
 		if under > w["ground"]:
 			w["ground"] = under
 			w["ground_at"] = label[0]
-		if boy.off_place and boy.off_place.weight > 0.9:
-			var lh := _gp("LeftHand")
+		if boy.off_place and boy.off_place.weight > 0.99:          # he holds it (not: he reaches for it)
+			# the middle of the fist, as far from the wrist as the right hand's
+			var lh := _gx("LeftHand") * Vector3(0, boy.HAND_SWORD.origin.y, 0)
 			var gp := Geometry3D.get_closest_point_to_segment(lh, sx * Vector3(0, -0.21, 0), sx * Vector3(0, 0.03, 0))
 			if lh.distance_to(gp) > w["off"]:
 				w["off"] = lh.distance_to(gp)
@@ -578,3 +584,36 @@ func _weapon_test() -> void:
 	_check("weapon: two-handed, the left hand stays on the handle (< 4 cm)", w["off"] < 0.04 and w["off_n"] > 30, "%.3f m over %d frames" % [w["off"], w["off_n"]])
 	_check("weapon: the blade never passes through his own body (< 1 cm)", w["pen"] < 0.01, "%.3f m, %s" % [w["pen"], w["pen_at"]])
 	_check("weapon: the tip never goes deeper than its bite in the sand (< 4 cm)", w["ground"] < 0.04, "%.3f m, %s" % [w["ground"], w["ground_at"]])
+
+
+# --- 6 tied to him -------------------------------------------------------------
+
+## His body moves in physics steps, the picture shows him between two of them:
+## what starts at the place of the last step is loose from him, by 14 cm in a
+## sprint and by 30 cm at the tip of the blade.
+func _tied_test() -> void:
+	var w := {"scarf": 0.0, "blade": 0.0, "scarf_n": 0, "blade_n": 0}
+	_cb = func() -> void:
+		if Engine.is_in_physics_frame():
+			return
+		var shown := boy.get_global_transform_interpolated() * boy.global_transform.affine_inverse()
+		if boy.scarf._q.size() > 0:
+			w["scarf"] = maxf(w["scarf"], boy.scarf._q[0].distance_to(shown * boy.scarf.anchor.global_position))
+			w["scarf_n"] += 1
+		if boy._trail_on and boy._trail.points() > 1:
+			w["blade"] = maxf(w["blade"], boy._trail.head().distance_to(shown * boy.sword.global_transform * Vector3(0, 1.3, 0)))
+			w["blade_n"] += 1
+	var dt := 1.0 / 60.0
+	var v := -body.global_basis.z * 8.2
+	boy.set_armed(true)
+	for i in 60:
+		body.global_position += v * dt
+		boy.animate(dt, {"state": "MOVE", "move": 1.0, "vel": v, "sprinting": true})
+		await get_tree().physics_frame
+	for i in 60:
+		body.global_position += v * dt * (1.0 - i / 60.0)
+		boy.animate(dt, {"state": "ATTACK", "combo": 0, "t": float(i) / 59.0, "windup_frac": 0.3, "active_frac": 0.5})
+		await get_tree().physics_frame
+	_cb = Callable()
+	_check("tied to him: the scarf starts at his neck, sprinting (< 1 cm)", w["scarf"] < 0.01 and w["scarf_n"] > 60, "%.4f m over %d pictures" % [w["scarf"], w["scarf_n"]])
+	_check("tied to him: the light behind the blade starts at its tip (< 1 cm)", w["blade"] < 0.01 and w["blade_n"] > 6, "%.4f m over %d pictures" % [w["blade"], w["blade_n"]])

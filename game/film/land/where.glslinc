@@ -23,27 +23,17 @@ layout(set = LAND_SET, binding = 5, std430) restrict readonly buffer Wide { vec4
 
 float wide_at(int l, vec2 p) {
 	vec4 w = wide_win[l]; vec2 q = clamp((p - w.xy) / w.z, vec2(0.0), vec2(w.w - 0.001)); ivec3 i = ivec3(ivec2(q), int(wide_mid[l].w + 0.5)); vec2 f = q - vec2(i.xy);
-	return mix(mix(texelFetch(wide_, i, 0).x, texelFetch(wide_, i + ivec3(1, 0, 0), 0).x, f.x), mix(texelFetch(wide_, i + ivec3(0, 1, 0), 0).x, texelFetch(wide_, i + ivec3(1, 1, 0), 0).x, f.x), f.y);
+	return mix(mix(texelFetch(wide_, i, 0).y, texelFetch(wide_, i + ivec3(1, 0, 0), 0).y, f.x), mix(texelFetch(wide_, i + ivec3(0, 1, 0), 0).y, texelFetch(wide_, i + ivec3(1, 1, 0), 0).y, f.x), f.y);
 }
 
-// how much of a wide sheet counts at a place: towards its edge it comes to the height of the next
-float wide_share(int l, vec2 p) { vec2 d = abs(p - wide_mid[l].xy); return land_ss(16.0, 87.0, (wide_mid[l].z - max(d.x, d.y)) / wide_win[l].z); }
-
-// beyond the fine sheets
-float land_far(vec2 p) {
-	if (wide_mid[0].z <= 0.0) { return ring_height(p); }
-	float t = wide_share(0, p); float h = 0.0; float w = 1.0;
-	if (t > 0.0) { h = t * wide_at(0, p); w = 1.0 - t; if (w <= 0.0) { return h; } }
-	t = wide_share(1, p); if (t > 0.0) { h += w * t * wide_at(1, p); w *= 1.0 - t; if (w <= 0.0) { return h; } }
-	t = wide_share(2, p); if (t > 0.0) { h += w * t * wide_at(2, p); w *= 1.0 - t; if (w <= 0.0) { return h; } }
-	t = wide_share(3, p); if (t > 0.0) { h += w * t * wide_at(3, p); w *= 1.0 - t; if (w <= 0.0) { return h; } }
-	return h + w * ring_height(p);
-}
+// beyond the fine sheets (no loop: one inside another is too much for some drivers)
+bool wide_has(int l, vec2 p) { vec2 d = abs(p - wide_mid[l].xy); return max(d.x, d.y) < wide_mid[l].z - 2.0 * wide_win[l].z; }
+float land_far(vec2 p) { return wide_has(0, p) ? wide_at(0, p) : wide_has(1, p) ? wide_at(1, p) : wide_has(2, p) ? wide_at(2, p) : wide_has(3, p) ? wide_at(3, p) : ring_height(p); }
 
 float land(vec2 p) {
 	vec2 d = abs(p - mid.xy); float m = max(d.x, d.y);
 	if (m < win[0].w * win[0].z * 0.5 - 0.02) { return sheet_height(sheet0, win[0], p).x; }
-	if (m < mid.z - 1.2) { vec2 h = sheet_height(sheet1, win[1], p); return m < mid.z - 5.0 ? h.x : mix(mix(h.x, h.y, land_ss(mid.z - 1.0, mid.z - 0.2, m)), land_far(p), land_ss(mid.z - 5.0, mid.z - 1.2, m)); }
+	if (m < mid.z - 0.03) { vec2 h = sheet_height(sheet1, win[1], p); return mix(h.x, h.y, land_ss(mid.z - 1.0, mid.z - 0.2, m)); }
 	return land_far(p);
 }
 

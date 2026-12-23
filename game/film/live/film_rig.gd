@@ -262,6 +262,8 @@ func rows() -> PackedFloat32Array:
 
 ## the film's own pose, frames 290 to 612 (between two: a smooth curve through four)
 var moved := Vector3.ZERO            ## he begins somewhere else than on the film's crest (film_play.gd, home=)
+var turned := 0.0                    ## and turned another way (to his left), about this place:
+var about := Vector2.ZERO
 
 
 func at_frame(f: float) -> Dictionary:

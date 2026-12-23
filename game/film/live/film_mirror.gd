@@ -11,7 +11,7 @@ const BLADE := 0.41                    ## the middle of the film's blade, from t
 
 var rig: FilmRig
 var skel: Skeleton3D
-var model: Node3D                      ## BoyModel: sword, armed, off_weight
+var model: Node3D                      ## BoyModel: sword, in_hand, loose, off_weight
 var shift := Vector3.ZERO              ## where the game's zero lies in the film, film axes, metres
 var hold := Transform3D()              ## the film's sword: z to the tip, zero in the middle of the grip
 var edge_axis := Vector3.RIGHT         ## the game's sword: across the blade, along it, and where the hand is
@@ -119,7 +119,7 @@ func pose() -> Dictionary:
 		_now[b] = g * (_was[b] as Transform3D).interpolate_with(_own[b], w)
 	var s_: Node3D = model.get("sword")
 	if s_ != null:                                                             # (it is in his hand, on his back or under his feet)
-		_sw = (model.get_global_transform_interpolated() if model.get("surfing") else _now["RightHand" if model.get("armed") else "UpperChest"] as Transform3D) * s_.transform
+		_sw = (model.get_global_transform_interpolated() if model.get("loose") else _now["RightHand" if model.get("in_hand") else "UpperChest"] as Transform3D) * s_.transform
 	var q := {}
 	for k: String in TRUNK:
 		q[k] = turned(TRUNK[k])
@@ -194,7 +194,7 @@ func _sword(q: Dictionary) -> void:
 	var e := FilmBoy.to_film(g * edge_axis)
 	e = (e - d * e.dot(d)).normalized()
 	var turn := Basis(e, d.cross(e), d)
-	if model.get("surfing") or not model.get("armed"):
+	if model.get("loose") or not model.get("in_hand"):
 		hold = Transform3D(turn, FilmBoy.to_film(_sw * _middle) * K + shift - d * BLADE)
 		return
 	var W: Vector3 = q.handR

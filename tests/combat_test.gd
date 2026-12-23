@@ -489,6 +489,7 @@ func _test_species_switch() -> void:
 
 
 func _test_jump() -> void:
+	jinn.ai_enabled = false          # (still hunting him from the test before: now and then it hit him as he landed)
 	await _reset(Vector3(0, 0, -40))
 	player.global_position = Vector3(6, 0.05, 4)
 	await _frames(10)
@@ -500,6 +501,7 @@ func _test_jump() -> void:
 		peak = maxf(peak, player.global_position.y)
 	_check("jump peaks ~1.1 m", peak - y0 > 0.9 and peak - y0 < 1.3, "%.2f m" % (peak - y0))
 	_check("lands back in MOVE", player.state == Player.State.MOVE, player.state_name())
+	jinn.ai_enabled = true
 
 
 func _test_climb_wall_and_mantle() -> void:

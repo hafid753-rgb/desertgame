@@ -132,6 +132,7 @@ func _ready() -> void:
 	var back := await _swing_at(Vector3(0, 0, 2.0))
 	_check("and never one behind him", back == 0, "%d contacts" % back)
 	await _grip_tests()
+	await _blow_tests()
 	await _two_hand_test()
 	_math_tests()
 	await _flinch_test()
@@ -229,7 +230,8 @@ func _swing_at(jinn_at: Vector3) -> int:
 		for hit in boy.blade.take_hits():
 			if (hit["hurtbox"] as Hurtbox).target == j:
 				contacts += 1
-				swing_speeds.append(CombatMath.cut_speed(hit["v"], (boy.blade.t1 - boy.blade.b1).normalized(), false))
+				# (the damage counts the speed as the player does: _blade_hit)
+				swing_speeds.append(CombatMath.cut_speed(hit["v"], (boy.blade.t1 - boy.blade.b1).normalized(), false) * boy.blow_tempo())
 		await get_tree().physics_frame
 	boy.queue_free()
 	j.queue_free()
@@ -272,6 +274,65 @@ func _grip_tests() -> void:
 	await get_tree().physics_frame
 
 
+## The blows play as one continuous swing (BoyBlow). For that the cut has to lie
+## in the recordings where BoyModel.BLOWS says, and the timing must neither jump
+## nor run backwards, and be at the hit when the game has the hit.
+func _blow_tests() -> void:
+	var boy := BoyModel.new()
+	add_child(boy)
+	boy.build()
+	boy.set_armed(true, true)
+	var sk := boy.skel
+	var mx := boy._model_xform(sk)
+	var hand := sk.find_bone("RightHand")
+	var where := []
+	var fits := true
+	for c: String in BoyModel.BLOWS:
+		var w: Array = BoyModel.BLOWS[c]
+		boy.anim.play(c, 0.0)
+		var prev := Vector3.INF
+		var fastest := 0.0
+		var at := 0.0
+		var i := 0
+		while i / 240.0 < float(w[3]):
+			boy.anim.seek(i / 240.0, true)
+			var tip: Vector3 = (mx * sk.get_bone_global_pose(hand) * boy.HAND_SWORD) * boy.blade.tip_local
+			if prev != Vector3.INF and tip.distance_to(prev) > fastest:
+				fastest = tip.distance_to(prev)
+				at = (i - 0.5) / 240.0
+			prev = tip
+			i += 1
+		where.append("%s %.3f in %.3f..%.3f" % [c.get_file(), at, w[0], w[2]])
+		fits = fits and at > float(w[0]) and at < float(w[2]) and float(w[1]) > float(w[0]) and float(w[1]) < float(w[2])
+	_check("the fastest moment of every recorded blow lies in its cut", fits, ", ".join(where))
+	var runs := true
+	var lands := 0.0
+	var step := 0.0
+	var game := []                                 # [the game's blow, its recording]
+	for i in Player.COMBO.size():
+		game.append([Player.COMBO[i], boy.attack_clip(false, i)])
+	for g: Dictionary in [Player.HEAVY_ATTACK, Player.GUARD_COUNTER, Player.RIPOSTE, Player.BACKSTAB]:
+		game.append([g, boy.attack_clip(true, 0)])
+	for q: Array in game:
+		var g: Dictionary = q[0]
+		var c: String = q[1]
+		var cut := boy.cut_of(c)
+		var wind: float = g["windup"]
+		var whole: float = wind + float(g["active"]) + float(g["recovery"])
+		lands = maxf(lands, absf(BoyBlow.at(wind, wind, whole, cut) - cut[1]))
+		var was := BoyBlow.at(0.0, wind, whole, cut)
+		for i in range(1, int(whole * 240.0) + 1):
+			var now := BoyBlow.at(i / 240.0, wind, whole, cut)
+			runs = runs and now >= was - 1e-5
+			step = maxf(step, (now - was) * 240.0)
+			was = now
+		runs = runs and was < cut[3] + 0.05
+	_check("a blow runs through in one piece: never back, never at more than twice its recorded pace", runs and step < 2.1, "at most %.2f times its pace" % step)
+	_check("and the blade is at the hit when the game has the hit", lands < 0.002, "%.4f s off" % lands)
+	boy.queue_free()
+	await get_tree().physics_frame
+
+
 ## Mean angle between the blade and the swing plane (shoulder->hand and the
 ## hand's velocity) over the fast frames of the attack clips the boy uses.
 func _swing_plane_error(boy: BoyModel) -> float:
@@ -310,6 +371,8 @@ var _th_boy: BoyModel
 
 
 var _tip_low := 9.0
+var _held_off: Array[float] = []
+var _landed := 0
 
 
 func _on_th_updated() -> void:
@@ -319,6 +382,8 @@ func _on_th_updated() -> void:
 	var r := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand")).origin
 	var l := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftHand")).origin
 	_hands_gap.append(r.distance_to(l))
+	if _th_boy.off_weight > 0.99:
+		_held_off.append(_th_boy.off_align.reach_error)
 
 
 ## Both hands on the grip through the swings (BoyOffHand + the left-arm IK):
@@ -338,13 +403,23 @@ func _two_hand_test() -> void:
 			tt += dt
 			_th_boy.animate(dt, {"state": "HEAVY" if k == 3 else "ATTACK", "t": tt / dur, "combo": k, "windup_frac": 0.26 if k == 3 else 0.36, "active_frac": 0.42 if k == 3 else 0.54})
 			await get_tree().physics_frame
+			var lands := dur * (0.26 if k == 3 else 0.36)
+			if tt >= lands and tt - dt < lands and _hands_gap[-1] < 0.13:
+				_landed += 1
 	_th_boy.skel.skeleton_updated.disconnect(_on_th_updated)
 	var g := _hands_gap.duplicate()
 	g.sort()
 	var med: float = g[g.size() / 2]
 	var p90: float = g[int(g.size() * 0.9)]
 	_check("two hands on the grip through the swings (median hand gap < 0.2 m)", med < 0.2, "median %.2f m, 90th pct %.2f m, left-hand miss %.2f m" % [med, p90, _th_boy.off_align.reach_error])
-	_check("and it never pulls apart like the one-handed clips (90th pct < 0.35 m)", p90 < 0.35, "%.2f m" % p90)
+	# a thrust or a dash ends at arm's length: there the left hand lets go and
+	# goes out behind him, as the swordsman of the clip has it (it used to hang
+	# in the air 20-25 cm beside the grip). So: on the grip or off it, never
+	# beside it, and on it when the blow lands
+	_held_off.sort()
+	var off := _held_off[int(_held_off.size() * 0.9)] if _held_off.size() > 60 else 9.0
+	_check("the left hand is on the grip as long as it holds (90th pct < 1 cm off its place)", off < 0.01, "%.3f m over %d frames" % [off, _held_off.size()])
+	_check("both hands are on the grip when each blow lands", _landed == 4, "%d of 4" % _landed)
 	# the floor is at y = 0 (section 7's box): the sand stops the blade
 	_check("the ground stops the blade: the tip bites at most ~3 cm into the sand", _tip_low > -0.05, "lowest tip %.3f m" % _tip_low)
 	_th_boy.queue_free()

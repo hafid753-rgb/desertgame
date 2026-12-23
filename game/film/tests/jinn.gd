@@ -37,15 +37,16 @@ func _ready() -> void:
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	cam.environment = env
 	get_viewport().disable_3d = true
+	FilmLand.points = float(A.get("points", "8"))
+	FilmLand.waves = float(A.get("waves", "4"))
 	scene = FilmScene.new()
 	scene.opt = A
 	scene.ends = false
 	vp.add_child(scene)
 	scene.build(cam)
+	scene.boy.hair_less = str(A.get("less", "1")) == "1"
 	if A.has("dbg"):
 		scene.show_only(int(A.dbg))
-	if scene.land:
-		scene.land.plain(w < 1500 and not A.has("fine"))
 	var t := float(A.get("f", "585")) / 24.0
 	scene.film_camera(t, true)
 	var him := Vector2(0.029, -0.434)
@@ -141,7 +142,27 @@ func _ready() -> void:
 			o.close()
 			out += 1
 		n += 1
-	print("done, %.2f million triangles" % (vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6))
+	var tri := func() -> float: return vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6
+	var all: float = tri.call()
+	if A.has("count"):
+		var was := all
+		for l in scene.land.near_.size() + 1:
+			for q: Variant in (scene.land.near_[l] if l < scene.land.near_.size() else scene.land.far_):
+				if q == null:
+					continue
+				var m: MeshInstance3D = q
+				m.position.y -= 1e6
+				m.scale = Vector3.ZERO
+				m.layers = 0
+			vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+			await RenderingServer.frame_post_draw
+			var now: float = tri.call()
+			print("sheet %d: %.3f million" % [l, was - now])
+			was = now
+	scene.land.visible = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	print("done, %.2f million triangles, %.2f of them ground" % [all, all - float(tri.call())])
 	get_tree().quit()
 
 

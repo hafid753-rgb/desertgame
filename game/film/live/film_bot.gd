@@ -1,7 +1,9 @@
 extends RefCounted
 ## Plays a stretch of the game by itself, for a video (film_play.gd: auto=... skip=1 home=... bot=1): along a crest, down its face on the sword, and against the
-## jinn that wait at its foot. It has what a player has: a stick, buttons and the hand on the camera.
-## way="x,y;x,y;..." the crest, ride="x,y;..." where he rides to, foes="x,y,size[,hp];..." where they come up (film metres)
+## jinn that wait at its foot. It has what a player has, a stick and buttons, and leaves the camera to itself (CameraRig).
+## way="x,y;x,y;..." the crest, ride="x,y;..." where he rides to, jumps="x,y;..." where he jumps on the way, brake=metres before the end he brakes,
+## foes="x,y,size[,hp[,after]];..." where they come up (film metres); with `after` that many must have fallen first: it rises behind the last of them,
+## in the middle of the picture
 
 var play: Control
 var hero: RefCounted
@@ -13,6 +15,7 @@ var t := 0.0                          ## since he stands
 var since := 0.0                      ## since this part began
 var way := []
 var ride := []
+var jumps := []
 var where := []
 var hands := []                       # buttons to let go: [when, which]
 var _tap_at := 0.0
@@ -23,8 +26,6 @@ var _breath := 0.0
 var _said := ""
 var _seen := {}
 var answers := ["parry", "parry", "roll", "roll"]        ## what he does about a blow while so many of them stand (last one: parry)
-var lens := []                        ## the way of the lens, if somebody has planned it: [when, heading, how far from him]
-var _far := 3.0
 var _parried := -9.0
 var _through := -9.0
 
@@ -37,13 +38,14 @@ func _init(p: Control, h: RefCounted) -> void:
 	player.announced.connect(func(w: String, _c: Color) -> void: print("      %.2f s: %s" % [t, w]))
 	way = _places("way")
 	ride = _places("ride")
+	jumps = _places("jumps")
 	if play.A.has("answers"):
 		answers = Array(str(play.A.answers).split(","))
-	if play.A.has("view"):
-		for l: String in FileAccess.get_file_as_string(play.A.view).split("\n", false):
-			lens.append(Array(l.split(" ", false)).map(func(s: String) -> float: return float(s)))
-	for q: String in str(play.A.get("foes", "")).split(";", false):
-		where.append(Array(q.split(",")).map(func(s: String) -> float: return float(s)))
+	where = _numbers("foes")
+
+
+func _numbers(n: String) -> Array:
+	return Array(str(play.A.get(n, "")).split(";", false)).map(func(q: String) -> Array: return Array(q.split(",")).map(func(s: String) -> float: return float(s)))
 
 
 func _places(n: String) -> Array:
@@ -77,28 +79,16 @@ func step(dt: float) -> void:
 	play.stick = Vector2.ZERO
 	play.spin = Vector2.ZERO
 	var him: Vector2 = play.him
-	var eye: Array = {"run": [-0.05, -0.17], "mount": [-0.02, -0.17], "ride": [0.05, -0.168], "meet": [0.04, -0.11], "fight": [0.10, -0.085], "after": [0.0, -0.06]}[part]
-	play.round_ = lerpf(play.round_, {"fight": 0.50, "after": 0.35}.get(part, 0.0), 1.0 - exp(-dt * 1.1))
-	hero.eye.pitch = lerpf(hero.eye.pitch, -eye[0], 1.0 - exp(-dt * 1.8))                   # how far the lens looks down on him, and past him
-	play.nod = lerpf(play.nod, eye[1], 1.0 - exp(-dt * 1.8)) if t > 0.1 else eye[1]
-	if part != "run":
-		_look_on(him)
-	var slow := 1.0 - exp(-dt * 1.6)
-	play.haste = lerpf(play.haste, {"fight": 3.8, "after": 3.8}.get(part, 5.5), slow)
-	play.along = lerpf(play.along, {"run": 0.80, "fight": 0.66, "after": 0.80}.get(part, 1.0), slow)
 	match part:
 		"run":
-			play.want_dist = 2.6
-			play.beside = 0.0
 			while way.size() > 1 and (way[0] as Vector2).distance_to(him) < 2.0:
 				way.pop_front()
 			var to: Vector2 = way[0] - him
-			if since > 0.5:
+			if since > float(play.A.get("stand", "0.5")):
 				_toward(to)
 			if way.size() == 1 and to.length() < 2.6:
 				_next("mount")
 		"mount":
-			play.want_dist = 2.7
 			_toward(ride[0] - him)
 			var go: Vector2 = play.him_go
 			if since > 0.32 and go.length() > 3.0 and hands.is_empty() and player.state == Player.State.MOVE:
@@ -108,42 +98,56 @@ func step(dt: float) -> void:
 			if since > 4.0:
 				_next("ride")
 		"ride":
-			play.want_dist = 3.25
 			while ride.size() > 1 and ((ride[0] as Vector2).distance_to(him) < 3.4 or ((ride[0] as Vector2) - him).dot((ride[1] as Vector2) - (ride[0] as Vector2)) < 0.0):
 				ride.pop_front()
 			var to: Vector2 = ride[0] - him
-			_toward(to)
-			play.beside = 0.42 * sin(since * 0.55 + 0.6)
+			# the keel holds about one g sideways: he leans the stick only so far that the sword carves and does not skid (a skid costs the speed)
+			var fast: float = (play.him_go as Vector2).length() / FilmMirror.K
+			_toward(to, clampf(float(play.A.get("carve", "0.85")) * 1.1 * 9.81 / (maxf(fast, 1.0) * 2.5), 0.17, 1.0))
+			if not jumps.is_empty() and ((jumps[0] as Vector2).distance_to(him) < 1.6 or ((jumps[0] as Vector2) - him).dot(play.him_go) < 0.0):
+				jumps.pop_front()
+				_tap("jump", 0.30)
+			if ride.size() == 1 and to.length() < float(play.A.get("brake", "0")) and (play.him_go as Vector2).length() > 7.0 and hands.is_empty():
+				_tap("dodge", 0.10)
 			if ride.size() <= 2 and foes.all.is_empty() and foes.felled == 0:
-				for w: Array in where:
-					foes.rise(Vector2(w[0], w[1]), w[2], w[3] if w.size() > 3 else 1.0)
+				_call()
 			if ride.size() == 1 and to.length() < 3.0 or player.state != Player.State.SURF:
 				if player.state == Player.State.SURF:
 					_tap("special")
 				_next("meet")
-		"meet":                                                                # off the sword and straight at the nearest of them
-			play.beside = 0.0
-			play.want_dist = 3.0
+		"meet":                                                              # off the sword and straight at the nearest of them
 			var l: Array = foes.living()
 			if not l.is_empty():
 				l.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))
 				var d: Vector3 = l[0].global_position - player.global_position
-				if d.length() > 3.1:
+				var near := float(play.A.get("near", "2.9")) + 0.35 * (float(l[0].visual_scale) / 0.75 - 1.0)
+				if d.length() > near:
 					_toward(Vector2(d.x, -d.z))
-				elif player.state == Player.State.MOVE:
+				elif player.state == Player.State.MOVE:                          # the first cut comes straight out of the run
 					player._set_lock(l[0])
+					_tap("attack")
+					_tap_at = t + 0.62
+					_cuts = 1
 					_next("fight")
 			if since > 6.0:
 				_next("fight")
 		"fight":
 			_fight(dt, him)
 		"after":
-			play.want_dist = 3.4
-			play.spin.x = -0.10 * dt * smoothstep(0.6, 2.0, since)
+			if play.A.has("leave"):                                           # seconds,heading,stick;...: he goes on his way
+				var l := _numbers("leave")
+				if since > l[0][0]:
+					var k := 0
+					while k + 1 < l.size() and since > l[k + 1][0]:
+						k += 1
+					var n: Array = l[mini(k + 1, l.size() - 1)]
+					var e := smoothstep(l[k][0], maxf(n[0], l[k][0] + 0.01), since)
+					var w := deg_to_rad(lerpf(l[k][1], n[1], e))
+					_toward(Vector2(sin(w), -cos(w)), lerpf(l[k][2], n[2], e))
 			if since > float(play.A.get("rest", "4.0")):
 				over = true
-	if play.exact:
-		play.want_dist = _far
+	if part in ["meet", "fight"]:
+		_call()
 	for k: int in foes.all.size():                                              # what happened, for the log
 		var j: Variant = foes.all[k][0]
 		if is_instance_valid(j):
@@ -157,52 +161,27 @@ func step(dt: float) -> void:
 		print("%.2f s: %s, he is at (%.1f, %.1f)" % [t, part, him.x, him.y])
 
 
-## In the fight the lens stands to the side and stays there: towards the moon and the Milky Way, so that all of them stand against the light, and never so
-## that the one he fights is between it and him, or hidden behind him.
-const AGAINST := -0.87
-
-
-func _look_on(him: Vector2) -> void:
-	play.view = AGAINST
-	if not lens.is_empty() and t >= lens[0][0]:                                    # planned beforehand, knowing what comes
-		while lens.size() > 2 and t > lens[1][0]:
-			lens.pop_front()
-		var u := clampf((t - lens[0][0]) / (lens[1][0] - lens[0][0]), 0.0, 1.0)
-		play.view = lerp_angle(lens[0][1], lens[1][1], u)
-		_far = lerpf(lens[0][2], lens[1][2], u)
-		play.exact = true
-		return
-	match part:
-		"mount", "ride":                                                         # while he rides it looks across his way, so that the blade under his feet is seen; it comes round when they rise out of the sand
-			play.view = -0.60 if foes.all.is_empty() and foes.felled == 0 else -0.98
-			return
-		"meet":
-			play.view = -0.98
-			return
-		"after":
-			play.view = AGAINST + 0.30 * smoothstep(0.5, 4.0, since)
-	var foe: Node3D = player.lock_target
-	if foe == null or not is_instance_valid(foe):
-		return
-	var f := FilmBoy.to_film(foe.global_position) * FilmMirror.K
-	var w := atan2(f.x - him.x, -(f.y - him.y))
-	var o := wrapf(w - AGAINST, -PI, PI)
-	var side := 1.0 if wrapf(w - play.side_yaw, -PI, PI) >= 0.0 else -1.0
-	if absf(o) > 2.05:
-		if absf(wrapf(w - side * 2.05 - AGAINST, -PI, PI)) > 1.65:
-			side = -side
-		play.view = w - side * 2.05
-	elif absf(o) < 0.28:
-		play.view = w - side * 0.28
+## those whose turn it is come up out of the sand
+func _call() -> void:
+	var l: Array = foes.living()
+	for w: Array in where.duplicate():
+		var after := int(w[4]) if w.size() > 4 else 0
+		if after > foes.felled and not (after == foes.felled + 1 and l.size() == 1 and l[0].hp < 0.45 * l[0].max_hp):
+			continue
+		where.erase(w)
+		var at := Vector2(w[0], w[1])
+		if after > 0:
+			var y: float = hero.eye.yaw + hero.eye._swing + PI
+			at = play.him + Vector2(sin(y), -cos(y)) * at.y + Vector2(-cos(y), -sin(y)) * at.x        # (then x, y are: so far to the right, so far ahead)
+		foes.rise(at, w[2], w[3] if w.size() > 3 else 1.0)
 
 
 ## how a good player fights them: he runs in and cuts, rolls past the small ones' blows, and catches the big one's on his blade
 func _fight(_dt: float, _him: Vector2) -> void:
-	play.low = 0.12                                                              # (the lens at his shoulder: the sky stays in the picture)
-	play.want_dist = 3.7
 	var l: Array = foes.living()
 	if l.is_empty():
-		_next("after")
+		if where.is_empty():
+			_next("after")
 		return
 	var far := func(k: Node3D) -> float: return Combat.flat(k.global_position - player.global_position).length()
 	l.sort_custom(func(a: Node3D, b: Node3D) -> bool: return far.call(a) < far.call(b))
@@ -232,11 +211,11 @@ func _fight(_dt: float, _him: Vector2) -> void:
 			continue
 		var kd: float = far.call(k)
 		var left: float = k.telegraph_time(k.current) - k.state_time
-		if answers[l.size() % answers.size()] == "parry" or float(k.visual_scale) > 0.9 and not answers.has("roll"):
+		if answers[l.size() % answers.size()] == "parry" or float(k.visual_scale) > 0.9:
 			if kd > 4.4 or player.state == Player.State.ATTACK:
 				continue
-			player._set_lock(k)                                                  # he waits for it, and catches it at the last moment
-			play.stick = Vector2(0, 0.5) if kd > 2.6 else Vector2.ZERO
+			player._set_lock(k)                                                  # he waits for it, circling, and catches it at the last moment
+			play.stick = Vector2(_side * 0.55, 0.6) if kd > 2.6 else Vector2(_side * 0.85, 0.0)
 			if now_ == "ATTACK" and k.state_time < 0.10:
 				_tap("dodge", 0.34)
 				_roll_at = t
@@ -282,6 +261,10 @@ func _fight(_dt: float, _him: Vector2) -> void:
 			_cuts = 0
 		return
 	play.stick = Vector2(0.0, 0.4)
+	for k: Node3D in l:                                                          # somebody is about to strike: he begins no blow he can't finish
+		if k.state_name() == "TELEGRAPH" and far.call(k) < (6.0 if k.current == "lunge" else 3.8) and not (k == next and k.hp < 10.0 and k.telegraph_time(k.current) - k.state_time > 0.36):
+			play.stick = Vector2(_side * 0.7, 0.1)
+			return
 	if t >= _tap_at and hands.is_empty():
 		_tap("attack")
 		_tap_at = t + 0.62

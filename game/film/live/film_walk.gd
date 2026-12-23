@@ -104,6 +104,24 @@ func start(q: Dictionary, sword: Transform3D) -> void:
 	hold = sword
 
 
+## he begins turned another way than the film leaves him (after start(): a clip that begins somewhere else)
+func turned(way: float) -> void:
+	heading = way
+	var mid := flat(at)
+	stand.handL = mid + turn(way) * ((stand.handL as Vector3) - mid)
+	for sd: String in SIDES:
+		var f: Dictionary = feet[sd]
+		var sunk: float = f.za - land.height(f.a)
+		f.a = _home(sd)
+		f.b = f.a
+		f.za = land.height(f.a) + sunk
+		f.zb = f.za
+		f.na = land.facing(f.a)
+		f.nb = f.na
+		f.ya = way
+		f.yb = way
+
+
 ## from another way of moving into this one: he is at `p`, turned to `way`, going `v`; his feet stay where they are (ankles), and he holds himself as at the
 ## end of the film (start() has been called with that pose)
 func take(p: Vector2, way: float, v: Vector2, ankles: Dictionary, hip: float) -> void:

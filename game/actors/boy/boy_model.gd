@@ -11,13 +11,20 @@ extends Node3D
 ## (heavy two-handed clip set), flat under the feet while sword-surfing.
 ## Combat reads: hit frames measured from the clips (peak hand speed), a blade
 ## trail during the active frames, guard / parry / blocked reactions.
-## Surfing pose is procedural: sideways stance, knees bent by compression,
-## body rolled into the turn, arms out, feet pinned by BoyLimbIK.
+## On foot he runs, leaps and stops as recorded people do (MOVES_PATH), the
+## takouba trailing low; near a foe it comes up on guard (on_guard).
+## On the sword he rides as a skater rides (BoyRide): the poses are recorded,
+## how deep, how far over and where he looks comes from the board's motion.
 
 const BOY_PATH := "res://game/art/boy/boy2.glb"
 const FACE_SHADER := preload("res://game/shaders/toon_face.gdshader")
 const FACE_PAINT := preload("res://game/art/boy/face_paint.png")
+const DUST_SHADER := preload("res://game/shaders/dust_puff.gdshader")
 const LIB_PATH := "res://game/art/third_party/souls_like/melee_lib.res"
+## His own moves: motion capture (CMU) laid on his skeleton by tools/moves:
+## the runs with the sword trailing, the guard, the leap and its landing, the
+## stop, on to the sword and off it, and the skater's poses BoyRide blends.
+const MOVES_PATH := "res://game/art/boy/moves.res"
 ## The takouba built from the museum record (tools/blender/build_takouba.py):
 ## the sword and its scabbard (the old KayKit two-hander stays in third_party)
 const SWORD_PATH := "res://game/art/boy/takouba2.glb"
@@ -30,7 +37,19 @@ const LOOPS: Array[String] = ["LightIdle", "HeavyIdle", "LightWalking", "HeavyWa
 ## played two-handed
 ## through BoyOffHand. The charged blow keeps the souls-like two-handed
 ## release, which follows its own charge clip.
-const ATTACK_CLIPS: Array[String] = ["ual2/Sword_Regular_A", "ual2/Sword_Regular_B", "ual2/Sword_Dash_RM"]
+## Cut_A and Cut_B are the two cuts with their own recorded way back into the
+## guard put behind them (`_join`); the dash and the release have theirs.
+const ATTACK_CLIPS: Array[String] = ["ual2/Cut_A", "ual2/Cut_B", "ual2/Sword_Dash_RM"]
+## Each blow in its recording (s): the cut begins, passes the enemy, ends; the
+## attack is over (the way back into the guard has begun); and how much of the
+## recording the live window showed when the damage was balanced (`blow_tempo`).
+## Read off the tip's speed at 240 pictures a second; tests/blade_test checks
+## that they still fit the clips.
+const BLOWS := {
+	"ual2/Cut_A": [0.196, 0.239, 0.312, 0.64, 0.0347],
+	"ual2/Cut_B": [0.200, 0.250, 0.312, 0.82, 0.0427],
+	"ual2/Sword_Dash_RM": [0.267, 0.310, 0.379, 1.12, 0.1253],
+	"HeavyRelease": [0.408, 0.473, 0.512, 1.26, 0.1253]}
 const HEAVY_CLIP := "HeavyRelease"
 ## A blow that lands on his guard: UAL2's block meets it and turns it aside
 ## (holding the guard keeps the souls-like stance, which sits close to the
@@ -43,7 +62,8 @@ const UAL2_PATH := "res://game/art/third_party/ual2/UAL2_Standard.glb"
 const CHARGE_CLIP := "HeavyCharge"
 ## Diagonal across the back, hilt over the right shoulder (model space).
 const BACK_ANGLE := 0.72
-const BACK_GRIP := Vector3(0.16, 1.27, 0.15)
+const BACK_GRIP := Vector3(0.16, 1.27, 0.162)
+const BACK_TILT := 0.085               # its lower end farther out: it lies ON the robe (that hangs 4 cm farther back at the waist than at the shoulder), not in it
 var BACK_SWORD := Transform3D.IDENTITY
 ## In the right hand: the mount FITTED to the heavy clips' own swings. The
 ## clips came with a weapon mounted differently from the template's sword,
@@ -60,7 +80,7 @@ var BACK_SWORD := Transform3D.IDENTITY
 ## Grip point unchanged: the fist's centre on the sword's grip.
 const HAND_SWORD_Q := Quaternion(0.423523, 0.904531, 0.014315, -0.047404)
 var HAND_SWORD := Transform3D(Basis(HAND_SWORD_Q.normalized()), Vector3(0.0, 0.085, 0.025))
-const STANCE := 0.24
+const STANCE := 0.21
 ## Grip position when the takouba is the board: the blade (guard 0.3 m,
 ## tip 1.3 m from the grip) is centred under the rider.
 const BOARD_AT := Vector3(0, 0.035, 0.8)
@@ -70,11 +90,12 @@ const BOARD_AT := Vector3(0, 0.035, 0.8)
 ## (blade top ~0.05, sole 1.6 cm, ankle 8.7 cm above the sole).
 const FOOT_X := -0.07
 const FOOT_Y := 0.155
+## The rig's floor while he rides: his soles on the blade's top face.
+const RIDE_FLOOR := FOOT_Y - BoyFootPlant.ANKLE_H
 const HAWLI := Color(0.15, 0.23, 0.53)   # matches the fitted wrap (#263A86)
 const HAWLI_TRIM := Color(0.29, 0.36, 0.63)
 const STRIDE := 0.62
 
-static var _impact_cache := {}
 
 var rig: Node3D
 var skel: Skeleton3D
@@ -82,7 +103,11 @@ var anim: AnimationPlayer
 var anim_name := ""
 var sword: Node3D
 var scabbard: Node3D
+var hang: BoyScabbard                  # how it hangs and swings
+## The sword is his to use (drawn, or on its way into his hand).
 var armed := false
+## The sword is in his hand; else it hangs on his back.
+var in_hand := false
 var enchanted := false
 var garment = null
 var hand_r: Node3D
@@ -132,7 +157,11 @@ var _foot_l: Node3D
 var _foot_r: Node3D
 var _knee_l: Node3D
 var _knee_r: Node3D
-var _balance: BoyBalance
+var ride: BoyRide
+var sword_path: BoySwordPath
+## The takouba hangs on nobody's hand: thrown ahead of him, under his feet, on
+## its way back up. It is then a child of the model itself.
+var loose := false
 var _plant: BoyFootPlant
 ## Foot planting on uneven ground (BoyFootPlant); off = the clip as authored.
 var foot_plant := true
@@ -178,9 +207,7 @@ var _knee_v := 0.0
 var rider_debug := {}
 var _last_stats := {}
 # blade trail
-var _trail_mesh := ImmediateMesh.new()
-var _trail: MeshInstance3D
-var _trail_pts: Array = []      # [base, tip, t]
+var _trail: PathSheet
 var _trail_on := false
 var _t := 0.0
 var _fall_v := 0.0
@@ -201,6 +228,7 @@ func build(_data: Dictionary = {}) -> void:
 	var lib: AnimationLibrary = _clean_library()
 	anim.add_animation_library("", lib)
 	anim.add_animation_library("ual2", _ual2_library())
+	anim.add_animation_library("moves", load(MOVES_PATH) as AnimationLibrary)
 	# UAL2 clips carry a Root track: its travel is extracted, not posed (the
 	# controller moves the body; reels read get_root_motion_position)
 	anim.root_motion_track = NodePath("%GeneralSkeleton:Root")
@@ -235,9 +263,37 @@ func build(_data: Dictionary = {}) -> void:
 	orient.model = self
 	skel.add_child(orient)
 	skel.move_child(orient, 0)
+	# the ride's pose stands in for the clip's, before the inertialization
+	ride = BoyRide.new()
+	ride.model = self
+	ride.take(anim, skel)
+	skel.add_child(ride)
+	skel.move_child(ride, 1)
+	ride.active = false
+	# after the legs: the blade's way round him
+	sword_path = BoySwordPath.new()
+	sword_path.model = self
+	sword_path.inertia = inertia
+	sword_path.hand_mount = HAND_SWORD
+	skel.add_child(sword_path)
 	_build_off_hand()
+	# the scabbard swings from the pose the picture shows
+	if scabbard:
+		hang = BoyScabbard.new()
+		skel.add_child(hang)
+		hang.setup(scabbard, BACK_SWORD)
+		hang.robe = skel.get_node_or_null("Clothes") as MeshInstance3D
+		if not in_hand and not loose:
+			hang.blade = sword
+			sword.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	# the blade tracker samples the FINAL pose: keep it last
 	skel.move_child(blade, -1)
+	skel.skeleton_updated.connect(_after_pose)
+	# what the sword shows while it carries him is made now and waits hidden:
+	# made when he first leapt on to it, it held up that very picture
+	_build_streak()
+	_build_glow()
+	_mark_boy_layer()
 	_play("LightIdle", 0.0)
 
 
@@ -267,7 +323,26 @@ static func _ual2_library() -> AnimationLibrary:
 					a.remove_track(t)
 			_lib_ual2.add_animation(n, a)
 		src.free()
+		_lib_ual2.add_animation("Cut_A", _join(_lib_ual2.get_animation("Sword_Regular_A"), _lib_ual2.get_animation("Sword_Regular_A_Rec")))
+		_lib_ual2.add_animation("Cut_B", _join(_lib_ual2.get_animation("Sword_Regular_B"), _lib_ual2.get_animation("Sword_Regular_B_Rec")))
 	return _lib_ual2
+
+
+## One recording after the other (the second begins in the pose the first ends
+## in).
+static func _join(a: Animation, b: Animation) -> Animation:
+	var j := a.duplicate(true) as Animation
+	j.length = a.length + b.length
+	j.loop_mode = Animation.LOOP_NONE
+	for t in b.get_track_count():
+		var at := j.find_track(b.track_get_path(t), b.track_get_type(t))
+		if at < 0:
+			continue
+		for k in b.track_get_key_count(t):
+			var when := b.track_get_key_time(t, k)
+			if when > 1e-4:
+				j.track_insert_key(at, a.length + when, b.track_get_key_value(t, k))
+	return j
 
 
 static func _clean_library() -> AnimationLibrary:
@@ -287,6 +362,14 @@ var off_place: BoyOffHand
 var off_align: BoyOffHand
 var off_ik: BoyLimbIK
 var off_weight := 0.0
+## How far the right arm draws the grip in for the left hand (m, BoyOffHand):
+## out of reach of that, the left hand lets go, and takes it again when it is
+## OFF_TAKES nearer. The heavy blow is struck with both, down into the sand.
+## (Charging, the blade lies behind his head: there it may not come in far.)
+const OFF_PULL := {"HEAVY": 0.24, "HEAVY_CHARGE": 0.07}
+const OFF_TAKES := 0.03
+var _off_on := true
+var _off_u := 0.0
 var blade_ground: BoyBladeGround
 
 
@@ -322,29 +405,33 @@ func _build_off_hand() -> void:
 	_set_off_hand(0.0)
 
 
-func _set_off_hand(w: float) -> void:
+func _set_off_hand(w: float, wanted := false) -> void:
 	off_weight = w
 	var on := w > 0.001
-	blade_ground.active = armed and not surfing
+	blade_ground.active = in_hand and not surfing
 	off_place.weight = w
 	off_align.weight = w
-	off_place.active = on
+	off_place.active = on or wanted          # (it tells whether the hand could reach)
 	off_align.active = on
 	off_ik.active = on
 	off_ik.influence = clampf(w, 0.0, 1.0)
 
 
 ## How much the left hand holds the grip, by state: both hands through every
-## swing, the charge and the guard, and while standing or walking armed; it
-## lets go to run, roll, fall, take a hit, cast or surf.
-func _off_hand_want(state: String, speed: float) -> float:
+## swing, the charge and the guard, and while he stands or walks on guard; it
+## lets go to run, roll, fall, take a hit, cast or surf, and as long as the
+## blade is on its way round him.
+const TWO_HANDED: Array[String] = ["moves/Guard", "moves/GuardWalk", "moves/GuardStrafeR", "moves/GuardStrafeL"]
+
+
+func _off_hand_want(state: String) -> float:
 	if not armed or surfing:
 		return 0.0
 	match state:
 		"ATTACK", "HEAVY", "HEAVY_CHARGE", "GUARD":
 			return 1.0
 		"MOVE":
-			return 1.0 - smoothstep(1.6, 2.6, speed)
+			return 1.0 if anim_name in TWO_HANDED else 0.0
 	return 0.0
 
 
@@ -361,7 +448,8 @@ func _apply_materials() -> void:
 	# thinner hull on cloth: the folds are concave and a 5 mm hull poked
 	# through them as dark scratches across the poncho
 	var cloth := CharacterArt.toon_material(outline, 0.003, "fabric")
-	cloth.shader = CharacterArt.TOON_DOUBLE
+	cloth.shader = CharacterArt.TOON_DARAA
+	(cloth.next_pass as ShaderMaterial).shader = CharacterArt.OUTLINE_DARAA
 	cloth.set_shader_parameter("damask_strength", 0.0)
 	# less cel, deeper cooler shadows and the baked fold AO at full strength:
 	# the tailored daraa's folds must read (the old flat look came from here)
@@ -381,7 +469,11 @@ func _apply_materials() -> void:
 	face.shader = FACE_SHADER
 	CharacterArt.preset(face, "skin")
 	face.set_shader_parameter("paint_tex", FACE_PAINT)
-	_mats = [skin, cloth, metal, face]
+	# the leather on his clothes: the sword's strap runs under the scabbard
+	var strap := CharacterArt.toon_material(outline, 0.005, "skin")
+	strap.shader = CharacterArt.TOON_STRAP
+	(strap.next_pass as ShaderMaterial).shader = CharacterArt.OUTLINE_DARAA
+	_mats = [skin, cloth, metal, face, strap]
 	for m in _mats:
 		m.set_shader_parameter("vertex_color_linear", true)
 		m.set_shader_parameter("pixel_detail_strength", 0.0)
@@ -399,6 +491,8 @@ func _apply_materials() -> void:
 				m.set_surface_override_material(s, eye)
 		else:
 			_assign(m)
+			if m.name == "Clothes" and m.mesh.get_surface_count() > 1:
+				m.set_surface_override_material(1, strap)
 
 
 func _assign(mi: MeshInstance3D) -> void:
@@ -427,13 +521,14 @@ func _build_sword() -> void:
 					_assign(mi as MeshInstance3D)
 	_sword_back = _attach("UpperChest")
 	_sword_hand = _attach("RightHand")
-	var desired := Transform3D(Basis(Vector3.BACK, PI - BACK_ANGLE), BACK_GRIP)
+	var desired := Transform3D(Basis(Vector3.BACK, PI - BACK_ANGLE) * Basis(Vector3.RIGHT, BACK_TILT), BACK_GRIP)
 	var chest_rest := _model_xform(skel) * skel.get_bone_global_rest(skel.find_bone("UpperChest"))
 	BACK_SWORD = chest_rest.affine_inverse() * desired
 	_sword_back.add_child(sword)
 	sword.transform = BACK_SWORD
 	if scabbard:
 		# hangs where the sheathed blade sits (the blade inside it)
+		scabbard.owner = null
 		_sword_back.add_child(scabbard)
 		scabbard.transform = BACK_SWORD
 
@@ -469,33 +564,20 @@ func _build_scarf() -> void:
 	add_child(scarf)
 	var rib := _mats[1].duplicate() as ShaderMaterial
 	rib.next_pass = null
+	rib.shader = CharacterArt.TOON_RIBBON
 	# the cloth material reads vertex colours as LINEAR: convert, or the
 	# indigo tail renders washed-out lavender next to the wrap
 	scarf.set_cloth(rib, HAWLI.srgb_to_linear(), HAWLI_TRIM.srgb_to_linear())
 
 
 func _build_dust() -> void:
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	mat.vertex_color_use_as_albedo = true
-	mat.proximity_fade_enabled = true
-	mat.proximity_fade_distance = 0.3
-	mat.albedo_color = Color(0.86, 0.68, 0.52)
-	var g := Gradient.new()
-	g.set_color(0, Color(1, 1, 1, 1))
-	g.set_color(1, Color(1, 1, 1, 0))
-	var gt := GradientTexture2D.new()
-	gt.gradient = g
-	gt.fill = GradientTexture2D.FILL_RADIAL
-	gt.fill_from = Vector2(0.5, 0.5)
-	gt.fill_to = Vector2(0.5, 0.0)
-	mat.albedo_texture = gt
+	var mat := ShaderMaterial.new()
+	mat.shader = DUST_SHADER
 	var quad := QuadMesh.new()
 	quad.size = Vector2(0.42, 0.42)
 	quad.material = mat
 	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 0.85))
+	fade.set_color(0, Color(1, 1, 1, 0.6))
 	fade.set_color(1, Color(1, 1, 1, 0.0))
 	for i in 4:
 		var p := CPUParticles3D.new()
@@ -520,18 +602,7 @@ func _build_dust() -> void:
 
 
 func _build_trail() -> void:
-	_trail = MeshInstance3D.new()
-	_trail.mesh = _trail_mesh
-	_trail.top_level = true
-	_trail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_trail.extra_cull_margin = 50.0
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.vertex_color_use_as_albedo = true
-	_trail.material_override = m
+	_trail = PathSheet.new(load("res://game/shaders/blade_light.gdshader"), 2, false, 0.2, 0.01, 1.5, 6)
 	add_child(_trail)
 
 
@@ -542,8 +613,6 @@ func _build_surf_ik() -> void:
 	_knee_r = Node3D.new()
 	for n in [_foot_l, _foot_r, _knee_l, _knee_r]:
 		add_child(n)
-	_balance = BoyBalance.new()
-	skel.add_child(_balance)
 	# foot planting on slopes runs before the leg IK (it sets the targets)
 	_plant = BoyFootPlant.new()
 	_plant.model = self
@@ -574,7 +643,6 @@ func _build_surf_ik() -> void:
 	foot_keep.model = self
 	skel.add_child(foot_keep)
 	foot_keep.active = false
-	_balance.active = false
 
 
 # --- Public API (CreatureModel parity) -------------------------------------------
@@ -582,17 +650,19 @@ func _build_surf_ik() -> void:
 func set_armed(on: bool, force: bool = false) -> void:
 	if surfing:
 		return
+	if _off_t >= 0.0:
+		_want_armed = on          # (the sword is still on its way to his hand)
+		return
 	if on == armed and not force:
 		return
+	if force or sword_path == null or not is_inside_tree():
+		_hold(on, on and not armed)
+		return
 	armed = on
-	if sword.get_parent():
-		sword.get_parent().remove_child(sword)
 	if on:
-		_sword_hand.add_child(sword)
-		sword.transform = HAND_SWORD
+		sword_path.draw(hang.place if hang else BACK_SWORD)
 	else:
-		_sword_back.add_child(sword)
-		sword.transform = BACK_SWORD
+		sword_path.put_back(hang.place if hang else BACK_SWORD)
 
 
 func emote(_pose: String, seconds: float = 1.6) -> void:
@@ -638,9 +708,11 @@ func attack_trail(on: bool) -> void:
 ## attack faces left of the target by that much and the cut line crosses it
 ## (player._tick_attack), as a swordsman aims the cut, not the nose.
 func impact_of(clip: String) -> float:
-	if not _impact_cache.has(clip):
-		_measure_cut(clip)
-	return _impact_cache.get(clip, 0.45)
+	return cut_of(clip)[1] / maxf(anim.get_animation(clip).length, 0.01)
+
+
+func cut_of(clip: String) -> PackedFloat32Array:
+	return PackedFloat32Array(BLOWS.get(clip, [0.2, 0.25, 0.32, 0.6, 0.05]))
 
 
 func impact_bearing(clip: String) -> float:
@@ -652,6 +724,8 @@ func impact_bearing(clip: String) -> float:
 static var _bearing_cache := {}
 
 
+## Which way the blade points as it passes the enemy: the middle of its way
+## through the moment of the hit.
 func _measure_cut(clip: String) -> void:
 	var a := anim.get_animation(clip) if anim else null
 	if a == null or blade == null:
@@ -661,30 +735,36 @@ func _measure_cut(clip: String) -> void:
 	var mx := _model_xform(skel)
 	var hb := skel.find_bone("RightHand")
 	var point := blade.base_local.lerp(blade.tip_local, 0.7)
-	var n := 48
-	var best := -1.0
-	var best_f := 0.45
-	var best_b := 0.0
-	var last := Vector3.ZERO
+	var mid := Vector3.ZERO
 	anim.play(clip, 0.0)
-	for i in n + 1:
-		anim.seek(a.length * float(i) / n, true)
-		var p := mx * skel.get_bone_global_pose(hb) * HAND_SWORD * point
-		if i > 0:
-			var f := (float(i) - 0.5) / n
-			var mid := (p + last) * 0.5
-			var ang := atan2(mid.x, -mid.z)
-			var sc := p.distance_to(last) * maxf(0.0, cos(ang))
-			if f > 0.12 and f < 0.88 and sc > best:
-				best = sc
-				best_f = f
-				best_b = ang
-		last = p
-	_impact_cache[clip] = best_f
-	_bearing_cache[clip] = best_b
+	for h: float in [-0.006, 0.006]:
+		anim.seek(cut_of(clip)[1] + h, true)
+		mid += mx * skel.get_bone_global_pose(hb) * HAND_SWORD * point * 0.5
+	_bearing_cache[clip] = atan2(mid.x, -mid.z)
 	if prev_clip != "":
 		anim.play(prev_clip, 0.0)
 		anim.seek(prev_t, true)
+
+
+## The cut is shown at the pace of a real one (BoyBlow); the damage was
+## balanced on the blade's speed as the live window used to show it. What a
+## measured blade speed has to be multiplied by to be that speed.
+func blow_tempo() -> float:
+	if _blow.is_empty():
+		return 1.0
+	return clampf(_blow[4] / maxf(_blow_live, 0.02) / maxf(BoyBlow.pace(_blow_t, _windup, _blow_whole, _blow), 0.02), 0.05, 1.5)
+
+
+## How long before the wind-up is over the blade begins to cut (s): from then on
+## it hurts whom it passes, or the ones beside him would be spared.
+func blow_lead() -> float:
+	return 0.02 if _blow.is_empty() else maxf(BoyBlow.lead_of(_windup, _blow), 0.02)
+
+
+var _blow := PackedFloat32Array()        # the blow under way (cut_of), empty = none
+var _blow_t := 0.0
+var _blow_live := 0.14
+var _blow_whole := 1.0
 
 
 ## The clip a light combo step or the heavy plays (for impact_bearing).
@@ -703,12 +783,19 @@ func animate(delta: float, info: Dictionary) -> void:
 	var vel: Vector3 = info.get("vel", Vector3.ZERO)
 	_emote_t = maxf(0.0, _emote_t - delta)
 	_set_surfing(state == "SURF" or (state == "AIR" and info.get("on_board", false)))
+	# the hand has closed on the grip, or has let go of it at his shoulder
+	if not loose and sword_path and sword_path.has_it() != in_hand:
+		_put_sword(sword_path.has_it())
+	_tick_guard(delta, info, vel)
 	_watch_reactions()
 	var entered := state != _anim_state
 	var prev := _anim_state
 	_anim_state = state
 	var combo: int = info.get("combo", 0)
 	_react_t = maxf(0.0, _react_t - delta)
+	_stand_t += delta
+	var stood := _stand_t
+	_stand_t = 0.0                   # (_stand() gives it back)
 	# the legs face ahead unless a directional gait warps them (_gait)
 	if orient:
 		orient.delta = 0.0
@@ -717,32 +804,31 @@ func animate(delta: float, info: Dictionary) -> void:
 		# a clip played directly (reels, cutscenes): the body layers still run
 		_play(clip_override, 0.2, clip_speed_scale)
 	elif surfing:
-		# a crouched stance: the soft-landing pose held at its deepest point
-		_scrub("LandSoft", 0.3 * anim.get_animation("LandSoft").length)
+		_tick_mount(delta)
+	elif _tick_dismount(delta, state, move):
+		pass
 	elif _react_t > 0.0 and (state in ["GUARD", "MOVE"] or (state == "HITSTUN" and _react_clip == "Parried")):
 		_play(_react_clip, 0.06, 2.4 if _react_clip == "Parried" else 1.25)
 	else:
 		match state:
 			"ATTACK", "HEAVY":
-				var clip := HEAVY_CLIP if state == "HEAVY" else ATTACK_CLIPS[posmod(combo, ATTACK_CLIPS.size())]
-				var length := anim.get_animation(clip).length
-				var w: float = info.get("windup_frac", 0.25)
+				var clip := attack_clip(state == "HEAVY", combo)
+				var w: float = maxf(info.get("windup_frac", 0.25), 0.01)
 				var a: float = info.get("active_frac", 0.45)
-				var imp := impact_of(clip)
-				var at: float
-				if t < w:
-					at = (t / maxf(w, 0.01)) * imp
-				elif t < a:
-					at = imp + (t - w) / maxf(a - w, 0.01) * 0.08
-				else:
-					# the follow-through plays out, then its last pose is held
-					var hf: float = info.get("hold_frac", 0.0)
-					at = imp + 0.08 + clampf((t - a) / maxf(1.0 - a - hf, 0.01), 0.0, 1.0) * (0.95 - imp - 0.08)
-				_scrub(clip, at * length)
+				_blow = cut_of(clip)
+				_blow_whole = _windup / w
+				_blow_live = (a - w) * _blow_whole
+				_blow_t = t * _blow_whole
+				_scrub(clip, BoyBlow.at(_blow_t, _windup, _blow_whole, _blow))
 				attack_trail(t > w * 0.6 and t < a + 0.1)
 			"HEAVY_CHARGE":
 				var cl := anim.get_animation(CHARGE_CLIP).length
-				_scrub(CHARGE_CLIP, minf(cl * 0.95, (_t - _charge_start(entered)) * 1.0))
+				# he winds up and then ever slower: no pose that freezes, and none
+				# where the left hand has to leave the grip
+				var ct := _t - _charge_start(entered)
+				if ct > 0.55:
+					ct = 0.55 + 0.35 * (1.0 - exp(-(ct - 0.55) / 0.35))
+				_scrub(CHARGE_CLIP, minf(cl * 0.95, ct))
 			"GUARD", "DEFENSE":
 				_play("Guarding", 0.08)
 			"DODGE", "MOBILITY":
@@ -766,7 +852,17 @@ func animate(delta: float, info: Dictionary) -> void:
 				_play("UsePotion", 0.2, 0.7)
 			"AIR", "GLIDE":
 				_fall_v = minf(_fall_v, vel.y)
-				if entered and prev in ["MOVE", "DODGE"] and info.get("rising", false):
+				if entered:
+					_air_t = 0.0
+					_leap_v = maxf(vel.y, 3.5) if prev in ["MOVE", "DODGE"] and info.get("rising", false) and Vector2(vel.x, vel.z).length() > LEAP_FROM else 0.0
+				_air_t += delta
+				if _leap_v > 0.0 and _fall_v > -_leap_v * 1.35:
+					# a running leap, read by the phase of the flight: the clip has
+					# the push-off at v0, the tuck at the top, the legs reaching
+					# for the ground at -v0
+					var lc := "moves/LeapSword" if armed else "moves/Leap"
+					_scrub(lc, clampf((_leap_v - vel.y) / (2.0 * _leap_v), 0.0, 1.0) * anim.get_animation(lc).length, 0.05)
+				elif entered and prev in ["MOVE", "DODGE"] and info.get("rising", false):
 					anim_name = ""
 					_play("Jump", 0.05, 1.2)
 				elif anim_name != "Jump" or not anim.is_playing():
@@ -776,17 +872,28 @@ func animate(delta: float, info: Dictionary) -> void:
 			"MANTLE":
 				_play("LadderTop_dismount", 0.08, 1.5)
 			_:
-				if entered and prev in ["AIR", "GLIDE", "SURF"]:
+				if entered and prev in ["AIR", "GLIDE"]:
 					_land_t = 0.35
 					_land_clip = "LandHard" if _fall_v < -9.0 else "LandSoft"
+					if _fall_v < -2.0 and Vector2(vel.x, vel.z).length() > LEAP_FROM:
+						# he comes down running: knees, then the next step
+						_land_clip = "moves/LandRunSword" if armed else "moves/LandRun"
+						_land_t = anim.get_animation(_land_clip).length / LAND_RATE
 					_fall_v = 0.0
 					anim_name = ""
 				_land_t = maxf(0.0, _land_t - delta)
-				if _land_t > 0.0 and move < 0.5:
-					_play(_land_clip, 0.04, 1.4)
+				var landing := _land_t > 0.0 and (move < 0.5 or _land_clip.begins_with("moves/"))
+				if landing and _land_clip.begins_with("moves/") and move < 0.2:
+					landing = false         # he stops where he lands
+					_land_t = 0.0
+				if landing:
+					_play(_land_clip, 0.04, LAND_RATE if _land_clip.begins_with("moves/") else 1.4)
+					_set_stride(1.0 if move < 0.5 else clampf(Vector2(vel.x, vel.z).length() / 4.0, 0.9, 1.35), vel)
+				elif _brakes(delta, Vector2(vel.x, vel.z).length()):
+					pass
 				elif move < 0.06:
-					_play("HeavyIdle" if armed else "LightIdle", 0.25)
-					_set_stride(1.0, vel)
+					_stand()
+					_stand_t = stood
 				else:
 					_gait(Vector2(vel.x, vel.z).length(), sprinting, vel)
 	if not state in ["ATTACK", "HEAVY"]:
@@ -795,32 +902,46 @@ func animate(delta: float, info: Dictionary) -> void:
 		swing.strength = lerpf(swing.strength, 1.0 if state in ["ATTACK", "HEAVY"] else 0.0, 1.0 - exp(-8.0 * delta))
 	# grounded: plant the feet on the sand (slopes, dune crests); the same
 	# two-bone IK carries the feet on the board while surfing
-	var grounded := foot_plant and not surfing and state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"]
+	var grounded := foot_plant and not surfing and (_off_t < 0.0 or _off_t > OFF_LAND) and state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"]
 	if off_ik:
-		var ow := _off_hand_want(state, Vector2(vel.x, vel.z).length())
-		# grips fast (0.08 s) and lets go a touch faster
-		_set_off_hand(lerpf(off_weight, ow, 1.0 - exp(-delta / (0.08 if ow > off_weight else 0.05))))
+		var ow := _off_hand_want(state) * smoothstep(0.6, 1.0, sword_path.u)
+		var wanted := ow > 0.0
+		off_place.pull = float(OFF_PULL.get(state, 0.165))
+		if not wanted:
+			_off_on = true
+		elif off_place.active and off_place.miss > off_place.pull - (0.0 if _off_on else OFF_TAKES) == _off_on:
+			_off_on = not _off_on
+		if not _off_on:
+			ow = 0.0
+		# it takes the grip in a fifth of a second and lets go a touch faster
+		# (a hand that came ever slower was beside the grip for half a second)
+		_off_u = move_toward(_off_u, ow, delta / (0.2 if ow > _off_u else 0.15))
+		_set_off_hand(smoothstep(0.0, 1.0, _off_u), wanted)
 	if weight:
 		weight.active = not surfing
 		var ws: float = WEIGHT_BY_STATE.get(state, 0.0)
 		weight.strength = lerpf(weight.strength, ws, 1.0 - exp(-6.0 * delta))
 		weight.look_target = info.get("look_at", look_target)
-		weight.idle = state == "MOVE" and move < 0.06 and _land_t <= 0.0
-		weight.alert = armed
+		weight.idle = state == "MOVE" and move < 0.06 and _land_t <= 0.0 and _stop_t <= 0.0 and not on_guard
+		weight.alert = on_guard
 	if _plant:
-		# planting off (a roll, the air, the board): the old locks are stale
-		if _plant.active and not grounded:
+		# a roll, the air, the board: the feet go over to the clip in LET_GO s
+		var going := not grounded and _plant.say > 0.0 and not (surfing and _mount_t < 0.0)
+		if not (grounded or going):
+			_plant.say = 0.0
 			_plant.reset_contacts()
-		_plant.active = grounded
+		_plant.on_ground = grounded
+		_plant.active = grounded or going
 		_plant.lock_feet = state in LOCK_STATES
+		_plant.standing = _stand_t
 		_plant.upright_knee = _upright_knee(state, Vector2(vel.x, vel.z).length())
-		_ik.active = surfing or grounded
-		foot_keep.active = grounded
+		_ik.active = (surfing and _mount_t < 0.0) or _plant.active
+		foot_keep.active = _ik.active
+		foot_keep.on_board = surfing
 	if surfing:
 		_surf_pose(delta, info)
-	elif not _streak_pts.is_empty():
+	else:
 		_tick_streak(delta, 0.0)      # off the board: the light fades out
-	_update_trail()
 	_flash = maxf(0.0, _flash - delta * 6.0)
 	for m in _mats:
 		m.set_shader_parameter("flash", _flash * 0.9)
@@ -852,40 +973,45 @@ func _watch_reactions() -> void:
 		_last_stats[key] = v
 
 
-func _update_trail() -> void:
-	# sample the blade (grip to tip) while the trail is on; between frames the
-	# blade swings around the hand, so fill the gap with slerped substeps
-	# (a straight lerp between two 30 fps samples reads as a flat card)
-	const LIFE := 0.2
-	if _trail_on and sword.is_inside_tree():
-		var base := sword.global_transform * Vector3(0, 0.36, 0)
-		var tip := sword.global_transform * Vector3(0, 1.3, 0)
-		_trail_pts.append([base, tip, _t])
-	while not _trail_pts.is_empty() and _t - float(_trail_pts[0][2]) > LIFE:
-		_trail_pts.pop_front()
-	_trail_mesh.clear_surfaces()
-	if _trail_pts.size() < 2:
+## His body moves in steps of a sixtieth of a second; the picture shows him
+## between two of them, in the pose worked out for this picture. What is drawn
+## in the world by itself (the scarf, the light behind the blade, the board's
+## light) has to start there, or it comes loose from him: in a sprint the scarf
+## hung 14 cm beside his neck, and the light ran 30 cm behind the tip.
+func _after_pose() -> void:
+	if Engine.is_in_physics_frame() or not is_inside_tree():
 		return
-	_trail_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-	var n := _trail_pts.size()
-	for i in n - 1:
-		var p0: Array = _trail_pts[i]
-		var p1: Array = _trail_pts[i + 1]
-		var d0: Vector3 = p0[1] - p0[0]
-		var d1: Vector3 = p1[1] - p1[0]
-		var sub := 6 if i < n - 2 else 7
-		for k in sub:
-			var s := float(k) / 6.0
-			var b: Vector3 = (p0[0] as Vector3).lerp(p1[0], s)
-			var d := d0.slerp(d1, s) if d0.cross(d1).length() > 1e-5 else d0.lerp(d1, s)
-			var tt := lerpf(float(p0[2]), float(p1[2]), s)
-			var age := clampf((_t - tt) / LIFE, 0.0, 1.0)
-			var a := (1.0 - age) * (1.0 - age) * smoothstep(0.0, 0.15, 1.0 - age)
-			_trail_mesh.surface_set_color(Color(1.0, 0.86, 0.62, 0.0))
-			_trail_mesh.surface_add_vertex(b + d * 0.25)
-			_trail_mesh.surface_set_color(Color(1.0, 0.95, 0.85, a * 0.9))
-			_trail_mesh.surface_add_vertex(b + d * (1.0 + 0.04 * (1.0 - age)))
-	_trail_mesh.surface_end()
+	var frame := Engine.get_process_frames()
+	if frame == _posed:
+		return
+	_posed = frame
+	var delta := get_process_delta_time()
+	var shown := get_global_transform_interpolated() * global_transform.affine_inverse()
+	var blade_at := shown * sword.global_transform
+	if scarf:
+		scarf.follow(delta, shown)
+	if _trail_on:
+		var tip := blade_at * Vector3(0, 1.3, 0)
+		_trail.follow(tip, tip - blade_at * Vector3(0, 0.36, 0), Vector3.ZERO)
+	else:
+		_trail.rest()
+	_trail.tick(delta)
+	if _streak:
+		if _streak_k > 0.01:
+			# the board's rear: the guard end of the blade, at blade height
+			_streak.follow(blade_at * Vector3(0, 0.45, 0), (shown.basis * global_basis.x).normalized(), Vector3.ZERO, _streak_k, 0.0, _streak_v)
+			(_streak.material_override as ShaderMaterial).set_shader_parameter(&"u_glow", Vector3(blade_col.r, blade_col.g, blade_col.b))
+		else:
+			_streak.rest()
+		_streak.tick(delta)
+	if _flare:
+		_flare.source = blade_at * Vector3(0, 0.75, 0)
+		_flare.blade_axis = blade_at.basis.y
+		_flare.blade_normal = blade_at.basis.z
+		_flare.look(delta)
+
+
+var _posed := -1
 
 
 # --- Light streak behind the board at speed -------------------------------------
@@ -894,30 +1020,13 @@ func _update_trail() -> void:
 # ~12 m; it only appears above ~6 m/s and grows with speed.
 const STREAK_LIFE := 0.7
 const STREAK_STEP := 0.12
-var _streak_mesh := ImmediateMesh.new()
-var _streak: MeshInstance3D
-var _streak_pts: Array = []     # [pos, side, born, strength]
-var _streak_t := 0.0
+var _streak: PathSheet
+var _streak_k := 0.0
+var _streak_v := 0.0
 
 
 func _build_streak() -> void:
-	_streak = MeshInstance3D.new()
-	_streak.mesh = _streak_mesh
-	_streak.top_level = true
-	_streak.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_streak.extra_cull_margin = 200.0
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.vertex_color_use_as_albedo = true
-	# the trail runs back toward the chase camera: fade it out close to the
-	# lens or a carve swings it past the camera as a screen-wide beam
-	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	m.distance_fade_min_distance = 1.5
-	m.distance_fade_max_distance = 4.5
-	_streak.material_override = m
+	_streak = PathSheet.new(load("res://game/shaders/board_light.gdshader"), 6, false, STREAK_LIFE, STREAK_STEP, 0.4)
 	add_child(_streak)
 
 
@@ -930,62 +1039,15 @@ func boost_burst() -> void:
 
 
 func _tick_streak(delta: float, speed: float) -> void:
-	if _streak == null:
-		_build_streak()
-	_streak_t += delta
 	var bst := 0.0
 	var body := get_parent()
 	if body is Player and (body as Player).surf.boosting():
 		bst = 1.0
 	_boost_k = lerpf(_boost_k, bst, 1.0 - exp(-6.0 * delta))
-	var k := maxf(smoothstep(6.0, 13.0, speed), _boost_k) if surfing else 0.0
-	if k > 0.01 and sword.is_inside_tree():
-		# the board's rear: the guard end of the blade, at blade height
-		var at := sword.global_transform * Vector3(0, 0.45, 0)
-		var side := global_basis.x.normalized()
-		if _streak_pts.is_empty() or (_streak_pts[_streak_pts.size() - 1][0] as Vector3).distance_to(at) > STREAK_STEP:
-			_streak_pts.append([at, side, _streak_t, k])
-		else:
-			_streak_pts[_streak_pts.size() - 1][0] = at   # the head follows the blade
-	while not _streak_pts.is_empty() and _streak_t - float(_streak_pts[0][2]) > STREAK_LIFE:
-		_streak_pts.pop_front()
-	_streak_mesh.clear_surfaces()
-	var n := _streak_pts.size()
-	if n < 2:
-		return
-	_streak_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rows: Array = []
-	for i in n:
-		var p: Array = _streak_pts[i]
-		var age := (_streak_t - float(p[2])) / STREAK_LIFE
-		var head := clampf(float(n - 1 - i) / 2.0, 0.0, 1.0)
-		var tail := 1.0 - age
-		var a := float(p[3]) * tail * tail * maxf(head, 0.35)
-		var w := 0.05 + 0.22 * (1.0 - tail * 0.5)        # spreads and softens as it ages
-		var c := 0.022 * tail + 0.006
-		var pos: Vector3 = p[0]
-		var sd: Vector3 = p[1]
-		rows.append([pos - sd * w, pos - sd * c, pos + sd * c, pos + sd * w, a])
-	# the streak is the blade's light: same blackbody colour
-	var glow := blade_col
-	var core := Color.WHITE.lerp(blade_col, 0.2)
-	for i in n - 1:
-		var r0: Array = rows[i]
-		var r1: Array = rows[i + 1]
-		# columns: edge(0) -> core(1) -> core(2) -> edge(3)
-		var cols := [Color(glow, 0.0), Color(core, 1.0), Color(core, 1.0), Color(glow, 0.0)]
-		for j in 3:
-			var ca0: Color = cols[j]
-			var cb0: Color = cols[j + 1]
-			var a0: float = r0[4]
-			var a1: float = r1[4]
-			var mid := 0.55 if j != 1 else 1.0
-			var q := [[r0[j], ca0, a0], [r1[j], ca0, a1], [r1[j + 1], cb0, a1], [r0[j], ca0, a0], [r1[j + 1], cb0, a1], [r0[j + 1], cb0, a0]]
-			for e in q:
-				var cc: Color = e[1]
-				_streak_mesh.surface_set_color(Color(cc.r, cc.g, cc.b, cc.a * float(e[2]) * mid))
-				_streak_mesh.surface_add_vertex(e[0])
-	_streak_mesh.surface_end()
+	_streak_k = maxf(smoothstep(6.0, 13.0, speed), _boost_k) if surfing else 0.0
+	_streak_v = speed
+	if _streak == null and _streak_k > 0.01:
+		_build_streak()
 
 
 # --- The takouba's light while it carries the boy -----------------------------
@@ -1023,6 +1085,7 @@ var _was_boosting := false
 
 
 func _build_glow() -> void:
+	var twins: Array[MeshInstance3D] = []
 	for mi in sword.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
 		var arr: Array = []
@@ -1042,7 +1105,17 @@ func _build_glow() -> void:
 			arr.append(g)
 		_glow_mats[m] = arr
 		_glow_base[m] = base
+		# a twin that is never seen: the glowing steel is ready when he needs it
+		var twin := MeshInstance3D.new()
+		twin.mesh = m.mesh
+		for si in arr.size():
+			twin.set_surface_override_material(si, arr[si] if arr[si] != null else m.get_active_material(si))
+		twin.visible = false
+		twins.append(twin)
+	for twin in twins:
+		sword.add_child(twin)
 	_glow_light = OmniLight3D.new()
+	_glow_light.visible = false
 	_glow_light.omni_range = 6.0
 	_glow_light.omni_attenuation = 2.0      # inverse-square falloff
 	_glow_light.light_energy = 0.0
@@ -1117,9 +1190,7 @@ func _mark_boy_layer() -> void:
 
 
 func _set_glow(on: bool) -> void:
-	if _glow_light == null:
-		_build_glow()
-		_mark_boy_layer()
+	_glow_light.visible = on
 	for m in _glow_mats:
 		var arr: Array = _glow_mats[m]
 		var base: Array = _glow_base.get(m, [])
@@ -1169,11 +1240,29 @@ func _tick_glow(delta: float, speed: float) -> void:
 			(g as StandardMaterial3D).emission = c
 			(g as StandardMaterial3D).emission_energy_multiplier = 1.4 * b
 	# the lens flare: faint while cruising, full during the boost
-	_flare.source = sword.global_transform * Vector3(0, 0.75, 0)
-	_flare.blade_axis = sword.global_basis.y
-	_flare.blade_normal = sword.global_basis.z
 	_flare.temperature = blade_temp
 	_flare.brightness = clampf(smoothstep(6.0, 20.0, speed) * 0.15 + (b - 1.0) * 0.25, 0.0, 0.9)
+
+
+# --- On to the sword and off it ------------------------------------------------
+# He throws the takouba ahead of him, low, as he leaps; it turns flat in the
+# air, he turns sideways over it and comes down on it with both feet. Off it
+# he jumps down running, and the sword comes up into his hand behind him.
+## His feet meet the blade this long after the button (s); the sand, after he
+## leaves it.
+const MOUNT_LAND := 0.40
+const OFF_LAND := 0.28
+var _mount_t := -1.0
+var _off_t := -1.0
+var _fly := Transform3D.IDENTITY       # where the sword was let go (model space)
+var _fly_mid := Vector3.ZERO
+var _fly_t := -1.0
+var _want_armed := false
+var _threw := false                    # it left his hand, not his back
+var _rig_from := Transform3D.IDENTITY
+var _dip := 0.0                        # the sword gives under him when he lands (m)
+var _dip_v := 0.0
+const RIG_HOME := Transform3D(Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)), Vector3.ZERO)
 
 
 func _set_surfing(on: bool) -> void:
@@ -1187,25 +1276,148 @@ func _set_surfing(on: bool) -> void:
 	_fa_goal = 0.0
 	_bank = 0.0
 	_bank_v = 0.0
-	_knee = surf_crouch
+	_knee = 0.35
 	_knee_v = 0.0
 	_afwd_lp = 0.0
-	_set_glow(on)
-	_ik.active = on
-	_balance.active = on
+	_yaw_was = global_rotation.y if is_inside_tree() else 0.0
+	_yaw_v = 0.0
+	if on:
+		_off_t = -1.0
+		_mount_t = 0.0
+		_dip = 0.0
+		_dip_v = 0.0
+		ride.active = false
+	else:
+		_set_glow(false)
+		_mount_t = -1.0
+		ride.active = false
+		_ik.active = false
+		_rig_from = rig.transform
+		_off_t = 0.0
+		_want_armed = armed
+		if loose:
+			_send(sword.transform, Vector3(0.22, 0.62, 0.55))
+		else:
+			_hold(armed)
+
+
+## The sword leaves for somewhere else, from where it is now (model space).
+func _send(from: Transform3D, by: Vector3) -> void:
+	_fly = from
+	_fly_mid = by
+	_fly_t = 0.0
+
+
+func _let_go() -> void:
+	var x := (global_transform.affine_inverse() * sword.global_transform) if is_inside_tree() else Transform3D.IDENTITY
 	if sword.get_parent():
 		sword.get_parent().remove_child(sword)
+	if hang:
+		hang.blade = null
+	sword.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+	add_child(sword)
+	sword.transform = x
+	if sword.is_inside_tree():
+		sword.reset_physics_interpolation()
+	loose = true
+	# from his hand it goes low; from his back, over the shoulder
+	_send(x, Vector3(0.10, 0.18, -0.30) if in_hand else Vector3(0.34, 1.55, -0.45))
+	_threw = in_hand
+	in_hand = false
+
+
+func _flown(to: Transform3D, seconds: float, delta: float) -> Transform3D:
+	_fly_t += delta
+	var k := clampf(_fly_t / seconds, 0.0, 1.0)
+	var e := k * k * (3.0 - 2.0 * k)
+	var o := _fly.origin * ((1.0 - e) * (1.0 - e)) + _fly_mid * (2.0 * e * (1.0 - e)) + to.origin * (e * e)
+	var q := _fly.basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), e)
+	return Transform3D(Basis(q), o)
+
+
+func _tick_mount(delta: float) -> void:
+	if _mount_t < 0.0:
+		_play("moves/RideCruise", 0.1)          # (BoyRide lays its own pose over it)
+		return
+	_mount_t += delta
+	var c := anim.get_animation("moves/Mount")
+	_scrub("moves/Mount", minf(_mount_t, c.length), 0.05)
+	if not loose and _mount_t >= (float(c.get_meta("throw", 0.12)) if in_hand else 0.03):
+		_let_go()
+	if _mount_t >= MOUNT_LAND:
+		_mount_t = -1.0
+		_set_glow(true)
+		ride.start()
+		ride.active = true
+		if inertia:
+			inertia.transition(0.075)
+		# his weight comes on to it
+		_dip_v -= 1.5
+		_knee = 0.25
+		_knee_v = 5.5
+
+
+## True while the clip of coming off the sword is his.
+func _tick_dismount(delta: float, state: String, move: float) -> bool:
+	if _off_t < 0.0:
+		return false
+	_off_t += delta
+	var c := anim.get_animation("moves/Dismount")
+	var up := float(c.get_meta("catch", 0.22))
+	rig.transform = _rig_from.interpolate_with(RIG_HOME, smoothstep(0.0, 0.16, _off_t))
+	if loose:
+		# it comes up behind him to where his hand will be
+		var hand := global_transform.affine_inverse() * _sword_hand.global_transform * HAND_SWORD
+		sword.transform = _flown(hand, up, delta)
+		if _fly_t >= up:
+			_hold(true)
+	var over := _off_t >= c.length or not state in ["MOVE", "AIR"] or (_off_t > OFF_LAND + 0.12 and move < 0.06)
+	if over:
+		rig.transform = RIG_HOME
+		_off_t = -1.0
+		if loose:
+			_hold(true)
+		set_armed(_want_armed)
+		return false
+	_scrub("moves/Dismount", _off_t, 0.05)
+	return true
+
+
+## The sword is in his hand or on his back from now on.
+func _hold(on: bool, cut := false) -> void:
+	armed = on
+	_fly_t = -1.0
+	_put_sword(on)
+	if sword_path:
+		sword_path.forget(on, cut)
+
+
+func _put_sword(on: bool) -> void:
+	loose = false
+	in_hand = on
+	if sword.get_parent():
+		sword.get_parent().remove_child(sword)
+	if hang:
+		hang.blade = null if on else sword
+	sword.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT if on or hang == null else Node.PHYSICS_INTERPOLATION_MODE_OFF
 	if on:
-		add_child(sword)
-		sword.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2), BOARD_AT)
+		_sword_hand.add_child(sword)
+		sword.transform = HAND_SWORD
 	else:
-		rig.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)
-		var a := armed
-		armed = not a
-		set_armed(a, true)
+		_sword_back.add_child(sword)
+		sword.transform = hang.place if hang else BACK_SWORD
+	if sword.is_inside_tree():
+		sword.reset_physics_interpolation()
 
 
-func _surf_pose(delta: float, _info: Dictionary) -> void:
+var _yaw_was := 0.0
+var _yaw_v := 0.0                      # how fast he turns (rad/s, + = left)
+var _arms := 0.0
+var _swing := 0.0
+var _look := Vector2.ZERO
+
+
+func _surf_pose(delta: float, info: Dictionary) -> void:
 	var body := get_parent() as Node3D
 	var v := Vector3.ZERO
 	if body is CharacterBody3D:
@@ -1221,11 +1433,20 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 	var a_loc := global_basis.orthonormalized().inverse() * _acc
 	var a_fwd := -a_loc.z          # models face -Z
 	var a_right := a_loc.x
+	var speed := Vector3(v.x, 0, v.z).length()
+	var fly_h := 0.0               # how far over its hover the board is
+	var ride_h := SwordSurf.RIDE
+	var boosting := false
+	if body is Player:
+		var sf: SwordSurf = (body as Player).surf
+		ride_h = sf.ride
+		fly_h = sf.ride - SwordSurf.RIDE
+		boosting = sf.boosting()
 	var air := load < 0.5
 	var g_eff := RIDER_G * maxf(load, 0.6)
-	# 70% of the physical lean, capped: at gameplay camera height a full
-	# 1.1 g carve angle (48 deg) read as falling over
-	var bank_goal := 0.0 if air else clampf(atan2(a_right, g_eff) * 0.7, -0.56, 0.56)
+	# the lean that carries the turn (tan = a_lat / g), nearly all of it: he
+	# is the camera's subject, and the skater's body reads it without falling
+	var bank_goal := 0.0 if air else clampf(atan2(a_right, g_eff) * 0.85, -0.66, 0.66)
 	var fa_goal := 0.0 if air else clampf(atan2(a_fwd, g_eff) * 0.85, -0.4, 0.4)
 	fa_goal -= 0.22 * surf_brake    # brake: sit back on the tail
 	_fa_goal = lerpf(_fa_goal, fa_goal, 1.0 - exp(-delta / FA_REACT))
@@ -1233,7 +1454,12 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 	# back on a kick, without cancelling the steady lean into a long push
 	_afwd_lp = lerpf(_afwd_lp, a_fwd, 1.0 - exp(-delta / 0.3))
 	var a_kick := a_fwd - _afwd_lp
-	var knee_goal := clampf(surf_crouch, 0.0, 1.0) + (0.2 if air else 0.0)
+	# the board's attitude against his own: the slope's pitch and roll
+	var rel := global_basis.orthonormalized().inverse() * board_world if has_board else Basis.IDENTITY
+	var down := asin(clampf(rel.z.y, -1.0, 1.0))          # + = the nose points downhill
+	# how deep he goes: tall on the flat, lower with speed, on a steep face,
+	# in a hard turn, under the blade's push and when he brakes
+	var knee_goal := 0.16 + 0.28 * smoothstep(4.0, 20.0, speed) + 0.24 * smoothstep(0.17, 0.52, absf(down)) + (0.30 if _bank > 0.0 else 0.48) * absf(_bank) + (0.24 if boosting else 0.0) + 0.22 * surf_brake
 	var n := 3
 	var h := delta / n
 	for i in n:
@@ -1243,61 +1469,178 @@ func _surf_pose(delta: float, _info: Dictionary) -> void:
 		var b_acc := BANK_W * BANK_W * (bank_goal - _bank) - 2.0 * BANK_Z * BANK_W * _bank_v
 		_bank_v += b_acc * h
 		_bank += _bank_v * h
-		# the load itself presses the knees (landings, crest compressions)
-		var k_acc := KNEE_W * KNEE_W * (knee_goal - _knee) - 2.0 * KNEE_Z * KNEE_W * _knee_v + maxf(0.0, load - 1.0) * 2.2
+		# the load itself presses the knees (landings, hollows) and a crest
+		# lets them go
+		var k_acc := KNEE_W * KNEE_W * (knee_goal - _knee) - 2.0 * KNEE_Z * KNEE_W * _knee_v + clampf(load - 1.0, -0.5, 2.0) * 46.0
 		_knee_v += k_acc * h
 		_knee += _knee_v * h
+		# the sword under him gives and comes back
+		_dip_v += (-15.0 * 15.0 * _dip - 2.0 * 0.32 * 15.0 * _dip_v) * h
+		_dip += _dip_v * h
 	_fa = clampf(_fa, -0.5, 0.5)
-	_bank = clampf(_bank, -0.62, 0.62)
+	_bank = clampf(_bank, -0.7, 0.7)
 	_knee = clampf(_knee, 0.0, 1.0)
-	var drop := 0.06 + _knee * 0.13
-	var stance := Basis(Vector3.UP, -PI * 0.5)
-	# whole body pivots about the feet: bank about the board (travel) axis,
-	# fore-aft about the lateral axis; the trunk adds more on top (BoyBalance)
-	var tilt := Basis(Vector3(0, 0, 1), -_bank) * Basis(Vector3.RIGHT, -_fa * 0.5)
-	# +5 cm: the feet now stand ON the blade instead of 3 cm into it
-	rig.transform = Transform3D(tilt * stance * Basis(Vector3.UP, PI), Vector3(0, 0.1 - drop, 0))
-	# board directions in skeleton space for the upper-body layer
-	var sk_inv := skel.global_basis.orthonormalized().inverse()
-	_balance.nose = (sk_inv * -global_basis.z.normalized()).normalized()
-	_balance.lean = _bank
-	_balance.crouch = _knee
-	_balance.brake = surf_brake
-	_balance.pitch = _fa * 0.4
-	_balance.flail_fa = clampf((_fa_goal - _fa) * 3.0, -1.0, 1.0)
-	_balance.flail_bank = clampf(_bank_v * 0.12, -1.0, 1.0)
-	# the board's attitude relative to the model (slope pitch/roll from the
-	# sand or its flight), plus its edge roll in the carve; the feet stand on
-	# it wherever it points
-	var rel := global_basis.orthonormalized().inverse() * board_world if has_board else Basis.IDENTITY
+	_dip = clampf(_dip, -0.12, 0.06)
+	# how fast he turns, and how that changes
+	var yaw := global_rotation.y
+	var yv := clampf(angle_difference(_yaw_was, yaw) / maxf(delta, 0.0001), -4.0, 4.0)
+	_yaw_was = yaw
+	var was := _yaw_v
+	_yaw_v = lerpf(_yaw_v, yv, 1.0 - exp(-9.0 * delta))
+	_swing = lerpf(_swing, clampf((_yaw_v - was) / maxf(delta, 0.0001) * 0.09, -0.55, 0.55), 1.0 - exp(-7.0 * delta))
+	# --- the pose
+	var ez := 1.0 - exp(-7.0 * delta)
+	_arms = lerpf(_arms, clampf(smoothstep(0.12, 0.5, absf(_bank)) * 0.8 + absf(_fa_goal - _fa) * 1.6 + 0.5 * surf_brake + absf(_bank_v) * 0.1, 0.0, 1.0), ez)
+	ride.crouch = _knee
+	ride.arms = _arms
+	ride.fa = _fa
+	ride.bank = _bank
+	ride.swing = _swing
+	# the jump: weight and phase from the flight itself
+	var up := smoothstep(0.12, 0.6, fly_h) if has_board else (1.0 if air else 0.0)
+	ride.air = lerpf(ride.air, up, 1.0 - exp(-12.0 * delta))
+	ride.air_u = clampf(0.755 - v.y * (0.022 if v.y > 0.0 else 0.032), 0.60, 1.0)
+	# where he looks: into the turn, down the slope; a foe takes his eyes
+	var want := Vector2(clampf(_yaw_v * 0.42, -0.75, 0.75), clampf(-down * 0.45, -0.35, 0.2))
+	var foe: Vector3 = info.get("look_at", Vector3.INF)
+	if foe != Vector3.INF:
+		var to := global_basis.orthonormalized().inverse() * (foe - global_position)
+		want = want.lerp(Vector2(clampf(atan2(-to.x, -to.z), -1.1, 1.1), clampf(atan2(to.y - 1.2, Vector2(to.x, to.z).length()), -0.4, 0.3)), 0.8)
+	_look = _look.lerp(want, 1.0 - exp(-5.0 * delta))
+	ride.look = _look
+	# --- his feet are on the blade; the whole body leans about them
 	var edge_b := rel * Basis(Vector3(0, 0, 1), -_bank * 0.7)
-	var centre := Vector3(0, BOARD_AT.y, 0)
+	var centre := Vector3(0, BOARD_AT.y + _dip, 0)
+	var board_x := Transform3D(edge_b * Basis(Vector3.RIGHT, -_fa * 0.15) * Basis(Vector3.RIGHT, -PI / 2), centre + edge_b * Vector3(0, 0, BOARD_AT.z))
+	var tilt := Basis(Vector3(0, 0, 1), -_bank) * Basis(Vector3.RIGHT, -_fa * 0.6 - down * 0.3)
+	if _mount_t >= 0.0:
+		# on the way up: the push-off foot is still on the sand, then he
+		# rises over the blade and comes down on it
+		var hop := 0.15 * sin(PI * clampf((_mount_t - 0.08) / (MOUNT_LAND - 0.08), 0.0, 1.0))
+		var low := -maxf(ride_h, 0.0) * (1.0 - smoothstep(0.03, 0.15, _mount_t))
+		rig.transform = Transform3D(RIG_HOME.basis, Vector3(0, low + hop + RIDE_FLOOR * smoothstep(0.1, 0.3, _mount_t), 0))
+		if loose:
+			sword.transform = _flown(board_x, MOUNT_LAND - 0.12 - 0.04 if _threw else MOUNT_LAND - 0.08, delta)
+	else:
+		rig.transform = Transform3D(tilt * RIG_HOME.basis, Vector3(0, RIDE_FLOOR + _dip, 0))
+		sword.transform = _flown(board_x, 0.1, delta) if _fly_t >= 0.0 and _fly_t < MOUNT_LAND else board_x
 	_foot_l.position = centre + edge_b * Vector3(FOOT_X, FOOT_Y - BOARD_AT.y, -STANCE)
 	_foot_r.position = centre + edge_b * Vector3(FOOT_X, FOOT_Y - BOARD_AT.y, STANCE)
-	_knee_l.position = centre + rel * Vector3(0.7, 0.5, -STANCE * 1.3)
-	_knee_r.position = centre + rel * Vector3(0.7, 0.5, STANCE * 1.3)
-	sword.transform = Transform3D(edge_b * Basis(Vector3.RIGHT, -_fa * 0.15) * Basis(Vector3.RIGHT, -PI / 2),
-		centre + edge_b * Vector3(0, 0, BOARD_AT.z))
-	var hb := skel.find_bone("Head")
-	var head_m := to_local(skel.to_global(skel.get_bone_global_pose(hb).origin)) if hb >= 0 else Vector3.ZERO
-	rider_debug = {"head_fwd": -head_m.z, "a_fwd": a_fwd, "a_right": a_right, "load": load, "fa": _fa, "fa_goal": _fa_goal, "bank": _bank, "knee": _knee}
-	_tick_glow(delta, Vector3(v.x, 0, v.z).length())
-	_tick_streak(delta, Vector3(v.x, 0, v.z).length())
+	# the knees go the way the skater's do, a little apart
+	_knee_l.position = _knee_at("LeftLowerLeg") + Vector3(0.35, 0.05, -0.12)
+	_knee_r.position = _knee_at("RightLowerLeg") + Vector3(0.35, 0.05, 0.10)
+	foot_keep.board_up = global_basis.orthonormalized() * edge_b.y
+	foot_keep.board_nose = global_basis.orthonormalized() * -edge_b.z
+	rider_debug = {"a_fwd": a_fwd, "a_right": a_right, "load": load, "fa": _fa, "fa_goal": _fa_goal, "bank": _bank, "knee": _knee, "air": ride.air, "arms": _arms, "down": down, "dip": _dip}
+	_tick_glow(delta, speed)
+	_tick_streak(delta, speed)
+
+
+func _knee_at(bone: String) -> Vector3:
+	var i := skel.find_bone(bone)
+	return global_transform.affine_inverse() * (skel.global_transform * skel.get_bone_global_pose(i).origin) if i >= 0 and is_inside_tree() else Vector3.ZERO
 
 
 # --- Gait: speed matching + stride warping ----------------------------------
 # The feet only stay put if the clip's own ground speed matches the body's.
 # Each gait clip's natural speed is measured from its planted foot (median
-# backward speed of a foot on the ground in model space). The play rate takes
-# up the difference within limits that still read naturally; the rest is
-# stride warping (UE5 Animation Warping): the feet are spread along the
-# velocity about the hips by r = v / (v_clip * rate), and BoyFootPlant pins
-# them where they land.
-## [clip family, play-rate min, max]; walk -> run switch, sprint by input.
-const WALK_MAX := 1.45
-const RATE_WALK := Vector2(0.75, 1.8)
-const RATE_RUN := Vector2(0.62, 1.3)
-const STRIDE_RANGE := Vector2(0.55, 1.4)
+# backward speed of a foot on the ground in model space). What is left over
+# is shared as a person shares it: with speed the steps grow longer AND
+# quicker. For a ratio q = v / v_clip,
+#   stride = q^STRIDE_POW (within STRIDE_RANGE),   rate = q / stride
+# the longer steps by stride warping (UE5 Animation Warping): the feet are
+# spread along the velocity about the hips, and BoyFootPlant pins them where
+# they land.
+# The clips are recordings of people walking, jogging and running (tools/
+# moves), the takouba trailing low behind him; all of them begin in the same
+# step, so from one to the next the step goes on (KEEP_STEP).
+## Walk below, jog, run above (m/s), and how far a pace reaches over its edge.
+const JOG_FROM := 1.6
+const RUN_FROM := 3.6
+const PACE_HYST := 0.2
+const RATE_WALK := Vector2(0.7, 1.7)
+const RATE_RUN := Vector2(0.6, 1.6)
+const STRIDE_POW := 0.45
+const STRIDE_RANGE := Vector2(0.55, 1.3)
+const KEEP_STEP: Array[String] = ["moves/Walk", "moves/WalkSword", "moves/GuardWalk", "moves/Jog", "moves/JogSword", "moves/Run", "moves/RunSword", "moves/Sprint", "moves/SprintSword"]
+## Where in the round he starts from standing: the first step goes out.
+const FIRST_STEP := 0.16
+## Faster than this he leaps and lands running, and brakes when he lets go.
+const LEAP_FROM := 2.0
+const LAND_RATE := 1.12
+const STOP_FROM := 2.6
+const BRAKES_FROM := 20.0              # m/s2
+const STOP_AT := 0.16                  # s into the clip: the braking foot is out
+var _pace := 0                         # 0 walk, 1 jog, 2 run, 3 sprint
+var _air_t := 0.0
+var _leap_v := 0.0
+var _stop_t := 0.0
+var _stop_clip := ""
+var _was_v := 0.0
+var _slows := 0.0                      # how fast he loses speed (m/s2)
+# --- on guard: a foe is near, the takouba comes up before him in both hands
+const GUARD_IN := 6.0
+const GUARD_OUT := 8.0
+const GUARD_KEEP := 0.8
+const GUARD_LOCKED := 4.0            ## (whom he keeps his eye on is met on guard from so much farther off)
+var on_guard := false
+var _guard_t := 0.0
+
+
+func _tick_guard(delta: float, info: Dictionary, vel: Vector3) -> void:
+	var foe := float(info.get("foe", INF))
+	if foe < (GUARD_OUT if on_guard else GUARD_IN) + (GUARD_LOCKED if info.get("locked", false) else 0.0):
+		_guard_t = GUARD_KEEP
+	else:
+		_guard_t = maxf(0.0, _guard_t - delta)
+	on_guard = armed and _guard_t > 0.0
+	var v := Vector2(vel.x, vel.z).length()
+	_slows = lerpf(_slows, (_was_v - v) / maxf(delta, 1e-4), 0.5)
+	_was_v = v
+	_windup = float(info.get("windup", 0.28))
+
+
+## Out of a run he brakes: a foot out before him, the weight behind it, then
+## upright. The body itself stops within a few steps' time (GROUND_DECEL); the
+## recorded stop is what his legs and trunk do meanwhile. True while it is his.
+func _brakes(delta: float, speed: float) -> bool:
+	if _stop_t > 0.0:
+		_stop_t -= delta
+		if _slows < 6.0 and speed > 1.2:       # he goes on after all
+			_stop_t = 0.0
+			return false
+		_play(_stop_clip, 0.12)
+		_set_stride(1.0, Vector3.ZERO)
+		return true
+	if _slows > BRAKES_FROM and speed > STOP_FROM and _pace >= 1 and gait_dir == 0 and not on_guard and anim_name in KEEP_STEP:
+		# the foot that comes forward next takes it
+		var ph := fposmod(anim.current_animation_position / maxf(anim.current_animation_length, 0.01), 1.0)
+		_stop_clip = "moves/RunStop" + ("R" if ph > 0.1 and ph < 0.6 else "L") + ("Sword" if armed else "")
+		_stop_t = anim.get_animation(_stop_clip).length - STOP_AT
+		_play_at(_stop_clip, STOP_AT, 0.12)
+		return true
+	return false
+
+
+var _stand_t := 0.0                    # how long he has stood (s)
+
+
+## He stands: on guard, or easy with the blade down, or with empty hands. (At
+## ease the clips' fighter's stance, 55 cm from foot to foot, is a child's: 21.)
+const AT_EASE := Vector2(0.42, 0.33)
+func _stand() -> void:
+	_set_stride(1.0, Vector3.ZERO)
+	_pace = 0
+	if _plant:
+		_plant.stance = Vector2.ONE if on_guard else AT_EASE
+	if on_guard:
+		_play("moves/Guard", 0.2)
+	elif armed:
+		_play("moves/IdleSword", 0.25)
+	else:
+		_play("LightIdle", 0.25)
+
+
 static var _speed_cache := {}
 var gait_rate := 1.0
 var gait_stride := 1.0
@@ -1368,20 +1711,32 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 	if flat.length() > 0.05:
 		theta = fwd.signed_angle_to(flat.normalized(), Vector3.DOWN)
 	gait_dir = 0 if sprinting else _gait_dir(theta)
+	# the pace: walk, jog, run by speed; on guard he steps, up to a jog
+	var jog_from := JOG_FROM + (0.9 if on_guard else 0.0)
+	if sprinting:
+		_pace = 3
+	elif gait_dir != 0:
+		_pace = 0
+	else:
+		var up := 0 if speed < jog_from else (1 if speed < RUN_FROM else 2)
+		var edge := jog_from if mini(up, mini(_pace, 2)) == 0 else RUN_FROM
+		if up != _pace and (_pace == 3 or absf(up - _pace) > 1 or absf(speed - edge) > PACE_HYST):
+			_pace = up
 	var sign_ := 1.0
 	if gait_dir == 1 or gait_dir == -1:
-		clip = "HeavyStrafeR" if gait_dir == 1 else "HeavyStrafeL"
+		clip = "moves/GuardStrafeR" if gait_dir == 1 else "moves/GuardStrafeL"
+		if not armed:
+			clip = "LightStrafeR" if gait_dir == 1 else "LightStrafeL"
+			if not anim.has_animation(clip):
+				clip = "HeavyStrafeR" if gait_dir == 1 else "HeavyStrafeL"
 		# a side step is already wide: no stretching it (stride warping past
 		# 1 splayed the leg out), and a measured cadence (owner: slower legs)
 		lim = Vector2(RATE_WALK.x, 1.2)
-	elif sprinting:
-		clip = "Sprint"
-		lim = RATE_RUN
-	elif speed < WALK_MAX or gait_dir == 2:
-		clip = "HeavyWalking" if armed else "LightWalking"
-		lim = RATE_WALK if gait_dir == 0 else Vector2(RATE_WALK.x, 2.2)
+	elif _pace == 0:
+		clip = "moves/GuardWalk" if on_guard else ("moves/WalkSword" if armed else "moves/Walk")
+		lim = RATE_WALK if gait_dir == 0 else Vector2(RATE_WALK.x, 2.0)
 	else:
-		clip = "HeavyRunning" if armed else "LightRunning"
+		clip = ["", "moves/Jog", "moves/Run", "moves/Sprint"][_pace] + ("Sword" if armed else "")
 		lim = RATE_RUN
 	if gait_dir == 2:
 		sign_ = -1.0
@@ -1389,18 +1744,22 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 	if orient:
 		orient.delta = gait_delta
 	var nat := clip_speed(clip)
-	gait_rate = clampf(speed / maxf(nat, 0.05), lim.x, lim.y)
-	_play(clip, 0.15 if speed >= WALK_MAX else 0.18, gait_rate * sign_)
-	# in a fight (sword drawn, walking pace) the cadence stays slow and
-	# heavy: the rate is held down and the steps lengthen a little instead
-	if armed and speed < WALK_MAX and gait_dir != 1 and gait_dir != -1:
-		gait_rate = minf(gait_rate, 1.05)
-	var r := speed / maxf(nat * gait_rate, 0.05)
+	var q := speed / maxf(nat, 0.05)
+	var r := clampf(pow(q, STRIDE_POW), STRIDE_RANGE.x, STRIDE_RANGE.y)
+	if gait_dir == 1 or gait_dir == -1:
+		r = minf(r, 1.0)
+	gait_rate = clampf(q / r, lim.x, lim.y)
+	# in a fight (on guard, walking pace) the cadence stays slow and heavy:
+	# the rate is held down and the steps lengthen a little instead
+	if on_guard and _pace == 0 and gait_dir != 1 and gait_dir != -1:
+		gait_rate = minf(gait_rate, 1.25)
+	_play(clip, 0.15 if _pace > 0 else 0.18, gait_rate * sign_)
+	r = speed / maxf(nat * gait_rate, 0.05)
 	if gait_dir == 1 or gait_dir == -1:
 		r = minf(r, 1.0)
 	_set_stride(r, vel)
 	if not _real_steps():
-		_footsteps(speed >= WALK_MAX)
+		_footsteps(_pace > 0)
 
 
 func _set_stride(r: float, vel: Vector3) -> void:
@@ -1419,7 +1778,10 @@ const WEIGHT_BY_STATE := {"MOVE": 1.0, "GUARD": 0.7, "DEFENSE": 0.7, "HEAVY_CHAR
 ## walk, ~35-45 deg in a run. Sword drawn: a little readier. In a fight
 ## (attacks, guard, rolls...) 0: the clips' fighter crouch is right there.
 func _upright_knee(state: String, speed: float) -> float:
-	if state != "MOVE" or _land_t > 0.0:
+	if state != "MOVE" or _land_t > 0.0 or _stop_t > 0.0 or _off_t >= 0.0 or on_guard:
+		return 0.0
+	# (the jog and the run are a real runner's: his knees are right as they are)
+	if anim_name.begins_with("moves/") and _pace > 0 and speed > 1.0:
 		return 0.0
 	var k: float
 	if speed < 1.4:
@@ -1428,7 +1790,7 @@ func _upright_knee(state: String, speed: float) -> float:
 		k = lerpf(16.0, 36.0, (speed - 1.4) / 2.8)
 	else:
 		k = lerpf(36.0, 42.0, clampf((speed - 4.2) / 2.5, 0.0, 1.0))
-	return maxf(k, 20.0) if armed else k
+	return k
 
 
 ## States in which planted feet are pinned (BoyFootPlant foot locking).
@@ -1437,14 +1799,16 @@ var steps := 0
 
 
 func _real_steps() -> bool:
-	return foot_plant and _plant != null and _plant.active and _plant.lock_feet
+	return foot_plant and _plant != null and _plant.active and _plant.on_ground and _plant.lock_feet
 
 
 ## A heel strike from BoyFootPlant: the print goes where the foot actually
 ## landed, the dust and the thump scale with the speed he arrived at.
 func _on_step(_side: int, at: Vector3, heading: Vector3, speed: float) -> void:
 	if weight:
-		weight.step(speed)
+		# (a recorded runner sinks on to his foot by himself: the kick only
+		# tells the ground's own give)
+		weight.step(speed * (0.55 if _pace > 0 and anim_name.begins_with("moves/") else 1.0))
 	var body := get_parent() as Node3D
 	if body == null or not body.is_in_group("player") or surfing:
 		return
@@ -1493,13 +1857,52 @@ func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 	if clip == anim_name and anim.is_playing():
 		anim.speed_scale = speed
 		return
+	# from one pace to the next the step goes on; out of a leap or a stop it
+	# begins where that clip leaves him; from standing with the first step
+	var at := 0.0
+	if clip in KEEP_STEP:
+		var was := anim.get_animation(anim_name) if anim.has_animation(anim_name) else null
+		if anim_name in KEEP_STEP:
+			at = fposmod(anim.current_animation_position / maxf(was.length, 0.01), 1.0)
+		elif was and was.has_meta("into"):
+			var into: Dictionary = was.get_meta("into")
+			at = float(into.get(clip.get_slice("/", 1).trim_suffix("Sword"), 0.8))
+		else:
+			at = FIRST_STEP
+	_play_at(clip, at * anim.get_animation(clip).length, blend, speed)
+
+
+func _play_at(clip: String, at: float, blend: float, speed: float = 1.0) -> void:
 	anim_name = clip
+	if orient:
+		orient.cut()
 	if inertia and use_inertia:
 		anim.play(clip, 0.0)
 		inertia.transition(blend * 0.6)
+		_carry_sword(clip, at, speed)
 	else:
 		anim.play(clip, blend)
+	if at > 0.0:
+		anim.seek(at)
 	anim.speed_scale = speed
+
+
+## The blade may take this long to come over into the new clip (BoySwordPath).
+var _windup := 0.28
+
+
+func _carry_sword(clip: String, at: float, rate: float) -> void:
+	if sword_path == null:
+		return
+	var t := 0.34
+	if clip in ATTACK_CLIPS or clip == HEAVY_CLIP:
+		t = _windup * 0.82
+		rate = (BoyBlow.at(t, _windup, _blow_whole, cut_of(clip)) - at) / t
+	elif clip in ["Roll", "Hurt1", "Hurt2", "GuardParry", "Parried", BLOCKED_CLIP, "Guarding"]:
+		t = 0.16
+	elif clip in KEEP_STEP or clip.begins_with("moves/Leap"):
+		t = 0.30
+	sword_path.change(t, anim.get_animation(clip), at + t * rate)
 
 
 func _scrub(clip: String, time: float, halflife: float = 0.07) -> void:
@@ -1508,7 +1911,12 @@ func _scrub(clip: String, time: float, halflife: float = 0.07) -> void:
 	if clip != anim_name:
 		anim_name = clip
 		anim.play(clip, 0.0)
+		if orient:
+			orient.cut()
 		if inertia and use_inertia:
 			inertia.transition(halflife)
+			_carry_sword(clip, time, 1.0)
 	anim.speed_scale = 0.0
-	anim.seek(clampf(time, 0.0, anim.get_animation(clip).length - 0.01), true)
+	# (not updated at once: that ran the whole stack of modifiers a second time
+	# in every tick, with no time elapsed)
+	anim.seek(clampf(time, 0.0, anim.get_animation(clip).length - 0.01))

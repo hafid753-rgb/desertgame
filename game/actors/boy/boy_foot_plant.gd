@@ -15,8 +15,23 @@ extends SkeletonModifier3D
 ## has carried it more than UNLOCK_RADIUS away; both changes are
 ## inertialized (BoyInertia.decay) so the foot never pops. A landing reports
 ## a heel strike (`stepped`): prints, dust and sound come from the real foot.
+##
+## Standing, the clip lifts no foot; what has to move there (he turned on the
+## spot, or came to a stop astride) takes a small step of its own: up, over
+## and down in STEP_TIME, one foot at a time.
 
 signal stepped(side: int, at: Vector3, heading: Vector3, speed: float)
+
+# Where he is: the body moves in physics ticks, the picture shows it between
+# two of them (physics interpolation). A foot pinned against the ticked place
+# shimmers by up to v dt under him wherever pictures and ticks do not fall
+# together (120 Hz screens, 24 pictures a second), and its measured speed is
+# 0 in one picture and double in the next. So everything here is worked out
+# in the place the picture shows.
+var _mx := Transform3D.IDENTITY        # the model, as shown
+var _sx := Transform3D.IDENTITY        # its skeleton, as shown
+## Where the feet are held, in the world as shown (tests).
+var shown: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 
 const ANKLE_H := 0.087          # ankle above the sole in the bind pose (m)
 const MAX_ADJUST := 0.4
@@ -24,12 +39,21 @@ const SMOOTH := 14.0
 ## Holden's defaults: ik_unlock_radius 0.2, ik_blending_halflife 0.1.
 const UNLOCK_RADIUS := 0.2
 const LOCK_HALFLIFE := 0.1
+## At a run the freed foot has a fifth of a second to come forward: with 0.1 s
+## it was still .3 m behind the clip's when it came down again, under his hips
+## instead of ahead of them. So it is taken over quicker the faster he goes.
+const LOCK_HALFLIFE_RUN := 0.028
 ## Turning on the spot: a planted foot lets go once the body has turned this
 ## far since it landed (people re-step after ~30-40 deg; the radius alone
 ## would let the legs cross for ~110 deg), and a foot still on the ground
 ## re-plants after RESTEP s: the small shuffle of turning in place.
 const TURN_UNLOCK := 0.5
 const RESTEP := 0.15
+## The small steps of a standing man: how long one takes (s), after how long
+## a stand he brings his feet back under him, and from how far off (m).
+const STEP_TIME := 0.27
+const SETTLE_AFTER := 0.22
+const SETTLE_FROM := 0.07
 ## Contact from the clip's ankle height with hysteresis (m above standing).
 const CONTACT_ON := 0.035
 const CONTACT_OFF := 0.075
@@ -54,6 +78,17 @@ const LEG_FWD := deg_to_rad(40.0)
 const LEG_FWD_FREE := deg_to_rad(55.0)
 ## No foot target ever goes past this from vertical (locked or not).
 const LEG_HARD := deg_to_rad(50.0)
+## How long that cone takes to close round a foot that has let go (s).
+const WIDE_TIME := 0.16
+var _wide := [0.0, 0.0]
+## Whether the ground has a say in where his feet are (set by BoyModel): he
+## stands, walks or fights on it. When he leaves it (a roll, a jump, the
+## sword) the feet go over to the clip in LET_GO s, and take the ground again
+## in TAKE s; switched off and on they jumped up to 60 cm in one tick.
+var on_ground := true
+var say := 0.0                      # 1 the ground's, 0 the clip's
+const LET_GO := 0.15
+const TAKE := 0.07
 const REACH := 0.996
 var _over := [false, false]
 var _raise := 0.0
@@ -61,8 +96,17 @@ var _raise := 0.0
 ## hips by this factor before they are pinned; 1 = the clip's own stride.
 var stride := 1.0
 var stride_dir := Vector3.ZERO
+## (followed within STRIDE_TIME: from one gait to the next the factor changes
+## at once, and a foot half a metre out went 11 cm with it)
+const STRIDE_TIME := 0.06
+var _s_now := 1.0
+var _s_dir := Vector3.ZERO
 var _bones := {}
 var _off := [0.0, 0.0]
+## A break in the ground: this far from where its slope would lead (m).
+const BREAK := 0.07
+var _step_off := [0.0, 0.0]
+var _at: Array[Vector3] = [Vector3.INF, Vector3.INF]      # the sand under each foot, last time
 var _pelvis := 0.0
 var debug := {}
 # contact_update state per foot
@@ -77,6 +121,22 @@ var _c_off_v: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _c_init := false
 var _c_yaw := [0.0, 0.0]
 var _c_free_t := [0.0, 0.0]
+## How long he has been standing (s), 0 while he moves; set by BoyModel.
+var standing := 0.0
+## Where he stands at ease: the clip's stance about the hips made narrower
+## (sideways, fore and aft).
+var stance := Vector2.ONE
+const EASE_TIME := 0.22
+var _ease := 0.0
+## A foot that lets go takes the clip's speed over, up to this (m/s): more
+## than that is the clip jumping, not the foot.
+const FREE_SPEED := 5.0
+var _s_t := [-1.0, -1.0]               # a small step's way 0..1, < 0 none
+var _s_from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _lift := [0.0, 0.0]
+## How far his body has turned over each foot since it came down (rad): the
+## sole keeps the way it was set down (BoyFootKeep).
+var turned_over := [0.0, 0.0]
 var _prev_root := Vector3.INF
 var locks := 0                      # heel strikes so far (tests)
 ## The sand's normal under each foot and how planted the foot is in the
@@ -98,57 +158,61 @@ func reset_contacts() -> void:
 	_c_init = false
 	_c_lock = [false, false]
 	_c_state = [false, false]
+	_s_t = [-1.0, -1.0]
+	turned_over = [0.0, 0.0]
 
 
 func _process_modification_with_delta(delta: float) -> void:
 	var sk := get_skeleton()
 	if sk == null or model == null or targets.size() < 2 or int(_bones.get("Hips", -1)) < 0:
 		return
+	# the skeleton can run its modifiers with no time elapsed (a clip was set
+	# to a place within a tick): a foot's speed over ~0 s is enormous, and the
+	# spring that takes a freed foot over threw it metres ahead of him, where
+	# the leg's cone held it for a second or two
+	if delta <= 1e-5:
+		return
+	say = move_toward(say, 1.0 if on_ground else 0.0, delta / (TAKE if on_ground else LET_GO))
+	var g := smoothstep(0.0, 1.0, say)
+	_mx = model.get_global_transform_interpolated()
+	_sx = _mx * (model.global_transform.affine_inverse() * sk.global_transform)
 	var space := sk.get_world_3d().direct_space_state
-	var root_y := model.global_position.y
+	var root := _mx.origin
+	var root_y := root.y
 	var up := Vector3.UP
 	var feet := ["LeftFoot", "RightFoot"]
 	var knees := ["LeftLowerLeg", "RightLowerLeg"]
-	var want := [0.0, 0.0]
-	var world_feet: Array[Vector3] = []
 	var plant_w := [0.0, 0.0]
 	var heights := [0.0, 0.0]
-	for i in 2:
-		var fb: int = _bones[feet[i]]
-		var foot := sk.global_transform * sk.get_bone_global_pose(fb).origin
-		world_feet.append(foot)
-		# planted in the clip: the ankle is near its standing height
-		var h := foot.y - root_y - ANKLE_H
-		heights[i] = h
-		plant_w[i] = 1.0 - smoothstep(0.03, 0.16, h)
-		planted[i] = plant_w[i]
-		var q := PhysicsRayQueryParameters3D.create(foot + up * 0.55, foot - up * 0.7, Combat.LAYER_WORLD)
-		var hit := space.intersect_ray(q)
-		ground_n[i] = Vector3.UP
-		if not hit.is_empty():
-			want[i] = clampf((hit["position"] as Vector3).y - root_y, -MAX_ADJUST, MAX_ADJUST)
-			ground_n[i] = (hit["normal"] as Vector3).normalized()
-	var k := 1.0 - exp(-SMOOTH * delta)
-	for i in 2:
-		_off[i] = lerpf(_off[i], want[i] * plant_w[i], k)
-	# the pelvis drops by the deeper foot (never rises: the capsule holds it)
-	_pelvis = lerpf(_pelvis, minf(0.0, minf(_off[0], _off[1])), k)
-	var hb: int = _bones["Hips"]
-	var down_local := sk.global_basis.inverse() * Vector3(0, _pelvis, 0)
-	sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + down_local)
 	# a teleport (respawn, cutscene) drops the locks
-	var root := model.global_position
 	if _prev_root != Vector3.INF and root.distance_to(_prev_root) > 2.0:
 		reset_contacts()
+		_at = [Vector3.INF, Vector3.INF]
 	var speed := 0.0 if _prev_root == Vector3.INF else Vector2(root.x - _prev_root.x, root.z - _prev_root.z).length() / maxf(delta, 1e-4)
 	_prev_root = root
-	var hips_w := sk.global_transform * sk.get_bone_global_pose(hb).origin
+	var hb: int = _bones["Hips"]
+	var hips_w := _sx * sk.get_bone_global_pose(hb).origin
+	if stride_dir != Vector3.ZERO:
+		_s_dir = stride_dir
+	_s_now = lerpf(_s_now, stride if stride_dir != Vector3.ZERO else 1.0, 1.0 - exp(-delta / STRIDE_TIME))
+	_ease = move_toward(_ease, 1.0 if standing > 0.0 else 0.0, delta / EASE_TIME)
+	var place: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+	var own: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	for i in 2:
-		var p := world_feet[i]
-		if stride_dir != Vector3.ZERO and absf(stride - 1.0) > 0.01:
-			var along := (p - hips_w).dot(stride_dir)
-			p += stride_dir * along * (stride - 1.0)
-		if lock_feet:
+		var p := _sx * sk.get_bone_global_pose(_bones[feet[i]]).origin
+		# planted in the clip: the ankle is near its standing height
+		heights[i] = p.y - root_y - ANKLE_H
+		plant_w[i] = 1.0 - smoothstep(0.03, 0.16, heights[i])
+		planted[i] = plant_w[i]
+		if absf(_s_now - 1.0) > 0.01:
+			p += _s_dir * (p - hips_w).dot(_s_dir) * (_s_now - 1.0) * g
+		if _ease > 0.0 and stance != Vector2.ONE:
+			var s := _mx.basis.inverse() * (p - hips_w)
+			var n := Vector2.ONE.lerp(stance, smoothstep(0.0, 1.0, _ease) * g)
+			p = hips_w + _mx.basis * Vector3(s.x * n.x, s.y, s.z * n.y)
+		_lift[i] = 0.0
+		own[i] = p
+		if lock_feet and on_ground:
 			# a lock point already out of the leg's reach (even with the
 			# pelvis down by MAX_DROP) lets go now, not a frame late
 			if _c_lock[i] and not _reachable(sk, i, Vector3(_c_point[i].x, root_y + ANKLE_H + _off[i], _c_point[i].z)):
@@ -156,37 +220,64 @@ func _process_modification_with_delta(delta: float) -> void:
 			var in_contact: bool = heights[i] < (CONTACT_OFF if _c_state[i] else CONTACT_ON)
 			p = _contact_update(i, p, in_contact, delta, speed)
 		elif _c_init:
-			reset_contacts()
+			p = _contact_update(i, p, false, delta, speed)      # what was pinned lets go
+		place[i] = p
+		if on_ground:
+			_ground_under(i, p, float(heights[i]), root_y, space, delta)
+	# the pelvis drops by the deeper foot (never rises: the capsule holds it)
+	_pelvis = lerpf(_pelvis, minf(0.0, minf(_off[0] * plant_w[0], _off[1] * plant_w[1])), 1.0 - exp(-SMOOTH * delta))
+	sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + _sx.basis.inverse() * Vector3(0, _pelvis * g, 0))
+	for i in 2:
+		var p := place[i]
 		# the sole never goes below the sand: the clip's foot height counts
-		# only upward (heel and toe lift), from the ankle's standing height
-		var base_y := root_y + ANKLE_H + maxf(heights[i], 0.0)
-		var tgt: Vector3 = Vector3(p.x, base_y, p.z) + up * (_off[i] + _pelvis * (1.0 - plant_w[i]))
+		# only upward (heel and toe lift), from the ankle's standing height,
+		# which on a slope is taken along the sand's normal. The last
+		# centimetres do not count: a runner's ankle comes no lower than 1.6 cm
+		# above a standing man's, and his flat sole hung that far over the sand
+		var stand_h := ANKLE_H / maxf(ground_n[i].y, 0.8)
+		var h := maxf(heights[i], 0.0)
+		h *= smoothstep(0.0, 0.06, h)
+		var tgt := Vector3(p.x, lerpf(own[i].y, root_y + stand_h + h + float(_lift[i]) + float(_off[i]), g), p.z)
 		# a leg never swings out toward the horizontal: the foot stays in a
 		# cone under its hip (LEG_SIDE sideways, LEG_FWD fore and aft); a
 		# locked foot outside it lets go and steps
-		var hip := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
+		var hip := _sx * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
 		var drop := maxf(hip.y + minf(_raise, 0.0) - 0.04 - tgt.y, 0.2)
-		var rel := model.global_basis.inverse() * Vector3(tgt.x - hip.x, 0.0, tgt.z - hip.z)
-		var lim_x := drop * tan(LEG_SIDE)
-		var lim_z := drop * tan(LEG_FWD if model.get("armed") else LEG_FWD_FREE)
-		var cx := clampf(rel.x, -lim_x, lim_x)
-		var cz := clampf(rel.z, -lim_z, lim_z)
-		if absf(cx - rel.x) > 0.01 or absf(cz - rel.z) > 0.01:
-			if _c_lock[i]:
+		var rel := _mx.basis.inverse() * Vector3(tgt.x - hip.x, 0.0, tgt.z - hip.z)
+		# (what the recording itself does is never too wide: in the lunge of a
+		# blow the cone let go of a foot that stood where the clip has it, six
+		# times a second)
+		var its := _mx.basis.inverse() * Vector3(own[i].x - hip.x, 0.0, own[i].z - hip.z)
+		var soft_x := maxf(drop * tan(LEG_SIDE), absf(its.x))
+		var soft_z := maxf(drop * tan(LEG_FWD if model.get("on_guard") else LEG_FWD_FREE), absf(its.z))
+		if on_ground:
+			# (a planted foot has the wider cone; from the moment it lets go
+			# the cone closes in WIDE_TIME: closed at once it threw the foot 13 cm)
+			_wide[i] = 1.0 if _c_lock[i] else maxf(0.0, float(_wide[i]) - delta / WIDE_TIME)
+			if _c_lock[i] and (absf(rel.x) > soft_x + 0.01 or absf(rel.z) > soft_z + 0.01):
 				# a planted foot is not dragged in: it lets go (the unlock is
 				# inertialized next frame) and steps; only the hard limit
 				# holds it meanwhile
 				_over[i] = true
-				var hl := drop * tan(LEG_HARD)
-				cx = clampf(rel.x, -hl, hl)
-				cz = clampf(rel.z, -hl, hl)
-			var w := model.global_basis * Vector3(cx, 0.0, cz)
-			tgt = Vector3(hip.x + w.x, tgt.y, hip.z + w.z)
-		targets[i].global_position = tgt
+			var open := smoothstep(0.0, 1.0, float(_wide[i]))
+			var lim_x := lerpf(soft_x, maxf(soft_x, drop * tan(LEG_HARD)), open)
+			var lim_z := lerpf(soft_z, maxf(soft_z, drop * tan(LEG_HARD)), open)
+			var cx := clampf(rel.x, -lim_x, lim_x)
+			var cz := clampf(rel.z, -lim_z, lim_z)
+			if absf(cx - rel.x) > 1e-4 or absf(cz - rel.z) > 1e-4:
+				var w := _mx.basis * Vector3(cx, 0.0, cz)
+				tgt = Vector3(hip.x + w.x, tgt.y, hip.z + w.z)
+				# where it is shown is where it goes on from
+				if lock_feet and _s_t[i] < 0.0:
+					var moved := Vector3(tgt.x - p.x, 0.0, tgt.z - p.z)
+					_c_pos[i] += moved
+					_c_off_p[i] += moved
+		targets[i].position = _mx.affine_inverse() * tgt
+		shown[i] = tgt
 		var kb: int = _bones[knees[i]]
 		if kb >= 0 and poles.size() == 2:
-			var knee := sk.global_transform * sk.get_bone_global_pose(kb).origin
-			poles[i].global_position = knee + model.global_basis * Vector3(0, 0, -0.6) + up * _pelvis
+			var knee := _sx * sk.get_bone_global_pose(kb).origin
+			poles[i].position = _mx.affine_inverse() * (knee + (_mx.basis * Vector3(0, 0, -0.6) + up * _pelvis) * g)
 	# Reach: a planted foot must stay within the leg's length of the hip.
 	# Stride warping and the lock leave the trailing foot behind; past full
 	# extension the IK fell short and the foot was dragged up to 7 cm. In
@@ -199,23 +290,23 @@ func _process_modification_with_delta(delta: float) -> void:
 	var reach_raise := INF
 	var first := true
 	for i in 2:
-		_over[i] = false
-		if plant_w[i] < 0.5:
+		_over[i] = _over[i] and _c_lock[i] and on_ground
+		if plant_w[i] < 0.5 or not on_ground:
 			continue
-		var ul := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
-		var ll := sk.global_transform * sk.get_bone_global_pose(_bones[knees[i]]).origin
-		var ft := sk.global_transform * sk.get_bone_global_pose(_bones[feet[i]]).origin
+		var ul := _sx * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
+		var ll := _sx * sk.get_bone_global_pose(_bones[knees[i]]).origin
+		var ft := _sx * sk.get_bone_global_pose(_bones[feet[i]]).origin
 		var a := ul.distance_to(ll)
 		var b := ll.distance_to(ft)
-		var tgt := targets[i].global_position
+		var tgt := shown[i]
 		var hz := Vector2(ul.x - tgt.x, ul.z - tgt.z).length()
 		var lmax := (a + b) * REACH
 		if hz >= lmax:
-			_over[i] = _c_lock[i]
+			_over[i] = _over[i] or _c_lock[i]
 			continue
 		var r_max := sqrt(lmax * lmax - hz * hz) - (ul.y - tgt.y)
 		if r_max < -MAX_DROP:
-			_over[i] = _c_lock[i]
+			_over[i] = _over[i] or _c_lock[i]
 		reach_raise = minf(reach_raise, r_max)
 		# stand tall: the souls-like clips stand and move in a fighter's
 		# crouch (knees 30-40 deg at rest, 60-86 deg at a run). Out of a
@@ -229,22 +320,48 @@ func _process_modification_with_delta(delta: float) -> void:
 				var dv := sqrt(d * d - hz * hz) - (ul.y - tgt.y)
 				want_raise = dv if first else minf(want_raise, dv)
 				first = false
-	want_raise = clampf(minf(want_raise, reach_raise), -MAX_DROP, MAX_RAISE)
-	# drop fast (the reach is a hard limit), rise gently
-	var rate := 30.0 if want_raise < _raise else 8.0
-	_raise = lerpf(_raise, want_raise, 1.0 - exp(-rate * delta))
+	if on_ground:
+		want_raise = clampf(minf(want_raise, reach_raise), -MAX_DROP, MAX_RAISE)
+		# drop fast (the reach is a hard limit), rise gently
+		var rate := 30.0 if want_raise < _raise else 8.0
+		_raise = lerpf(_raise, want_raise, 1.0 - exp(-rate * delta))
 	if absf(_raise) > 1e-4:
-		sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + sk.global_basis.inverse() * Vector3(0, _raise, 0))
+		sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + _sx.basis.inverse() * Vector3(0, _raise * g, 0))
 	debug = {"off_l": _off[0], "off_r": _off[1], "pelvis": _pelvis, "lock_l": _c_lock[0], "lock_r": _c_lock[1], "raise": _raise,
 		"h_l": heights[0], "h_r": heights[1]}
+
+
+## How much higher or lower than his own place the sand is under foot i, where
+## that foot really is (pinned, stepping or swinging). The path of a foot in
+## the clip is a path over the ground, so it follows the ground all the way: a
+## foot that found its height only when it came down was centimetres in the
+## sand on every step downhill, and over it uphill. Only a break in the ground
+## (a stair, a ledge) is eased.
+func _ground_under(i: int, p: Vector3, h: float, root_y: float, space: PhysicsDirectSpaceState3D, delta: float) -> void:
+	_step_off[i] = float(_step_off[i]) * exp(-SMOOTH * delta)
+	var top := root_y + ANKLE_H + 0.55
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(p.x, top, p.z), Vector3(p.x, top - 1.25, p.z), Combat.LAYER_WORLD))
+	var y := root_y
+	ground_n[i] = Vector3.UP
+	if not hit.is_empty():
+		y = (hit["position"] as Vector3).y
+		ground_n[i] = (hit["normal"] as Vector3).normalized()
+	if _at[i] != Vector3.INF:
+		var n := ground_n[i]
+		var goes_on: float = _at[i].y - (n.x * (p.x - _at[i].x) + n.z * (p.z - _at[i].z)) / maxf(n.y, 0.3)
+		if absf(y - goes_on) > BREAK:
+			_step_off[i] = clampf(float(_step_off[i]) + goes_on - y, -MAX_ADJUST, MAX_ADJUST)
+	_at[i] = Vector3(p.x, y, p.z)
+	# (high in the swing the leg is folded under him: half of it is enough)
+	_off[i] = clampf(y - root_y + float(_step_off[i]), -MAX_ADJUST, MAX_ADJUST) * lerpf(1.0, 0.5, smoothstep(0.12, 0.4, h))
 
 
 ## Whether the leg i can reach an ankle position p with the pelvis lowered
 ## by at most MAX_DROP (REACH of its length).
 func _reachable(sk: Skeleton3D, i: int, p: Vector3) -> bool:
-	var ul := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
-	var ll := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftLowerLeg", "RightLowerLeg"][i]]).origin
-	var ft := sk.global_transform * sk.get_bone_global_pose(_bones[["LeftFoot", "RightFoot"][i]]).origin
+	var ul := _sx * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
+	var ll := _sx * sk.get_bone_global_pose(_bones[["LeftLowerLeg", "RightLowerLeg"][i]]).origin
+	var ft := _sx * sk.get_bone_global_pose(_bones[["LeftFoot", "RightFoot"][i]]).origin
 	var lmax := (ul.distance_to(ll) + ll.distance_to(ft)) * REACH
 	var hz := Vector2(ul.x - p.x, ul.z - p.z).length()
 	if hz >= lmax:
@@ -266,18 +383,51 @@ func _contact_update(i: int, input: Vector3, input_state: bool, dt: float, speed
 		_c_init = true
 	var input_vel := (input - _c_target[i]) / (dt + 1e-8)
 	_c_target[i] = input
+	var yaw := _mx.basis.get_euler().y
+	var over := clampf(angle_difference(_c_yaw[i], yaw), -TURN_UNLOCK, TURN_UNLOCK) if _c_lock[i] else 0.0
+	turned_over[i] = over if _c_lock[i] else lerpf(turned_over[i], 0.0, 1.0 - exp(-dt / 0.06))
+	if _s_t[i] >= 0.0:
+		_s_t[i] += dt / STEP_TIME
+		if not input_state or standing <= 0.0:
+			# he sets off in the middle of it: the stride takes the foot over
+			_s_t[i] = -1.0
+			_c_off_p[i] = _c_pos[i] - input
+			_c_off_v[i] = Vector3.ZERO
+			_c_free_t[i] = 0.0
+		elif _s_t[i] >= 1.0:
+			_s_t[i] = -1.0
+			_c_lock[i] = true
+			_c_state[i] = true
+			_c_point[i] = input
+			_c_pos[i] = input
+			_c_off_p[i] = Vector3.ZERO
+			_c_off_v[i] = Vector3.ZERO
+			_c_yaw[i] = yaw
+			stepped.emit(i, Vector3(input.x, _mx.origin.y, input.z), Combat.flat(-_mx.basis.z).normalized(), 0.0)
+			return input
+		else:
+			_c_pos[i] = _s_from[i].lerp(input, smoothstep(0.0, 1.0, _s_t[i]))
+			_lift[i] = sin(PI * float(_s_t[i])) * clampf(_s_from[i].distance_to(input) * 0.3, 0.02, 0.06)
+			_c_state[i] = true
+			return _c_pos[i]
 	# inertialize_update toward the lock point (or the clip's foot)
-	var r := BoyInertia.decay(_c_off_p[i], _c_off_v[i], LOCK_HALFLIFE, dt)
+	var r := BoyInertia.decay(_c_off_p[i], _c_off_v[i], lerpf(LOCK_HALFLIFE, LOCK_HALFLIFE_RUN, smoothstep(2.0, 5.5, speed)), dt)
 	_c_off_p[i] = r[0]
 	_c_off_v[i] = r[1]
 	var goal := _c_point[i] if _c_lock[i] else input
 	_c_pos[i] = goal + _c_off_p[i]
 	_c_vel[i] = (Vector3.ZERO if _c_lock[i] else input_vel) + _c_off_v[i]
-	var yaw := model.global_rotation.y
 	# a turn frees one foot at a time (the other stays planted): he steps
 	# round, he does not hop
 	var turned: bool = absf(angle_difference(_c_yaw[i], yaw)) > TURN_UNLOCK and _c_lock[1 - i]
-	var unlock: bool = _c_lock[i] and ((_c_point[i] - input).length() > UNLOCK_RADIUS or turned or _over[i])
+	var off := (_c_point[i] - input).length()
+	var settles: bool = standing > SETTLE_AFTER and off > SETTLE_FROM and _c_lock[1 - i]
+	if _c_lock[i] and standing > 0.0 and input_state and (off > UNLOCK_RADIUS and _c_lock[1 - i] or turned or settles):
+		_c_lock[i] = false
+		_s_t[i] = 0.0
+		_s_from[i] = _c_pos[i]
+		return _c_pos[i]
+	var unlock: bool = _c_lock[i] and (off > UNLOCK_RADIUS or turned or _over[i])
 	if not _c_lock[i]:
 		_c_free_t[i] += dt
 	var restep: bool = not _c_lock[i] and _c_state[i] and input_state and _c_free_t[i] > RESTEP and _c_off_p[i].length() < 0.02
@@ -295,13 +445,13 @@ func _contact_update(i: int, input: Vector3, input_state: bool, dt: float, speed
 			_c_state[i] = input_state
 			return _c_pos[i]
 		locks += 1
-		var heading := Combat.flat(-model.global_basis.z).normalized()
-		stepped.emit(i, Vector3(_c_point[i].x, model.global_position.y, _c_point[i].z), heading, speed)
+		var heading := Combat.flat(-_mx.basis.z).normalized()
+		stepped.emit(i, Vector3(_c_point[i].x, _mx.origin.y, _c_point[i].z), heading, speed)
 	elif (_c_lock[i] and _c_state[i] and not input_state) or unlock:
 		_c_lock[i] = false
 		_c_free_t[i] = 0.0
 		# inertialize_transition(src = lock point at rest, dst = input)
 		_c_off_p[i] = (_c_point[i] + _c_off_p[i]) - input
-		_c_off_v[i] = _c_off_v[i] - input_vel
+		_c_off_v[i] = (_c_off_v[i] - input_vel).limit_length(FREE_SPEED)
 	_c_state[i] = input_state
 	return _c_pos[i]

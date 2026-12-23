@@ -18,6 +18,7 @@ var blade_normal := Vector3.UP
 var _rect := ColorRect.new()
 var _mat := ShaderMaterial.new()
 var _vis := 0.0
+var _first := 4                  # pictures in which it is drawn without any light, so that it is ready
 
 
 func _ready() -> void:
@@ -29,7 +30,18 @@ func _ready() -> void:
 	add_child(_rect)
 
 
-func _process(delta: float) -> void:
+## Once a picture, when the lens and the blade are where it shows them (called
+## by the model; by itself it was a picture late, 30 cm at the ride's speed).
+func look(delta: float) -> void:
+	if _first > 0:
+		_first -= 1
+		_mat.set_shader_parameter("intensity", 0.0)
+		_rect.visible = true
+		return
+	if brightness <= 0.001 and _vis < 0.002:
+		if _rect.visible:
+			_rect.visible = false
+		return
 	var cam := get_viewport().get_camera_3d()
 	var want := 0.0
 	var size := get_viewport().get_visible_rect().size

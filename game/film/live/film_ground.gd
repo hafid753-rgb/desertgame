@@ -107,8 +107,9 @@ func lay(m: Vector2i) -> void:
 	on = 1 - on
 	var p := patch[on]
 	p.mid = m
-	(p.map as HeightMapShape3D).map_data = a
 	(p.body as Node3D).global_position = Vector3(m.x * CELL, 0.0, m.y * CELL)
+	(p.body as Node3D).force_update_transform()                               # at once: or in this step the new heights still lie where the patch was before, and throw him up a third of a metre
+	(p.map as HeightMapShape3D).map_data = a
 	(p.shape as CollisionShape3D).disabled = false
 	_age = 0
 
@@ -152,7 +153,7 @@ func groove(a: Vector3, b: Vector3, width := 0.22, depth := 0.8) -> void:
 ## (what is blown or cut into the sand here is seen from close by, in a low light: deeper than the game has it, and heaped up beside)
 func carve(a: Vector3, b: Vector3, width: float, depth: float, berm: float, _side := 0.0) -> void:
 	var s := loose(b)
-	land.trough(to_film(a), to_film(b), width * K, minf(depth * 1.9 + 0.012, 0.085) * K * s, minf(berm * 2.4 + 0.005, 0.04) * K * s)
+	land.trail(to_film(a), to_film(b), width * 0.85 * K, minf(depth * 1.9 + 0.012, 0.085) * K * s, minf(berm * 2.4 + 0.005, 0.04) * K * s)
 
 
 func crater(at_: Vector3, radius := 0.4, depth := 1.0, rim := 0.7) -> void:

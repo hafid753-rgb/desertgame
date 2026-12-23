@@ -60,6 +60,10 @@ vec3 cloth_offset(vec3 v, mat4 model) {
 #include "res://game/shaders/robe_cloth.gdshaderinc"
 #endif
 
+#ifdef PRESSED
+#include "res://game/shaders/lies_on_cloth.gdshaderinc"
+#endif
+
 void vertex() {
 #ifdef ROBE_WIND
 	vec3 ro = robe_offset(VERTEX, MODEL_MATRIX);
@@ -82,6 +86,9 @@ void vertex() {
 #endif
 	obj_pos = VERTEX;
 	obj_nrm = NORMAL;
+#ifdef PRESSED
+	VERTEX = pressed(VERTEX, NORMAL);
+#endif
 }
 
 float damask(vec2 p) {

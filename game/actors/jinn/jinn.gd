@@ -36,6 +36,14 @@ const CLIPS := {"swipe": ["Unarmed_Melee_Attack_Punch_A", 0.28], "lunge": ["Unar
 	"burst": ["Spellcast_Raise", 0.45], "fireball": ["Throw", 0.5], "vanish": ["Spellcast_Long", 0.3],
 	"ambush": ["Unarmed_Melee_Attack_Kick", 0.34], "slam": ["Unarmed_Melee_Attack_Punch_B", 0.28],
 	"summon": ["Spellcast_Raise", 0.45]}
+## The blow in these clips (s): the limb sets off, is at its fastest, stops, and
+## how far the recording has got when the attack is over (BoyBlow: one swing in
+## one piece; three straight lines in time made the strike slow and the way back
+## one and a half times too fast).
+const STRIKES := {"Unarmed_Melee_Attack_Punch_A": [0.342, 0.425, 0.508, 0.95],
+	"Unarmed_Melee_Attack_Punch_B": [0.342, 0.475, 0.525, 1.20],
+	"Unarmed_Melee_Attack_Kick": [0.242, 0.325, 0.367, 0.80],
+	"Throw": [0.558, 0.690, 0.783, 1.20]}
 const VANISH_TIME := 2.0
 const CHASE_SPEED := 3.2
 const CIRCLE_SPEED := 2.0
@@ -129,6 +137,7 @@ var _recent: Array[String] = []
 var _anim: AnimationPlayer
 var _anim_clip := ""
 var _exag: Exaggerate
+var _inertia: BoyInertia
 var _pool: MeshInstance3D
 var _pool_mat: StandardMaterial3D
 var _emitters: Array = []
@@ -977,7 +986,7 @@ func _animate(delta: float) -> void:
 	if state == S.TELEGRAPH:
 		tel_p = clampf(state_time / telegraph_time(current), 0.0, 1.0)
 	if _visual:
-		var hover := 0.05 + sin(Time.get_ticks_msec() * 0.002 + get_instance_id()) * 0.04
+		var hover := 0.05 + sin(Engine.get_physics_frames() * (1000.0 / 60.0) * 0.002 + home.x * 3.1 + home.z * 1.7) * 0.04
 		_visual.position.y = lerpf(_visual.position.y, hover, 1.0 - exp(-8.0 * delta))
 		if state == S.STAGGER:
 			_visual.rotation.z = sin(state_time * 20.0) * 0.08
@@ -1009,7 +1018,11 @@ func _jplay(clip: String, blend: float = 0.2, speed: float = 1.0) -> void:
 		_anim.speed_scale = speed
 		return
 	_anim_clip = clip
-	_anim.play(clip, blend)
+	if _inertia:
+		_anim.play(clip, 0.0)
+		_inertia.transition(blend * 0.6)
+	else:
+		_anim.play(clip, blend)
 	_anim.speed_scale = speed
 
 
@@ -1019,9 +1032,11 @@ func _jscrub(clip: String, frac: float) -> void:
 	if clip != _anim_clip:
 		_anim_clip = clip
 		_anim.play(clip, 0.0)
+		if _inertia:
+			_inertia.transition(0.09)
 	_anim.speed_scale = 0.0
 	var length := _anim.get_animation(clip).length
-	_anim.seek(clampf(frac, 0.0, 0.98) * length, true)
+	_anim.seek(clampf(frac, 0.0, 0.98) * length)
 
 
 ## Skeletal animation for every state. Attacks are scrubbed from the state
@@ -1033,6 +1048,18 @@ func _drive_anim(delta: float) -> void:
 	var clip_info: Array = CLIPS.get(current, ["Unarmed_Melee_Attack_Punch_A", 0.28])
 	var clip: String = clip_info[0]
 	var imp: float = clip_info[1]
+	if state in [S.TELEGRAPH, S.ATTACK, S.RECOVER] and STRIKES.has(clip):
+		var tel := telegraph_time(current)
+		var act: float = attacks[current]["active"]
+		var rec: float = attacks[current]["recovery"]
+		var t := state_time + (0.0 if state == S.TELEGRAPH else (tel if state == S.ATTACK else tel + act))
+		# it lands in the middle of the live time; the fire leaves the hand at its beginning
+		var lands := tel if current == "fireball" else tel + act * 0.5
+		_jscrub(clip, BoyBlow.at(t, lands, tel + act + rec, PackedFloat32Array(STRIKES[clip])) / _anim.get_animation(clip).length)
+		ex = 0.3 + 0.7 * clampf(state_time / tel, 0.0, 1.0) if state == S.TELEGRAPH else (1.0 if state == S.ATTACK else lerpf(1.0, 0.3, clampf(state_time / maxf(rec, 0.01), 0.0, 1.0)))
+		if _exag:
+			_exag.amount = lerpf(_exag.amount, ex, 1.0 - exp(-12.0 * delta))
+		return
 	match state:
 		S.TELEGRAPH:
 			var p := clampf(state_time / telegraph_time(current), 0.0, 1.0)
@@ -1095,6 +1122,7 @@ func _build_visual() -> void:
 	_eyes = look["eyes"]
 	_anim = look["anim"]
 	_exag = look["exag"]
+	_inertia = look["inertia"]
 	_pool = look["pool"]
 	_pool_mat = look["pool_mat"]
 	_skel = look["skel"]

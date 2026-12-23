@@ -237,6 +237,7 @@ var highest_y: float = 0.0
 
 ## Sword and shield come out for fights and go on the back after a calm spell.
 const SHEATHE_AFTER := 5.0
+const STEP_OFF := 2.0                  # m/s, up, off the riding sword
 const DRAW_RANGE := 9.0
 var last_combat_time: float = -100.0
 var _hint_at: float = -100.0
@@ -1123,7 +1124,8 @@ func _tick_attack(delta: float) -> Vector3:
 	if tracker:
 		# the sword's real swept path decides what is hit (BladeSweep), only
 		# while the attack is live; one hit per target per swing
-		tracker.armed = state_time >= windup - 0.02 and state_time <= strike + 0.02
+		var lead: float = model.blow_lead() if model.has_method("blow_lead") else 0.02
+		tracker.armed = state_time >= windup - lead and state_time <= strike + 0.02
 		for hit in tracker.take_hits():
 			_blade_hit(hit, current_attack)
 		if tracker.world_hit.get("fresh", false):
@@ -1234,7 +1236,9 @@ func _blade_hit(hit: Dictionary, atk: Dictionary) -> void:
 	var tracker: BladeTracker = model.get("blade")
 	var bdir := (tracker.t1 - tracker.b1).normalized() if tracker else _forward()
 	var v_target: Vector3 = j.get("velocity") if j.get("velocity") is Vector3 else Vector3.ZERO
-	var v_rel: Vector3 = (hit["v"] as Vector3) - v_target
+	# the blade's speed as the blow was balanced on, whatever pace it is shown at
+	var tempo: float = model.blow_tempo() if model.has_method("blow_tempo") else 1.0
+	var v_rel: Vector3 = velocity + ((hit["v"] as Vector3) - velocity) * tempo - v_target
 	var thrust: bool = atk.get("thrust", false)
 	var v_cut := CombatMath.cut_speed(v_rel, bdir, thrust)
 	var k := CombatMath.impact_strength(v_cut)
@@ -2016,10 +2020,26 @@ func _find_interactable() -> Interactable:
 	return best
 
 
+## The jinn within 40 m of him, looked up once a tick. (A dozen places ask,
+## the camera too, and each went through every jinn of the world.)
+var _about: Array[Node3D] = []
+var _about_at := -1
+
+
+func foes_about() -> Array[Node3D]:
+	if _about_at != Engine.get_physics_frames():
+		_about_at = Engine.get_physics_frames()
+		_about.clear()
+		for j: Node3D in get_tree().get_nodes_in_group("jinn"):
+			if j.global_position.distance_squared_to(global_position) < 1600.0:
+				_about.append(j)
+	return _about
+
+
 func _jinn_in_reach() -> Array:
 	var out: Array = []
-	for j in get_tree().get_nodes_in_group("jinn"):
-		if not j.is_dead() and absf(j.global_position.y - global_position.y) <= VERTICAL_REACH:
+	for j in foes_about():
+		if is_instance_valid(j) and not j.is_dead() and absf(j.global_position.y - global_position.y) <= VERTICAL_REACH:
 			out.append(j)
 	return out
 
@@ -2134,7 +2154,22 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		"hold_frac": _phase_frac(2) if state == State.ATTACK else 0.0,
 		"on_board": air_on_board and state == State.AIR,
 		"look_at": _look_point(),
+		"foe": _foe_near(),
+		"locked": lock_target != null and is_instance_valid(lock_target),
+		"windup": float(current_attack["windup"]) if state == State.ATTACK else 0.28,
 	})
+
+
+## How far the nearest living foe is (m), INF if there is none: near one the
+## boy brings his sword up on guard (BoyModel).
+func _foe_near() -> float:
+	var near := INF
+	if lock_target and is_instance_valid(lock_target):
+		near = global_position.distance_to(lock_target.global_position)
+	for j in foes_about():
+		if is_instance_valid(j) and not j.is_dead():
+			near = minf(near, global_position.distance_to(j.global_position))
+	return near
 
 
 ## Where his head turns (BoyWeight): the lock target or the threat at hand,
@@ -2204,6 +2239,8 @@ func _toggle_sword_surf() -> void:
 
 func _step_off_board() -> void:
 	ground_vel = surf.vel * 0.5
+	if hovering():
+		velocity.y += STEP_OFF     # he springs off (from the slope he rides) as the sword comes up to his hand
 	floor_snap_length = 0.3
 	air_on_board = false
 	_enter(State.MOVE)

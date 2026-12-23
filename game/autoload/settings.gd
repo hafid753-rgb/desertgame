@@ -24,7 +24,23 @@ func _ready() -> void:
 		show_debug = cfg.get_value("display", "show_debug", show_debug)
 		sound_on = cfg.get_value("audio", "sound_on", sound_on)
 		quality = clampi(cfg.get_value("display", "quality", quality), 0, 2)
+		if cfg.has_section_key("display", "full_screen") and is_computer() and cfg.get_value("display", "full_screen") != is_full_screen():
+			set_full_screen(not is_full_screen())
 	_apply()
+
+
+## A window that can be made as large as the screen: a computer's, not a phone's
+## and not that of a test without a screen.
+func is_computer() -> bool:
+	return not OS.has_feature("mobile") and DisplayServer.get_name() != "headless"
+
+
+func is_full_screen() -> bool:
+	return DisplayServer.window_get_mode() >= DisplayServer.WINDOW_MODE_FULLSCREEN
+
+
+func set_full_screen(on: bool) -> void:
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if on else DisplayServer.WINDOW_MODE_WINDOWED)
 
 
 func button_scale() -> float:
@@ -38,6 +54,8 @@ func save() -> void:
 	cfg.set_value("display", "show_debug", show_debug)
 	cfg.set_value("audio", "sound_on", sound_on)
 	cfg.set_value("display", "quality", quality)
+	if is_computer():
+		cfg.set_value("display", "full_screen", is_full_screen())
 	cfg.save(PATH)
 	_apply()
 	changed.emit()

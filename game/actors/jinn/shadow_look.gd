@@ -7,11 +7,15 @@ extends RefCounted
 ## attack tells. Same skeletal animation pipeline as the player.
 ##
 ## build() returns {"visual", "rig", "skel", "anim", "smoke_mat", "ring_mat",
-## "rings", "wisps", "emitters", "eyes", "eye_mat", "pool", "pool_mat", "exag"}.
+## "rings", "wisps", "emitters", "eyes", "eye_mat", "pool", "pool_mat", "exag",
+## "inertia"}.
 
 const PATH := "res://game/art/rig/shadow.glb"
 const LOOPS: Array[String] = ["Unarmed_Idle", "Idle", "Walking_A", "Walking_B", "Walking_C", "Running_A",
 	"Running_Strafe_Left", "Running_Strafe_Right", "Sit_Floor_Idle", "Spellcasting", "Blocking"]
+const BONES: Array[String] = ["hips", "spine", "chest", "head",
+	"upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "upperarm.r", "lowerarm.r", "wrist.r", "hand.r",
+	"upperleg.l", "lowerleg.l", "foot.l", "upperleg.r", "lowerleg.r", "foot.r"]
 
 static var _smoke_tex: GradientTexture2D
 static var _pool_tex: GradientTexture2D
@@ -75,6 +79,11 @@ static func build(parent: Node3D, scale: float, ring_count: int, ring_color: Col
 		if str(mi.name).contains("Head"):
 			head_aabb = (mi as MeshInstance3D).get_aabb()
 
+	# first of all the change from one clip to the next (as the boy's): an attack
+	# used to begin with a jump of up to 100 degrees in one tick
+	var inertia := BoyInertia.new()
+	inertia.bones = BONES
+	skel.add_child(inertia)
 	var prop := ShadowProportions.new()
 	skel.add_child(prop)
 	var exag := Exaggerate.new()
@@ -195,4 +204,4 @@ static func build(parent: Node3D, scale: float, ring_count: int, ring_color: Col
 
 	return {"visual": visual, "rig": rig, "skel": skel, "anim": anim, "smoke_mat": mat, "ring_mat": ring_mat,
 		"rings": rings, "wisps": emitters[1], "emitters": emitters, "eyes": eyes, "eye_mat": eye_mat,
-		"pool": pool, "pool_mat": pool_mat, "exag": exag, "prop": prop}
+		"pool": pool, "pool_mat": pool_mat, "exag": exag, "prop": prop, "inertia": inertia}

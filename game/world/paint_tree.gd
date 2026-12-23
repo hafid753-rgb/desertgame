@@ -36,9 +36,7 @@ static func _materials() -> void:
 
 
 ## Tube along a spine with UVs in metres (u round, v along) for the bark.
-static func _tube(spine: Array, r0: float, r1: float, sides: int = 7) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+static func _tube(st: SurfaceTool, spine: Array, r0: float, r1: float, sides: int = 7) -> void:
 	var n := spine.size()
 	var along := 0.0
 	var rings: Array = []
@@ -65,7 +63,6 @@ static func _tube(spine: Array, r0: float, r1: float, sides: int = 7) -> ArrayMe
 				st.set_normal(v[1])
 				st.set_uv(v[2])
 				st.add_vertex(v[0])
-	return st.commit()
 
 
 ## A curved limb from a toward b, bowing upward.
@@ -80,12 +77,11 @@ static func _limb(a: Vector3, b: Vector3, lift: float, rng: RandomNumberGenerato
 
 static func _add_bark(root: Node3D, spine: Array, r0: float, r1: float, height: float) -> void:
 	root.set_meta("sway_h", height)
-	var mi := MeshInstance3D.new()
-	mi.mesh = _tube(spine, r0, r1)
-	var m := _bark_mat.duplicate() as ShaderMaterial
-	m.set_shader_parameter("sway_height", height)
-	mi.material_override = m
-	root.add_child(mi)
+	if not root.has_meta("bark"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		root.set_meta("bark", st)
+	_tube(root.get_meta("bark"), spine, r0, r1)
 
 
 ## Tufts for one pad: a flat-ish disc of tufts pointing out and up.
@@ -130,8 +126,17 @@ static func _foliage(root: Node3D, items: Array) -> void:
 	root.set_meta("tuft_count", items.size())
 
 
-## Limb reach for the branch sway (cantilever length) on every part of a tree.
+## The tree is grown: its trunk and limbs become one mesh, and every part learns
+## the limb reach for the branch sway (cantilever length).
 static func _set_crown(root: Node3D, reach: float) -> void:
+	var st: SurfaceTool = root.get_meta("bark")
+	root.remove_meta("bark")
+	st.index()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = _bark_mat
+	mi.set_instance_shader_parameter("sway_height", root.get_meta("sway_h"))
+	root.add_child(mi)
 	for c in root.get_children():
 		if c is GeometryInstance3D:
 			(c as GeometryInstance3D).set_instance_shader_parameter("crown_r", reach)

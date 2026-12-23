@@ -42,7 +42,7 @@ func rise(at: Vector2, size: float, strong := 1.0) -> Node3D:
 	play.add_child(j)
 	j.home = j.global_position
 	j.aggro_radius = 60.0
-	j._rng.seed = 40 + _n
+	j._rng.seed = int(play.A.get("luck", "40")) + _n
 	j.reset_physics_interpolation()
 	var ink: Node3D = load(INK).new(j, play.scene, Vector3(0, 0, -FilmGround.UP * K))
 	play.scene.add_child(ink)

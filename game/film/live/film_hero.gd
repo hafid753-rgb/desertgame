@@ -54,7 +54,7 @@ func begin() -> void:
 	var x: float = (play.HOME.x + play.scene.rig.moved.x) / K
 	var z: float = -(play.HOME.y + play.scene.rig.moved.y) / K
 	player.global_position = Vector3(x, ground.height(x, z) + 0.01, z)
-	player.rotation = Vector3(0, PI, 0)                                          # north
+	player.rotation = Vector3(0, PI + play.him_way, 0)                           # (north, as at the end of the film)
 	player.velocity = Vector3.ZERO
 	player.ground_vel = Vector3.ZERO
 	player.spawn_point = player.global_position
@@ -67,8 +67,6 @@ func begin() -> void:
 	GameInput.consume_events()
 	GameInput.consume_look()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
-	eye.process_mode = Node.PROCESS_MODE_INHERIT
-	eye.focus = player.global_position + Vector3(0, eye.height, 0)
 	mirror.jump_to_now()
 
 

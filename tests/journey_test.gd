@@ -25,7 +25,7 @@ func _ready() -> void:
 	_hover_unit()
 	j = (load("res://game/journey/journey.tscn") as PackedScene).instantiate()
 	add_child(j)
-	await _frames(10)
+	await _stands()
 	j.director.enabled = false
 	j.day_night.paused = true
 	await _terrain()
@@ -40,6 +40,19 @@ func _ready() -> void:
 	_pacing()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
+
+
+## The first thing one sees: he stands there. (He used to be dropped in from
+## 30 cm: a deep landing, and the scarf shot up over his head.)
+func _stands() -> void:
+	var off := 0.0
+	var fell := false
+	for i in 40:
+		await get_tree().physics_frame
+		var p: Vector3 = j.player.global_position
+		off = maxf(off, absf(p.y - j.terrain.height(p.x, p.z)))
+		fell = fell or j.player.state != Player.State.MOVE
+	_check("he stands on the sand from the first moment", off < 0.03 and not fell, "%.1f cm off it at most%s" % [off * 100.0, ", in the air" if fell else ""])
 
 
 ## Hover takouba (SwordSurf.hover_step) on analytic ground: a plane of slope

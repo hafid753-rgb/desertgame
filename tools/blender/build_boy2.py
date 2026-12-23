@@ -35,6 +35,8 @@ import boy_face  # noqa: E402
 import boy_hair  # noqa: E402
 import daraa_tailor  # noqa: E402
 import hawli_wrap  # noqa: E402
+import robe_weights  # noqa: E402
+import strap_weights  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SRC = os.path.join(ROOT, "game/art/third_party/souls_like/mannyquin.glb")
@@ -597,6 +599,11 @@ def build_baldric(arm, poncho):
     bpy.context.scene.collection.objects.link(ob)
     daraa_tailor._write_colors(ob, keep)
     daraa_tailor.thicken(ob, 0.003)
+    # laid on the robe as it hangs over his lifted arms: in to the ribs at his
+    # left side, or it stands off like a hoop when the arms are down
+    for v in ob.data.vertices:
+        x, front = strap_weights.drawn_tight(v.co.x, -v.co.y)
+        v.co.x, v.co.y = float(x), -float(front)
     parts = [ob]
     # the buckle: a brass frame on the chest
     bi = min(range(n), key=lambda i: (on[i][0] - Vector((0.03, neck.y - 0.17, chest.z - 0.07))).length)
@@ -712,9 +719,10 @@ def main():
                 bpy.data.objects.remove(ob, do_unlink=True)
             else:
                 daraa_tailor.hug(ob, poncho, 0.004)
-    for ob in build_details(arm, poncho) + build_baldric(arm, poncho):
-        kit.set_mat(ob, "skin")
-        extras.append(("transfer", ob))
+    for kind, obs in (("transfer", build_details(arm, poncho)), ("on the cloth", build_baldric(arm, poncho))):
+        for ob in obs:
+            kit.set_mat(ob, "skin")
+            extras.append((kind, ob))
     for kind, ob in extras:
         if ob.name.startswith("Serwal"):
             daraa_tailor.push_out(ob, body, 0.012)    # knees showed through
@@ -725,11 +733,14 @@ def main():
         if kind == "head":
             vg = ob.vertex_groups.new(name="DEF-head")
             vg.add([v.index for v in ob.data.vertices], 1.0, "REPLACE")
-        else:
+        elif kind == "transfer":
             kit.transfer_weights(body, ob, arm)
         kit.parent_to(ob, arm)
         to_join.append(ob)
     calm_hem(poncho, bone_world(arm, "DEF-hips").z)
+    for kind, ob in extras:
+        if kind == "on the cloth":
+            daraa_tailor.weight_like(ob, poncho)
     kit.parent_to(poncho, arm)
     # keep the body (with its own armature modifier) and eyes as they are;
     # join the clothes into one mesh
@@ -746,6 +757,9 @@ def main():
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "boy2.glb"), export_format="GLB", use_selection=True,
                               export_animations=False, export_apply=False, export_yup=True, export_skins=True,
                               export_vertex_color="ACTIVE")
+    # how the robe goes with him, his shirt, and the strap that follows the robe
+    robe_weights.main(os.path.join(OUT, "boy2.glb"))
+    strap_weights.main(os.path.join(OUT, "boy2.glb"))
     print("BOY2 tris body", sum(len(p.vertices) - 2 for p in body.data.polygons),
           "clothes", sum(len(p.vertices) - 2 for p in clothes.data.polygons))
 
