@@ -5,6 +5,15 @@ before changing anything. The owner, Mohamed, judged the current result
 **"still weird and clunky… you didn't do a good job"**. Treat everything below
 as a starting point to improve, not as finished work.
 
+
+## Branch `shooterrealismzombies` (23 December, 15:16, his words: "Push to github, shooterrealismzombies")
+`shooter-realism` plus the work for his trailer: four people hold the street against a wave of zombies while one
+mends the pickup, four others rush them and take it, all of it the game running. So far: `tools/people/` (their
+clothes: `cast.py` who wears what, `wardrobe.py` daraa, seroual and field dress cut on the scavenger's body and
+draped by `drape.c`, `haouli.py` the turbans, `gear.py` chest rig, cartridge belts, sandals, `shape.py` the heads)
+and two more AGLS sets in `tools/agls/build.py` (`agls_work`: bench, valve, chest, gate, boxes; `agls_melee`: blows,
+kicks, the paired ones, getting up). The models go to `game/art/people/`, gitignored like the scavenger's.
+
 ## 1. The owner and his rules
 
 - He is terse and wants results, not explanations. Give him one concrete

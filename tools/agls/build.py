@@ -62,6 +62,17 @@ SETS = {
         + pick('MannequinSkeleton/AnimationExamples/Overlay/Rifles/ALS_Props_Rifle_Sprint_F_Impulse_Arms.uasset'),
     # Getting into and out of the pickup, and the driving sway
     'agls_vehicle': pick('Animations/InVehicle/*.uasset', ['Entering_PickupVehicle_OtherRoot', 'Exiting_PickupVehicle.', 'DivingAdditive']),
+    # Work at a bench (AGLS's rifle upgrading), a valve, a chest's lid, a gate
+    # lifted, boxes carried: what a man repairing a car does
+    'agls_work': pick('AnimsMM/RifleUpgrading/MM_*.uasset') + pick('Animations/Interaction/Wheel_Turn/ALSv2_WheelValve_*.uasset', exclude=('_Montage', 'Additive', 'Idle.uasset'))
+        + pick('Animations/Interaction/Chest/ALS_TreasureChest_Open*.uasset', exclude=('_Def', '_LH', '_RH')) + pick('Animations/Interaction/Lever/*.uasset')
+        + pick('Animations/Interaction/Traversal_Pack/Traversal_*_LiftUp.uasset') + pick('Animations/Interaction/Pickup_BoxOrBarrel/ALS_Prop_Box_P*.uasset'),
+    # Close fighting: blows with the rifle, kicks, fists, what they do to whom
+    # they hit, the paired blows, the zombie's grab (his side), getting up
+    'agls_melee': pick('Animations/Attack_and_Fight/MeleeCombat/Rifle/*.uasset') + pick('Animations/Attack_and_Fight/MeleeCombat/Legs/*.uasset')
+        + pick('Animations/Attack_and_Fight/MeleeCombat/Hands/AGLS_*Attack*.uasset') + pick('Animations/Attack_and_Fight/MeleeCombat/HitReactions/*.uasset')
+        + pick('Animations/Attack_and_Fight/BFHAK/H2H/*.uasset') + pick('Animations/Attack_and_Fight/ZombiePairedSeq/FrontNoProp/*.uasset')
+        + pick('MannequinSkeleton/AnimationExamples/Actions/ALS_CLF_GetUp_*.uasset'),
     'agls_react': pick('Animations/Hit_Reaction/**/*.uasset') + pick('Animations/Death/**/*.uasset')
         + pick('AnimsMM/Rolls/*.uasset') + pick('AnimsMM/NormalIdle/*.uasset'),
     # Dynamic ledge climbing (DLC_V3_Climbing's sequences; its blendspaces are

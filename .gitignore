@@ -39,3 +39,7 @@ game/art/survivor/Scavenger*
 # The zombies: AGLS joints in the models, and the textures painted for them, stay local. Only the code that makes them is here
 game/art/zombie/
 tools/zombie/__pycache__/
+
+# The people round him: his body and AGLS's joints in the models, kept local. Only the code that makes them is here
+game/art/people/
+tools/people/__pycache__/
