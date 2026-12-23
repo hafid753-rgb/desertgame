@@ -1,0 +1,360 @@
+# AGLS_PlayerAnimBP / LayerBlending: the player's own layering (decoded by tools/agls/study/pins.py + node settings)
+# Variables (AGLS_Player_AnimInstanceCore.cpp, 318-322): Layering_ArmX_LS = curve Layering_Arm_X_LS; Layering_ArmX_MS = 1 - floor(LS).
+# Order: Legs <- Pelvis (mesh space, without the thighs) <- TwoBoneIK feet to ik_foot_* <- Spine (mesh space, spine_01 depth 3) <- Head (mesh space, neck_01)
+#        <- Arm L in mesh space by MS <- Arm L in LOCAL space by LS <- Arm R the same <- fingers of the overlay <- curves.
+# No player asset uses the C++ node FJWAN_LayerBlendingLogic, which lays both arm passes on in mesh space.
+
+## AnimGraphNode_ApplyAdditive_0 AnimGraphNode_ApplyAdditive 
+   in  Base                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_Slot_3.Pose
+   in  Additive               =(LinkID=-1,SourceLinkID=-1) <- K2Node_Knot_2.OutputPin
+   out Pose                   -> AnimGraphNode_TwoWayBlend_1.B
+## AnimGraphNode_ApplyAdditive_1 AnimGraphNode_ApplyAdditive 
+   in  Base                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_Slot_5.Pose
+   in  Additive               =(LinkID=-1,SourceLinkID=-1) <- K2Node_Knot_5.OutputPin
+   out Pose                   -> AnimGraphNode_TwoWayBlend_5.B
+## AnimGraphNode_ApplyMeshSpaceAdditive_3 AnimGraphNode_ApplyMeshSpaceAdditive 
+   in  Base                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_Slot_6.Pose
+   in  Additive               =(LinkID=-1,SourceLinkID=-1) <- K2Node_Knot_3.OutputPin
+   out Pose                   -> AnimGraphNode_TwoWayBlend_3.B
+## AnimGraphNode_ApplyMeshSpaceAdditive_4 AnimGraphNode_ApplyMeshSpaceAdditive 
+   in  Base                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_Slot_4.Pose
+   in  Additive               =(LinkID=-1,SourceLinkID=-1) <- K2Node_Knot_4.OutputPin
+   out Pose                   -> AnimGraphNode_TwoWayBlend_4.B
+## AnimGraphNode_ApplyMeshSpaceAdditive_6 AnimGraphNode_ApplyMeshSpaceAdditive 
+   in  Base                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_Slot_1.Pose
+   in  Additive               =(LinkID=-1,SourceLinkID=-1) <- K2Node_Knot_7.OutputPin
+   out Pose                   -> AnimGraphNode_TwoWayBlend_2.B
+## AnimGraphNode_ApplyMeshSpaceAdditive_7 AnimGraphNode_ApplyMeshSpaceAdditive 
+   in  Base                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_Slot_7.Pose
+   in  Additive               =(LinkID=-1,SourceLinkID=-1) <- K2Node_Knot_0.OutputPin
+   out Pose                   -> AnimGraphNode_TwoWayBlend_0.B
+## AnimGraphNode_ComponentToLocalSpace_3 AnimGraphNode_ComponentToLocalSpace 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoBoneIK_0.Pose
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_0.BasePose
+## AnimGraphNode_LayeredBoneBlend_0 AnimGraphNode_LayeredBoneBlend 
+   in  BasePose               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ComponentToLocalSpace_3.Pose
+   in  BlendPoses_0           =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_25.Pose
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_13.BasePose
+## AnimGraphNode_LayeredBoneBlend_1 AnimGraphNode_LayeredBoneBlend 
+   in  BasePose               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LayeredBoneBlend_17.Pose
+   in  BlendPoses_0           =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LayeredBoneBlend_10.Pose
+   out Pose                   -> AnimGraphNode_Root_0.Result
+## AnimGraphNode_LayeredBoneBlend_10 AnimGraphNode_LayeredBoneBlend 
+   in  BasePose               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_22.Pose
+   in  BlendPoses_0           =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_Slot_2.Pose
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_1.BlendPoses_0
+## AnimGraphNode_LayeredBoneBlend_13 AnimGraphNode_LayeredBoneBlend 
+   in  BasePose               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LayeredBoneBlend_0.Pose
+   in  BlendPoses_0           =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_26.Pose
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_15.BasePose
+## AnimGraphNode_LayeredBoneBlend_15 AnimGraphNode_LayeredBoneBlend 
+   in  BasePose               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LayeredBoneBlend_13.Pose
+   in  BlendPoses_0           =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_31.Pose
+   in  BlendWeights_0         =1.000000 <- K2Node_VariableGet_2.Layering_ArmL_MS
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_16.BasePose
+## AnimGraphNode_LayeredBoneBlend_16 AnimGraphNode_LayeredBoneBlend 
+   in  BasePose               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LayeredBoneBlend_15.Pose
+   in  BlendPoses_0           =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_27.Pose
+   in  BlendWeights_0         =1.000000 <- K2Node_VariableGet_4.Layering_ArmL_LS
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_4.BasePose
+## AnimGraphNode_LayeredBoneBlend_17 AnimGraphNode_LayeredBoneBlend 
+   in  BasePose               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LayeredBoneBlend_5.Pose
+   in  BlendPoses_0           =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_7.Pose
+   in  BlendPoses_1           <- AnimGraphNode_UseCachedPose_6.Pose
+   in  BlendWeights_0         =1.000000 
+   in  BlendWeights_1         =0.0 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_1.BasePose
+## AnimGraphNode_LayeredBoneBlend_3 AnimGraphNode_LayeredBoneBlend 
+   in  BasePose               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_23.Pose
+   in  BlendPoses_0           =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_24.Pose
+   out Pose                   -> AnimGraphNode_LocalToComponentSpace_5.LocalPose
+## AnimGraphNode_LayeredBoneBlend_4 AnimGraphNode_LayeredBoneBlend 
+   in  BasePose               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LayeredBoneBlend_16.Pose
+   in  BlendPoses_0           =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_32.Pose
+   in  BlendWeights_0         =1.000000 <- K2Node_VariableGet_7.Layering_ArmR_MS
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_5.BasePose
+## AnimGraphNode_LayeredBoneBlend_5 AnimGraphNode_LayeredBoneBlend 
+   in  BasePose               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LayeredBoneBlend_4.Pose
+   in  BlendPoses_0           =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_29.Pose
+   in  BlendWeights_0         =1.000000 <- K2Node_VariableGet_5.Layering_ArmR_LS
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_17.BasePose
+## AnimGraphNode_LinkedInputPose_0 AnimGraphNode_LinkedInputPose 
+   out Pose                   -> AnimGraphNode_SaveCachedPose_0.Pose
+## AnimGraphNode_LinkedInputPose_1 AnimGraphNode_LinkedInputPose 
+   out Pose                   -> AnimGraphNode_SaveCachedPose_2.Pose
+## AnimGraphNode_LinkedInputPose_2 AnimGraphNode_LinkedInputPose 
+   out Pose                   -> AnimGraphNode_SaveCachedPose_1.Pose
+## AnimGraphNode_LocalToComponentSpace_5 AnimGraphNode_LocalToComponentSpace 
+   in  LocalPose              =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LayeredBoneBlend_3.Pose
+   out ComponentPose          -> AnimGraphNode_TwoBoneIK_1.ComponentPose
+## AnimGraphNode_MakeDynamicAdditive_1 AnimGraphNode_MakeDynamicAdditive 
+   in  Base                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_3.Pose
+   in  Additive               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_2.Pose
+   out Pose                   -> AnimGraphNode_SaveCachedPose_3.Pose
+## AnimGraphNode_MakeDynamicAdditive_2 AnimGraphNode_MakeDynamicAdditive 
+   in  Base                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_44.Pose
+   in  Additive               =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_0.Pose
+   out Pose                   -> AnimGraphNode_SaveCachedPose_4.Pose
+## AnimGraphNode_Root_0 AnimGraphNode_Root 
+   in  Result                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LayeredBoneBlend_1.Pose
+## AnimGraphNode_SaveCachedPose_0 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LinkedInputPose_0.Pose
+## AnimGraphNode_SaveCachedPose_1 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LinkedInputPose_2.Pose
+## AnimGraphNode_SaveCachedPose_10 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_5.Pose
+## AnimGraphNode_SaveCachedPose_11 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_1.Pose
+## AnimGraphNode_SaveCachedPose_2 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LinkedInputPose_1.Pose
+## AnimGraphNode_SaveCachedPose_3 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_MakeDynamicAdditive_1.Pose
+## AnimGraphNode_SaveCachedPose_4 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_MakeDynamicAdditive_2.Pose
+## AnimGraphNode_SaveCachedPose_6 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_0.Pose
+## AnimGraphNode_SaveCachedPose_7 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_2.Pose
+## AnimGraphNode_SaveCachedPose_8 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_3.Pose
+## AnimGraphNode_SaveCachedPose_9 AnimGraphNode_SaveCachedPose 
+   in  Pose                   =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoWayBlend_4.Pose
+## AnimGraphNode_Slot_1 AnimGraphNode_Slot 
+   in  Source                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_12.Pose
+   out Pose                   -> AnimGraphNode_ApplyMeshSpaceAdditive_6.Base
+## AnimGraphNode_Slot_2 AnimGraphNode_Slot 
+   in  Source                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_34.Pose
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_10.BlendPoses_0
+## AnimGraphNode_Slot_3 AnimGraphNode_Slot 
+   in  Source                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_5.Pose
+   out Pose                   -> AnimGraphNode_ApplyAdditive_0.Base
+## AnimGraphNode_Slot_4 AnimGraphNode_Slot 
+   in  Source                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_18.Pose
+   out Pose                   -> AnimGraphNode_ApplyMeshSpaceAdditive_4.Base
+## AnimGraphNode_Slot_5 AnimGraphNode_Slot 
+   in  Source                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_21.Pose
+   out Pose                   -> AnimGraphNode_ApplyAdditive_1.Base
+## AnimGraphNode_Slot_6 AnimGraphNode_Slot 
+   in  Source                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_15.Pose
+   out Pose                   -> AnimGraphNode_ApplyMeshSpaceAdditive_3.Base
+## AnimGraphNode_Slot_7 AnimGraphNode_Slot 
+   in  Source                 =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_9.Pose
+   out Pose                   -> AnimGraphNode_ApplyMeshSpaceAdditive_7.Base
+## AnimGraphNode_TwoBoneIK_0 AnimGraphNode_TwoBoneIK 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_TwoBoneIK_1.Pose
+   in  Alpha                  =1.000000 
+   out Pose                   -> AnimGraphNode_ComponentToLocalSpace_3.ComponentPose
+## AnimGraphNode_TwoBoneIK_1 AnimGraphNode_TwoBoneIK 
+   in  ComponentPose          =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_LocalToComponentSpace_5.ComponentPose
+   in  Alpha                  =1.000000 
+   out Pose                   -> AnimGraphNode_TwoBoneIK_0.ComponentPose
+## AnimGraphNode_TwoWayBlend_0 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_43.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ApplyMeshSpaceAdditive_7.Pose
+   in  AlphaCurveName         =Layering_Legs 
+   out Pose                   -> AnimGraphNode_SaveCachedPose_6.Pose
+## AnimGraphNode_TwoWayBlend_1 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_4.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ApplyAdditive_0.Pose
+   in  AlphaCurveName         =Layering_Arm_R 
+   out Pose                   -> AnimGraphNode_SaveCachedPose_11.Pose
+## AnimGraphNode_TwoWayBlend_2 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_39.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ApplyMeshSpaceAdditive_6.Pose
+   in  AlphaCurveName         =Layering_Pelvis 
+   out Pose                   -> AnimGraphNode_SaveCachedPose_7.Pose
+## AnimGraphNode_TwoWayBlend_3 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_14.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ApplyMeshSpaceAdditive_3.Pose
+   in  AlphaCurveName         =Layering_Spine 
+   out Pose                   -> AnimGraphNode_SaveCachedPose_8.Pose
+## AnimGraphNode_TwoWayBlend_4 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_17.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ApplyMeshSpaceAdditive_4.Pose
+   in  AlphaCurveName         =Layering_Head 
+   out Pose                   -> AnimGraphNode_SaveCachedPose_9.Pose
+## AnimGraphNode_TwoWayBlend_5 AnimGraphNode_TwoWayBlend 
+   in  A                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_UseCachedPose_20.Pose
+   in  B                      =(LinkID=-1,SourceLinkID=-1) <- AnimGraphNode_ApplyAdditive_1.Pose
+   in  AlphaCurveName         =Layering_Arm_L 
+   out Pose                   -> AnimGraphNode_SaveCachedPose_10.Pose
+## AnimGraphNode_UseCachedPose_0 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_MakeDynamicAdditive_2.Additive
+## AnimGraphNode_UseCachedPose_12 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_Slot_1.Source
+## AnimGraphNode_UseCachedPose_14 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_3.A
+## AnimGraphNode_UseCachedPose_15 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_Slot_6.Source
+## AnimGraphNode_UseCachedPose_16 AnimGraphNode_UseCachedPose 
+   out Pose                   -> K2Node_Knot_3.InputPin
+## AnimGraphNode_UseCachedPose_17 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_4.A
+## AnimGraphNode_UseCachedPose_18 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_Slot_4.Source
+## AnimGraphNode_UseCachedPose_19 AnimGraphNode_UseCachedPose 
+   out Pose                   -> K2Node_Knot_4.InputPin
+## AnimGraphNode_UseCachedPose_2 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_MakeDynamicAdditive_1.Additive
+## AnimGraphNode_UseCachedPose_20 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_5.A
+## AnimGraphNode_UseCachedPose_21 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_Slot_5.Source
+## AnimGraphNode_UseCachedPose_22 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_10.BasePose
+## AnimGraphNode_UseCachedPose_23 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_3.BasePose
+## AnimGraphNode_UseCachedPose_24 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_3.BlendPoses_0
+## AnimGraphNode_UseCachedPose_25 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_0.BlendPoses_0
+## AnimGraphNode_UseCachedPose_26 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_13.BlendPoses_0
+## AnimGraphNode_UseCachedPose_27 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_16.BlendPoses_0
+## AnimGraphNode_UseCachedPose_29 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_5.BlendPoses_0
+## AnimGraphNode_UseCachedPose_3 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_MakeDynamicAdditive_1.Base
+## AnimGraphNode_UseCachedPose_30 AnimGraphNode_UseCachedPose 
+   out Pose                   -> K2Node_Knot_5.InputPin
+## AnimGraphNode_UseCachedPose_31 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_15.BlendPoses_0
+## AnimGraphNode_UseCachedPose_32 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_4.BlendPoses_0
+## AnimGraphNode_UseCachedPose_34 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_Slot_2.Source
+## AnimGraphNode_UseCachedPose_35 AnimGraphNode_UseCachedPose 
+   out Pose                   -> K2Node_Knot_2.InputPin
+## AnimGraphNode_UseCachedPose_38 AnimGraphNode_UseCachedPose 
+   out Pose                   -> K2Node_Knot_7.InputPin
+## AnimGraphNode_UseCachedPose_39 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_2.A
+## AnimGraphNode_UseCachedPose_4 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_1.A
+## AnimGraphNode_UseCachedPose_41 AnimGraphNode_UseCachedPose 
+   out Pose                   -> K2Node_Knot_0.InputPin
+## AnimGraphNode_UseCachedPose_43 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_TwoWayBlend_0.A
+## AnimGraphNode_UseCachedPose_44 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_MakeDynamicAdditive_2.Base
+## AnimGraphNode_UseCachedPose_5 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_Slot_3.Source
+## AnimGraphNode_UseCachedPose_6 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_17.BlendPoses_1
+## AnimGraphNode_UseCachedPose_7 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_LayeredBoneBlend_17.BlendPoses_0
+## AnimGraphNode_UseCachedPose_9 AnimGraphNode_UseCachedPose 
+   out Pose                   -> AnimGraphNode_Slot_7.Source
+## K2Node_Knot_0 K2Node_Knot 
+   in  InputPin               <- AnimGraphNode_UseCachedPose_41.Pose
+   out OutputPin              -> AnimGraphNode_ApplyMeshSpaceAdditive_7.Additive
+## K2Node_Knot_2 K2Node_Knot 
+   in  InputPin               <- AnimGraphNode_UseCachedPose_35.Pose
+   out OutputPin              -> AnimGraphNode_ApplyAdditive_0.Additive
+## K2Node_Knot_3 K2Node_Knot 
+   in  InputPin               <- AnimGraphNode_UseCachedPose_16.Pose
+   out OutputPin              -> AnimGraphNode_ApplyMeshSpaceAdditive_3.Additive
+## K2Node_Knot_4 K2Node_Knot 
+   in  InputPin               <- AnimGraphNode_UseCachedPose_19.Pose
+   out OutputPin              -> AnimGraphNode_ApplyMeshSpaceAdditive_4.Additive
+## K2Node_Knot_5 K2Node_Knot 
+   in  InputPin               <- AnimGraphNode_UseCachedPose_30.Pose
+   out OutputPin              -> AnimGraphNode_ApplyAdditive_1.Additive
+## K2Node_Knot_7 K2Node_Knot 
+   in  InputPin               <- AnimGraphNode_UseCachedPose_38.Pose
+   out OutputPin              -> AnimGraphNode_ApplyMeshSpaceAdditive_6.Additive
+## K2Node_VariableGet_2 K2Node_VariableGet 
+   out Layering_ArmL_MS       =0.0 -> AnimGraphNode_LayeredBoneBlend_15.BlendWeights_0
+## K2Node_VariableGet_4 K2Node_VariableGet 
+   out Layering_ArmL_LS       =0.0 -> AnimGraphNode_LayeredBoneBlend_16.BlendWeights_0
+## K2Node_VariableGet_5 K2Node_VariableGet 
+   out Layering_ArmR_LS       =0.0 -> AnimGraphNode_LayeredBoneBlend_5.BlendWeights_0
+## K2Node_VariableGet_7 K2Node_VariableGet 
+   out Layering_ArmR_MS       =0.0 -> AnimGraphNode_LayeredBoneBlend_4.BlendWeights_0
+
+## node settings
+ApplyAdditive_0 {"Node": {"AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaCurveName": "Layering_Arm_R_Add", "AlphaScaleBiasClamp": {"bClampResult": true}, "AlphaInputType": "EAnimAlphaInputType::Curve"}}
+ApplyAdditive_1 {"Node": {"AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaCurveName": "Layering_Arm_L_Add", "AlphaScaleBiasClamp": {"bClampResult": true}, "AlphaInputType": "EAnimAlphaInputType::Curve"}}
+ApplyMeshSpaceAdditive_3 {"Node": {"AlphaInputType": "EAnimAlphaInputType::Curve", "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaCurveName": "Layering_Spine_Add", "AlphaScaleBiasClamp": {"bClampResult": true}}}
+ApplyMeshSpaceAdditive_4 {"Node": {"AlphaInputType": "EAnimAlphaInputType::Curve", "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaCurveName": "Layering_Head_Add"}}
+ApplyMeshSpaceAdditive_6 {"Node": {"AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}}}
+ApplyMeshSpaceAdditive_7 {"Node": {"AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaScaleBiasClamp": {"InRange": {"Max": 0.5}, "OutRange": {"Min": -1.0}}}}
+LayeredBoneBlend_0 {"Node": {"LayerSetup": [{"BranchFilters": [{"BoneName": "spine_01", "BlendDepth": 3}]}], "bMeshSpaceRotationBlend": true}}
+LayeredBoneBlend_10 {"Node": {"LayerSetup": [{"BranchFilters": [{"BoneName": "VB Curves", "BlendDepth": 0}]}], "CurveBlendOption": "ECurveBlendOption::BlendByWeight"}}
+LayeredBoneBlend_13 {"Node": {"LayerSetup": [{"BranchFilters": [{"BoneName": "neck_01", "BlendDepth": 0}]}], "bMeshSpaceRotationBlend": true}}
+LayeredBoneBlend_15 {"Node": {"LayerSetup": [{"BranchFilters": [{"BoneName": "clavicle_l", "BlendDepth": 1}]}], "bMeshSpaceRotationBlend": true}}
+LayeredBoneBlend_16 {"Node": {"LayerSetup": [{"BranchFilters": [{"BoneName": "clavicle_l", "BlendDepth": 1}]}]}}
+LayeredBoneBlend_17 {"Node": {"BlendPoses": [{"LinkID": -1, "SourceLinkID": -1}, {"LinkID": -1, "SourceLinkID": -1}], "LayerSetup": [{"BranchFilters": [{"BoneName": "index_01_l", "BlendDepth": 0}, {"BoneName": "middle_01_l", "BlendDepth": 0}, {"BoneName": "ring_01_l", "BlendDepth": 0}, {"BoneName": "pinky_01_l", "BlendDepth": 0}, {"BoneName": "thumb_01_l", "BlendDepth": 0}, {"BoneName": "VB LHS_ik_hand_gun", "BlendDepth": 0}]}, {"BranchFilters": [{"BoneName": "index_01_r", "BlendDepth": 0}, {"BoneName": "middle_01_r", "BlendDepth": 0}, {"BoneName": "ring_01_r", "BlendDepth": 0}, {"BoneName": "pinky_01_r", "BlendDepth": 0}, {"BoneName": "thumb_01_r", "BlendDepth": 0}, {"BoneName": "VB RHS_ik_hand_gun", "BlendDepth": 0}]}], "BlendWeights": [1.0, 1.0]}}
+LayeredBoneBlend_3 {"Node": {"LayerSetup": [{"BranchFilters": [{"BoneName": "pelvis", "BlendDepth": 0}, {"BoneName": "thigh_l", "BlendDepth": -1}, {"BoneName": "thigh_r", "BlendDepth": -1}]}], "bMeshSpaceRotationBlend": true}}
+LayeredBoneBlend_4 {"Node": {"LayerSetup": [{"BranchFilters": [{"BoneName": "clavicle_r", "BlendDepth": 1}]}], "bMeshSpaceRotationBlend": true}}
+LayeredBoneBlend_5 {"Node": {"LayerSetup": [{"BranchFilters": [{"BoneName": "clavicle_r", "BlendDepth": 1}]}]}}
+LinkedInputPose_0 {"Node": {"Name": "BaseLayerInput"}}
+LinkedInputPose_1 {"Node": {"Name": "OverlayLayerInput"}}
+LinkedInputPose_2 {"Node": {"Name": "BasePosesInput"}}
+MakeDynamicAdditive_1 {"Node": {"bMeshSpaceAdditive": true}}
+Root_0 {"Node": {"LayerGroup": "Blendings logic"}}
+SaveCachedPose_0 {"CacheName": "Base Layer Input"}
+SaveCachedPose_1 {"CacheName": "Base Poses Input"}
+SaveCachedPose_10 {"CacheName": "Arm L"}
+SaveCachedPose_11 {"CacheName": "Arm R"}
+SaveCachedPose_2 {"CacheName": "Overlay Layer Input"}
+SaveCachedPose_3 {"CacheName": "Base Additive (MS)"}
+SaveCachedPose_4 {"CacheName": "Base Additive (LS)"}
+SaveCachedPose_6 {"CacheName": "Legs"}
+SaveCachedPose_7 {"CacheName": "Pelvis"}
+SaveCachedPose_8 {"CacheName": "Spine"}
+SaveCachedPose_9 {"CacheName": "Head"}
+Slot_1 {"Node": {"SlotName": "Pelvis"}}
+Slot_2 {"Node": {"SlotName": "Curves"}}
+Slot_3 {"Node": {"SlotName": "Arm R"}}
+Slot_4 {"Node": {"SlotName": "Head"}}
+Slot_5 {"Node": {"SlotName": "Arm L"}}
+Slot_6 {"Node": {"SlotName": "Spine"}}
+Slot_7 {"Node": {"SlotName": "Legs"}}
+TwoBoneIK_0 {"Node": {"IKBone": {"BoneName": "foot_l"}, "EffectorTarget": {"BoneReference": {"BoneName": "ik_foot_l"}}, "JointTargetLocation": [20.0, 30.0, 0.0], "JointTarget": {"BoneReference": {"BoneName": "VB ik_knee_target_l"}}, "EffectorLocationSpace": "BCS_BoneSpace", "JointTargetLocationSpace": "BCS_BoneSpace", "bTakeRotationFromEffectorSpace": true, "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}}, "bEnableDebugDraw": true}
+TwoBoneIK_1 {"Node": {"IKBone": {"BoneName": "foot_r"}, "EffectorTarget": {"BoneReference": {"BoneName": "ik_foot_r"}}, "JointTargetLocation": [-20.0, -30.0, 0.0], "JointTarget": {"BoneReference": {"BoneName": "VB ik_knee_target_r"}}, "EffectorLocationSpace": "BCS_BoneSpace", "JointTargetLocationSpace": "BCS_BoneSpace", "bTakeRotationFromEffectorSpace": true, "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}}, "bEnableDebugDraw": true}
+TwoWayBlend_0 {"BlendNode": {"AlphaInputType": "EAnimAlphaInputType::Curve", "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaScaleBiasClamp": {"bClampResult": true, "OutRange": {"Max": 0.5}}}}
+TwoWayBlend_1 {"BlendNode": {"AlphaInputType": "EAnimAlphaInputType::Curve", "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaScaleBiasClamp": {"bClampResult": true}}}
+TwoWayBlend_2 {"BlendNode": {"AlphaInputType": "EAnimAlphaInputType::Curve", "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaScaleBiasClamp": {"bClampResult": true, "OutRange": {"Max": 0.8}}}}
+TwoWayBlend_3 {"BlendNode": {"AlphaInputType": "EAnimAlphaInputType::Curve", "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaScaleBiasClamp": {"bClampResult": true}}}
+TwoWayBlend_4 {"BlendNode": {"AlphaInputType": "EAnimAlphaInputType::Curve", "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaScaleBiasClamp": {"bClampResult": true}}}
+TwoWayBlend_5 {"BlendNode": {"AlphaInputType": "EAnimAlphaInputType::Curve", "AlphaBoolBlend": {"BlendOption": "EAlphaBlendOption::Linear"}, "AlphaScaleBiasClamp": {"bClampResult": true}}}
+UseCachedPose_0 {"NameOfCache": "Base Layer Input"}
+UseCachedPose_12 {"NameOfCache": "Overlay Layer Input"}
+UseCachedPose_14 {"NameOfCache": "Base Layer Input"}
+UseCachedPose_15 {"NameOfCache": "Overlay Layer Input"}
+UseCachedPose_16 {"NameOfCache": "Base Additive (MS)"}
+UseCachedPose_17 {"NameOfCache": "Base Layer Input"}
+UseCachedPose_18 {"NameOfCache": "Overlay Layer Input"}
+UseCachedPose_19 {"NameOfCache": "Base Additive (MS)"}
+UseCachedPose_2 {"NameOfCache": "Base Layer Input"}
+UseCachedPose_20 {"NameOfCache": "Base Layer Input"}
+UseCachedPose_21 {"NameOfCache": "Overlay Layer Input"}
+UseCachedPose_22 {"NameOfCache": "Base Layer Input"}
+UseCachedPose_23 {"NameOfCache": "Legs"}
+UseCachedPose_24 {"NameOfCache": "Pelvis"}
+UseCachedPose_25 {"NameOfCache": "Spine"}
+UseCachedPose_26 {"NameOfCache": "Head"}
+UseCachedPose_27 {"NameOfCache": "Arm L"}
+UseCachedPose_29 {"NameOfCache": "Arm R"}
+UseCachedPose_3 {"NameOfCache": "Base Poses Input"}
+UseCachedPose_30 {"NameOfCache": "Base Additive (LS)"}
+UseCachedPose_31 {"NameOfCache": "Arm L"}
+UseCachedPose_32 {"NameOfCache": "Arm R"}
+UseCachedPose_34 {"NameOfCache": "Overlay Layer Input"}
+UseCachedPose_35 {"NameOfCache": "Base Additive (LS)"}
+UseCachedPose_38 {"NameOfCache": "Base Additive (MS)"}
+UseCachedPose_39 {"NameOfCache": "Base Layer Input"}
+UseCachedPose_4 {"NameOfCache": "Base Layer Input"}
+UseCachedPose_41 {"NameOfCache": "Base Additive (MS)"}
+UseCachedPose_43 {"NameOfCache": "Base Layer Input"}
+UseCachedPose_44 {"NameOfCache": "Base Poses Input"}
+UseCachedPose_5 {"NameOfCache": "Overlay Layer Input"}
+UseCachedPose_6 {"NameOfCache": "Overlay Layer Input"}
+UseCachedPose_7 {"NameOfCache": "Overlay Layer Input"}
+UseCachedPose_9 {"NameOfCache": "Overlay Layer Input"}
+K2Node_VariableGet_2 {"VariableReference": {"MemberName": "Layering_ArmL_MS", "bSelfContext": true}}
+K2Node_VariableGet_4 {"VariableReference": {"MemberName": "Layering_ArmL_LS", "bSelfContext": true}}
+K2Node_VariableGet_5 {"VariableReference": {"MemberName": "Layering_ArmR_LS", "bSelfContext": true}}
+K2Node_VariableGet_7 {"VariableReference": {"MemberName": "Layering_ArmR_MS", "bSelfContext": true}}

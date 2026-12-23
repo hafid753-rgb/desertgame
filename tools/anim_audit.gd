@@ -8,7 +8,7 @@ extends Node3D
 ## and in the world (hands, feet and rifle: teleports, slides). Prints the
 ## worst frames per segment and a summary line per segment.
 
-const BONES := ["Hips", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]
+const BONES := ["Hips", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot", "LeftLowerArm", "RightLowerArm"]      # (the elbows since 2026-12-23: they flipped unseen)
 var hero: ShooterHero
 var cam: ShooterCamera
 var seg := ""

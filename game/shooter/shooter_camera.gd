@@ -25,6 +25,14 @@ var extra_dist := 0.0
 ## head and root sockets); the hero sets it in a roll.
 var body_offset := Vector3.ZERO
 
+## In a vehicle: behind it, over the middle, turning in behind the nose again
+## when the mouse has been still for a while (AGLS's spring arm: 6 m behind a
+## point 1.2 m back and 75 cm up; ours sits higher, over the cab).
+var vehicle: Node3D
+var _veh := 0.0
+var _look_still := 99.0
+const DIST_VEHICLE := 6.6
+const FOV_VEHICLE := 68.0
 const DIST := 3.4
 const DIST_AIM := 1.55
 const SIDE := 0.62
@@ -44,6 +52,10 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 
+var _car_pivot := Vector3.ZERO
+var _fov_v := FOV
+
+
 func shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
 
@@ -58,6 +70,8 @@ func _basis() -> Basis:
 
 
 func add_look(d: Vector2) -> void:
+	if d.length() > 0.0005:
+		_look_still = 0.0
 	yaw -= d.x
 	pitch = clampf(pitch - d.y, -1.05, 0.75)
 
@@ -66,14 +80,32 @@ func _process(delta: float) -> void:
 	if target == null:
 		return
 	_shoulder_s = lerpf(_shoulder_s, shoulder, 1.0 - exp(-10.0 * delta))
+	_veh = move_toward(_veh, 1.0 if vehicle else 0.0, delta / 0.9)
+	var fast := 0.0
+	if vehicle:
+		_look_still += delta
+		var vel: Vector3 = vehicle.get("linear_velocity")
+		fast = vel.length()
+		if _look_still > 1.1 and _veh > 0.6:
+			var nose := vehicle.get_global_transform_interpolated().basis.x
+			if vel.dot(nose) < -2.0 and fast > 3.0:
+				nose = -nose
+			var back := 1.0 - exp(-clampf(0.8 + fast * 0.22, 0.8, 4.0) * delta)
+			yaw = lerp_angle(yaw, atan2(-nose.x, -nose.z), back)
+			pitch = lerpf(pitch, -0.17, back * 0.6)
+	var w := smoothstep(0.0, 1.0, _veh)
 	var b := _basis()
 	var pivot := target.get_global_transform_interpolated().origin + Vector3.UP * lerpf(lerpf(1.58, 1.05, crouch_amount), 0.6, crawl_amount) + body_offset
+	if vehicle:
+		_car_pivot = vehicle.get_global_transform_interpolated() * Vector3(-0.2, 1.55, 0)
+	if w > 0.0:
+		pivot = pivot.lerp(_car_pivot, w)
 	if _pivot_s == Vector3.INF:
 		_pivot_s = pivot
 	# a soft follow (no jitter from the foot planting), tighter when aiming
-	_pivot_s = _pivot_s.lerp(pivot, 1.0 - exp(-lerpf(14.0, 30.0, aim_amount) * delta))
-	var side := lerpf(SIDE, SIDE_AIM, aim_amount) * _shoulder_s
-	var dist := lerpf(DIST, DIST_AIM, aim_amount) + extra_dist
+	_pivot_s = _pivot_s.lerp(pivot, 1.0 - exp(-lerpf(lerpf(14.0, 30.0, aim_amount), 26.0, w) * delta))
+	var side := lerpf(SIDE, SIDE_AIM, aim_amount) * _shoulder_s * (1.0 - w)
+	var dist := lerpf(lerpf(DIST, DIST_AIM, aim_amount), DIST_VEHICLE + clampf(fast * 0.05, 0.0, 1.2), w) + extra_dist
 	var shoulder_pt := _pivot_s + b.x * side
 	var want := shoulder_pt + b.z * dist
 	var space := get_world_3d().direct_space_state
@@ -89,7 +121,8 @@ func _process(delta: float) -> void:
 		_shake = maxf(0.0, _shake - delta * 3.5)
 	global_transform = Transform3D(b, want)
 	camera.transform = Transform3D(Basis.from_euler(Vector3(sh.y * 0.5, sh.x * 0.5, 0.0)), Vector3.ZERO)
-	camera.fov = lerpf(FOV, FOV_AIM, aim_amount)
+	_fov_v = lerpf(_fov_v, FOV_VEHICLE + clampf(fast * 0.5, 0.0, 9.0), 1.0 - exp(-3.0 * delta))
+	camera.fov = lerpf(lerpf(FOV, FOV_AIM, aim_amount), _fov_v, w)
 	# what the crosshair is on
 	var from := camera.global_position
 	var dir := -camera.global_basis.z
@@ -106,3 +139,7 @@ func _process(delta: float) -> void:
 		# never aim at a point behind the shoulder (a wall between camera and hero)
 		if (aim_point - from).dot(dir) < dist + 0.5:
 			aim_point = from + dir * 60.0
+	var dead_man := Zombie.first_on(get_tree(), from, dir, 400.0 if ah.is_empty() else from.distance_to(ah["position"]))
+	if not dead_man.is_empty() and float(dead_man["dist"]) > dist + 0.3:
+		aim_point = dead_man["at"]
+		aim_collider = dead_man["zombie"]

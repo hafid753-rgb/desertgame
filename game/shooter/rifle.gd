@@ -10,6 +10,18 @@ const MUZZLE := Vector3(0.0, 0.103, 0.675)
 const GUARD := Vector3(0.0, 0.035, 0.33)      # left wrist under the handguard
 const MAG_SIZE := 30
 
+## What the hero needs to know of a weapon (Pistol overrides it). hold: the
+## overlay state; damage and interval as this game has always had them for the AK.
+var hold := "rifle"
+var pose_set := "Default"
+var title := "AK-47"
+var mag_size := MAG_SIZE
+var damage := 34.0
+var interval := 0.11
+var automatic := true
+var sound := "ak47"
+var reload_clip := "agls_rifle/ALSP2_Reloading_Rifle_AK47"
+var recoil_clip := "agls_rifle/ALS_Props_Rifle_AK-47_ShotRecoil_Normal"
 var muzzle: Node3D
 var _flash: MeshInstance3D
 var _light: OmniLight3D
@@ -27,13 +39,14 @@ func forward() -> Vector3:
 
 
 func _ready() -> void:
-	var ak := (load(MODEL) as PackedScene).instantiate()
+	var ak := (load(_model_path()) as PackedScene).instantiate()
 	add_child(ak)
 	for mi in ak.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	muzzle = Node3D.new()
 	muzzle.position = MUZZLE
 	add_child(muzzle)
+	_fit(ak)
 	# muzzle flash: two crossed additive quads and a short light
 	var fm := StandardMaterial3D.new()
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -69,6 +82,20 @@ func _ready() -> void:
 	_tracer_mat.emission_enabled = true
 	_tracer_mat.emission = Color(1.0, 0.75, 0.4)
 	_tracer_mat.emission_energy_multiplier = 3.0
+
+
+func _model_path() -> String:
+	return MODEL
+
+
+## The weapon's own parts, once its model is in.
+func _fit(_model: Node3D) -> void:
+	pass
+
+
+## The weapon's moving parts for a shot or a reload (the AK's are one mesh).
+func work(_what: String) -> void:
+	pass
 
 
 func _star_tex() -> Texture2D:

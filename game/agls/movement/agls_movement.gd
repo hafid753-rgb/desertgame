@@ -333,7 +333,8 @@ static func step(vel: Vector3, input: Vector3, dt: float, p: Dictionary) -> Vect
 	var over_max := v.length_squared() > max_speed_v * max_speed_v * OVER_VELOCITY
 	if zero_accel or over_max:
 		var old := v
-		v = _brake(v, dt, fric, float(p["braking"]))
+		# (bUseSeparateBrakingFriction, the zombie's: brake_friction instead)
+		v = _brake(v, dt, float(p.get("brake_friction", fric)), float(p["braking"]))
 		if over_max and v.length_squared() < max_speed_v * max_speed_v and accel.dot(old) > 0.0:
 			v = old.normalized() * max_speed_v
 	elif not zero_accel:

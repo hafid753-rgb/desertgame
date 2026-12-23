@@ -1,0 +1,53 @@
+StateResult_0 
+ .Result:
+  JWAN_ModifyLayeringGraph_1  <= GetMainAnimInst.CoverCrouchWithDirectionC.X | GetMainAnimInst | CoverCrouchWithDirectionC
+   .SourcePose:
+    JWAN_ModifyLayeringGraph_6  <= GetMainAnimInst.CoverCrouchWithDirectionC.Y | GetMainAnimInst | CoverCrouchWithDirectionC
+     .SourcePose:
+      JWAN_ModifyLayeringGraph_0  <= WhenCoverAndStanding
+       .SourcePose:
+        JWAN_ModifyLayeringGraph_7 {"AlphaCurveName": "BasePose_Ladder"}
+         .SourcePose:
+          JWAN_ModifyLayeringGraph_5 {"AlphaCurveName": "BasePose_CMC_Climbing"}
+           .SourcePose:
+            JWAN_ModifyLayeringGraph_3 {"AlphaCurveName": "BasePose_LayBack"}
+             .SourcePose:
+              JWAN_ModifyLayeringGraph_2 {"AlphaCurveName": "BasePose_Injured_CLF"}
+               .SourcePose:
+                JWAN_ModifyLayeringGraph_8 {"AlphaCurveName": "BasePose_Interrgate_N"}
+                 .SourcePose:
+                  TwoWayBlend_4 [None {"bClampResult": true}] 
+                   .A:
+                    ApplyAdditive_2 [in {"bMapRange": true, "bIResult": true, "OutRange": {"Min": 0.4, "Max": 0.0}, "ISpeedIncreasing": 5.0, "ISpeedDecreasing": 5.0}]  <= GetMainAnimInst.SecondaryMotionMaskC | GetMainAnimInst | SecondaryMotionMaskC
+                     .Base:
+                      Slot_0 {"SlotName": "ReadyLayerOverride"}
+                       .Source:
+                        TwoWayBlend_11 [in ]  <= GetBasePoseCLF
+                         .A:
+                          TwoWayBlend_1 [Weight_Gait {"bClampResult": true}] 
+                           .A:
+                            TwoWayBlend_7 [in {"bMapRange": true, "OutRange": {"Max": 0.8}}]  <= GetMainAnimInst.BlendOverlayWithCoverModeC | GetMainAnimInst | BlendOverlayWithCoverModeC
+                             .A:
+                              SequenceEvaluator_3 {frame} pin frame 4 time  <= Pistol Overlay Poses Normal | PistolOverlayPoses_Normal
+                             .B:
+                              ApplyMeshSpaceAdditive_0 [=0.5 ] 
+                               .Base:
+                                SequenceEvaluator_14 {frame} pin frame 16 time  <= Pistol Overlay Poses Normal | PistolOverlayPoses_Normal
+                               .Additive:
+                                SequencePlayer_0 {"Sequence": "obj:ALS_Props_Rifle_Cover_Idle_Additive"}
+                           .B:
+                            TwoWayBlend_10 [in {"bMapRange": true, "OutRange": {"Max": 0.8}}]  <= GetMainAnimInst.BlendOverlayWithCoverModeC | GetMainAnimInst | BlendOverlayWithCoverModeC
+                             .A:
+                              SequenceEvaluator_22 {frame} pin frame 5 time  <= Pistol Overlay Poses Normal | PistolOverlayPoses_Normal
+                             .B:
+                              SequenceEvaluator_19 {frame} pin frame 17 time  <= Pistol Overlay Poses Normal | PistolOverlayPoses_Normal
+                         .B:
+                          SequenceEvaluator_13 {frame} pin frame 9 time  <= Pistol Overlay Poses Normal | PistolOverlayPoses_Normal
+                     .Additive:
+                      SequencePlayer_3 {"Sequence": "obj:ALS_N_SecondaryMotion"}
+                   .B:
+                    TwoWayBlend_9 [MoveData_Speed {"bMapRange": true, "bClampResult": true, "bIResult": true, "InRange": {"Min": 10.0, "Max": 50.0}}] 
+                     .A:
+                      SequenceEvaluator_29 {frame} pin frame 2 time  <= Pistol Overlay Poses Crawl | PistolOverlayPoses_Crawl
+                     .B:
+                      SequenceEvaluator_18 {frame} pin frame 1 time  <= Pistol Overlay Poses Crawl | PistolOverlayPoses_Crawl

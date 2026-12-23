@@ -21,10 +21,11 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'study'))
+ZOMBIE = '--set=zombie' in sys.argv          # the zombie's set (mm_data.py --set=zombie)
 ROOT = sys.argv[1] if len(sys.argv) > 1 else '/home/claude/agls'
 CA = ROOT + '/Content/AdvancedLocomotionV4/CharacterAssets'
 SK = CA + '/MannequinSkeleton/ALS_Mannequin_Skeleton.uasset'
-OUT = os.path.join(HERE, '../../game/art/third_party/agls/mm')
+OUT = os.path.join(HERE, '../../game/art/third_party/agls/mm' + ('_zombie' if ZOMBIE else ''))
 PCA_COMPONENTS = 4
 
 
@@ -72,12 +73,12 @@ def main():
     family = {}
     for nm in index['clips']:
         rel = os.path.relpath(files[nm], CA + '/AnimsMM').split(os.sep)
-        family[nm] = rel[0].lower() if not rel[0].startswith('..') else 'other'
+        family[nm] = 'zombie' if ZOMBIE else rel[0].lower() if not rel[0].startswith('..') else 'other'
 
     from upkg import read_skeleton
     bones = read_skeleton(SK)
     want = sorted({sc['bone'] for s in schemas.values() for sc in s['subchannels']
-                   if sc['kind'] in ('heading', 'bone_rot')})
+                   if sc['kind'] in ('heading', 'bone_rot')} | ({'neck_01', 'head'} if ZOMBIE else set()))   # (+ its LookAt nodes' axes)
     R = [None] * len(bones)
     rest = {}
     for i, b in enumerate(bones):

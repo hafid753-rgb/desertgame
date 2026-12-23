@@ -1072,9 +1072,10 @@ code drive it unchanged.
 
 **`game/shooter/agls_rifle_layer.gd`, three phases.**
 
-- **OVERLAY** is the port of AGLS's layer-blend node (`FJWAN_LayerBlendingLogic`,
-  in `Plugins/JakubAnimNodes/.../JWAN_LayerBlendingLogic.cpp` in the AGLS
-  repo):
+- **OVERLAY** is the port of AGLS's layer blending. (Corrected 2026-12-23: the
+  source is the `LayerBlending` graph in AGLS_PlayerAnimBP,
+  `docs/agls_graphs/LayerBlending.txt`. The C++ node `FJWAN_LayerBlendingLogic`
+  it was first ported from is used by no player asset and differs in the arms.)
   - The base pose is turned into an additive against `agls_loco/ALS_N_Pose`,
     in body space and in local space.
   - That additive is laid over the AK overlay pose (`ALS_Props_Rifle_AK-47_Poses`)
@@ -1268,7 +1269,9 @@ things left (not listed yet).**
   The old "lunge" was Ready (knees bent ~30° from ALS_N_Pose) held while
   moving.
 - `AglsRifleLayer`: both arm passes blend in mesh space (the C++ passes
-  UseMeshSpaceRotation for the MS and LS masks alike).
+  UseMeshSpaceRotation for the MS and LS masks alike). **WRONG, found
+  2026-12-23**: that C++ node is not what the player uses; see "The arms" in the
+  last chapter.
 - Gun hold = AGLS's rig, owner's choice: the gun on the final right hand's
   hand_RifleSocket, the left hand IK'd onto the gun; the chest anchor and the
   6° chest straighten are gone. The right-hand target carries the layered
@@ -1371,10 +1374,10 @@ choosers, montages), values ported, probe, tests, video.
   class default hold 0.3, 0.3, 0.3, 0; the graph node's own struct a stale
   0.1 x4): pose 2 is
   ALS_Props_Rifle_Poses at 0.31 s through a ModifyCurve that zeroes
-  Layering_Arm_L_Add / _R_Add. With no arm additive, JWAN LayerBlending's
-  mesh-space arm passes keep the pose's arms in component space through the
-  roll, and the pose has no Enable_HandIK_R (right arm FK, left hand on the
-  gun). Port: `AglsRifleLayer.override_state` / `_ovr_w` (AK-47 set's same
+  Layering_Arm_L_Add / _R_Add. With no arm additive (and Layering_Arm_X_LS 1)
+  the arms hold the rifle to the chest and go round with it, and the pose has no
+  Enable_HandIK_R (right arm FK, left hand on the gun). (Until 2026-12-23 this
+  was read as arms held in component space.) Port: `AglsRifleLayer.override_state` / `_ovr_w` (AK-47 set's same
   frame), the hero sets it from the montage window; `rolloverride=off`.
   anim_audit `rolls_only`: run > roll > run body pops 33.7 -> 19.0 cm once
   the right arm was FK (the IK pole flipped upside down).
@@ -1890,8 +1893,7 @@ Next: the run → roll → run exit (23 cm at the MOVE re-entry; inertia offset 
   - What it shows: an upright aimed walk; a high-ready run, rifle forward at the chest; a sprint holding the rifle muzzle-up in one hand.
   - Changes:
     - The right arm keeps the overlay's FK pose where AGLS's `Enable_HandIK_R` is 0, so the old chest-relative IK no longer tips the muzzle to the hip.
-    - Combat carry: Ready while walking or running; AGLS Relaxed only for a sprint or jump, then back to Ready.
-    - `-- relaxed_carry` gives AGLS's own timing.
+    - Combat carry: Ready while walking or running. **Removed 2026-12-23** (he ran hunched): AGLS's own timing is the only one.
     - `tools/rifle_reel.tscn` films it from the side.
   - Still off against the reference:
     - The aimed walk reads as a deep lunge: the overlay leg additive over the matching loops; see `legs_weight`.
@@ -2114,3 +2116,66 @@ Also fixed: `AglsTrace._sweep` returned a miss when a sweep ended exactly touchi
 - Sent to the owner on 2026-12-22: `Scavenger_film_send.mp4` (48 s in the level, all moves, ending with the two-stage climb kiosk, canopy) and `Scavenger_for_the_game.zip`. The zip was unpacked over a fresh clone, imported and run: no errors. **His verdict is open.**
 - The level with uncompressed textures needs 6 GB: here 1280x720 is the largest that fits, and nothing heavy may run beside it.
 - Tests with him: climb 89/89, shooter 51/51, locomotion 24/24, **run with `--fixed-fps 60`**: without it two checks that count drawn frames fail on a fast or busy machine, with North as well.
+
+## 2026-12-23: the owner's "Animations look off, focus on improving environment and take different weapons from agls one hand handgun hold, and two hand ... vehicles and add a zombie or two"
+
+(Awaiting his verdict. He was asked which movement looks off; no answer yet. Sent to him: `Street_weapons_pickup_zombies.mp4`, four pictures and the private `AGLS_and_zombies_for_the_game.zip`, which holds every file under `game/art/third_party/agls/` that the branch lacks or has older, and `game/art/zombie/`; the scavenger's own zip of 12-22 still counts.)
+
+The street itself is in [TEVRAGH_ZEINA.md](TEVRAGH_ZEINA.md), "Look, pass 3".
+
+### The arms (animations): the wrong layering graph since 2026-12-11
+
+- **The root cause.** Our port blended the relaxed and ready arms in *mesh space*: they kept their direction in the world while the trunk leaned and turned under them. Running, the rifle rode up to his mouth; sprinting, in front of his face; and the left elbow, reaching for a rifle that moved against the body, **flipped over 25 to 45 cm in single frames** several times in a few seconds.
+- **Why:** it was ported from the C++ node `FJWAN_LayerBlendingLogic`. No player asset uses that node. AGLS_PlayerAnimBP has its own graph, `LayerBlending` (11 LayeredBoneBlend nodes, now decoded in `docs/agls_graphs/LayerBlending.txt`), where each arm is laid on twice: in mesh space by `1 - floor(Layering_Arm_X_LS)` (`LayeredBoneBlend_15`, `_4`) and in **local space** by `Layering_Arm_X_LS` (`_16`, `_5`). The rifle's and pistols' relaxed and ready frames carry LS 1, aiming 0. The spine's mask also rises over spine_01..03 (BlendDepth 3). **Rule: before porting a node, check in the asset that the player uses it.**
+- **Now** (`AglsRifleLayer._overlay`): the hands hang from the trunk. In the run they are 40 to 44 cm under the head bone instead of 31 to 34, in the sprint 35 to 38 instead of 14 to 21, as in the owner's recording of AGLS. Audit `arms=mesh` brings the old way back.
+- It reaches everything with a weapon: walk, crouch, pistols, ready, rolls (the rifle is held to the chest and goes round with him), raiders. Aiming is unchanged (LS 0). He had signed off crouch and rolls with the old arms: **ask him to look at them again.**
+- Followed from it: the roll's override pose stands in for aiming too (`ik_w`, `_want`); `_arm_turn` keeps the arm going one way round when trunk and mesh space are half a turn apart (UE's short way changes sides there; ours, a correction only).
+- Take-off: gait 0 was read from the ALS jump clips (they carry no curves), which put the standing hold on him in one frame, 15 cm. The gait now stays and Weight_InAir comes in over the clip's blend.
+- `anim_audit` watches the elbows now; they had flipped unseen. Body-sum 129.1 -> 103.4 with them, run (baseline) 25.2 -> 5.4 cm.
+- `film.gd`: `aimroll`, `aimrollback`, `wall=<height>`, `trace` with the air weight.
+
+### The carry
+
+- **Our own "combat carry" of 2026-12-19 made it worse.** It kept the Ready pose while walking and running: knees bent, trunk forward, the butt beside his face. On top of the run's own lean the head was 15 to 20 cm too low and he ran hunched. It was never AGLS's. Removed, with its `relaxed_carry` switch: `_rifle_overlay_state` is now only `ALS_OverlayState_Rifle`: Relaxed (stand 0, walk 0.04, run frame 9, sprint frame 10), Ready for 3 s after aiming, then Relaxed again. Upright, rifle low at the walk and across the chest at the run. **Don't bring it back**; his own recording of AGLS shows the upright run too.
+- The raiders were at Ready for ever once alerted. They now follow AGLS's rule for its AI (`CreateOverlayPosesModeState`): 3 s after aiming, half of it when they move.
+- Also found and fixed: the left hand's grip blended with another gait than the rest of the overlay; the run and sprint arm swing (`Run_F_Arms`, `Sprint_F_Arms`, `Sprint_F_Impulse_Arms` as mesh-space additives, 0.4 and 0.22) was not played at all; walking had no key (Left Ctrl, AGLS's IA_Walk).
+- `OverlayFade`: the rifle's state changes blend with the times of AGLS's `ALS_OverlayState_Rifle` (Ready to Aiming 0.3 or 0.35 s, Aiming to Ready 1.0, Relaxed to Ready 0.2, back after 3 s in 0.75) instead of one inertialization for all. Audit `fades=old`.
+- Recoil is AGLS's additive (`kick`) on arms and spine, no longer the whole pose.
+
+### Pistols
+
+- `tools/agls/pistol_to_gltf.py`, set `agls_pistol` in `build.py`: M9 and Desert Eagle with AGLS's own slides, magazines and 32 clips. `tools/agls/sounds.py` exports AGLS's shots, reloads, engine and impacts (it can't read its zombie voices or doors).
+- `AglsRifleLayer.set_hold("rifle" | "1h" | "2h")`: the pistol overlays use AGLS's one- and two-handed pose sheets, aim sweeps and layering. `pistol.gd` holds both guns' data. Keys: 1 rifle, 2 M9, 3 Desert Eagle, the same key again changes hands.
+- The holster is ours (`tools/zeina/holster.py`).
+
+### The pickup
+
+- `driven_pickup.gd` (Jolt, raycast wheels), engine, gears and handling from AGLS's vehicle; `agls_vehicle.gd` plays AGLS's get-in and get-out montages with their motion warping; `drive_hands.gd` keeps his hands on the wheel. E in and out, Space handbrake, Shift all gears, F lights. It runs people over (`_run_over`).
+- **The door:** the driver's side is -Z, so it opens with a *negative* turn about Y. It first swung into the cabin, through his legs, and its mirrored inside was drawn inside out; the film showed it, the numbers did not. `AglsVehicle._fit_door` (ours) keeps our 5 cm door with the drawn hand and fingertips, up to 20 degrees off the clip's curve, or they come through it. Check: `tests/pickup_test.tscn` (18).
+- The body is ours (`tools/zeina/cars.py`; `crease` keeps its panel gaps straight, `lip` puts rubber behind the doors): **AGLS's own pickup mesh and all its textures are Oodle-compressed.** Building a decompressor (zao/ooz) was blocked by the session's permission rules. The owner was asked; don't work around it.
+- No door sounds yet.
+
+### The dead
+
+- Data: `tools/agls/mm_data.py <AGLS> --set=zombie`, `mm_runtime.py <AGLS> --set=zombie`, `ragdoll.py <AGLS>` write the private `game/art/third_party/agls/mm_zombie/` (27 databases, 150 clips, the physics asset) and `agls_mmdb_zombie.glb`. `study/cdo_tree.py` prints a compiled AnimBP as formulas, `study/kismet.py` its functions.
+- `AglsZombieCore` (his matching: the player's classes on his data and rules), `ZombieLayer` (attack loop and strikes, posture, small hits, LookAt), `ZombieModel`, `ZombieRagdoll` (bodies, masses, joint frames, limits and the speed-driven motors of `PS_Mannequin_Separated`), `Zombie` (sight, hearing, movement, attacks, damage by body, leg loss, death; AGLS's numbers are constants with comments). One number is ours: `DAMAGE` 12, AGLS's 25 kills in 1.5 s.
+- Traps found: `get_bone_global_pose` outside a skeleton update is the *unmodified* pose, so `ZombieModel._drawn` records it on `skeleton_updated`, and `physical_bones_start_simulation()` must be called inside that signal or the body jumps to the rest pose. `x` is -1 for hits on his left in AGLS's hit blend space.
+- `WalkMap`: Godot's navigation mesh baked from the static colliders at the start (0.1 s). Nothing else uses it yet; the raiders could.
+- Bullets test the bodies of the drawn pose (`Zombie.first_on`), not the capsule; the camera's crosshair ray does too.
+- The two bodies are ours: `tools/zombie/` (shape, tatter, dress, colour, assemble, export_game) from Reom's CC-BY mesh on the scavenger's pipeline. **Private like him** (`game/art/zombie/`, gitignored: AGLS joints inside). Voices: artisticdude, CC0, committed.
+- `zombies=<n>` (default two in the street, 0 to 6). They come only when the private files are there (`ZombieModel.available()`).
+- Checks: `tests/zombie_test.tscn` (36, in the level). `tools/zombie/look.tscn` films one action on a plain floor, `tools/audit/zombie_probe.tscn` writes down what they do in the level, `street.gd` films them (`film=zwalk,zface,zguard,zhunt,zleg,zclaw,zhit,zcar`).
+
+### The owner's AGLS data was behind (found 2026-12-23)
+
+- The private repo's `godot-export` branch is of 2026-12-20 (dc79cc7). Three commits of 12-22 needed rebuilt data that can't be in this repo: the traversal chooser (ca654f6), the hands on ledges (ec6508d, `source_hands.json`) and the head motion (0dda88e, every `.glb.import` and `bone_frames.json`). The zips he got that day held only the character. **So what he saw on his own machine may have been old animation under new code.**
+- His zip of 12-23 has all of it: every file in `game/art/third_party/agls/` that differs from the branch or is new. Compare by git blob hash when the next one is made.
+- `tools/codex_setup.sh` would put the older branch back, so it now stops when newer data is there (`--force` overrides). Updating the branch is a push to his private repo: ask him first.
+
+### This workspace
+
+- **Filming the pickup:** one clip per process (`film=drive`, then `film=slide`): a clip does not put the car back, and the next one starts with him still tied to it.
+- **Out of memory:** the level with textures and shaders needs about 6 GB here, more with raiders. Swap helps: `fallocate -l 8G /home/swapfile; mkswap; swapon`.
+- **Hangs at a new shader:** with two processor cores Godot 4.7.2 can lock up while it compiles a shader it has not cached. An uncommitted `override.cfg` with `[threading] worker_pool/max_threads=10` cures it.
+- Textures: `tools/zeina/imports.py plain` and `tools/zombie/export_game.py <man> plain` for a machine without a graphics card, `ship` (and no `plain`) for what the owner gets.
+

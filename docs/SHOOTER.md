@@ -9,7 +9,8 @@ man in dark clothes. He plays AGLS animation only.
 
 Run it: play `res://game/shooter/shooter.tscn` in Godot 4.7.2. Options after
 `--`: `demo` (scripted fight), `quit` (exit when it ends), `enemies=<n>`
-(default 7), `time=<0..1>`, `seed=<n>`.
+(default 7), `zombies=<n>` (0 to 6, default 2 in the Nouakchott street),
+`time=<0..1>`, `seed=<n>`.
 
 | Key | Action |
 | --- | --- |
@@ -24,7 +25,12 @@ Run it: play `res://game/shooter/shooter.tscn` in Godot 4.7.2. Options after
 | Left Alt | hanging: let go; on a top at its edge: drop down to hang from it |
 | R | reload |
 | Shift | sprint |
+| Left Ctrl | walk |
+| Left Alt | tap: crouch / stand; held half a second: lie down / get up |
+| 1 / 2 / 3 | rifle / M9 / Desert Eagle; the same pistol key again: one hand or two |
 | Tab | swap shoulder |
+| E at a pickup's door | get in, get out |
+| Driving | WASD, Space handbrake, Shift all gears, F lights |
 
 ## What comes from AGLS
 
@@ -200,8 +206,8 @@ raises the audit's pose-pop sum: 229 cm → 258 cm. The largest single spike is
 
 ## Holding the AK (AGLS layering, ported)
 
-The rifle overlay is AGLS's own layer blend, ported from its C++ node
-`FJWAN_LayerBlendingLogic` (Plugins/JakubAnimNodes in the AGLS repo):
+The rifle overlay is AGLS's own layer blend, ported from the player's
+`LayerBlending` graph (`docs/agls_graphs/LayerBlending.txt`):
 
 1. **Neutral reference.** The base layer (AGLS's locomotion loops) is turned
    into an additive by comparing it with ALS's neutral stance
@@ -216,8 +222,10 @@ The rifle overlay is AGLS's own layer blend, ported from its C++ node
    - legs, pelvis, spine and head: additive added in body space
      (`Layering_Spine_Add`, `Layering_Head_Add`);
    - arms: additive added in local space (`Layering_Arm_R_Add` = 0.4, so the
-     firing arm swings a little with the walk), then held in body space or
-     local space (`Layering_Arm_X_LS`);
+     firing arm swings a little with the walk), then laid on in body space
+     (aiming: the gun stays on target while the body moves) or in local space
+     (relaxed and ready: the arms lean and turn with the trunk), by
+     `Layering_Arm_X_LS`;
    - fingers: from the overlay (`Layering_Hand_R`);
    - each region is then blended over the base by its `Layering_*` curve.
 4. **ALS spine rotation.** A quarter of the aim yaw on each of four bones,

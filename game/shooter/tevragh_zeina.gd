@@ -52,8 +52,9 @@ func build() -> void:
 			var weather := ShaderMaterial.new()
 			weather.shader = preload("res://game/shooter/zeina_weather.gdshader")
 			weather.set_shader_parameter("grit",grit)
-			weather.set_shader_parameter("aggregate",preload("res://game/art/third_party/pbr/clay_plaster_diff_2k.jpg"))
-			weather.set_shader_parameter("relief",preload("res://game/art/third_party/pbr/clay_plaster_nor_gl_2k.jpg"))
+			weather.set_shader_parameter("aggregate",preload("res://game/art/third_party/polyhaven/ground/cast_diff.jpg"))
+			weather.set_shader_parameter("relief",preload("res://game/art/third_party/polyhaven/ground/cast_nh.jpg"))
+			weather.set_shader_parameter("stained",preload("res://game/art/third_party/polyhaven/ground/stained_diff.jpg"))
 			weather.set_shader_parameter("metal",key=="Steel")
 			weather.set_shader_parameter("asphalt",key=="Asphalt")
 			mi.material_override = weather
@@ -65,10 +66,17 @@ func build() -> void:
 			mi.material_override = pane
 			add_child(mi)
 			continue
+		if key in ["Terrain","Paving","Sand"]:
+			mi.material_override = Dress.ground({"Terrain": 0, "Paving": 1, "Sand": 2}[key])
+			add_child(mi)
+			continue
+		if key == "Paint":
+			mi.material_override = _paint()
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+			continue
 		var mat := StandardMaterial3D.new()
-		if key in ["Sand","Terrain"]:
-			mat = PbrMaterials.sand()
-		elif key == "Glazing":
+		if key == "Glazing":
 			mat.metallic = 0.58
 			mat.roughness = 0.24
 		elif key == "Rail":
@@ -86,6 +94,46 @@ func build() -> void:
 		mi.material_override = mat
 		add_child(mi)
 	batches.clear()
+	_kerbs()
+	var dress := Dress.new()
+	dress.name = "Dressing"
+	add_child(dress)
+	dress.build(self)
+
+const Dress := preload("res://game/shooter/zeina_dress.gd")
+
+func _paint() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://game/shooter/zeina_paint.gdshader")
+	var g := Dress.ground(0)
+	for k in ["near_mask","noise","asphalt_nh","asphalt_diff"]:
+		m.set_shader_parameter(k,g.get_shader_parameter(k))
+	return m
+
+# Kerbstones, painted by the pair; batched along the avenue so that only the
+# stretch in view is drawn.
+var kerbs := {}
+
+func _kerb(p: Vector3,q: Vector3,out: Vector3,tone: Color) -> void:
+	var d := (q-p).normalized()
+	for i in 2:
+		var at := p.lerp(q,0.25+0.5*i)
+		var b := Basis(d,Y,d.cross(Y)) if d.cross(Y).dot(out)>0 else Basis(-d,Y,(-d).cross(Y))
+		b = b*Basis(Y,rng.randfn(0,0.006))*Basis(Vector3.BACK,rng.randfn(0,0.008))
+		b.x *= p.distance_to(q)*0.5/1.085
+		var cell := floori(at.x/40.0)
+		if not kerbs.has(cell): kerbs[cell] = [[],[]]
+		kerbs[cell][0].append(Transform3D(b,at+Y*rng.randfn(0,0.004)))
+		kerbs[cell][1].append(tone)
+
+func _kerbs() -> void:
+	for cell in kerbs:
+		var places: Array[Transform3D] = []
+		places.assign(kerbs[cell][0])
+		ZeinaProps.scatter(self,"kerb",places,kerbs[cell][1],260.0)
+	kerbs.clear()
+	for i in range(0,lamps.size(),6):
+		ZeinaProps.scatter(self,"lamp",lamps.slice(i,i+6),[],420.0)
 
 func _collision(parent: StaticBody3D, shape: Shape3D, p: Vector3, yaw := 0.0) -> void:
 	var cs := CollisionShape3D.new()
@@ -310,16 +358,42 @@ func _hotel() -> void:
 		for i in 3:
 			var p := Vector3(x+signi(x)*i*1.4,0,-3.4)
 			_rod(p,p+Vector3.UP*5.6,0.045,BRASS)
-			for j in 6:
-				var a := p+Vector3(0.09*sin(j),5.48-j*0.39,0.13*cos(j))
-				var b := p+Vector3(0.09*sin(j+1),5.09-j*0.39,0.13*cos(j+1))
-				_quad(a,b,b+Vector3(0.8,-0.22,0.18),a+Vector3(0.87,-0.17,0.22),Color("85342c") if j in [0,5] else Color("215447"),"Fabric")
+			_flag(p+Vector3(0.05,5.48,0))
 	# Rooftop mechanical plant, ducts and louvres.
 	for x in [-15,-8,13,19]:
 		_box(Vector3(x,ROOF+0.75,15),Vector3(4,1.5,3),SOOT,true)
 		for j in 11:
 			_box(Vector3(x,ROOF+0.12+j*0.12,13.45),Vector3(3.8,0.052,0.17),STONE,false,0,"Steel")
 		_rod(Vector3(x,ROOF+0.4,15),Vector3(x,ROOF+0.4,19),0.35,IRON,14)
+
+## Mauritania's flag as a tall banner (tools/zeina/flag.py), in the wind.
+var _flag_mesh: ArrayMesh
+func _flag(at: Vector3) -> void:
+	if _flag_mesh == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 11:
+			for j in 25:
+				var uv := Vector2(i/10.0,j/24.0)
+				st.set_uv(uv)
+				st.set_normal(Vector3.BACK)
+				st.add_vertex(Vector3(uv.x*0.86,-uv.y*2.34-uv.x*uv.x*0.14,0))
+		for i in 10:
+			for j in 24:
+				var k := i*25+j
+				for n in [k,k+25,k+1,k+1,k+25,k+26]:
+					st.add_index(n)
+		_flag_mesh = st.commit()
+		_flag_mesh.custom_aabb = AABB(Vector3(-0.1,-2.6,-0.5),Vector3(1.1,2.7,1.0))
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://game/shooter/zeina_flag.gdshader")
+		m.set_shader_parameter("cloth",preload("res://game/shooter/zeina/flag.png"))
+		_flag_mesh.surface_set_material(0,m)
+	var mi := MeshInstance3D.new()
+	mi.name = "Flag"
+	mi.mesh = _flag_mesh
+	mi.position = at
+	add_child(mi)
 
 func _service_access() -> void:
 	# Two-stage entrance climb. A clear run up the rear maintenance scaffold
@@ -356,34 +430,6 @@ func _service_access() -> void:
 			_panel(Vector3(p.x,0,z),Vector3(p.x+3.5,0,z),minf(2.7,p.y-0.38),Color("645445"),"Fabric",true)
 
 
-func _palm(p: Vector3,h: float) -> void:
-	var lean := Vector3(rng.randf_range(-1.1,1.1),0,0.48)
-	var top := p+Vector3.UP*h+lean
-	for i in 18:
-		var a := p.lerp(top,i/18.0)
-		var b := p.lerp(top,(i+1)/18.0)
-		_rod(a,b,0.19+0.08*i/18.0,Color("70503a").lightened(rng.randf()*0.15),9,0.16)
-	var sh := CylinderShape3D.new()
-	sh.height = h
-	sh.radius = 0.21
-	_collision(structure,sh,p.lerp(top,0.5))
-	for i in 28:
-		var dir := Vector3.RIGHT.rotated(Vector3.UP,i*2.4)
-		var side := dir.cross(Vector3.UP)
-		var dead := i<10
-		var col := Color("875834") if dead else Color("696038").darkened(rng.randf()*0.55)
-		var rise := rng.randf_range(-1.8,-0.4) if dead else rng.randf_range(1.9,5.7)
-		var reach := rng.randf_range(0.4,1.15) if dead else rng.randf_range(2.3,3.9)
-		var prev := top
-		for j in range(1,15):
-			var t := j/14.0
-			var next := top+dir*reach*t+Vector3.UP*(rise*t-3.6*t*t)
-			_rod(prev,next,0.035*(1.1-t),col,3)
-			for s in [-1,1]:
-				var tip: Vector3 = next+(side*s+dir*0.55-Vector3.UP*rng.randf_range(0.6,1.3))*sin(t*PI)*0.68
-				_tri(prev,next,tip,col.lightened(rng.randf()*0.14),"Fabric")
-			prev = next
-
 func _drift(p: Vector3,rx: float,rz: float,h: float) -> void:
 	var prev := PackedVector3Array()
 	for j in 7:
@@ -397,42 +443,25 @@ func _drift(p: Vector3,rx: float,rz: float,h: float) -> void:
 				_quad(prev[i-1],prev[i],ring[i],ring[i-1],Color("d5d7ce").darkened(0.18*t*t),"Sand",h>0.18)
 		prev = ring
 
+# A car's body for cover and climbing; the dressing draws the car itself.
 func _wreck(p: Vector3,yaw: float) -> void:
-	var f := Vector3.RIGHT.rotated(Vector3.UP,yaw)
-	var side := Vector3.BACK.rotated(Vector3.UP,yaw)
-	_box(p+Vector3.UP*0.58,Vector3(4.5,0.65,1.88),Color("633d2a"),true,yaw,"Steel",true)
-	_box(p+Vector3.UP*1.52,Vector3(2.16,0.12,1.74),SOOT,false,yaw,"Steel")
-	for s in [-1,1]:
-		for e in [-1,1]:
-			var a: Vector3 = p+f*1.42*e+side*s*0.9
-			_rod(a+Vector3.UP*0.34,a+Vector3.UP*0.34+side*s*0.16,0.34,CHAR,14)
-			var hub: Vector3 = a+Vector3.UP*0.34+side*s*0.163
-			for k in 16:
-				var u := f*cos(TAU*k/16)+Vector3.UP*sin(TAU*k/16)
-				var v := f*cos(TAU*(k+1)/16)+Vector3.UP*sin(TAU*(k+1)/16)
-				_tri(hub,hub+u*0.34,hub+v*0.34,CHAR,"Steel")
-				_tri(hub+side*s*0.004,hub+u*0.2,hub+v*0.2,IRON,"Steel")
-			_rod(a+Vector3.UP*0.91,p+f*1.06*e+side*s*0.84+Vector3.UP*1.5,0.054,IRON)
-			_box(p+f*2.26*e+side*s*0.59+Vector3.UP*0.68,Vector3(0.05,0.19,0.4),CHAR,false,yaw,"Steel")
-		_box(p+f*2.27*s+Vector3.UP*0.37,Vector3(0.13,0.18,1.89),IRON,false,yaw,"Steel")
-		_rod(p+side*s*0.9+Vector3.UP*0.85,p+side*s*0.84+Vector3.UP*1.5,0.066,CHAR)
-	_drift(p+side,3.7,1.7,0.43)
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(4.5,0.65,1.88)
+	_collision(cover,sh,p+Y*0.58,yaw)
 
 func _street() -> void:
 
-	_box(Vector3(0,-0.09,-6),Vector3(90,0.2,13.9),Color("a99177"))
-	_box(Vector3(0,-0.097,11),Vector3(51,0.22,22),Color("907f70"))
+	# the forecourt's slab: pavers on top, its edge under the kerb
+	for q in [Rect2(-45,-12.95,90,13.9),Rect2(-25.5,0.95,51,21.05)]:
+		var c := [Vector3(q.position.x,0.012,q.position.y),Vector3(q.end.x,0.012,q.position.y),Vector3(q.end.x,0.012,q.end.y),Vector3(q.position.x,0.012,q.end.y)]
+		_quad(c[0],c[1],c[2],c[3],Color.WHITE,"Paving")
+		for i in 4:
+			_panel(c[i]-Y*0.2,c[(i+1)%4]-Y*0.2,0.2,STONE.darkened(0.2))
+	# palms: only their trunks stop anyone (the trees themselves are planted by the dressing)
 	for i in [-43,-28,-19,16,25,38,50]:
-		_palm(Vector3(i,0,-10.7),rng.randf_range(5.2,10.0))
-		_drift(Vector3(i,0,-10.6),4.7,2.3,0.64)
+		_trunk(Vector3(i,0,-10.7))
 	for i in [-36,-13,10,33,56]:
-		var p := Vector3(i,0,-29.4)
-		var a := p+Vector3(0,7,0)
-		if i==10:
-			a += Vector3(-2,-1.2,1)
-		_rod(p,a,0.109,IRON,9,0.061)
-		_rod(a,a+Vector3(0,0.65,2.2),0.052,IRON)
-		_box(a+Vector3(0,0.65,2.2),Vector3(0.34,0.15,0.9),SOOT)
+		_lamp_post(Vector3(i,0,-29.4))
 	for data in [[-22,-17,0.35],[12,-24,-0.44],[29,-20,0.8],[-6,-33,0.19],[-36,-24,0.1]]:
 		_wreck(Vector3(data[0],0,data[1]),data[2])
 	for i in [-28,-9,7,21,34]:
@@ -443,29 +472,28 @@ func _street() -> void:
 		for x in [-2.08,2.08]:
 			_box(Vector3(i+x,1.09,-11),Vector3(0.12,0.07,0.80),STONE.lightened(0.1))
 		_box(Vector3(i,0.05,-11),Vector3(4.24,0.10,0.90),IRON)
-		_planting(Vector3(i,1.065,-11),Vector2(4.1,0.74),0.85)
-	for i in 33:
-		var p := Vector3(rng.randf_range(-62,62),0,rng.randf_range(-39,-12))
-		_drift(p,rng.randf_range(2,7),rng.randf_range(0.7,2),rng.randf_range(0.1,0.46))
-	for i in 1150:
-		var p := Vector3(rng.randf_range(-48,48),0.025,rng.randf_range(-36,1))
-		if i<560:
-			p = Vector3(rng.randfn(-14,4),0.025,rng.randfn(-1.9,2))
-		var r := rng.randf_range(0.035,0.33)
-		var a := p+Vector3.RIGHT*r
-		var b := p+Vector3.BACK*r*0.76
-		var c := p+Vector3.UP*r*rng.randf_range(0.18,0.85)
-		var col := STONE.lerp(SOOT,rng.randf())
-		_tri(p,a,c,col)
-		_tri(p,c,b,col)
-		_tri(a,b,c,col)
+		_box(Vector3(i,1.066,-11),Vector3(4.0,0.012,0.68),Color("4a3626"),false,0,"Sand")
 	# Exposed strands and a collapsed strip of concrete under the burn scar.
 	for i in 18:
 		var p := Vector3(-16+rng.randf()*4,15.4,-0.08)
 		_rod(p,p+Vector3(rng.randf()-0.5,-rng.randf_range(0.5,3),-0.28),0.023,IRON)
-	for i in 10:
-		var a := Vector3(-19+i*0.6,0,-2.7)
-		_box(a+Vector3.UP*0.32,Vector3(1.4,0.65,0.65),SOOT,false,rng.randf()*PI)
+
+func _trunk(p: Vector3) -> void:
+	var sh := CylinderShape3D.new()
+	sh.height = 6.0
+	sh.radius = 0.24
+	_collision(structure,sh,p+Y*3.0)
+
+func _lamp_post(p: Vector3,yaw := 0.0) -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = ZeinaProps.mesh("lamp")
+	m.position = p
+	m.rotation.y = yaw
+	add_child(m)
+	var sh := CylinderShape3D.new()
+	sh.height = 8.0
+	sh.radius = 0.11
+	_collision(structure,sh,p+Y*4.0)
 
 func _wire(a: Vector3,b: Vector3,sag: float) -> void:
 	var prev := a
@@ -499,25 +527,33 @@ func _ruin() -> void:
 		var fall := Vector3(0.4,-3.8-0.57*sin(t*8)-rng.randf()*0.57,-0.42+0.18*sin(t*17))
 		_quad(a,b,b+fall,a+fall*0.94,Color("8e4432").darkened(0.23*sin(13*t)+0.23),"Fabric")
 	for i in 6:
-		var a := Vector3(-47+i*23,7.5,-30)
-		_rod(a-Vector3.UP*7.5,a,0.094,IRON)
-		_rod(a+Vector3(0,0,-0.72),a+Vector3(0,0,0.72),0.074,IRON)
+		var a := Vector3(-51.5+i*23,7.5,-30)
+		var pole := MeshInstance3D.new()
+		pole.mesh = ZeinaProps.mesh(["power_pole_a","power_pole_b","power_pole_c"][i%3])
+		pole.transform = Transform3D(Basis(Y,PI/2+rng.randfn(0,0.05)).scaled(Vector3.ONE*1.24),a-Y*7.62)
+		add_child(pole)
+		var trunk := CylinderShape3D.new()
+		trunk.height = 7.0
+		trunk.radius = 0.1
+		_collision(structure,trunk,a-Y*4.0)
 		if i==5:
 			break
 		for j in [-1,0,1]:
 			var p := a+Vector3(0,0,j*0.48)
 			_wire(p,p+Vector3.RIGHT*23,1.04+0.21*j if i!=2 else 3.1+0.7*j)
 	_wreck(Vector3(-7,0,-22.5),-0.33)
-	# Street checkpoint, peeling diagonal hazard markings.
+	# Street checkpoint: pairs of concrete barriers, their boxes as before.
 	for x in [-16,17,23]:
 		var p := Vector3(x,0,-19.3)
-		_box(p+Vector3.UP*0.48,Vector3(3.7,0.96,0.58),STONE,true,0,"Plaster",true)
-		_box(p+Vector3.UP*0.12,Vector3(3.8,0.24,0.84),SOOT)
-		for j in 8:
-			var l := p+Vector3(-1.8+j*0.44,0.23,-0.293)
-			var r := l+Vector3.RIGHT*0.2
-			var up := Vector3(0.22,0.71,0)
-			_quad(l,r,r+up,l+up,CHAR)
+		var sh := BoxShape3D.new()
+		sh.size = Vector3(3.7,0.96,0.58)
+		_collision(cover,sh,p+Y*0.48)
+		for side in [-1,1]:
+			var m := MeshInstance3D.new()
+			m.mesh = ZeinaProps.mesh("barrier_painted" if side*x>0 else "barrier_plain")
+			var wide: float = m.mesh.get_aabb().size.x
+			m.transform = Transform3D(Basis(Y,rng.randfn(0,0.03)+(PI if side>0 else 0.0)).scaled(Vector3(1.82/wide,0.98/m.mesh.get_aabb().size.y,1.12)),p+Vector3(side*0.93,-0.01,rng.randfn(0,0.03)))
+			add_child(m)
 	for i in 90:
 		var q := Vector3(rng.randf_range(-7,7),0.034,rng.randf_range(0.1,11.2))
 		var r := rng.randf_range(0.08,0.38)
@@ -563,19 +599,15 @@ func _geography() -> void:
 	floor_shape.set_faces(tris)
 	floor_shape.backface_collision = true
 	_collision(terrain,floor_shape,Vector3.ZERO)
-	for t in geo.asphalt:
-		var a := _surface(t[0],0.014)
-		var b := _surface(t[1],0.014)
-		var c := _surface(t[2],0.014)
-		if (b-a).cross(c-a).y>0:
-			_tri(c,b,a,Color("605d57"),"Asphalt")
-		else:
-			_tri(a,b,c,Color("605d57"),"Asphalt")
 	for road in geo.roads:
 		if int(road[0])==450861495:
 			_avenue(road[3])
 	for row in geo.buildings:
 		_compound(row)
+	var houses := preload("res://game/shooter/zeina_houses.gd").new()
+	houses.name = "Houses"
+	add_child(houses)
+	houses.build(self,geo.buildings)
 	for pitch in geo.pitches:
 		_pitch(pitch[1])
 	for wall in geo.walls:
@@ -596,6 +628,8 @@ const Y := Vector3.UP
 func _stripe(a: Vector3,b: Vector3,w: float,color: Color) -> void:
 	var side := Y.cross(b-a).normalized()*w*0.5
 	_quad(a-side,a+side,b+side,b-side,color,"Paint")
+
+var lamps: Array[Transform3D] = []
 
 func _avenue(path: Array) -> void:
 	# Surveyed four-lane arterial. Gaps for Rue d'Italie, Mohamed Lemine
@@ -629,12 +663,9 @@ func _avenue(path: Array) -> void:
 					_stripe(_at(l+u,0.026),_at(r+u,0.026),0.11,Color("c6bfab"))
 				var p := _at(l+2*u)
 				var q := _at(r+2*u)
-				var tone := STONE if k%2 else SOOT
-				_panel(p,q,0.14,tone)
-				_stripe(p+Y*0.14,q+Y*0.14,0.29,tone)
+				_kerb(p,q,-u,Color("e2ddd0") if k%2 else Color("2b2927"))
 				if absf(p.x)>65 and k%12==0 and r.distance_to(b)>12:
-					_rod(p,p+Y*7,0.09,IRON,6,0.045)
-					_rod(p+Y*7,p+Y*7.55-u*0.5,0.056,IRON,5)
+					lamps.append(Transform3D(Basis(Y,atan2(-u.x,-u.z)),p+u.normalized()*0.55))
 
 func _compound(row: Array) -> void:
 	var id := int(row[0])
@@ -659,62 +690,17 @@ func _compound(row: Array) -> void:
 	if floors<1:
 		floors = 1+absi(id*17)%3 if absf(area)>150 else 1
 		if palace or id==1010183915: floors=4
+	# only what stops a man or a bullet: zeina_houses.gd draws them
 	var top := hi+floors*3.24
-	var stucco := STONE.lerp(Color("ae6944"),rng.randf()*0.68)
-	var roof := stucco.darkened(0.19)
-	var near := dist<175 or palace
 	for k in range(0,idx.size(),3):
-		_tri(_pt(poly[idx[k]],top),_pt(poly[idx[k+1]],top),_pt(poly[idx[k+2]],top),roof,"Plaster",true)
+		for v in [poly[idx[k]],poly[idx[k+1]],poly[idx[k+2]]]:
+			shell.append(_pt(v,top))
 	for i in poly.size():
 		var a := _pt(poly[i-1],lo-0.18)
 		var b := _pt(poly[i],lo-0.18)
-		var out := Y.cross(b-a).normalized()*signf(area)
-		var length := a.distance_to(b)
-		_panel(a,b,top-a.y,stucco,"Plaster",true)
-		var l := _pt(poly[i-1],top)
-		var r := _pt(poly[i],top)
-		_panel(l,r,0.55,stucco,"Plaster",true)
-		_panel(l+Y*0.55,r+Y*0.55,0.14,STONE)
-		if length<2.7: continue
-		var bays := clampi(floori(length/3.4),1,18)
-		var tangent := (b-a).normalized()
-		if not near:
-			for level in floors:
-				_panel(l+out*0.04-Y*(level*3.24+2.1)+tangent*0.55,r+out*0.04-Y*(level*3.24+2.1)-tangent*0.55,1.14,SOOT,"Steel")
-			continue
-		for level in floors:
-			var base := l-Y*(floors-level)*3.24
-			for k in bays:
-				var pos := base.lerp(r-Y*(floors-level)*3.24,(k+0.5)/bays)+out*0.07
-				var door := level==0 and k==bays/2
-				var w := tangent*(1.18 if door else 0.74)
-				var sill := pos+Y*(-0.18 if door else 0.84)
-				_panel(sill-w,sill+w,2.62 if door else 1.47,CHAR if door else GLASS.darkened(0.47),"Steel")
-				if door:
-					for m in 9:
-						var off := Y*m*0.26+out*0.018
-						_panel(sill-w+off,sill+w+off,0.19,IRON,"Steel")
-				elif id%3==0 or palace:
-					var pivot := sill+Y*1.47
-					for m in 10:
-						var u := pivot+w*cos(m*PI/10)+Y*0.74*sin(m*PI/10)
-						var v := pivot+w*cos((m+1)*PI/10)+Y*0.74*sin((m+1)*PI/10)
-						_tri(pivot,u,v,CHAR,"Steel")
-						_panel(u,v,0.106,STONE)
-				else:
-					_panel(sill-w+out*0.05,sill+w+out*0.05,0.13,STONE)
-					_panel(sill+out*0.03,sill+tangent*0.08+out*0.03,1.5,IRON)
-			if palace:
-				_rod(base+out*0.5,base+out*0.5+Y*3.24,0.65,STONE,10)
-				_panel(base+out*0.55,r-Y*(floors-level)*3.24+out*0.55,0.38,STONE)
-	if Geometry2D.is_point_in_polygon(center,poly) and absf(area)>90:
-		var c := _pt(center,top)
-		_rod(c,c+Y*1.55,0.83,IRON,12)
-		_rod(c+Y*1.55,c+Y*1.68,0.87,SOOT,12,0.02)
-		if near:
-			_rod(c+Vector3(1,0,0),c+Vector3(1,3,0),0.047,IRON,5)
-			_rod(c+Vector3(1,2.8,0),c+Vector3(1,3.1,0.7),0.09,STONE,12,0.64)
-
+		var c := _pt(poly[i],top+0.62)
+		var d := _pt(poly[i-1],top+0.62)
+		for v in [a,b,c,a,c,d]: shell.append(v)
 
 func _pitch(points: Array) -> void:
 	if points.size()!=4: return
@@ -766,19 +752,6 @@ func _stadium() -> void:
 			for k in 7:
 				_box(mid+u+Y*32+Vector3(k-3,0,-0.25),Vector3(0.78,2.5,0.1),STONE)
 
-func _tree(p: Vector3,h: float) -> void:
-	var top := p+Y*h
-	_rod(p,top,0.15,IRON,6,0.075)
-	for i in 6:
-		var t := i*2.4
-		var a := top+Vector3(cos(t),rng.randf_range(-0.7,0.8),sin(t))*h*0.23
-		_rod(top-Y*1.8,a,0.057,IRON,4)
-		for j in 7:
-			var u := Vector3.RIGHT.rotated(Y,j*TAU/7)*rng.randf_range(0.7,1.48)
-			var v := Vector3.RIGHT.rotated(Y,(j+1)*TAU/7)*1.2
-			_tri(a+u,a+v,a+Y*1.4,Color("565736").lightened(rng.randf()*0.13),"Fabric")
-			_tri(a+v,a+u,a-Y*1.12,Color("43452d"),"Fabric")
-
 # Slim frames over the ground-floor glass: jambs, a transom and a kick plate.
 func _shopfront(x: float) -> void:
 	for k in 4:
@@ -825,22 +798,12 @@ func _forecourt() -> void:
 			for depth in [1,12,17,28]:
 				var p: Vector3 = origin+u*(2+i*2.54)+v*depth
 				_stripe(_at(p,0.042),_at(p+v*4.5,0.042),0.11,STONE)
-	for i in 29:
-		var x := -28+i*9.0
-		if x>76 and x<134: continue
-		for z in [-40,-55]:
-			var p := _land(x,z+0.012*x)
-			_tree(p,rng.randf_range(2.5,4.8))
-			_rod(p,p+Y*0.18,1.17,STONE,10)
 	for i in 21:
 		var t := i/20.0
 		for side in [-1,1]:
 			var p := _land(109+side*11+30*t,-39-168*t)
-			_tree(p,5.4)
 			if i<20:
 				_stripe(p+Y*0.03,_land(p.x+1.5,p.z-8.4,0.03),0.46,STONE)
-	for i in 40:
-		_tree(_land(rng.randf_range(37,81),rng.randf_range(-134,-101)),rng.randf_range(3.0,6.2))
 	# Street corner near Rue d'Italie.
 	for x in [-55,55]:
 		var p := _land(x,-11)
@@ -849,9 +812,7 @@ func _forecourt() -> void:
 		_label(p+Vector3(0,3.1,-0.08),"شارع المختار ولد داداه\nAV. MOKTAR OULD DADDAH",0.226,STONE)
 	for x in [-40,42]:
 		for z in [1,13,24]:
-			_palm(_land(x,z),rng.randf_range(5.0,8.5))
-	for d in [[-9,-94,0.06],[14,-80,-0.12],[39,-92,0.18],[53,-68,-0.32]]:
-		_wreck(_land(d[0],d[1]),PI/2+d[2])
+			_trunk(_land(x,z))
 
 func _terraces() -> void:
 	# Official Boulevard and rooftop photographs show open slatted pergolas,

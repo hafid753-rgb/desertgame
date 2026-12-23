@@ -286,7 +286,7 @@ func finish_stack() -> void:
 	if crawl_ik:
 		order.append(crawl_ik)
 	order += _faded([by_phase.get(AglsRifleLayer.Phase.HANDS)])
-	for n in [post, source_hands, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet, joints, coat, cloth_swing]:
+	for n in [post, source_hands, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet, skel.get_node_or_null("DriveHands"), joints, coat, cloth_swing]:
 		if n:
 			order.append(n)
 	var others := []

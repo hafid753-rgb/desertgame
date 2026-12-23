@@ -5,7 +5,8 @@ render_mode cull_disabled;
 // against the foot of walls, soot round the burnt suites. Ceilings stay clean.
 uniform sampler2D grit : repeat_enable, filter_linear_mipmap;
 uniform sampler2D aggregate : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
-uniform sampler2D relief : hint_normal, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D relief : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D stained : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform bool metal = false;
 uniform bool asphalt = false;
 varying vec3 pos;
@@ -33,6 +34,11 @@ void fragment(){
 	// the aggregate's own tone, centred on the paint colour
 	vec3 surface = base*mix(vec3(1.0),grain/max(lum,0.02),0.35)*mix(1.0,lum*2.5,0.40);
 	surface *= 0.90+0.22*(cloud-0.5)+0.10*(chips-0.5);
+	if (!metal) {
+		// years of weather: a scanned stained wall, by its light and dark
+		vec3 st = texture(stained,uv*vec2(0.155,0.19)+0.21).rgb;
+		surface *= mix(vec3(1.0),st/vec3(0.70,0.58,0.44),flat_ ? 0.30 : 0.50);
+	}
 	float rough = 0.86;
 	float bump = 0.55;
 	if (asphalt) {

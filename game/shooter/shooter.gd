@@ -6,7 +6,7 @@ extends "res://game/journey/journey.gd"
 ## more memory than a test machine has).
 ##
 ## Command-line (after --): demo (scripted run for reels and tests),
-## time=<0..1>, enemies=<n>, seed=<n>, painted (the owner's painted
+## time=<0..1>, enemies=<n>, zombies=<n> (0-6, two in the street), seed=<n>, painted (the owner's painted
 ## materials instead of the photoscanned CC0 ones, see PbrMaterials),
 ## map=zeina (Tevragh Zeina: the FASQ hotel district, TevraghZeina, in place
 ## of the ksar; also game/shooter/zeina.tscn).
@@ -17,6 +17,7 @@ var hero: ShooterHero
 var cam: ShooterCamera
 var shud: ShooterHud
 var raiders: Array[Raider] = []
+var zombies: Array[Zombie] = []
 var covers: CoverPoints
 var ksar_center := Vector3.ZERO
 var demo: ShooterDemo
@@ -107,6 +108,8 @@ func _ready() -> void:
 		raiders.append(r)
 	hero.enemies = raiders
 
+	if ZombieModel.available():
+		_raise_zombies(int(args.get("zombies", "2" if map == "zeina" else "0")), rng)
 	print("[shooter] actors %d ms" % (Time.get_ticks_msec() - t0))
 	shud = ShooterHud.new()
 	shud.hero = hero
@@ -122,6 +125,8 @@ func _ready() -> void:
 		covers.scan(district.get_children().filter(func(n): return n.name == "StreetCover"), ZEINA_COVER_CENTER, 48.0)
 	else:
 		covers.scan(world.get_children(), ksar_center, 48.0)
+	if not zombies.is_empty() and map == "zeina":
+		_walkable()
 	print("[shooter] covers %d points, %d ms" % [covers.points.size(), Time.get_ticks_msec() - t0])
 	ready_for_play = true
 	if args.has("demo"):
@@ -141,6 +146,52 @@ const ZEINA_RAIDERS := [Vector3(-10, 0, -8), Vector3(7, 0, -8), Vector3(16, 0, -
 	Vector3(0, 0, 7), Vector3(32, 0, -6), Vector3(-31, 0, -8)]
 
 
+## The dead who walk the avenue: [who, his rounds]. The first is the hotel's
+## own worker, the second stood guard at the checkpoint.
+const ZEINA_ZOMBIES := [
+	["worker", [Vector3(25, 0, -19.5), Vector3(13, 0, -17.5), Vector3(20, 0, -23.5)]],
+	["guard", [Vector3(-27, 0, -22.5), Vector3(-15, 0, -18.0), Vector3(-22, 0, -16.5)]],
+	["worker", [Vector3(38, 0, -24), Vector3(30, 0, -18)]], ["guard", [Vector3(-40, 0, -18), Vector3(-33, 0, -23)]],
+	["worker", [Vector3(4, 0, -2), Vector3(-6, 0, -4)]], ["guard", [Vector3(18, 0, -9), Vector3(26, 0, -11)]]]
+
+
+func _raise_zombies(n: int, rng: RandomNumberGenerator) -> void:
+	for i in mini(n, 6):
+		var row: Array = ZEINA_ZOMBIES[i]
+		var z := Zombie.new()
+		z.who = row[0]
+		z.target = hero
+		z.seed_value = rng.randi()
+		for p: Vector3 in row[1]:
+			z.rounds.append(_ground(ksar_center + p))
+		z._round = 1
+		z.position = z.rounds[0] + Vector3.UP * 0.1
+		z.rotation.y = AglsMovement.yaw_of(z.rounds[1] - z.rounds[0])
+		add_child(z)
+		zombies.append(z)
+		cam.exclude.append(z.get_rid())
+
+
+func alive_zombies() -> int:
+	var c := 0
+	for z in zombies:
+		if is_instance_valid(z) and not z.dead:
+			c += 1
+	return c
+
+
+## Where the dead can go: the walkable mesh of the avenue and the forecourt.
+func _walkable() -> void:
+	var parked := []
+	for c: Node3D in get_tree().get_nodes_in_group("vehicles"):
+		var t := c.global_transform
+		var corners := PackedVector3Array()
+		for q in [Vector2(-2.6, -1.0), Vector2(2.6, -1.0), Vector2(2.6, 1.0), Vector2(-2.6, 1.0)]:
+			corners.append(t * Vector3(q.x, 0, q.y))
+		parked.append([corners])
+	add_child(WalkMap.build(district, AABB(Vector3(-75, -6, -62), Vector3(150, 16, 96)), parked))
+
+
 func _build_zeina() -> void:
 	ground_mat = PbrMaterials.sand() if realistic else _sand_material()
 	# the district carries its own terrain (DistrictTerrain, 1024 m)
@@ -151,22 +202,65 @@ func _build_zeina() -> void:
 	ksar_center = Vector3.ZERO
 
 
-## The owner's late-afternoon grade for the district (MAP.patch).
+## Late afternoon in the dry season (the owner's sun, MAP.patch: 17 degrees
+## up, over the avenue): Poly Haven's qwantani_late_afternoon sky (CC0) gives
+## the light in the shadows, turned so that its sun is the level's; the haze
+## is dust, thicker towards the ground.
+const ZEINA_SKY := "res://game/art/third_party/polyhaven/sky/late_afternoon_2k.hdr"
+const ZEINA_SKY_SUN := 216.0        # where the picture's own sun is, degrees from -Z towards +X
+
+
 func _zeina_light() -> void:
-	sun.rotation_degrees = Vector3(-17, -129, 0)
-	sun.light_color = Color("ffdbaf")
-	sun.light_energy = 1.39
-	sun.directional_shadow_max_distance = 110
-	env.ambient_light_color = Color("b8c8d8")
-	env.ambient_light_energy = 0.48
-	env.fog_light_color = Color("dfb994")
-	env.fog_depth_begin = 6
-	env.fog_depth_end = 535
-	env.fog_depth_curve = 1.3
-	env.fog_sky_affect = 0.32
-	env.adjustment_contrast = 1.09
-	sky_mat.sky_top_color = Color("355b74")
-	sky_mat.sky_horizon_color = Color("efcda5")
+	sun.rotation_degrees = Vector3(-18, -129, 0)
+	sun.light_color = Color(1.0, 0.86, 0.68)
+	sun.light_energy = 3.1
+	sun.light_angular_distance = 0.6
+	sun.shadow_blur = 0.8
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.2
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 130
+	sun.directional_shadow_split_1 = 0.07
+	sun.directional_shadow_split_2 = 0.20
+	sun.directional_shadow_split_3 = 0.45
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	var pano := PanoramaSkyMaterial.new()
+	pano.panorama = load(ZEINA_SKY)
+	pano.energy_multiplier = 1.0
+	env.sky.sky_material = pano
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_256
+	var to_sun := sun.global_basis.z
+	env.sky_rotation = Vector3(0, deg_to_rad(ZEINA_SKY_SUN) - atan2(to_sun.x, -to_sun.z), 0)
+	env.background_energy_multiplier = 1.0
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 1.0
+	env.ambient_light_energy = 1.0
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 0.92
+	env.tonemap_white = 8.0
+	env.fog_light_color = Color(0.80, 0.68, 0.53)
+	env.fog_light_energy = 1.0
+	env.fog_sun_scatter = 0.22
+	env.fog_aerial_perspective = 0.45
+	env.fog_depth_begin = 18
+	env.fog_depth_end = 620
+	env.fog_depth_curve = 1.15
+	env.fog_density = 0.90
+	env.fog_sky_affect = 0.30
+	env.volumetric_fog_density = 0.0016
+	env.volumetric_fog_albedo = Color(1.0, 0.88, 0.74)
+	env.volumetric_fog_anisotropy = 0.72
+	env.volumetric_fog_length = 150.0
+	env.volumetric_fog_sky_affect = 0.0
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 2.2
+	env.ssil_intensity = 0.9
+	env.ssr_enabled = false
+	env.glow_hdr_threshold = 1.2
+	env.glow_intensity = 0.35
+	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 1.10
 
 
 func _build_desert() -> void:

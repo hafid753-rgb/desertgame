@@ -1,6 +1,9 @@
 """AGLS motion-matching data for the Godot rewrite (spec phase 1).
 
-    python3 tools/agls/mm_data.py /path/to/AGLS [--no-glb]
+    python3 tools/agls/mm_data.py /path/to/AGLS [--no-glb] [--set=zombie]
+
+--set=zombie: the same for AGLS's zombie (AGLS_Zombie_AnimBP: its own chooser,
+databases and schemas) into game/art/third_party/agls/mm_zombie/.
 
 Reads straight from AGLS (see docs/AGLS_GODOT_REWRITE_SPEC.md 4.6-4.7):
   chooser   Data/Chooser/AGLS_Player_PoseSearchDatabases (every nested table)
@@ -36,11 +39,20 @@ from softpaths import softpaths
 
 ROOT = sys.argv[1]
 NO_GLB = '--no-glb' in sys.argv
+ZOMBIE = '--set=zombie' in sys.argv
 CA = ROOT + '/Content/AdvancedLocomotionV4/CharacterAssets'
 SK = CA + '/MannequinSkeleton/ALS_Mannequin_Skeleton.uasset'
 CHOOSER = ROOT + '/Content/AdvancedLocomotionV4/Data/Chooser/AGLS_Player_PoseSearchDatabases.uasset'
 PSDIR = ROOT + '/Content/AdvancedLocomotionV4/Data/PoseSearch/'
 OUT = os.path.join(HERE, '../../game/art/third_party/agls/mm')
+DBDIR = CA + '/MannequinSkeleton/MatchingData'
+CLIPDIR = CA + '/AnimsMM'
+if ZOMBIE:
+    CHOOSER = ROOT + '/Content/AdvancedLocomotionV4/Data/Chooser/AGLS_ZombieAI_MovementDatabase.uasset'
+    PSDIR = CA + '/Zombie_Character/PoseSearchData/'
+    DBDIR = CA + '/Zombie_Character/PoseSearchData/Databases'
+    CLIPDIR = CA + '/Zombie_Character'
+    OUT += '_zombie'
 FPS = 30.0          # UE PoseSearch schema default SampleRate
 FD = 1.0 / 60.0     # finite difference for velocities (s)
 
@@ -55,6 +67,7 @@ ENUMS = {
     'AGLS_WalkingType': ['Default', 'RelaxedWalk', 'StealthWalk', 'InjuredWalk', 'SlowWalk', 'Other'],
     'AGLS_RunningType': ['Default', 'Jog', 'RelaxedRun', 'StealthRun', 'InjuredRun', 'SlowJog', 'Other'],
     'AGLS_SprintingType': ['Default', 'NormalRun', 'RelaxedSprint', 'FastSprint', 'InjuredSprint', 'SlowSprint', 'Other'],
+    'AGLS_LOD_State': ['LOD0', 'LOD1', 'LOD2', 'LOD3'],
     'AGLS_CoveringDirection': ['Left', 'Right', 'AimingLeft', 'AimingRight', 'AimingForward', 'UnCovering'],
 }
 
@@ -229,7 +242,7 @@ def is_montage(nm):
 
 
 def find_dbs():
-    return {os.path.basename(p)[:-7]: p for p in glob.glob(CA + '/MannequinSkeleton/MatchingData/**/*.uasset', recursive=True)}
+    return {os.path.basename(p)[:-7]: p for p in glob.glob(DBDIR + '/**/*.uasset', recursive=True)}
 
 
 def export_db(path):
@@ -429,7 +442,28 @@ class Clip:
         return d
 
 
+def family_of(path):
+    """The glb a clip goes into: AGLS's folder; all of the zombie's in one."""
+    if ZOMBIE:
+        return 'zombie'
+    rel = os.path.relpath(path, CLIPDIR).split(os.sep)
+    return rel[0].lower() if not rel[0].startswith('..') else 'other'
+
+
+def asset_loop(path):
+    """The sequence's own Loop flag."""
+    p = Package(path)
+    for e in p.exports:
+        if p.class_name(e) == 'AnimSequence':
+            for t in read_tags(p, Reader(p.d, e['offset']), e['offset'] + e['size']):
+                if t['name'] == 'bLoop':
+                    return bool(C.V(p, t))
+    return False
+
+
 def is_loop(name):
+    if ZOMBIE:                    # its loops aren't told by their names (two of them, RunSlow F and
+        return asset_loop(all_files()[name])      # WalkSlow FR, are not marked as looping in AGLS)
     n = name.lower()
     return '_loop' in n or 'circle_strafe' in n or n.endswith('_arc_f')
 
@@ -440,6 +474,16 @@ EXTRA_DBS = ['PSD_Dense_Rolls', 'PSD_ClimbLedgeAction', 'PSD_TraversalAction']
 EXTRA_MONTAGES = ['MMAM_Neutral_Stand_Turn_%s' % a for a in ('045_L', '090_L', '135_L', '045_R', '090_R', '135_R')] \
     + ['MMAM_Neutral_Crouch_Turn_%s' % a for a in ('045_L', '090_L', '045_R', '090_R')] \
     + ['MMAM_Crawling_TurnInPlace_%s' % a for a in ('045_L', '090_L', '045_R', '090_R')]
+EXTRA_CLIPS = []        # clips no database holds
+if ZOMBIE:
+    EXTRA_DBS, EXTRA_MONTAGES = [], []
+    # what its AnimBP plays over the matching: attacks, screams, looking about,
+    # hits, falls into the crawl, bumps; the posture sheet, look sweep, jiggle
+    EXTRA_CLIPS = sorted(os.path.basename(p)[:-7] for pat in (
+        'Animations/Actions/Attacks/Z_Att*', 'Animations/Actions/Scream/Z_*', 'Animations/Actions/GetUp/Z_Crawl_To_N', 'Animations/Looking/Z_Looking*',
+        'Animations/HitReaction/Z_*', 'Animations/HitReaction/Large/Z_*', 'Animations/HitReaction/Small/Z-Hit_Reaction_[BFN]*', 'AnimsMM/BumpReaction/MM_*',
+        'Animations/Addtive/LookingSweep/Z_SpineLooking_Sweep', 'Animations/Addtive/StancePoses/Z_PosturesVariations_Poses', 'Animations/BasePoses/Z_N_Pose', 'AnimsMM/Idles/*RandomJiggle*')
+        for p in glob.glob(CLIPDIR + '/' + pat + '.uasset'))
 MONTAGES = {}      # montage name -> its windows (montage_info), filled by export_db
 
 
@@ -510,7 +554,7 @@ def main():
     for m in EXTRA_MONTAGES:
         MONTAGES.setdefault(m, None)
     names = sorted({e['anim'] for d in dbs.values() for e in d['entries'] if e['enabled']}
-                   | {'MM_' + m[len('MMAM_'):] for m in EXTRA_MONTAGES})
+                   | {'MM_' + m[len('MMAM_'):] for m in EXTRA_MONTAGES} | set(EXTRA_CLIPS))
     bones = read_skeleton(SK)
     clips, curves, bad = {}, {}, []
     for nm in names:
@@ -613,9 +657,7 @@ def main():
         from godot_import import write_import
         fam = {}
         for nm in clips:
-            rel = os.path.relpath(files[nm], CA + '/AnimsMM').split(os.sep)
-            key = rel[0].lower() if not rel[0].startswith('..') else 'other'
-            fam.setdefault(key, []).append(files[nm])
+            fam.setdefault(family_of(files[nm]), []).append(files[nm])
         for key, paths in sorted(fam.items()):
             glb = os.path.join(OUT, '..', 'agls_mmdb_%s.glb' % key)
             rep = export(glb, SK, sorted(paths), FPS)

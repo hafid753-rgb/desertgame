@@ -10,10 +10,17 @@ const STEPS := {
 	"crouch": [Vector2.ZERO, false, {"drop": true}, 0.1], "crouchwalk": [Vector2(0, 1), false, {}, 0.0],
 	"roll": [Vector2(0, 1), false, {"roll": Vector2(0, 1)}, 0.02], "prone": [Vector2.ZERO, false, {"drop": true}, 0.7], "crawl": [Vector2(0, 1), false, {}, 0.0],
 	"jump": [Vector2(0, 1), false, {"jump": true}, 0.05], "reload": [Vector2.ZERO, false, {"reload": true}, 0.05], "rise": [Vector2.ZERO, false, {"drop": true}, 0.1],
+	"gun1": [Vector2.ZERO, false, {"weapon": 1}, 0.05], "gun2": [Vector2.ZERO, false, {"weapon": 2}, 0.05], "gun3": [Vector2.ZERO, false, {"weapon": 3}, 0.05],
+	"shoot": [Vector2.ZERO, true, {"fire": true}, 0.05], "burst": [Vector2.ZERO, true, {"fire": true}, 9.0], "aimrun": [Vector2(0, 1), true, {}, 0.0],
+	"enter": [Vector2.ZERO, false, {"cover": true}, 0.05], "drive": [Vector2(0, 1), false, {}, 0.0], "driveleft": [Vector2(-1, 1), false, {}, 0.0], "driveright": [Vector2(1, 1), false, {}, 0.0],
+	"drivefast": [Vector2(0, 1), false, {"sprint": true}, 99.0], "brake": [Vector2(0, -1), false, {}, 0.0], "slide": [Vector2(1, 0.4), false, {"jump": true}, 99.0], "leave": [Vector2.ZERO, false, {"cover": true}, 0.05], "coast": [Vector2.ZERO, false, {}, 0.0],
+	"aimroll": [Vector2(-1, 0), true, {"roll": Vector2(-1, 0)}, 0.02], "aimrollback": [Vector2(0, -1), true, {"roll": Vector2(0, -1)}, 0.02],
+	"shootup": [Vector2.ZERO, true, {"fire": true}, 0.05], "aimup": [Vector2.ZERO, true, {}, 0.0], "aimdown": [Vector2.ZERO, true, {}, 0.0],
 }
 var hero: ShooterHero
 var eye: Camera3D
 var arg := {}
+var target_: Node3D           # what the camera follows, if not him
 
 
 func _process(_d: float) -> void:
@@ -71,6 +78,28 @@ func _ready() -> void:
 	add_child(cam)
 	hero.cam = cam
 	cam.exclude = [hero.get_rid()]
+	if arg.has("car"):           # the pickup, its door in front of him
+		var car := DrivenPickup.new()
+		car.add_to_group("vehicles")
+		car.paint = arg.get("paint", "white")
+		car.look_state = arg.get("look_state", "dusty")
+		add_child(car)
+		car.global_transform = Transform3D(Basis(Vector3.UP, PI), Vector3.UP * 0.02) * Transform3D(Basis.IDENTITY, -DrivenPickup.DOOR_AT)
+		car.global_position += Vector3(_num("carx", -0.25), 0, _num("carz", -0.35))
+		target_ = car
+	if arg.has("wall"):                       # a wall 1.6 m ahead of him, this high, to take cover at (enter = E)
+		var wb := StaticBody3D.new()
+		var wc := CollisionShape3D.new()
+		var ws := BoxShape3D.new()
+		ws.size = Vector3(5.0, _num("wall", 2.4), 0.4)
+		wc.shape = ws
+		wb.add_child(wc)
+		var wm := MeshInstance3D.new()
+		wm.mesh = BoxMesh.new()
+		(wm.mesh as BoxMesh).size = ws.size
+		wb.add_child(wm)
+		add_child(wb)
+		wb.position = Vector3(0.0, ws.size.y * 0.5, -1.8)
 	eye = Camera3D.new()
 	eye.fov = _num("fov", 32.0)
 	eye.near = 0.03
@@ -92,11 +121,14 @@ func _ready() -> void:
 			hero.ctl["move"] = s[0]
 			hero.ctl["aim"] = s[1]
 			for k in (s[2] as Dictionary):
-				hero.ctl[k] = s[2][k] if i < held else (Vector2.ZERO if s[2][k] is Vector2 else false)
+				hero.ctl[k] = s[2][k] if i < held else (Vector2.ZERO if s[2][k] is Vector2 else (0 if s[2][k] is int else false))
+			if String(p[0]).ends_with("up") or String(p[0]).ends_with("down"):
+				cam.pitch = move_toward(cam.pitch, 0.55 if String(p[0]).ends_with("up") else -0.45, 0.03)
 			spin += deg_to_rad(_num("turn", 0.0)) / 60.0
 			var a := deg_to_rad(_num("az", 35.0)) + spin
-			var at := hero.global_position + Vector3.UP * _num("look", 0.95)
-			var want := hero.global_position + Vector3(-sin(a), 0, -cos(a)) * _num("dist", 3.6) + Vector3.UP * _num("h", 1.1)
+			var mid := hero.global_position if target_ == null else target_.global_position
+			var at := mid + Vector3.UP * _num("look", 0.95)
+			var want := mid + Vector3(-sin(a), 0, -cos(a)) * _num("dist", 3.6) + Vector3.UP * _num("h", 1.1)
 			eye.global_position = want
 			eye.look_at(at)
 			await get_tree().physics_frame
@@ -106,7 +138,10 @@ func _ready() -> void:
 				var srcs := []
 				for x in l._slot_srcs(AglsRifleLayer.Slot.RELAXED if l.ready_amount < 0.5 else AglsRifleLayer.Slot.READY):
 					srcs.append("%s@%.3f x%.2f" % [String(x[0]).get_file().right(12), x[1], x[2]])
-				print("TRACE %s %4d v %.2f gait %.2f g1 %.2f g2 %.2f ready %.2f aim %.2f %s | %s" % [p[0], n, Vector2(hero.velocity.x, hero.velocity.z).length(), l.gait, l._a_gait1, l._a_gait2, l.ready_amount, l.aiming, (hero.model as AglsMan).stack.top_clip(), srcs])
+				print("TRACE %s %4d %s v %.2f gait %.2f g1 %.2f g2 %.2f air %.2f ready %.2f aim %.2f %s | %s" % [p[0], n, hero.state, Vector2(hero.velocity.x, hero.velocity.z).length(), l.gait, l._a_gait1, l._a_gait2, l._a_air, l.ready_amount, l.aiming, (hero.model as AglsMan).stack.top_clip(), srcs])
+			if target_ is DrivenPickup and n % 30 == 0:
+				var c: DrivenPickup = target_
+				print("CAR %s %4d %s %s v %.1f km/h gear %d rpm %.0f grounded %d tilt %.1f slip %.2f pos %s press %s" % [p[0], n, hero.state, hero.vehicle.phase, c.speed_kmh(), c.gear, c.rpm, c.grounded, rad_to_deg(acos(clampf(c.global_basis.y.y, -1, 1))), c._slip, c.global_position.snapped(Vector3.ONE * 0.01), c._press.map(func(x): return snappedf(x, 0.001))])
 			if arg.has("joints") and n % int(_num("joints", 20)) == 0:
 				print("JOINTS %s %4d %s" % [p[0], n, _drawn])
 			if every > 0 and n % every == 0 and n > int(_num("skip", 0)):
@@ -129,6 +164,18 @@ func _read_joints() -> void:
 	var sk: Skeleton3D = hero.model.skel
 	var hd := sk.get_bone_global_pose(sk.find_bone("Head")).origin
 	_drawn = "head %.1f" % (hd.y * 100.0)
-	for bn in ["Neck", "UpperChest", "RightUpperArm", "LeftUpperArm", "RightHand", "LeftHand", "Hips"]:
+	for bn in ["Neck", "UpperChest", "RightUpperArm", "LeftUpperArm", "RightLowerArm", "LeftLowerArm", "RightHand", "LeftHand", "Hips"]:
 		var o: Vector3 = (sk.get_bone_global_pose(sk.find_bone(bn)).origin - hd) * 100.0
 		_drawn += "  %s (%.1f %.1f %.1f)" % [bn, o.x, o.z, o.y]
+	if target_ is DrivenPickup:         # his hands from the driver's door, cm: how far back along it, and how far outside its skin
+		var d := (target_ as DrivenPickup)._door
+		_drawn += "  door %.0f" % rad_to_deg(-d.rotation.y)
+		for bn in ["LeftHand", "RightHand", "LeftFoot", "LeftLowerLeg"]:
+			var q := d.global_transform.affine_inverse() * (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(bn)).origin)
+			_drawn += "  %s (%.0f %.0f %.0f)" % [bn, -q.x * 100.0, -q.z * 100.0, q.y * 100.0]
+		var near := [99.0, -99.0]
+		for bn in ["LeftThumbDistal", "LeftIndexDistal", "LeftMiddleDistal", "LeftRingDistal", "LeftLittleDistal"]:
+			if sk.find_bone(bn) >= 0:
+				var q := d.global_transform.affine_inverse() * (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(bn)).origin)
+				near = [minf(near[0], -q.z * 100.0), maxf(near[1], -q.z * 100.0)]
+		_drawn += "  fingers %.0f to %.0f" % near

@@ -1,0 +1,1282 @@
+{
+ "Barrel_01": {
+  "alpha": "OPAQUE",
+  "arm": "Barrel_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "Barrel_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "Barrel_01_nor.jpg",
+  "rough": 1.0
+ },
+ "Barrel_02": {
+  "alpha": "OPAQUE",
+  "arm": "Barrel_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "Barrel_02_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "Barrel_02_nor.jpg",
+  "rough": 1.0
+ },
+ "Television_01": {
+  "alpha": "OPAQUE",
+  "arm": "Television_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "Television_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "Television_01_nor.jpg",
+  "rough": 1.0
+ },
+ "WoodenTable_01": {
+  "alpha": "OPAQUE",
+  "arm": "WoodenTable_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "WoodenTable_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "WoodenTable_01_nor.jpg",
+  "rough": 1.0
+ },
+ "ammo_box": {
+  "alpha": "OPAQUE",
+  "arm": "ammo_box_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "ammo_box_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "ammo_box_nor.jpg",
+  "rough": 1.0
+ },
+ "barrel_03": {
+  "alpha": "OPAQUE",
+  "arm": "barrel_03_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "barrel_03_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "barrel_03_nor.jpg",
+  "rough": 1.0
+ },
+ "barrel_stove": {
+  "alpha": "OPAQUE",
+  "arm": "barrel_stove_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "barrel_stove_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "barrel_stove_nor.jpg",
+  "rough": 1.0
+ },
+ "boulder_01": {
+  "alpha": "OPAQUE",
+  "arm": "boulder_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "boulder_01_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "boulder_01_nor.jpg",
+  "rough": 1.0
+ },
+ "can_rusted": {
+  "alpha": "OPAQUE",
+  "arm": "can_rusted_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "can_rusted_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "can_rusted_nor.jpg",
+  "rough": 1.0
+ },
+ "cardboard_box_01": {
+  "alpha": "OPAQUE",
+  "arm": "cardboard_box_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "cardboard_box_01_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "cardboard_box_01_nor.jpg",
+  "rough": 1.0
+ },
+ "cement_bag": {
+  "alpha": "OPAQUE",
+  "arm": "cement_bag_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "cement_bag_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "cement_bag_nor.jpg",
+  "rough": 1.0
+ },
+ "compost_bag_02": {
+  "alpha": "OPAQUE",
+  "arm": "compost_bag_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "compost_bag_02_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "compost_bag_02_nor.jpg",
+  "rough": 1.0
+ },
+ "concrete_road_barrier": {
+  "alpha": "OPAQUE",
+  "arm": "concrete_road_barrier_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "concrete_road_barrier_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "concrete_road_barrier_nor.jpg",
+  "rough": 1.0
+ },
+ "concrete_road_barrier_02": {
+  "alpha": "OPAQUE",
+  "arm": "concrete_road_barrier_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "concrete_road_barrier_02_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "concrete_road_barrier_02_nor.jpg",
+  "rough": 1.0
+ },
+ "covered_car": {
+  "alpha": "OPAQUE",
+  "arm": "covered_car_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "covered_car_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "covered_car_nor.jpg",
+  "rough": 1.0
+ },
+ "dead_tree_trunk": {
+  "alpha": "OPAQUE",
+  "arm": "dead_tree_trunk_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "dead_tree_trunk_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "dead_tree_trunk_nor.jpg",
+  "rough": 1.0
+ },
+ "dirty_football": {
+  "alpha": "OPAQUE",
+  "arm": "dirty_football_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "dirty_football_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "dirty_football_nor.jpg",
+  "rough": 1.0
+ },
+ "dry_branches_medium_01": {
+  "alpha": "OPAQUE",
+  "arm": "dry_branches_medium_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "dry_branches_medium_01_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "dry_branches_medium_01_nor.jpg",
+  "rough": 1.0
+ },
+ "exterior_aircon_unit_01": {
+  "alpha": "OPAQUE",
+  "arm": "exterior_aircon_unit_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "exterior_aircon_unit_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "exterior_aircon_unit_01_nor.jpg",
+  "rough": 1.0
+ },
+ "exterior_aircon_unit_02": {
+  "alpha": "BLEND",
+  "arm": "exterior_aircon_unit_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "exterior_aircon_unit_02_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "exterior_aircon_unit_02_nor.jpg",
+  "rough": 1.0
+ },
+ "exterior_aircon_unit_rusted_01": {
+  "alpha": "OPAQUE",
+  "arm": "exterior_aircon_unit_rusted_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "exterior_aircon_unit_rusted_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "exterior_aircon_unit_rusted_01_nor.jpg",
+  "rough": 1.0
+ },
+ "exterior_aircon_unit_rusted_02": {
+  "alpha": "BLEND",
+  "arm": "exterior_aircon_unit_rusted_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "exterior_aircon_unit_rusted_02_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "exterior_aircon_unit_rusted_02_nor.jpg",
+  "rough": 1.0
+ },
+ "grass_medium_02": {
+  "alpha": "BLEND",
+  "arm": "grass_medium_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "grass_medium_02_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "grass_medium_02_nor.jpg",
+  "rough": 1.0
+ },
+ "hand_truck": {
+  "alpha": "OPAQUE",
+  "arm": "hand_truck_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "hand_truck_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "hand_truck_nor.jpg",
+  "rough": 1.0
+ },
+ "large_iron_gate": {
+  "alpha": "OPAQUE",
+  "arm": "large_iron_gate_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "large_iron_gate_diff.jpg",
+  "double": false,
+  "metal": 1.0,
+  "nor": "large_iron_gate_nor.jpg",
+  "rough": 1.0
+ },
+ "metal_jerrycan": {
+  "alpha": "OPAQUE",
+  "arm": "metal_jerrycan_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "metal_jerrycan_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "metal_jerrycan_nor.jpg",
+  "rough": 1.0
+ },
+ "metal_jerrycan_green": {
+  "alpha": "OPAQUE",
+  "arm": "metal_jerrycan_green_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "metal_jerrycan_green_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "metal_jerrycan_green_nor.jpg",
+  "rough": 1.0
+ },
+ "metal_toolbox": {
+  "alpha": "OPAQUE",
+  "arm": "metal_toolbox_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "metal_toolbox_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "metal_toolbox_nor.jpg",
+  "rough": 1.0
+ },
+ "metal_trash_can": {
+  "alpha": "OPAQUE",
+  "arm": "metal_trash_can_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "metal_trash_can_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "metal_trash_can_nor.jpg",
+  "rough": 1.0
+ },
+ "metal_trash_can_rust": {
+  "alpha": "OPAQUE",
+  "arm": "metal_trash_can_rust_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "metal_trash_can_rust_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "metal_trash_can_rust_nor.jpg",
+  "rough": 1.0
+ },
+ "military_crate_m_01": {
+  "alpha": "OPAQUE",
+  "arm": "military_crate_m_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "military_crate_m_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "military_crate_m_01_nor.jpg",
+  "rough": 1.0
+ },
+ "modular_chainlink_fence_posts": {
+  "alpha": "OPAQUE",
+  "arm": "modular_chainlink_fence_posts_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "modular_chainlink_fence_posts_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "modular_chainlink_fence_posts_nor.jpg",
+  "rough": 1.0
+ },
+ "modular_chainlink_fence_wire": {
+  "alpha": "BLEND",
+  "arm": "modular_chainlink_fence_wire_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "modular_chainlink_fence_wire_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "modular_chainlink_fence_wire_nor.jpg",
+  "rough": 1.0
+ },
+ "modular_electricity_poles": {
+  "alpha": "OPAQUE",
+  "arm": "modular_electricity_poles_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "modular_electricity_poles_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "modular_electricity_poles_nor.jpg",
+  "rough": 1.0
+ },
+ "modular_electricity_poles_pieces": {
+  "alpha": "OPAQUE",
+  "arm": "modular_electricity_poles_pieces_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "modular_electricity_poles_pieces_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "modular_electricity_poles_pieces_nor.jpg",
+  "rough": 1.0
+ },
+ "namaqualand_rocks_02": {
+  "alpha": "OPAQUE",
+  "arm": "namaqualand_rocks_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "namaqualand_rocks_02_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "namaqualand_rocks_02_nor.jpg",
+  "rough": 1.0
+ },
+ "namaqualand_stones_01": {
+  "alpha": "OPAQUE",
+  "arm": "namaqualand_stones_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "namaqualand_stones_01_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "namaqualand_stones_01_nor.jpg",
+  "rough": 1.0
+ },
+ "oil_tin": {
+  "alpha": "OPAQUE",
+  "arm": "oil_tin_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "oil_tin_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "oil_tin_nor.jpg",
+  "rough": 1.0
+ },
+ "old_tyre": {
+  "alpha": "OPAQUE",
+  "arm": "old_tyre_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "old_tyre_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "old_tyre_nor.jpg",
+  "rough": 1.0
+ },
+ "plastic_bottle_gallon": {
+  "alpha": "OPAQUE",
+  "arm": "plastic_bottle_gallon_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "plastic_bottle_gallon_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "plastic_bottle_gallon_nor.jpg",
+  "rough": 1.0
+ },
+ "plastic_crate_01": {
+  "alpha": "OPAQUE",
+  "arm": "plastic_crate_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "plastic_crate_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "plastic_crate_01_nor.jpg",
+  "rough": 1.0
+ },
+ "plastic_crate_02": {
+  "alpha": "BLEND",
+  "arm": "plastic_crate_02_arm.jpg",
+  "color": [
+   1,
+   0.40816283226013184,
+   0,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "plastic_crate_02_diff.jpg",
+  "double": false,
+  "metal": 0,
+  "nor": "plastic_crate_02_nor.jpg",
+  "rough": 1.0
+ },
+ "plastic_crate_03": {
+  "alpha": "OPAQUE",
+  "arm": "plastic_crate_03_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "plastic_crate_03_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "plastic_crate_03_nor.jpg",
+  "rough": 1.0
+ },
+ "plastic_jerrycan": {
+  "alpha": "OPAQUE",
+  "arm": "plastic_jerrycan_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "plastic_jerrycan_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "plastic_jerrycan_nor.jpg",
+  "rough": 1.0
+ },
+ "plastic_monobloc_chair_01": {
+  "alpha": "OPAQUE",
+  "arm": "plastic_monobloc_chair_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "plastic_monobloc_chair_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "plastic_monobloc_chair_01_nor.jpg",
+  "rough": 1.0
+ },
+ "portable_generator": {
+  "alpha": "OPAQUE",
+  "arm": "portable_generator_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "portable_generator_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "portable_generator_nor.jpg",
+  "rough": 1.0
+ },
+ "portable_generator_glass": {
+  "alpha": "BLEND",
+  "arm": "portable_generator_glass_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "portable_generator_glass_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "portable_generator_glass_nor.jpg",
+  "rough": 1.0
+ },
+ "potted_plant_01_leaves": {
+  "alpha": "MASK",
+  "arm": "potted_plant_01_leaves_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "potted_plant_01_leaves_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "potted_plant_01_leaves_nor.jpg",
+  "rough": 1.0
+ },
+ "potted_plant_01_pot": {
+  "alpha": "OPAQUE",
+  "arm": "potted_plant_01_pot_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "potted_plant_01_pot_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "potted_plant_01_pot_nor.jpg",
+  "rough": 1.0
+ },
+ "power_box_01": {
+  "alpha": "OPAQUE",
+  "arm": "power_box_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "power_box_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "power_box_01_nor.jpg",
+  "rough": 1.0
+ },
+ "propane_tank": {
+  "alpha": "OPAQUE",
+  "arm": "propane_tank_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "propane_tank_diff.jpg",
+  "double": false,
+  "metal": 1.0,
+  "nor": "propane_tank_nor.jpg",
+  "rough": 1.0
+ },
+ "rock_09": {
+  "alpha": "OPAQUE",
+  "arm": "rock_09_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "rock_09_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "rock_09_nor.jpg",
+  "rough": 1.0
+ },
+ "rollershutter_door": {
+  "alpha": "OPAQUE",
+  "arm": "rollershutter_door_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "rollershutter_door_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "rollershutter_door_nor.jpg",
+  "rough": 1.0
+ },
+ "rollershutter_door_graffiti": {
+  "alpha": "OPAQUE",
+  "arm": "rollershutter_door_graffiti_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "rollershutter_door_graffiti_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "rollershutter_door_graffiti_nor.jpg",
+  "rough": 1.0
+ },
+ "rollershutter_window_01": {
+  "alpha": "OPAQUE",
+  "arm": "rollershutter_window_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "rollershutter_window_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "rollershutter_window_01_nor.jpg",
+  "rough": 1.0
+ },
+ "rollershutter_window_01_graffiti": {
+  "alpha": "OPAQUE",
+  "arm": "rollershutter_window_01_graffiti_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "rollershutter_window_01_graffiti_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "rollershutter_window_01_graffiti_nor.jpg",
+  "rough": 1.0
+ },
+ "rusted_spade_01": {
+  "alpha": "OPAQUE",
+  "arm": "rusted_spade_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "rusted_spade_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "rusted_spade_01_nor.jpg",
+  "rough": 1.0
+ },
+ "rusted_wheel_rim_01": {
+  "alpha": "OPAQUE",
+  "arm": "rusted_wheel_rim_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "rusted_wheel_rim_01_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "rusted_wheel_rim_01_nor.jpg",
+  "rough": 1.0
+ },
+ "sand_rocks_small_01": {
+  "alpha": "OPAQUE",
+  "arm": "sand_rocks_small_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "sand_rocks_small_01_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "sand_rocks_small_01_nor.jpg",
+  "rough": 1.0
+ },
+ "security_camera_01": {
+  "alpha": "OPAQUE",
+  "arm": "security_camera_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "security_camera_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "security_camera_01_nor.jpg",
+  "rough": 1.0
+ },
+ "security_camera_01_glass": {
+  "alpha": "BLEND",
+  "arm": "security_camera_01_glass_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "security_camera_01_glass_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "security_camera_01_glass_nor.jpg",
+  "rough": 1.0
+ },
+ "shrub_02": {
+  "alpha": "MASK",
+  "arm": "shrub_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "shrub_02_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "shrub_02_nor.jpg",
+  "rough": 1.0
+ },
+ "shrub_03": {
+  "alpha": "MASK",
+  "arm": "shrub_03_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "shrub_03_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "shrub_03_nor.jpg",
+  "rough": 1.0
+ },
+ "small_lpg_tank": {
+  "alpha": "OPAQUE",
+  "arm": "small_lpg_tank_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "small_lpg_tank_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "small_lpg_tank_nor.jpg",
+  "rough": 1.0
+ },
+ "street_lamp_01": {
+  "alpha": "OPAQUE",
+  "arm": "street_lamp_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "street_lamp_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "street_lamp_01_nor.jpg",
+  "rough": 1.0
+ },
+ "street_lamp_01_bulb": {
+  "alpha": "OPAQUE",
+  "arm": "street_lamp_01_bulb_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "street_lamp_01_bulb_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "street_lamp_01_bulb_nor.jpg",
+  "rough": 1.0
+ },
+ "street_lamp_01_glass": {
+  "alpha": "BLEND",
+  "arm": "street_lamp_01_glass_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "street_lamp_01_glass_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "street_lamp_01_glass_nor.jpg",
+  "rough": 1.0
+ },
+ "trashbag": {
+  "alpha": "OPAQUE",
+  "arm": "trashbag_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "trashbag_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "trashbag_nor.jpg",
+  "rough": 1.0
+ },
+ "utility_box_01": {
+  "alpha": "OPAQUE",
+  "arm": "utility_box_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "utility_box_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "utility_box_01_nor.jpg",
+  "rough": 1.0
+ },
+ "utility_box_02": {
+  "alpha": "OPAQUE",
+  "arm": "utility_box_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "utility_box_02_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "utility_box_02_nor.jpg",
+  "rough": 1.0
+ },
+ "water_manhole_cover": {
+  "alpha": "OPAQUE",
+  "arm": "water_manhole_cover_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "water_manhole_cover_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "water_manhole_cover_nor.jpg",
+  "rough": 1.0
+ },
+ "weed_plant_02": {
+  "alpha": "MASK",
+  "arm": "weed_plant_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "weed_plant_02_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "weed_plant_02_nor.jpg",
+  "rough": 1.0
+ },
+ "wild_rooibos_bush": {
+  "alpha": "OPAQUE",
+  "arm": "wild_rooibos_bush_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wild_rooibos_bush_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "wild_rooibos_bush_nor.jpg",
+  "rough": 1.0
+ },
+ "wild_rooibos_bush_leaves": {
+  "alpha": "BLEND",
+  "arm": "wild_rooibos_bush_leaves_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wild_rooibos_bush_leaves_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "wild_rooibos_bush_leaves_nor.jpg",
+  "rough": 1.0
+ },
+ "wild_rooibos_bush_twigs": {
+  "alpha": "BLEND",
+  "arm": "wild_rooibos_bush_twigs_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wild_rooibos_bush_twigs_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "wild_rooibos_bush_twigs_nor.jpg",
+  "rough": 1.0
+ },
+ "wooden_crate_01": {
+  "alpha": "OPAQUE",
+  "arm": "wooden_crate_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wooden_crate_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "wooden_crate_01_nor.jpg",
+  "rough": 1.0
+ },
+ "wooden_ladder": {
+  "alpha": "OPAQUE",
+  "arm": "wooden_ladder_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wooden_ladder_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "wooden_ladder_nor.jpg",
+  "rough": 1.0
+ },
+ "wooden_military_crate": {
+  "alpha": "OPAQUE",
+  "arm": "wooden_military_crate_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wooden_military_crate_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "wooden_military_crate_nor.jpg",
+  "rough": 1.0
+ },
+ "wooden_stool_01": {
+  "alpha": "OPAQUE",
+  "arm": "wooden_stool_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wooden_stool_01_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "wooden_stool_01_nor.jpg",
+  "rough": 1.0
+ },
+ "worn_metal_rack": {
+  "alpha": "OPAQUE",
+  "arm": "worn_metal_rack_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "worn_metal_rack_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "worn_metal_rack_nor.jpg",
+  "rough": 1.0
+ }
+}

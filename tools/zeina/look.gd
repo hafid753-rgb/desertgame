@@ -39,6 +39,14 @@ func _ready() -> void:
 	add_child(eye)
 	for i in 6:
 		await get_tree().process_frame
+	if arg.has("contact"):       # how much the contact shading takes from direct light
+		for w: WorldEnvironment in find_children("*", "WorldEnvironment", true, false):
+			w.environment.ssao_light_affect = float(arg["contact"])
+	for l: DirectionalLight3D in find_children("*", "DirectionalLight3D", true, false):
+		l.shadow_normal_bias = float(arg.get("nbias", l.shadow_normal_bias))
+		l.shadow_bias = float(arg.get("bias", l.shadow_bias))
+	if arg.has("shadows"):
+		RenderingServer.directional_shadow_atlas_set_size(int(arg["shadows"]), true)
 	var list := []
 	for n in String(arg.get("shots", "")).split(",", false):
 		list.append([n, SHOTS[n]])

@@ -74,7 +74,7 @@ def read(path, lod=0):
         acc, good, rows = 0, True, []
         for s in L:
             m, bi, nt = struct.unpack_from('<HII', d, s['pos'] - back)
-            if bi != acc or not 0 < nt < 4000000 or m > 64:
+            if bi != acc or not s['n'] * 0.3 < nt < 4000000 or m > 64:
                 good = False
                 break
             rows.append((m, bi, nt))
@@ -82,6 +82,9 @@ def read(path, lod=0):
         if good:
             best = rows
             break
+    if not best and len(L) == 1:       # (one section: the largest index array that uses its vertices)
+        from upkg import read_skeletal_mesh
+        best = [(0, 0, len(read_skeletal_mesh(path)[1]) // 3)]
     assert best, 'no section headers'
     nv, ni = sum(s['n'] for s in L), sum(3 * r[2] for r in best)
     # the LOD's index buffer: a uint32 array of ni after its last section
@@ -94,6 +97,9 @@ def read(path, lod=0):
                 idx = a
                 break
         q += 1
+    if idx is None and len(L) == 1:
+        from upkg import read_skeletal_mesh
+        idx = np.array(read_skeletal_mesh(path)[1], np.uint32); best = [(0, 0, len(idx) // 3)]
     assert idx is not None, 'no index buffer'
     out = []
     for s, (m, bi, nt) in zip(L, best):

@@ -28,7 +28,9 @@ func _ready() -> void:
 			_marker_kill = killed
 		if killed:
 			announce("HEADSHOT" if head else "RAIDER DOWN", Color(1.0, 0.82, 0.55)))
+	hero.weapon_changed.connect(func(title: String, how: String) -> void: announce(title + ("  ·  " + how if how != "" else ""), Color(1.0, 0.95, 0.88), 1.4))
 	hero.hurt.connect(func(_a: float) -> void: _hurt = minf(1.0, _hurt + 0.35))
+	hero.no_room.connect(func() -> void: announce("NO ROOM TO GET OUT", Color(1, 0.85, 0.6), 1.2))
 	hero.died.connect(func() -> void: announce("YOU DIED", Color(0.9, 0.25, 0.2), 99.0))
 
 
@@ -61,7 +63,11 @@ func _draw_hud() -> void:
 			c.draw_rect(Rect2(0, sz.y - w, sz.x, w), col)
 			c.draw_rect(Rect2(0, 0, w, sz.y), col)
 			c.draw_rect(Rect2(sz.x - w, 0, w, sz.y), col)
-	if not hero.dead:
+	var driving := hero.state == "DRIVE" and hero.vehicle.phase == "seat"
+	if hero.hint != "":
+		c.draw_string(_font, Vector2(1, mid.y + 131), hero.hint, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 20, Color(0, 0, 0, 0.6))
+		c.draw_string(_font, Vector2(0, mid.y + 130), hero.hint, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 20, Color(1, 0.96, 0.9, 0.95))
+	if not hero.dead and hero.state != "DRIVE":
 		# crosshair
 		var aim := hero.aim_w
 		var gap := lerpf(22.0, 7.0, aim) + hero._spread * 14.0
@@ -83,9 +89,16 @@ func _draw_hud() -> void:
 	# ammo, bottom right
 	var ammo_txt := "%d" % hero.ammo
 	var res_txt := "/ %d" % hero.reserve
+	var name_txt := hero.rifle.title
+	if driving:
+		var car: DrivenPickup = hero.vehicle.car
+		ammo_txt = "%d" % roundi(car.speed_kmh())
+		res_txt = "km/h"
+		name_txt = "%s    Shift all gears  ·  Space handbrake  ·  F lights  ·  E get out" % ("R" if car.gear < 0 else str(car.gear))
 	var base := Vector2(sz.x - 60, sz.y - 44)
 	c.draw_string(_font, base + Vector2(-110, 0), ammo_txt, HORIZONTAL_ALIGNMENT_RIGHT, 90, 40, Color(1, 0.96, 0.9))
 	c.draw_string(_font, base + Vector2(-14, 0), res_txt, HORIZONTAL_ALIGNMENT_LEFT, 90, 20, Color(0.85, 0.8, 0.74, 0.85))
+	c.draw_string(_font, base + Vector2(-664, 24), name_txt, HORIZONTAL_ALIGNMENT_RIGHT, 700, 14, Color(0.9, 0.86, 0.8, 0.8))
 	if hero._reload_t >= 0.0:
 		c.draw_string(_font, base + Vector2(-150, -44), "RELOADING", HORIZONTAL_ALIGNMENT_RIGHT, 200, 16, Color(1, 0.85, 0.55))
 	# health bar, bottom left
@@ -97,7 +110,10 @@ func _draw_hud() -> void:
 	# raiders left, top
 	if main and main.has_method("alive_raiders"):
 		var left: int = main.alive_raiders()
-		c.draw_string(_font, Vector2(0, 46), "RAIDERS  %d" % left, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 18, Color(1, 0.95, 0.88, 0.85))
+		var line := "RAIDERS  %d" % left
+		if main.has_method("alive_zombies") and not main.zombies.is_empty():
+			line = ("%s     ZOMBIES  %d" % [line, main.alive_zombies()]) if not main.raiders.is_empty() else "ZOMBIES  %d" % main.alive_zombies()
+		c.draw_string(_font, Vector2(0, 46), line, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 18, Color(1, 0.95, 0.88, 0.85))
 	if _msg_t > 0.0:
 		var a := clampf(_msg_t * 3.0, 0.0, 1.0)
 		var col := Color(_msg_col, a)

@@ -52,6 +52,16 @@ SETS = {
         # AGLS's rifle overlay also plays ALS_N_SecondaryMotion (breathing,
         # shoulder sway: a local-space additive)
         + pick('MannequinSkeleton/AnimationExamples/Overlay/Shared/ALS_N_SecondaryMotion.uasset'),
+    # The pistols: their pose sheets (one hand, two hands), aim sweeps, drawing
+    # and holstering, reload and recoil; and the rifle overlay's sprint swing
+    # under acceleration, which the rifle set above had missed
+    'agls_pistol': pick('MannequinSkeleton/AnimationExamples/Overlay/Pistol/*.uasset', ['Default_1H_Poses.', 'Default_2H_Poses.', 'DesertEagle_1H_Poses', 'DesertEagle_2H_Poses',
+            'Crawl_Pistol_1H_Poses', 'Crawl_Pistol_2H_Poses', 'Aim_Sweep', '2H_Idle_Add'])
+        + pick('Animations/Guns/Overlay/*Pistol*.uasset', exclude=('_Montage', '_M.uasset', 'Bow', '_Overlay.uasset'))
+        + pick('Animations/Guns/Pistols/**/*.uasset', ['ShotRecoild_Normal', 'ShotRecoild_Heavy', 'Reloading_Pistol_2H_Default', 'Reloading_Pistol_2H_DesertEagle', 'Reloading_Pistol_2H_Crawl', 'Pistol_2H_Recoil_Offset_01'])
+        + pick('MannequinSkeleton/AnimationExamples/Overlay/Rifles/ALS_Props_Rifle_Sprint_F_Impulse_Arms.uasset'),
+    # Getting into and out of the pickup, and the driving sway
+    'agls_vehicle': pick('Animations/InVehicle/*.uasset', ['Entering_PickupVehicle_OtherRoot', 'Exiting_PickupVehicle.', 'DivingAdditive']),
     'agls_react': pick('Animations/Hit_Reaction/**/*.uasset') + pick('Animations/Death/**/*.uasset')
         + pick('AnimsMM/Rolls/*.uasset') + pick('AnimsMM/NormalIdle/*.uasset'),
     # Dynamic ledge climbing (DLC_V3_Climbing's sequences; its blendspaces are

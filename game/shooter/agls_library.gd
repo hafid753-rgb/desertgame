@@ -10,6 +10,8 @@ extends RefCounted
 const SETS := {
 	"agls_cover": "res://game/art/third_party/agls/agls_cover.glb",
 	"agls_rifle": "res://game/art/third_party/agls/agls_rifle.glb",
+	"agls_pistol": "res://game/art/third_party/agls/agls_pistol.glb",
+	"agls_vehicle": "res://game/art/third_party/agls/agls_vehicle.glb",
 	"agls_react": "res://game/art/third_party/agls/agls_react.glb",
 	"agls_climb": "res://game/art/third_party/agls/agls_climb.glb",
 	"agls_traversal": "res://game/art/third_party/agls/agls_traversal.glb",
@@ -38,8 +40,13 @@ static func library(set_name: String) -> AnimationLibrary:
 ## Adds every AGLS set to a BoyModel's player ("agls_cover/MM_Cover_...").
 static func attach(model: BoyModel) -> void:
 	for s in SETS:
-		if not model.anim.has_animation_library(s):
+		if not model.anim.has_animation_library(s) and has_set(s):
 			model.anim.add_animation_library(s, library(s))
+
+
+## Whether a set has been built here (tools/agls/build.py).
+static func has_set(set_name: String) -> bool:
+	return ResourceLoader.exists(SETS[set_name])
 
 
 static var _curves := {}
@@ -50,12 +57,28 @@ static func curves(clip: String) -> Dictionary:
 	var set_name := clip.get_slice("/", 0)
 	if not _curves.has(set_name):
 		var path := (SETS[set_name] as String).trim_suffix(".glb") + "_curves.json"
-		_curves[set_name] = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else {}
+		_curves[set_name] = _named(JSON.parse_string(FileAccess.get_file_as_string(path))) if FileAccess.file_exists(path) else {}
 	var d: Dictionary = _curves[set_name]
 	var n := clip.get_slice("/", 1)
 	# Godot's importer strips a trailing "_Loop" from clip names; the curves
 	# keep the AGLS name
 	return d.get(n, d.get(n + "_Loop", {}))
+
+
+## UE's curve names ignore case (some pistol sheets write them all small): the
+## layering curves under the overlay's own spelling.
+static func _named(all: Dictionary) -> Dictionary:
+	var canon := {}
+	for c in AglsRifleLayer.CURVE_NAMES:
+		canon[String(c).to_lower()] = c
+	for clip in all:
+		var d: Dictionary = all[clip]
+		for k in d.keys():
+			var want: String = canon.get(String(k).to_lower(), k)
+			if want != k:
+				d[want] = d[k]
+				d.erase(k)
+	return all
 
 
 ## curve_at() by a name in any case (UE curve names ignore it).

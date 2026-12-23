@@ -2,10 +2,13 @@ class_name AglsMMData
 extends RefCounted
 ## Loads the motion matching data exported by tools/agls/mm_data.py and
 ## tools/agls/mm_runtime.py (gitignored, game/art/third_party/agls/mm/), once.
+## The zombie has a set of its own (mm_data.py --set=zombie), read the same way.
 
 const DIR := "res://game/art/third_party/agls/mm/"
+const ZOMBIE := "res://game/art/third_party/agls/mm_zombie/"
 
-static var _d: AglsMMData
+static var _sets := {}
+var dir := DIR
 
 var index := {}          # fps, dbs, clips, deviations
 var schemas := {}
@@ -25,20 +28,22 @@ var db_pca0 := {}        # db -> first float index into pca_rows
 var row_clip := {}       # db -> PackedInt32Array: entry index of each row
 
 
-static func available() -> bool:
-	return FileAccess.file_exists(DIR + "index.json") and FileAccess.file_exists(DIR + "runtime.json") \
-		and FileAccess.file_exists(DIR + "chooser.json")
+static func available(from := DIR) -> bool:
+	return FileAccess.file_exists(from + "index.json") and FileAccess.file_exists(from + "runtime.json") \
+		and FileAccess.file_exists(from + "chooser.json")
 
 
-static func get_data() -> AglsMMData:
-	if _d == null:
-		_d = AglsMMData.new()
-		_d._load()
-	return _d
+static func get_data(from := DIR) -> AglsMMData:
+	if not _sets.has(from):
+		var d := AglsMMData.new()
+		d.dir = from
+		_sets[from] = d
+		d._load()
+	return _sets[from]
 
 
 func _json(n: String) -> Variant:
-	return JSON.parse_string(FileAccess.get_file_as_string(DIR + n))
+	return JSON.parse_string(FileAccess.get_file_as_string(dir + n))
 
 
 func _load() -> void:
@@ -47,8 +52,8 @@ func _load() -> void:
 	databases = _json("databases.json")
 	chooser = _json("chooser.json")
 	runtime = _json("runtime.json")
-	features = FileAccess.get_file_as_bytes(DIR + "features.bin").to_float32_array()
-	pca_rows = FileAccess.get_file_as_bytes(DIR + "pca.bin").to_float32_array()
+	features = FileAccess.get_file_as_bytes(dir + "features.bin").to_float32_array()
+	pca_rows = FileAccess.get_file_as_bytes(dir + "pca.bin").to_float32_array()
 	for dn in index["dbs"]:
 		var d: Dictionary = index["dbs"][dn]
 		db_scale[dn] = PackedFloat32Array(d["scale"])

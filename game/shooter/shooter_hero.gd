@@ -3,7 +3,9 @@ extends CharacterBody3D
 ## A Mauritanian man (AglsMan) with AGLS's AK-47, cover and rifle animations.
 ##
 ## Keyboard and mouse: WASD move, mouse look, right button aim, left button
-## fire, Space take/leave cover, R reload, Shift sprint, Tab swap shoulder.
+## fire, E take/leave cover, R reload, Shift sprint, Ctrl walk, Tab swap
+## shoulder, 1 the rifle, 2 the M9, 3 the Desert Eagle (its key again: one hand
+## or two).
 ## A demo or a test drives the same `ctl` dictionary (autopilot = true).
 ##
 ## AGLS parts: the cover component (AglsCover, a port of Cpp_CoverSystemV2),
@@ -12,6 +14,8 @@ extends CharacterBody3D
 ## shot-recoil clips. Base locomotion is the boy's own (BoyModel).
 
 signal shot(hit: bool, killed: bool, headshot: bool)
+signal weapon_changed(title: String, how: String)
+signal no_room
 signal hurt(amount: float)
 signal died
 
@@ -49,21 +53,33 @@ const COVER_CLIPS := {
 var cam: ShooterCamera
 var enemies: Array = []
 var model: BoyModel
-var rifle: Rifle
+var rifle: Rifle              # the weapon in his hands (the AK or a pistol)
+## All he carries: the rifle on his back, AGLS's pistols in the holster. _put is
+## how far each is put away (0 in his hands, 1 on its place), _mags what is in
+## each and what is left for it.
+var guns: Array[Rifle] = []
+var gun := 0
+var _put: Array[float] = []
+var _mags: Array = []
+var _swap := {}               # a change of weapon under way
+var _empty: Node3D            # what the layers hold while both hands are free
 var layer: AglsRifleLayer
 var hands: AglsRifleLayer
 var cover: AglsCover
 var climbing: AglsClimbing
 var traversal: AglsTraversal
+var vehicle: AglsVehicle
+var drive_hands: DriveHands
+var hint := ""                # what E would do here
 
 var ctl := {"move": Vector2.ZERO, "look": Vector2.ZERO, "aim": false, "fire": false, "cover": false,
-	"reload": false, "sprint": false, "swap": false, "walk": false}
+	"reload": false, "sprint": false, "swap": false, "walk": false, "weapon": 0}
 var autopilot := false
 ## AGLS DesiredGait (ALS_Base_CharacterBP): the walk key toggles walking and
 ## running (from a sprint it walks), sprint overrides it, and letting go of
 ## sprint returns to the run.
 var gait: int = AglsMovement.Gait.RUN
-var state := "MOVE"           # MOVE, COVER, CLIMB (ledges, traversal), ROLL, DEAD
+var state := "MOVE"           # MOVE, COVER, CLIMB (ledges, traversal), ROLL, DRIVE, DEAD
 var health := 100.0
 var ammo := Rifle.MAG_SIZE
 var reserve := 150
@@ -108,10 +124,12 @@ var movement := AglsMovement.new()
 ## isn't; Ready -> Relaxed after 3 s once Enable_Transition is 1 (standing) or
 ## speed > 10 cm/s, or at once when sprinting or in the air.
 enum RifleState { RELAXED, READY, AIMING }
-const RIFLE_STATE_BLEND := 0.2      # UE state machine default crossfade
+var _aim_fade := OverlayFade.new()    # the Aiming state's weight
+var _ready_fade := OverlayFade.new()  # Ready over Relaxed
+static var _OLD_FADES := OS.get_cmdline_user_args().has("fades=old")   # audit: raised and lowered in 0.2 s
+var _aim_on := false                  # what the overlay's rotation mode is told
 var _rifle_state := RifleState.RELAXED
 var _rifle_state_t := 0.0
-var _rifle_state_init := false
 var _reload_time := 3.0
 var _roll := {}
 ## AGLS's OverlayOverride_NotifyState (every MMAM_Neutral_Roll_* montage:
@@ -162,8 +180,21 @@ func _ready() -> void:
 	add_child(model)
 	model.build({"survivor": not OS.get_cmdline_user_args().has("classic_hero")})
 	rifle = Rifle.new()
-	model.add_child(rifle)
-	AglsMan.ride(rifle)
+	guns = [rifle]
+	if Pistol.available():
+		guns.append(Pistol.make("m9"))
+		guns.append(Pistol.make("deagle"))
+	for g in guns:
+		model.add_child(g)
+		AglsMan.ride(g)
+		_put.append(0.0 if g == rifle else 1.0)
+		_mags.append([g.mag_size, g.mag_size * (5 if g == rifle else 4)])
+	_empty = Node3D.new()
+	model.add_child(_empty)
+	if guns.size() > 1:
+		_holster = _make_holster()
+		model.add_child(_holster)
+		AglsMan.ride(_holster)
 	var l := AglsRifleLayer.equip(model, rifle)
 	layer = l[0]
 	hands = l[1]
@@ -178,12 +209,17 @@ func _ready() -> void:
 	for c in model.skel.get_children():
 		if c.get_script() and c.get_script().get_global_name() == "BladeTracker":
 			model.skel.move_child(_post_inertia, c.get_index())
+	drive_hands = DriveHands.new()
+	drive_hands.name = "DriveHands"
+	drive_hands.model = model
+	model.skel.add_child(drive_hands)
+	drive_hands.active = false
 	model.finish_stack()
-	if model.anim.has_animation(RELOAD_CLIP):
-		_reload_time = model.anim.get_animation(RELOAD_CLIP).length
+	_reload_time = _clip_length(rifle.reload_clip)
 	cover = AglsCover.new(self, RADIUS, HALF_HEIGHT)
 	climbing = AglsClimbing.new(self, model)
 	traversal = AglsTraversal.new(self, RADIUS, HALF_HEIGHT)
+	vehicle = AglsVehicle.new(self)
 	_face_yaw = rotation.y
 	if cam:
 		cam.exclude = [get_rid()]
@@ -227,6 +263,8 @@ func _read_input() -> void:
 	ctl["sprint"] = Input.is_key_pressed(KEY_SHIFT)
 	ctl["swap"] = Input.is_key_pressed(KEY_TAB)
 	ctl["walk"] = Input.is_key_pressed(KEY_CTRL)      # IA_Walk
+	ctl["light"] = Input.is_key_pressed(KEY_F)
+	ctl["weapon"] = 1 if Input.is_key_pressed(KEY_1) else (2 if Input.is_key_pressed(KEY_2) else (3 if Input.is_key_pressed(KEY_3) else 0))      # IA_FastEquip
 
 
 func _pressed(k: String) -> bool:
@@ -256,7 +294,8 @@ func _physics_process(delta: float) -> void:
 		return
 	if _pressed("swap"):
 		cam.shoulder = -cam.shoulder
-	var want_aim := bool(ctl["aim"]) or bool(ctl["fire"])
+	_hip_t = maxf(0.0, _hip_t - delta)
+	var want_aim := (bool(ctl["aim"]) or bool(ctl["fire"]) or _hip_t > 0.0) and state != "DRIVE"
 	# raising the aim waits on the rifle coming back round from the back
 	# after a climb or a roll (the grip would swing between relaxed and aimed)
 	var raise_rate := lerpf(7.0, 2.5, smoothstep(0.0, 1.0, _act_w))
@@ -267,6 +306,8 @@ func _physics_process(delta: float) -> void:
 	# Climbing slings the rifle. Audit: -- rollaim=off (aim dropped for rolls).
 	if state == "CLIMB" or (state == "ROLL" and OS.get_cmdline_user_args().has("rollaim=off")):
 		aim_w = 0.0
+	_aim_on = want_aim and _reload_t < 0.0 and not layer.equipping() and state != "CLIMB"
+	_aim_slower = 7.0 / raise_rate
 	# the camera eases between the aim and the normal view (it used to snap
 	# out at a roll's start and back at its end). AGLS's camera director picks
 	# its rig by the rotation mode (GCR_Aiming_* while Aiming), which a roll
@@ -277,7 +318,10 @@ func _physics_process(delta: float) -> void:
 		cam_aim = 1.0
 	_cam_aim = move_toward(_cam_aim, cam_aim, delta * 4.0)
 	cam.aim_amount = _cam_aim
-	if _pressed("cover") and state in ["MOVE", "COVER"] and not crawling and (not crouched or _try_uncrouch()):
+	hint = vehicle.prompt(delta) if AglsVehicle.available() else ""
+	if _pressed("cover") and state == "MOVE" and AglsVehicle.available() and vehicle.try_enter():
+		_enter_drive()
+	elif _pressed("cover") and state in ["MOVE", "COVER"] and not crawling and (not crouched or _try_uncrouch()):
 		if state == "COVER":
 			_leave_cover()
 		else:
@@ -309,10 +353,210 @@ func _physics_process(delta: float) -> void:
 			_climb(delta)
 		"ROLL":
 			_roll_tick(delta)
-	if state not in ["CLIMB", "ROLL"]:
+		"DRIVE":
+			vehicle.tick(delta)
+			if not vehicle.active():
+				cam.vehicle = null
+				cam.exclude = [get_rid()]
+	if state not in ["CLIMB", "ROLL", "DRIVE"]:
 		_weapon(delta)
 	_animate(delta)
 	_prev = ctl.duplicate()
+
+
+## Into the vehicle: the camera backs off behind it (AGLS's own spring arm).
+func _enter_drive() -> void:
+	_reload_t = -1.0
+	cam.vehicle = vehicle.car
+	cam.exclude = [get_rid(), vehicle.car.get_rid()]
+
+
+var _hip_t := 0.0             # a click without aiming keeps the pistol up this long
+var _aim_slower := 1.0
+
+
+func _clip_length(clip: String) -> float:
+	return model.anim.get_animation(clip).length if model.anim.has_animation(clip) else 3.0
+
+
+# --- changing weapons ---------------------------------------------------------------
+
+const TO_RIFLE := "agls_pistol/ALSv2_UnEquipPistol1H_EquipRifle_Stand"
+const PUT_TIME := 0.08        # AGLS snaps a weapon to its place at the notify; eased here
+
+
+## AGLS's FastEquip: weapon i to his hands (0 the rifle). The clip that puts one
+## away and draws the other is AGLS's own; from one pistol to the other it is
+## the holstering clip up to the holster and the drawing clip from there. The
+## weapon in his hands already, a pistol, goes from two hands to one or back.
+func take_weapon(i: int) -> void:
+	if i < 0 or i >= guns.size() or dead or state not in ["MOVE", "COVER"] or not _swap.is_empty() or layer.equipping():
+		return
+	if i == gun:
+		if rifle is Pistol and _reload_t < 0.0:
+			rifle.hold = "1h" if rifle.hold == "2h" else "2h"
+			layer.set_hold(rifle.hold, rifle.pose_set, true)
+			weapon_changed.emit(rifle.title, "one hand" if rifle.hold == "1h" else "two hands")
+		return
+	_reload_t = -1.0
+	var to := guns[i]
+	var clip := ""
+	var low := "Crouch" if crouched else "Stand"
+	if to.hold == "rifle":
+		clip = TO_RIFLE
+	elif rifle.hold == "rifle":
+		clip = "agls_pistol/ALSv2_UnEquipRifle_EquipPistol_%s_Stand" % to.hold.to_upper()
+	else:
+		clip = "agls_pistol/ALSv2_UnEquipPistol%s_%s" % [rifle.hold.to_upper(), low if rifle.hold == "1h" else "Stand"]
+	_swap = {"to": i, "from": gun, "gone": false, "socket": Transform3D.IDENTITY, "draw": ""}
+	if to.hold != "rifle" and rifle.hold != "rifle":
+		_swap["draw"] = "agls_pistol/ALSv2_Equip_Pistol_%s_%s" % [to.hold.to_upper(), low]
+	_post_inertia.transition(0.2)
+	if crawling or not model.anim.has_animation(clip):       # lying down AGLS has no clip for it
+		_let_go()
+		_take()
+		return
+	layer.play_action(clip)
+	ShooterFx.sound("swap", global_position + Vector3.UP * 1.2, -4.0)
+
+
+## The weapon leaves his hand for its place ...
+func _let_go() -> void:
+	_swap["socket"] = hands.held_socket()
+	_swap["gone"] = true
+	_mags[gun] = [ammo, reserve]
+	_hold_node(_empty)
+
+
+## ... and the other one comes to it: the overlay is that weapon's from here on.
+func _take() -> void:
+	gun = _swap["to"]
+	rifle = guns[gun]
+	ammo = _mags[gun][0]
+	reserve = _mags[gun][1]
+	_reload_time = _clip_length(rifle.reload_clip)
+	layer.holding = rifle.hold
+	_hold_node(rifle)
+	_swap = {}
+	weapon_changed.emit(rifle.title, "" if rifle.hold == "rifle" else ("one hand" if rifle.hold == "1h" else "two hands"))
+
+
+func _hold_node(n: Node3D) -> void:
+	for l in model.skel.get_children():
+		if l is AglsRifleLayer:
+			(l as AglsRifleLayer).rifle = n
+
+
+func _swap_tick(delta: float) -> void:
+	for i in guns.size():
+		var away := i != gun or (not _swap.is_empty() and bool(_swap["gone"]))
+		_put[i] = move_toward(_put[i], 1.0 if away else 0.0, delta / PUT_TIME)
+		# only one pistol fits the holster: the other is in the pack
+		guns[i].visible = not dead and (not away or i == 0 or i == _holstered() or _put[i] < 1.0) and not vehicle.guns_hidden()
+	if _holster:
+		_holster.visible = not dead
+	if _swap.is_empty():
+		return
+	var d: Array = AglsRifleLayer.DRAWS.get(layer.action, [])
+	var to := guns[int(_swap["to"])]
+	if d.is_empty():                       # stopped by something else (a climb, a fall): straight to the new weapon
+		if not _swap["gone"]:
+			_let_go()
+		layer.set_hold(to.hold, to.pose_set)
+		_take()
+		return
+	if layer.hold != to.hold or layer.pose_set != to.pose_set:
+		layer.set_hold(to.hold, to.pose_set)       # what the clip will fade into (hidden under it)
+		_rifle_state = RifleState.RELAXED          # (the overlay state machines' entry state)
+		_rifle_state_t = 0.0
+		_ready_fade.set_now(0.0)
+		_aim_fade.set_now(0.0)
+	if not _swap["gone"] and layer.action_t >= float(d[0]):
+		_let_go()
+		if _swap["draw"] != "":
+			var next: String = _swap["draw"]
+			layer.play_action(next)
+			layer.action_t = float(AglsRifleLayer.DRAWS[next][1]) - 0.02
+			return
+	if layer.action_t >= float(d[1]):
+		_take()
+
+
+## Which pistol is in the holster (or came out of it last).
+func _holstered() -> int:
+	if gun > 0:
+		return gun
+	return _last_pistol
+
+
+var _last_pistol := 1
+
+
+## Where a weapon is kept: the rifle on the pack, the pistol on the right hip,
+## where AGLS's drawing clip reaches for it.
+var _hip_rel := Transform3D.IDENTITY
+var _hip_set := false
+func _kept_at(i: int) -> Transform3D:
+	if guns[i].hold == "rifle":
+		return _sling()
+	return (model.skel.global_transform * model.skel.get_bone_global_pose(model.skel.find_bone("Hips"))).orthonormalized() * _hip()
+
+
+## (his hips are not the mannequin's: out from the coat, in the gun's own frame)
+const HIP_OUT := Vector3(-0.022, 0.0, 0.0)
+func _hip() -> Transform3D:
+	if not _hip_set:
+		_hip_set = true
+		_hip_rel = layer.hip_rest() * Transform3D(Basis.IDENTITY, HIP_OUT)
+	return _hip_rel
+
+
+## The leather one the pistols hang in (tools/zeina/holster.py, modelled in the
+## gun's own frame).
+var _holster: Node3D
+func _make_holster() -> Node3D:
+	const DIR := "res://game/art/shooter/"
+	var n := (load(DIR + "holster.glb") as PackedScene).instantiate() as Node3D
+	var mats := {}
+	for k in ["leather", "thread", "brass"]:
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		mats[k] = m
+	var le: StandardMaterial3D = mats["leather"]
+	le.albedo_texture = load(DIR + "leather_colour.jpg")
+	le.albedo_color = Color(0.62, 0.5, 0.42)
+	le.normal_enabled = true
+	le.normal_texture = load(DIR + "leather_normal.jpg")
+	le.normal_scale = 1.2
+	le.roughness_texture = load(DIR + "leather_orm.jpg")
+	le.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	le.ao_enabled = true
+	le.ao_texture = load(DIR + "leather_orm.jpg")
+	le.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	(mats["thread"] as StandardMaterial3D).albedo_color = Color(0.62, 0.52, 0.36)
+	(mats["thread"] as StandardMaterial3D).roughness = 0.95
+	(mats["brass"] as StandardMaterial3D).albedo_color = Color(0.55, 0.42, 0.2)
+	(mats["brass"] as StandardMaterial3D).metallic = 0.9
+	(mats["brass"] as StandardMaterial3D).roughness = 0.45
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var nm := mi.mesh.surface_get_material(i).resource_name
+			mi.set_surface_override_material(i, mats.get(nm, le))
+	return n
+
+
+func _place_kept() -> void:
+	var sk := model.skel
+	if _holster:
+		_holster.global_transform = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Hips"))).orthonormalized() * _hip()
+	for i in guns.size():
+		if _put[i] <= 0.0 or not guns[i].visible or (guns[i] == rifle and _swap.is_empty()):
+			continue
+		var at := _kept_at(i)
+		if _put[i] < 1.0 and not _swap.is_empty() and int(_swap["from"]) == i:
+			var hand := (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))).orthonormalized() * (_swap["socket"] as Transform3D)
+			at = hand.interpolate_with(at, smoothstep(0.0, 1.0, _put[i]))
+		guns[i].global_transform = at
 
 
 ## AGLS_PlayerAnimBP.TurnInPlaceWhenAiming (called when not ShouldMoveC):
@@ -713,12 +957,6 @@ func _arm_swing_inputs(delta: float) -> void:
 	layer.accel_forward = -(inv * (acc / maxf(movement.max_accel, 0.01)).limit_length(1.0)).z if acc.dot(hv) > 0.0 else 0.0
 
 
-## Ready stays up while moving (AGLS drops it to Relaxed after 3 s or on a
-## sprint); -- relaxed_carry restores AGLS's own timing.
-var combat_carry := not OS.get_cmdline_user_args().has("relaxed_carry")
-var _carry_relaxed := false     # relaxed only for a sprint / jump: back to Ready after
-
-
 func _rifle_overlay_state(delta: float, speed: float, info: Dictionary) -> void:
 	_rifle_state_t += delta
 	var aiming_mode := movement.rotation_mode == AglsMovement.Mode.AIMING
@@ -727,8 +965,6 @@ func _rifle_overlay_state(delta: float, speed: float, info: Dictionary) -> void:
 		RifleState.RELAXED:
 			if aiming_mode:
 				next = RifleState.AIMING
-			elif combat_carry and _carry_relaxed and not info.get("sprinting", false) and info.get("state", "MOVE") != "AIR":
-				next = RifleState.READY      # the sprint is over: back to the carry
 		RifleState.AIMING:
 			if not aiming_mode:
 				next = RifleState.READY
@@ -739,21 +975,6 @@ func _rifle_overlay_state(delta: float, speed: float, info: Dictionary) -> void:
 				enable_transition = am.stack.curve("enable_transition")
 			if aiming_mode:
 				next = RifleState.AIMING
-			elif combat_carry:
-				# combat carry (the owner's reference, 2026-12-19): walking and
-				# running the rifle stays at the ready, across the chest (AGLS
-				# drops it after 3 s); sprinting and in the air AGLS's relaxed
-				# hold takes over as authored (its sprint frame carries the
-				# rifle high at the shoulder, as the reference's sprint does);
-				# standing still 3 s it relaxes too
-				if info.get("sprinting", false) or info.get("state", "MOVE") == "AIR":
-					next = RifleState.RELAXED
-					_carry_relaxed = true
-				elif speed > 0.1:
-					_rifle_state_t = 0.0
-				elif _rifle_state_t > 3.0 and enable_transition >= 0.999:
-					next = RifleState.RELAXED
-					_carry_relaxed = false
 			elif info.get("sprinting", false) or info.get("state", "MOVE") == "AIR":
 				next = RifleState.RELAXED
 			elif _rifle_state_t > 3.0 and (enable_transition >= 0.999 or speed > 0.1):
@@ -761,6 +982,31 @@ func _rifle_overlay_state(delta: float, speed: float, info: Dictionary) -> void:
 	if next != _rifle_state:
 		_rifle_state = next
 		_rifle_state_t = 0.0
+	_overlay_fades(delta, bool(info.get("sprinting", false)) or info.get("state", "MOVE") == "AIR")
+
+
+## The states' weights by their own transitions (OverlayFade). Relaxed goes to
+## Aiming through Ready, both at once, as the graph does.
+func _overlay_fades(delta: float, running: bool) -> void:
+	var t: Dictionary = OverlayFade.TIMES[layer.hold]
+	if _OLD_FADES:
+		layer.aiming = smoothstep(0.0, 1.0, aim_w)
+		layer.ready_amount = move_toward(layer.ready_amount, 1.0 if _rifle_state == RifleState.READY else 0.0, delta / 0.2)
+		return
+	if _aim_on:
+		_aim_fade.go(1.0, t["raise"], _aim_slower)
+	else:
+		_aim_fade.go(0.0, t["lower"])
+	if state == "CLIMB":
+		_aim_fade.set_now(0.0)
+	if _rifle_state != RifleState.RELAXED:
+		_ready_fade.go(1.0, t["ready"])
+		if _aim_fade.value >= 0.999:
+			_ready_fade.set_now(1.0)
+	else:
+		_ready_fade.go(0.0, t["run"] if running else t["relax"])
+	layer.aiming = _aim_fade.tick(delta)
+	layer.ready_amount = _ready_fade.tick(delta)
 
 
 func _cam_basis_move() -> Vector3:
@@ -969,26 +1215,55 @@ func _cover(delta: float) -> void:
 func _weapon(delta: float) -> void:
 	_fire_cd -= delta
 	_spread = move_toward(_spread, 0.0, delta * 2.5)
-	layer.tick_action(delta, 0.3 if layer.action == RECOIL_CLIP else INF)
+	if int(ctl.get("weapon", 0)) != int(_prev.get("weapon", 0)) and int(ctl.get("weapon", 0)) > 0:
+		take_weapon(int(ctl["weapon"]) - 1)
+	if gun > 0:
+		_last_pistol = gun
+	layer.tick_action(delta)
 	if _reload_t >= 0.0:
+		_reload_sounds(_reload_t, delta)
 		_reload_t += delta
 		if _reload_t >= _reload_time:
-			var take := mini(Rifle.MAG_SIZE - ammo, reserve)
+			var take := mini(rifle.mag_size - ammo, reserve)
 			ammo += take
 			reserve -= take
 			_reload_t = -1.0
-	if (_pressed("reload") or (ammo == 0 and bool(ctl["fire"]))) and not layer.equipping() and _reload_t < 0.0 and ammo < Rifle.MAG_SIZE and reserve > 0:
+	if (_pressed("reload") or (ammo == 0 and bool(ctl["fire"]))) and not layer.equipping() and _reload_t < 0.0 and ammo < rifle.mag_size and reserve > 0:
 		_reload_t = 0.0
-		layer.play_action(RELOAD_CLIP)
-	if bool(ctl["fire"]) and _fire_cd <= 0.0 and ammo > 0 and _reload_t < 0.0 and not layer.equipping() and aim_w > 0.55:
-		_fire_cd = FIRE_INTERVAL
+		layer.play_action(rifle.reload_clip, 0.3)       # the montages' BlendIn
+		rifle.work("reload")
+	elif _pressed("fire") and ammo == 0 and _reload_t < 0.0:
+		ShooterFx.sound("dry", rifle.global_position, -8.0)
+	# the pistols fire once a pull; a pull while they come up is not lost
+	var pull := bool(ctl["fire"])
+	if not rifle.automatic:
+		if _pressed("fire"):
+			_trigger = 0.6
+			_hip_t = 0.9
+		_trigger = maxf(0.0, _trigger - delta)
+		pull = _trigger > 0.0
+	if pull and _fire_cd <= 0.0 and ammo > 0 and _reload_t < 0.0 and not layer.equipping() and (aim_w > 0.55 and layer.aiming > 0.8):
+		_trigger = 0.0
+		_fire_cd = rifle.interval
 		_shoot()
+
+
+var _trigger := 0.0
+## [magazine out, magazine in, slide or bolt], seconds into the reload: where
+## AGLS's gun clips move those parts (the AK's from his hands).
+const RELOAD_SOUNDS := {"rifle": [0.62, 1.55, 2.25], "m9": [0.53, 1.98, 2.47], "deagle": [0.80, 2.0, 2.60]}
+func _reload_sounds(t: float, delta: float) -> void:
+	var at: Array = RELOAD_SOUNDS.get((rifle as Pistol).kind if rifle is Pistol else "rifle", [])
+	for i in at.size():
+		if t < float(at[i]) and t + delta >= float(at[i]):
+			ShooterFx.sound(["reload_out", "reload_in", "reload_slide"][i], rifle.global_position, 6.0)
 
 
 func _shoot() -> void:
 	ammo -= 1
 	shots_fired += 1
-	layer.play_action(RECOIL_CLIP)
+	layer.kick(rifle.recoil_clip)
+	rifle.work("shot")
 	var space := get_world_3d().direct_space_state
 	var target := cam.aim_point
 	var from := rifle.muzzle.global_position
@@ -997,20 +1272,35 @@ func _shoot() -> void:
 	dir = (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * spread).normalized()
 	_spread = minf(_spread + 0.25, 1.0)
 	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 300.0)
-	q.exclude = [get_rid()]
+	q.exclude = cam.exclude
 	q.collision_mask = 1 | 4
 	var hit := space.intersect_ray(q)
 	var end := from + dir * 300.0
 	var hit_enemy := false
 	var killed := false
 	var head := false
-	if not hit.is_empty():
+	# a zombie is hit where his body is, not on his capsule; also when he is
+	# upon him, past the muzzle
+	var dead_man := Zombie.first_on(get_tree(), from - dir * 0.7, dir, 0.7 + (from.distance_to(hit["position"]) if not hit.is_empty() else 300.0))
+	if not dead_man.is_empty():
+		end = dead_man["at"]
+		var z: Zombie = dead_man["zombie"]
+		if z.dead:
+			z.shot_body(dead_man["bone"], end, dir)
+		else:
+			head = dead_man["bone"] == "Head"
+			killed = z.take_hit(rifle.damage, global_position, end, dir, head, dead_man["bone"], 16.0 if rifle is Pistol else 12.0)
+			hit_enemy = true
+			shots_hit += 1
+			if killed:
+				kills += 1
+	elif not hit.is_empty():
 		end = hit["position"]
 		var col = hit["collider"]
 		if col is Raider and not (col as Raider).dead:
 			var r := col as Raider
 			head = end.y - r.global_position.y > r.head_height()
-			killed = r.take_hit(HEAD_DAMAGE if head else DAMAGE, from, end, dir, head)
+			killed = r.take_hit(HEAD_DAMAGE if head else rifle.damage, from, end, dir, head)
 			hit_enemy = true
 			shots_hit += 1
 			if killed:
@@ -1019,7 +1309,8 @@ func _shoot() -> void:
 			ShooterFx.impact(get_tree().current_scene, end, hit["normal"])
 	rifle.fire_fx(end)
 	cam.shake(0.22)
-	ShooterFx.shot_sound(rifle.muzzle.global_position, true)
+	ShooterFx.shot_sound(rifle.muzzle.global_position, true, rifle.sound)
+	get_tree().call_group("zombies", "hear", global_position)
 	shot.emit(hit_enemy, killed, head)
 
 
@@ -1033,6 +1324,9 @@ func take_hit(amount: float, from: Vector3) -> void:
 	hurt.emit(amount)
 	if health <= 0.0:
 		dead = true
+		if vehicle.active():
+			vehicle.drop_out()
+			cam.vehicle = null
 		state = "DEAD"
 		model.clip_override = "agls_react/ALSP2_Deaths_Idle_chest_02"
 		died.emit()
@@ -1061,7 +1355,7 @@ func _cover_clip() -> String:
 
 func _animate(delta: float) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length()
-	var acting := state in ["CLIMB", "ROLL"]
+	var acting := state in ["CLIMB", "ROLL", "DRIVE"]
 	if not dead and not acting:
 		model.clip_override = _cover_clip()
 		model.clip_time = -1.0
@@ -1085,19 +1379,10 @@ func _animate(delta: float) -> void:
 	model.look_target = cam.aim_point
 	model.animate(delta, info)
 	model.contact_frame(self, climbing.ledge if climbing.state == "HANG" else {}, not climbing.free_hang)
-	var aim_now := smoothstep(0.0, 1.0, aim_w)
 	layer.aim_point = cam.aim_point
-	layer.aiming = aim_now
 	_rifle_overlay_state(delta, speed, info)
-	if not _rifle_state_init:
-		# he spawns with the carry he keeps while moving: Ready (combat
-		# carry), or AGLS's own Relaxed with -- relaxed_carry; no blend in
-		_rifle_state_init = true
-		if combat_carry and _rifle_state == RifleState.RELAXED:
-			_rifle_state = RifleState.READY
-			_rifle_state_t = 0.0
-		layer.ready_amount = 1.0 if _rifle_state == RifleState.READY else 0.0
-	layer.ready_amount = move_toward(layer.ready_amount, 1.0 if _rifle_state == RifleState.READY else 0.0, delta / RIFLE_STATE_BLEND)
+	var aim_now := layer.aiming
+	layer.cover_mode = move_toward(layer.cover_mode, 1.0 if state == "COVER" else 0.0, delta / 0.25)
 	# the overlay's stance from the base clips' curves (GetBasePoseCLF: the
 	# BasePose_CLF curve, or the stance when no clip carries it); the crawl
 	# pose set by BasePose_Crawl; the layering base pose N -> CLF
@@ -1107,8 +1392,15 @@ func _animate(delta: float) -> void:
 		layer.crawl = clampf(float(bp["crawl"]), 0.0, 1.0)
 		layer.base_clf = clampf(float(bp["clf"]), 0.0, 1.0)
 		layer.base_n = float(bp["n"])
-		layer.gait = float(bp["gait"])
-		layer.in_air = float(bp["in_air"])
+		if info["state"] == "AIR":
+			# (AGLS plays its InAir MM databases, whose Weight_InAir is 1 and comes
+			# in with the clip's blend; the man still plays ALS jump clips here,
+			# which carry no curves. Read as gait 0 they put the standing hold on
+			# him at the take-off: hands and rifle jumped 15 cm in one frame)
+			layer.in_air = move_toward(layer.in_air, 1.0, delta / 0.18)
+		else:
+			layer.gait = float(bp["gait"])
+			layer.in_air = float(bp["in_air"])
 		layer.move_speed = float(bp["move_speed"])
 		_arm_swing_inputs(delta)
 	else:
@@ -1117,9 +1409,7 @@ func _animate(delta: float) -> void:
 		layer.base_clf = 0.0
 		layer.base_n = 1.0
 		layer.gait = 0.0
-		# (AGLS plays its InAir MM databases, whose Weight_InAir is 1; the man
-		# still plays ALS jump clips here, which carry no such curve)
-		layer.in_air = 1.0 if state == "AIR" else 0.0
+		layer.in_air = 0.0
 		layer.move_speed = 0.0
 	if state != "ROLL":
 		# (the montage's time this frame, then on to the next)
@@ -1172,7 +1462,7 @@ func _animate(delta: float) -> void:
 	# mantle is done with the rifle in the right hand (_carry). The hurdle,
 	# vault and 2 m clips here are not AGLS v2's own yet: still slung.
 	_carry = _carry and state == "CLIMB"
-	var slung := state == "CLIMB" and not _carry
+	var slung := (state == "CLIMB" and not _carry) or state == "DRIVE"
 	# back from a ledge the overlay is the rifle's again: its Start state draws
 	# the rifle from the back (AglsRifleLayer.EQUIP_CLIPS). Audit: equip=off
 	# (the rifle swept from the back to the hands, through his chest).
@@ -1180,7 +1470,7 @@ func _animate(delta: float) -> void:
 		if layer.equipping():
 			layer.stop_action()
 	elif _was_slung and not dead and not _NO_EQUIP:
-		layer.play_action(AglsRifleLayer.EQUIP_CLIPS[1 if crouched else 0])
+		layer.play_action(AglsRifleLayer.EQUIP_CLIPS[1 if crouched else 0] if rifle.hold == "rifle" else "agls_pistol/ALSv2_Equip_Pistol_%s_%s" % [rifle.hold.to_upper(), "Crouch" if crouched else "Stand"])
 	_was_slung = slung
 	_act_w = move_toward(_act_w, 1.0 if slung else 0.0, delta / (0.22 if slung else 0.35))
 	var fade := smoothstep(0.0, 1.0, _act_w)
@@ -1200,13 +1490,16 @@ func _animate(delta: float) -> void:
 	hands.active = on
 	_fade_overlay.weight = 1.0 - fade
 	_fade_hands.weight = 1.0 - fade
-	rifle.visible = not dead
+	_swap_tick(delta)
+	drive_hands.car = vehicle.car
+	drive_hands.amount = vehicle.hands_on()
+	drive_hands.active = drive_hands.amount > 0.001
 	hands.rifle_to = _sling_xf
 	if _sling_set:
-		hands.rifle_to_rel = _sling_rel
+		hands.rifle_to_rel = _sling_rel if rifle.hold == "rifle" else _hip()
 	# (onto his back AGLS plays no clip on a ledge, it snaps the rifle there:
 	# ShouldEarlyFinishUnEquip. The 0.22 s swing round his right side is ours.)
-	hands.rifle_to_w = maxf(layer.equip_on_back(), 0.0 if layer.equipping() else fade)
+	hands.rifle_to_w = maxf(maxf(layer.equip_on_back(), 0.0 if layer.equipping() else fade), smoothstep(0.0, 1.0, _put[gun]) if _swap.is_empty() else 0.0)
 	hands.floor_on = state == "MOVE"
 	hands.right_fk = move_toward(hands.right_fk, 1.0 if (state == "MOVE" and not crawling) or _carry else 0.0, delta / 0.2)
 
@@ -1217,9 +1510,10 @@ func _animate(delta: float) -> void:
 func _on_pose() -> void:
 	if model.inertia and model.inertia.active and model.inertia.last_dt <= 1e-6:
 		return      # a pass that is not drawn: the pose lacks its inertialization
-	_sling_xf = _sling()
+	_sling_xf = _kept_at(gun)
 	if not hands.active and not dead:
 		rifle.global_transform = _sling_xf
+	_place_kept()
 	var sk := model.skel
 	var hd := sk.find_bone("Head")
 	var rt := sk.find_bone("Root")
@@ -1249,6 +1543,12 @@ func _roll_camera(delta: float) -> void:
 	cam.body_offset = _cam_dev
 
 
+func _set_sling() -> void:
+	if not _sling_set and not _OLD_SLING:
+		_sling_set = true
+		_sling_rel = layer.back_rest()
+
+
 ## Climbing and rolling: the AK slung across his back (muzzle up over the
 ## right shoulder; the takouba's hilt is over the left).
 ## The rifle rides the UpperChest bone (AGLS attaches its slung weapon to a
@@ -1260,9 +1560,7 @@ var _sling_set := false
 func _sling() -> Transform3D:
 	var sk := model.skel
 	var ci := sk.find_bone("UpperChest")
-	if not _sling_set and not _OLD_SLING:
-		_sling_set = true
-		_sling_rel = layer.back_rest()
+	_set_sling()
 	if not _sling_set:
 		_sling_set = true
 		# the body's axes in skeleton space, now (the rig's turn under the body)

@@ -6,6 +6,11 @@
 # and no Unreal project.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# the owner's zip of 2026-12-23 holds newer data than the branch (docs/AGENT_HANDOFF.md)
+if [ -d "$ROOT/game/art/third_party/agls/mm_zombie" ] && [ "${1:-}" != "--force" ]; then
+  echo "game/art/third_party/agls already holds newer data than the branch: nothing done. --force installs the branch over it."
+  exit 0
+fi
 TMP="$(mktemp -d)"
 GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 --branch godot-export --filter=blob:none --sparse \
   "${AGLS_URL:-https://github.com/hafid753-rgb/agls.git}" "$TMP/agls"

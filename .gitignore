@@ -35,3 +35,7 @@ game/art/survivor/Scavenger*
 
 # The Blender file that comes in the owner's zip
 /blender/
+
+# The zombies: AGLS joints in the models, and the textures painted for them, stay local. Only the code that makes them is here
+game/art/zombie/
+tools/zombie/__pycache__/

@@ -38,6 +38,46 @@ const SWEEP_C := "agls_rifle/ALS_Props_Rifle_Aim_Sweep_Crouched"
 const POSES_CRAWL := "agls_rifle/ALS_Crawl_Props_Rifle_AK-47_Poses"
 const SWEEP_CRAWL := "agls_rifle/ALS_Crawl_Props_Rifle_Aim_Sweep"
 enum Slot { RELAXED, READY, AIM }
+
+## The pistols: AGLS's overlay states Pistol 1H and Pistol 2H, built like the
+## rifle's (three states, a pose sheet, a crawl sheet, aim sweeps; decoded in
+## docs/agls_graphs/Pistol_*.txt). %s is the gun's own sheet (PistolDefinition:
+## OverlayPosesPart01). A held pistol is attached to VB RHS_ik_hand_gun
+## (AGLS_PlayerGunsFunctionalityExtend, AttachPistolTo): the pose's weapon bone
+## as it sits in the right hand; the right hand is the pose's own (no IK) and
+## the left one is IK'd onto the gun where Enable_HandIK_L says so.
+const PISTOL_POSES := {"1h": "agls_pistol/ALS_Props_Pistol_%s_1H_Poses", "2h": "agls_pistol/ALS_Props_Pistol_%s_2H_Poses"}
+const PISTOL_CRAWL := {"1h": "agls_pistol/ALS_Crawl_Pistol_1H_Poses", "2h": "agls_pistol/ALS_Crawl_Pistol_2H_Poses"}
+const PISTOL_SWEEPS := {
+	"1h": ["agls_pistol/ALS_Props_Pistol_1H_Aim_Sweep", "agls_pistol/ALS_Props_Pistol_1H_Aim_Sweep_Crouched", "agls_pistol/ALS_Crawl_Pistol_1H_Aim_Sweep"],
+	"2h": ["agls_pistol/ALS_Props_Pistol_2H_Aim_Sweep", "agls_pistol/ALS_Props_Pistol_2H_Aim_Sweep_Crouched", "agls_pistol/ALS_Crawl_Pistol_2H_Aim_Sweep"],
+}
+var hold := "rifle"            # rifle, 1h or 2h
+var pose_set := "Default"      # the pistol's sheet: Default or DesertEagle
+var cover_mode := 0.0          # BlendOverlayWithCoverModeC (the pistols' cover frames)
+## Going from one hold to another without a clip (one hand <-> two hands): the
+## old state's sources fade out (Start -> Loop: 0.35 s).
+const HOLD_BLEND := 0.35
+var _hold_old := ""
+var _set_old := "Default"
+var _hold_w := 1.0
+
+
+func set_hold(h: String, sheet := "Default", blend := false) -> void:
+	if h == hold and sheet == pose_set:
+		return
+	_hold_old = hold if blend else ""
+	_set_old = pose_set
+	_hold_w = 0.0 if blend else 1.0
+	hold = h
+	pose_set = sheet
+
+
+func _root_layer() -> AglsRifleLayer:
+	var l := self
+	while l.source:
+		l = l.source
+	return l
 ## The overlay pose frames (ALS_Props_Rifle_AK-47_Poses; read from the
 ## clip: pelvis height, hand height and the Enable_SpineRotation curve):
 ## standing relaxed 0, ready 2, aiming 4; crouched relaxed 6, ready 7, aim 8.
@@ -60,6 +100,10 @@ const SPINE := ["Spine", "Chest", "UpperChest"]
 const HEAD := ["Neck", "Head"]
 const ARM_L := ["LeftShoulder", "LeftUpperArm", "LeftLowerArm", "LeftHand"]
 const ARM_R := ["RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand"]
+## the spine pass's mask: LayeredBoneBlend, branch filter spine_01, BlendDepth 3
+const SPINE_MASK := {"Spine": 1.0 / 3.0, "Chest": 2.0 / 3.0, "UpperChest": 1.0}
+## audit: the arms always in mesh space and the spine without its mask, as before 2026-12-23
+static var _ARMS_MESH := OS.get_cmdline_user_args().has("arms=mesh")
 const CURVE_NAMES := ["Layering_Legs", "Layering_Pelvis", "Layering_Spine", "Layering_Spine_Add", "Layering_Head",
 	"Layering_Head_Add", "Layering_Arm_L", "Layering_Arm_L_Add", "Layering_Arm_L_LS", "Layering_Arm_R",
 	"Layering_Arm_R_Add", "Layering_Arm_R_LS", "Layering_Hand_L", "Layering_Hand_R", "Enable_HandIK_L",
@@ -102,7 +146,7 @@ const BUTT := Vector3(0.0, 0.02, -0.30)
 ## Right markers. [length, Left marker, Right marker] in seconds.
 const RUN_ARMS := "agls_rifle/ALS_Props_Rifle_Run_F_Arms"
 const SPRINT_ARMS := "agls_rifle/ALS_Props_Rifle_Sprint_F_Arms"
-const SPRINT_IMPULSE := "agls_rifle/ALS_Props_Rifle_Sprint_F_Impulse_Arms"
+const SPRINT_IMPULSE := "agls_pistol/ALS_Props_Rifle_Sprint_F_Impulse_Arms"      # (exported with the pistols, tools/agls/build.py)
 const ARM_CYCLES := {RUN_ARMS: [0.8, 0.0356, 0.4332], SPRINT_ARMS: [0.6, 0.0538, 0.354]}
 ## ALS_N_SecondaryMotion: breathing and shoulder sway (local additive, 2.6 s)
 const SECONDARY := "agls_rifle/ALS_N_SecondaryMotion"
@@ -141,6 +185,8 @@ var rifle_to_rel := Transform3D(Basis.IDENTITY, Vector3.INF)
 func _rifle_to(sk: Skeleton3D) -> Transform3D:
 	if rifle_to_rel.origin == Vector3.INF:
 		return rifle_to
+	if _root_layer().holding != "rifle":        # the holster rides the hips
+		return (sk.global_transform * sk.get_bone_global_pose(_ids["Hips"])).orthonormalized() * rifle_to_rel
 	return on_back(sk, rifle_to_rel)
 
 
@@ -174,13 +220,16 @@ var source: AglsRifleLayer           # HANDS reads the overlay's blend from it
 ## to 0 after; every roll montage sets 2). Pose 2 is ALS_Props_Rifle_Poses at
 ## 0.31 s (the in-air frame) through a ModifyCurve that sets
 ## Layering_Arm_L_Add and Layering_Arm_R_Add to 0: no locomotion additive on
-## the arms, so JWAN LayerBlending's mesh-space arm passes keep the pose's
-## arms in component space while the body rolls. Blend time 0.3 s (the node's
-## pins). The AK-47 set's same frame is used, as everywhere else in this
+## the arms, and Layering_Arm_X_LS stays 1, so they hold the rifle to the chest
+## and go round with it. Blend time 0.3 s (the node's pins). The AK-47 set's same frame is used, as everywhere else in this
 ## overlay (the generic set holds the support hand on an M4-length
 ## handguard). Audit: -- rolloverride=off.
 const OVERRIDE_TIMES := {2: 0.31}
 const OVERRIDE_BLEND := 0.3
+## The pistols' own override poses (frame, blend time); they keep the frame's
+## arm additives (no ModifyCurve there).
+const PISTOL_OVERRIDE := {"1h": [5, 0.3], "2h": [3, 0.1]}
+var _ovr_clip := POSES
 var override_state := 0
 var _ovr_w := 0.0
 var _ovr_t := 0.31
@@ -271,6 +320,61 @@ func _slot_srcs(slot: int) -> Array:
 	# left hand went 10 cm up the rifle and pulled it to his face)
 	if source and not _GRIP_OLD:
 		return source._slot_srcs(slot)
+	var out := _hold_srcs(slot, hold, pose_set)
+	if _hold_w < 1.0 and _hold_old != "":
+		for x in out:
+			x[2] = float(x[2]) * _hold_w
+		for x in _hold_srcs(slot, _hold_old, _set_old):
+			x[2] = float(x[2]) * (1.0 - _hold_w)
+			out.append(x)
+	return out.filter(func(x): return float(x[2]) > 1e-4)
+
+
+## Pistol 1H / 2H, Relaxed, Ready and Aiming: frames of the sheet by gait and
+## stance (docs/agls_graphs/Pistol_1H_Relaxed.txt ...). Not ported: the frames
+## for ladders, traversals and the flashlight.
+func _pistol_srcs(slot: int, h: String, sheet: String) -> Array:
+	var p: String = PISTOL_POSES[h] % sheet
+	var x: String = PISTOL_CRAWL[h]
+	var up := 1.0 - crawl
+	var clf := clampf(base_clf, 0.0, 1.0)      # TwoWayBlend_11: GetBasePoseCLF
+	var g0 := clampf(gait, 0.0, 1.0)           # Weight_Gait
+	var g1 := clampf(gait - 1.0, 0.0, 1.0)     # Weight_Gait, bias -1
+	var c := 0.8 * clampf(cover_mode, 0.0, 1.0)
+	var out := []
+	var add := func(clip: String, frame: int, w: float) -> void:
+		out.append([clip, frame / FPS, w])
+	var stand := up * (1.0 - clf)
+	if slot == Slot.RELAXED:
+		add.call(p, 0, stand * (1.0 - g0) * (1.0 - c))
+		add.call(p, 12, stand * (1.0 - g0) * c)
+		add.call(p, 1, stand * g0 * (1.0 - g1) * (1.0 - c))
+		add.call(p, 13, stand * g0 * (1.0 - g1) * c)
+		add.call(p, 2, stand * g0 * g1 * (1.0 - c))
+		add.call(p, 15, stand * g0 * g1 * c)
+		add.call(p, 8, up * clf)
+		add.call(x, 0, crawl * (1.0 - _a_speed))
+		add.call(x, 1, crawl * _a_speed)
+	elif slot == Slot.READY:
+		add.call(p, 4, stand * (1.0 - g0) * (1.0 - c))
+		add.call(p, 16, stand * (1.0 - g0) * c)
+		add.call(p, 5, stand * g0 * (1.0 - c))
+		add.call(p, 17, stand * g0 * c)
+		add.call(p, 9, up * clf)
+		add.call(x, 2 if h == "1h" else 0, crawl * (1.0 - _a_speed))
+		add.call(x, 1, crawl * _a_speed)
+	else:
+		add.call(p, 6, stand * (1.0 - g0))
+		add.call(p, 7, stand * g0)
+		add.call(p, 10, up * clf)
+		add.call(x, 4, crawl * (1.0 - _a_speed))
+		add.call(x, 5, crawl * _a_speed)
+	return out
+
+
+func _hold_srcs(slot: int, h: String, sheet: String) -> Array:
+	if h != "rifle":
+		return _pistol_srcs(slot, h, sheet)
 	var up := 1.0 - crawl                      # TwoWayBlend_17: BasePose_Crawl
 	var out := []
 	if slot == Slot.RELAXED:
@@ -313,7 +417,18 @@ func _slot_srcs(slot: int) -> Array:
 		out.append([POSES, 0.14, up * wn * (1.0 - g)])
 		out.append([POSES, 0.18, up * wn * g])
 		out.append([POSES, 0.28, up * (1.0 - wn)])
-	return out.filter(func(x): return float(x[2]) > 1e-4)
+	return out
+
+
+## The aim sweeps of the hold in use: [standing, crouched, crawling, weight].
+func _sweeps() -> Array:
+	var l := _root_layer()
+	var of := func(h: String) -> Array:
+		return [SWEEP, SWEEP_C, SWEEP_CRAWL] if h == "rifle" else PISTOL_SWEEPS[h]
+	var out := [of.call(l.hold) + [l._hold_w if l._hold_old != "" else 1.0]]
+	if l._hold_w < 1.0 and l._hold_old != "":
+		out.append(of.call(l._hold_old) + [1.0 - l._hold_w])
+	return out
 
 
 ## MultiWayBlend's normalized BasePoseN weight (against BasePoseCLF).
@@ -335,7 +450,10 @@ func _aim_additive(sk: Skeleton3D, sweep_t: float) -> Dictionary:
 	var up := 1.0 - crawl
 	var wn := _wn()
 	var out := {}
-	for c in [[SWEEP, up * wn], [SWEEP_C, up * (1.0 - wn)], [SWEEP_CRAWL, crawl]]:
+	var list := []
+	for h in _sweeps():
+		list.append_array([[h[0], up * wn * h[3]], [h[1], up * (1.0 - wn) * h[3]], [h[2], crawl * h[3]]])
+	for c in list:
 		var w: float = c[1]
 		if w <= 1e-4:
 			continue
@@ -392,6 +510,8 @@ const RUN_SWING := 0.4
 const SPRINT_SWING := 0.22
 static var _NO_SWING := OS.get_cmdline_user_args().has("swingarms=off")
 func _arm_swing(sk: Skeleton3D) -> Dictionary:
+	if hold != "rifle":
+		return {}
 	var g := clampf(gait, 0.0, 1.0) * (1.0 - clampf(base_clf, 0.0, 1.0)) * (1.0 - _a_air) * (1.0 - crawl) * _a_gait1 * (1.0 - ready_amount)
 	var out := {}
 	if g <= 1e-3 or _NO_SWING:
@@ -434,8 +554,13 @@ func tick_alphas(delta: float) -> void:
 	# BlendListByInt: linear crossfade over the new child's blend time
 	var ovr := OVERRIDE_TIMES.has(override_state) and not _no_override
 	if ovr:
-		_ovr_t = OVERRIDE_TIMES[override_state]
-	_ovr_w = move_toward(_ovr_w, 1.0 if ovr else 0.0, delta / OVERRIDE_BLEND)
+		_ovr_t = OVERRIDE_TIMES[override_state] if hold == "rifle" else float(PISTOL_OVERRIDE[hold][0]) / FPS
+		_ovr_clip = POSES if hold == "rifle" else PISTOL_POSES[hold] % pose_set
+	_ovr_w = move_toward(_ovr_w, 1.0 if ovr else 0.0, delta / (OVERRIDE_BLEND if hold == "rifle" else float(PISTOL_OVERRIDE[hold][1])))
+	if _hold_w < 1.0:
+		_hold_w = minf(_hold_w + delta / HOLD_BLEND, 1.0)
+		if _hold_w >= 1.0:
+			_hold_old = ""
 	_a_speed = _isbc(_a_speed, clampf(remap(move_speed, 10.0, 50.0, 0.0, 1.0), 0.0, 1.0), 10.0, 10.0, delta)
 	_a_air = _isbc(_a_air, in_air, 0.0, 10.0, delta)
 	_a_gait1 = _isbc(_a_gait1, clampf(gait - 1.0, 0.0, 1.0), 0.0, 10.0, delta)
@@ -457,9 +582,10 @@ static func _isbc(cur: float, target: float, up_speed: float, down_speed: float,
 func _sweep_srcs(sweep_t: float) -> Array:
 	var up := 1.0 - crawl
 	var out := []
-	for c in [[SWEEP, (1.0 - crouched) * up], [SWEEP_C, crouched * up], [SWEEP_CRAWL, crawl]]:
-		var a := _anim(c[0])
-		out.append([c[0], sweep_t * (a.length if a else 1.0), c[1]])
+	for h in _sweeps():
+		for c in [[h[0], (1.0 - crouched) * up], [h[1], crouched * up], [h[2], crawl]]:
+			var a := _anim(c[0])
+			out.append([c[0], sweep_t * (a.length if a else 1.0), float(c[1]) * float(h[3])])
 	return out
 
 
@@ -533,6 +659,8 @@ func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 			var qb = _mix_rot(sa, b)
 			base[b] = qb if qb != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
 		aim_local = _apply_ms_additive(sk, base, _aim_additive(sk, sweep_t))
+		if not _recoils.is_empty():
+			aim_local = _apply_ms_additive(sk, aim_local, _recoil_additive(sk))
 	var relaxed := {}
 	for b in _ids:
 		relaxed[b] = _mix_rot(sr, b)
@@ -554,7 +682,7 @@ func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 		if aiming > 0.001 and aim_local.has(b):
 			o = o.slerp(aim_local[b], aiming)
 		if _ovr_w > 0.001:
-			var qo = _sample(POSES, b, _ovr_t)
+			var qo = _sample(_ovr_clip, b, _ovr_t)
 			if qo != null:
 				o = o.slerp(qo, _ovr_w)
 		if action != "" and action_w > 0.001:
@@ -570,7 +698,7 @@ func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 		if aiming > 0.001 and not _HIPS_OLD:
 			x = x.lerp(_mix_pos(_slot_srcs(Slot.AIM), b) + _sweep_pos(b, sweep_t), aiming)
 		if _ovr_w > 0.001:
-			x = x.lerp(_sample_pos(POSES, b, _ovr_t), _ovr_w)
+			x = x.lerp(_sample_pos(_ovr_clip, b, _ovr_t), _ovr_w)
 		if action != "" and action_w > 0.001 and _has_pos(action, b) and not _HIPS_OLD:
 			x = x.lerp(_sample_pos(action, b, action_t), action_w)
 		out[b] = x
@@ -584,7 +712,10 @@ func _sweep_pos(b: String, sweep_t: float) -> Vector3:
 	var up := 1.0 - crawl
 	var wn := _wn()
 	var out := Vector3.ZERO
-	for c in [[SWEEP, up * wn], [SWEEP_C, up * (1.0 - wn)], [SWEEP_CRAWL, crawl]]:
+	var list := []
+	for h in _sweeps():
+		list.append_array([[h[0], up * wn * h[3]], [h[1], up * (1.0 - wn) * h[3]], [h[2], crawl * h[3]]])
+	for c in list:
 		var a := _anim(c[0])
 		if a and float(c[1]) > 1e-4:
 			out += (_sample_pos(c[0], b, sweep_t * a.length) - _sample_pos(c[0], b, SWEEP_REF_FRAME / FPS)) * float(c[1])
@@ -638,9 +769,9 @@ func layering() -> Dictionary:
 		var v := lerpf(_mix_curve(sr, c), _mix_curve(sy, c), ready_amount)
 		out[c] = lerpf(v, _mix_curve(sa, c), aiming)
 		if _ovr_w > 0.001:
-			var ov := 0.0 if c == "Layering_Arm_L_Add" or c == "Layering_Arm_R_Add" else AglsLibrary.curve_at(POSES, c, _ovr_t * FPS)
+			var ov := 0.0 if _ovr_clip == POSES and (c == "Layering_Arm_L_Add" or c == "Layering_Arm_R_Add") else AglsLibrary.curve_at(_ovr_clip, c, _ovr_t * FPS)
 			out[c] = lerpf(out[c], ov, _ovr_w)
-		if action in EQUIP_CLIPS and action_w > 0.001:
+		if equipping() and action_w > 0.001:
 			# the overlay's Start state: the equip clip's own layering curves
 			# (no hand IK, no spine aim, no arm additive while he draws)
 			out[c] = lerpf(out[c], AglsLibrary.curve_at(action, c, action_t * FPS), action_w)
@@ -704,6 +835,25 @@ func _globals(sk: Skeleton3D, local: Dictionary) -> Dictionary:
 	return g
 
 
+## From the clavicle held in mesh space (a) to the one that turns with the trunk
+## (b). In a roll the two drift half a turn apart; the short way round (UE's)
+## then changes sides and the arms swing over in one frame, so the way once
+## taken is kept until the blend is over. Ours, a correction only.
+var _turn_way := {}
+func _arm_turn(bone: String, a: Quaternion, b: Quaternion, w: float) -> Quaternion:
+	if w <= 0.001 or w >= 0.999:
+		_turn_way.erase(bone)
+		return a if w < 0.5 else b
+	var d := (a.inverse() * b).normalized()
+	if d.dot(_turn_way.get(bone, Quaternion.IDENTITY)) < 0.0:
+		d = -d
+	_turn_way[bone] = d
+	var v := Vector3(d.x, d.y, d.z)
+	if v.length() < 1e-5:
+		return a
+	return (a * Quaternion(v.normalized(), 2.0 * atan2(v.length(), d.w) * w)).normalized()
+
+
 var _order: Array[int] = []
 func _parents_first(sk: Skeleton3D) -> void:
 	var done := {}
@@ -717,16 +867,21 @@ func _parents_first(sk: Skeleton3D) -> void:
 				done[i] = true
 
 
-## FJWAN_LayerBlendingLogic (AGLS, Jakub W), ported: the base layer's motion
-## is taken as an additive against ALS's neutral pose (in mesh space and in
-## local space) and laid back over the overlay pose region by region, each
-## region then blended over the base by its layering curve:
+## LayerBlending, the graph of AGLS_PlayerAnimBP itself
+## (docs/agls_graphs/LayerBlending.txt; the C++ node FJWAN_LayerBlendingLogic
+## looks the same but no player asset uses it, and it differs in the arms):
+## the base layer's motion is taken as an additive against ALS's neutral pose
+## (in mesh space and in local space) and laid back over the overlay pose
+## region by region, each region then blended over the base by its curve:
 ##   legs   overlay + 1.0 x mesh-space additive,            by Layering_Legs
 ##   pelvis overlay + 1.0 x mesh-space additive,            by Layering_Pelvis
-##   spine  overlay + Layering_Spine_Add x mesh additive,   by Layering_Spine
+##   spine  overlay + Layering_Spine_Add x mesh additive,   by Layering_Spine,
+##          its mask rising from spine_01 to spine_03 (BlendDepth 3)
 ##   head   overlay + Layering_Head_Add x mesh additive,    by Layering_Head
 ##   arms   overlay + Layering_Arm_X_Add x local additive,  by Layering_Arm_X,
-##          kept in mesh space, or local space by Layering_Arm_X_LS
+##          laid on in mesh space by 1 - floor(Layering_Arm_X_LS), then in
+##          local space by Layering_Arm_X_LS: the rifle's relaxed and ready
+##          frames have LS 1, so the arms lean with the trunk; aiming has 0
 ##   hands  the overlay's fingers by Layering_Hand_X
 ## then the spine rotation (aim yaw / 3 on spine_01..03) by
 ## Enable_SpineRotation.
@@ -759,8 +914,10 @@ func _overlay(sk: Skeleton3D) -> void:
 	]
 	var final_local := brot.duplicate()
 	var final_g := {}
-	var region_g := {}      # bone -> wanted skeleton-space rotation (mesh-space regions)
-	var region_l := {}      # bone -> wanted local rotation (local-space regions)
+	var region_g := {}      # bone -> wanted skeleton-space rotation (mesh-space passes)
+	var region_l := {}      # arm bone -> wanted local rotation
+	var arm_root := {}      # clavicle -> [its skeleton-space rotation, LS]
+	var pelvis_g := bg      # the Pelvis pose: what the spine's mask rises out of
 	for r in regions:
 		var bones: Array = r[0]
 		var add_a: float = r[1]
@@ -792,22 +949,31 @@ func _overlay(sk: Skeleton3D) -> void:
 		for n in bones:
 			if not _ids.has(n):
 				continue
-			# JWAN_LayerBlendingLogic blends both arm passes (the MS mask by
-			# 1 - floor(Arm_LS), the LS mask by Arm_LS) with mesh-space
-			# rotation: the "LS" is the additive's space, not the blend's
-			region_g[n] = rg[n]
+			if not ms and not _ARMS_MESH:
+				region_l[n] = rl[n]
+			elif bones == SPINE and legs_weight > 0.999 and not _ARMS_MESH:
+				region_g[n] = (pelvis_g[n] as Quaternion).slerp(rg[n], SPINE_MASK[n])
+			else:
+				region_g[n] = rg[n]
+		if not ms and not _ARMS_MESH:
+			arm_root[bones[0]] = [rg[bones[0]], clampf(float(cur["Layering_Arm_L_LS" if bones[0] == ARM_L[0] else "Layering_Arm_R_LS"]), 0.0, 1.0)]
 		if bones == PELVIS:
+			pelvis_g = rg
 			var oh: Vector3 = ov["hips"]
 			var x := oh + (bhips - (neu["hips"] as Vector3))
 			sk.set_bone_pose_position(_ids["Hips"], bhips.lerp(x, blend_a))
 	# assemble parents first: mesh-space bones keep their region's skeleton
-	# rotation under the final parents, local-space bones their local one
+	# rotation under the final parents. In the arms both passes lay on the whole
+	# branch, so they differ in the clavicle only: held in mesh space, or turning
+	# with the trunk; below it the arm pose's own local rotations
 	for i in _order:
 		var n := sk.get_bone_name(i)
 		var p := sk.get_bone_parent(i)
 		var pgq: Quaternion = final_g[sk.get_bone_name(p)] if p >= 0 else Quaternion.IDENTITY
 		var l: Quaternion = final_local[n]
-		if region_g.has(n):
+		if arm_root.has(n):
+			l = _arm_turn(n, (pgq.inverse() * (arm_root[n][0] as Quaternion)).normalized(), region_l[n], arm_root[n][1])
+		elif region_g.has(n):
 			l = (pgq.inverse() * (region_g[n] as Quaternion)).normalized()
 		elif region_l.has(n):
 			l = region_l[n]
@@ -883,6 +1049,7 @@ func _hands(sk: Skeleton3D) -> void:
 		action_w = source.action_w
 		_ovr_w = source._ovr_w
 		_ovr_t = source._ovr_t
+		_ovr_clip = source._ovr_clip
 		_layer = source._layer
 	# the owner's ask: the chest a little straighter than AGLS's ready lean
 	# (spread over the three spine bones, before anything anchors to it)
@@ -936,11 +1103,20 @@ func _hands(sk: Skeleton3D) -> void:
 	# Forcing the retarget target there (chest-relative, the chest pitched by
 	# the run's lean) tipped the muzzle down to the hip while running.
 	var fk_r := (sk.global_transform * sk.get_bone_global_pose(_ids["RightHand"])).orthonormalized()
-	# (the overlay override's pose has no Enable_HandIK_R: AGLS's right arm is
-	# then the pose's own, in mesh space, over the IK hold rolls otherwise keep)
-	var ik_w := clampf(maxf(maxf(float(_layer.get("Enable_HandIK_R", 1.0)), smoothstep(0.0, 1.0, aiming)), (1.0 - right_fk) * (1.0 - _ovr_w)), 0.0, 1.0)
+	# (the overlay override's pose stands in for every state, aiming too, and has
+	# no Enable_HandIK_R: AGLS's right arm is then the pose's own, over the IK
+	# hold rolls otherwise keep)
+	var ik_w := clampf(maxf(float(_layer.get("Enable_HandIK_R", 1.0)), maxf(smoothstep(0.0, 1.0, aiming), 1.0 - right_fk) * (1.0 - _ovr_w)), 0.0, 1.0)
+	if _ARMS_MESH:
+		ik_w = clampf(maxf(maxf(float(_layer.get("Enable_HandIK_R", 1.0)), smoothstep(0.0, 1.0, aiming)), (1.0 - right_fk) * (1.0 - _ovr_w)), 0.0, 1.0)
 	ik_w *= _arm_kept("R")
 	var lik := left_ik * _arm_kept("L")
+	var pistol := source != null and source.hold != "rifle"
+	if pistol or in_swap():
+		ik_w = 0.0       # (the pose's own arm; the left hand is the GRIP step's)
+		lik = 0.0
+	if source:
+		socket = held_socket()
 	var goal_r := Transform3D(Basis(fk_r.basis.get_rotation_quaternion().slerp(want_r.basis.get_rotation_quaternion(), ik_w)), fk_r.origin.lerp(want_r.origin, ik_w))
 	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], _ids["RightHand"], inv * goal_r.origin, inv * (rsh + Vector3.DOWN * 0.5 + side * 0.25) if _OLD_ELBOW else Vector3.INF)
 	_set_global_basis(sk, _ids["RightHand"], goal_r.basis)
@@ -995,7 +1171,7 @@ func left_grip() -> Transform3D:
 	var b := _grip_mix(_slot_srcs(Slot.READY))
 	var c := _grip_mix(_slot_srcs(Slot.AIM))
 	var g := a.interpolate_with(b, ready_amount).interpolate_with(c, aiming)
-	return g.interpolate_with(_grip_at(POSES, _ovr_t), _ovr_w) if _ovr_w > 0.001 else g
+	return g.interpolate_with(_grip_at(_ovr_clip, _ovr_t), _ovr_w) if _ovr_w > 0.001 else g
 
 
 ## Ours, not AGLS's (the owner's yes, 2026-12-22): lying down, its clips carry
@@ -1076,6 +1252,7 @@ func _grip(sk: Skeleton3D) -> void:
 	crawl = source.crawl
 	_ovr_w = source._ovr_w
 	_ovr_t = source._ovr_t
+	_ovr_clip = source._ovr_clip
 	var w := source.left_ik * _arm_kept("L") * (1.0 - away) * float(source._layer.get("Enable_HandIK_L", 1.0))
 	_grip_w = w
 	if w <= 0.001:
@@ -1217,8 +1394,7 @@ func _want(uc: Transform3D, comp: Transform3D, tg: Dictionary, side: String, k: 
 	# bobbed around it (a gimbal).
 	var uc_clip := (c * (tg[side] as Transform3D).affine_inverse()).origin
 	var b := Transform3D(comp.basis * c.basis, uc.origin + comp.basis * ((c.origin - uc_clip) * _comp_scale))
-	# the overlay override's arms (no arm additive) are component-space too
-	return a.interpolate_with(b, lerpf(smoothstep(0.0, 1.0, aiming), 1.0, _ovr_w))
+	return a.interpolate_with(b, lerpf(smoothstep(0.0, 1.0, aiming), 1.0, _ovr_w) if _ARMS_MESH else smoothstep(0.0, 1.0, aiming) * (1.0 - _ovr_w))
 
 
 ## The boy's component space against the mannequin's: his skeleton's frame,
@@ -1330,8 +1506,10 @@ func ik_targets() -> Dictionary:
 	var readyp := _mix_ik(_slot_srcs(Slot.READY))
 	var out := _blend(relaxed, readyp, ready_amount)
 	out = _blend(out, _mix_ik(_sweep_srcs(sweep_t)), aiming)
+	for k in _root_layer()._recoils:
+		_kick_target(out, k)
 	if _ovr_w > 0.001:
-		out = _blend(out, _ik_of(POSES, _ovr_t), _ovr_w)
+		out = _blend(out, _ik_of(_ovr_clip, _ovr_t), _ovr_w)
 	if action != "" and action_w > 0.001:
 		out = _blend(out, _ik_of(action, action_t), action_w)
 	return out
@@ -1387,11 +1565,82 @@ static func equip(model: BoyModel, weapon: Node3D) -> Array:
 	return [overlay, hands]
 
 
-## Plays an AGLS clip over the upper body (reload, shot recoil).
-func play_action(clip: String) -> void:
+## The shot recoil: AGLS's montages play in AiRecoilSlot, inside the Aiming
+## state, and their clips are mesh-space additives against their own first frame.
+## They move the aimed pose; they do not replace it (as a pose of their own they
+## levelled his arms at every shot, wherever he aimed). A new shot takes over
+## from the last one within its BlendIn.
+const RECOIL_IN := 0.04
+const RECOIL_OUT := 0.25
+var _recoils: Array = []       # [clip, time, weight, fading out]
+func kick(clip: String) -> void:
+	if _anim(clip) == null:
+		return
+	for r in _recoils:
+		r[3] = true
+	_recoils.append([clip, 0.0, 0.0, false])
+
+
+func _tick_recoils(delta: float) -> void:
+	for i in range(_recoils.size() - 1, -1, -1):
+		var r: Array = _recoils[i]
+		r[1] = float(r[1]) + delta
+		var a := _anim(r[0])
+		if r[3]:
+			r[2] = float(r[2]) - delta / RECOIL_IN
+		elif float(r[1]) > a.length - RECOIL_OUT:
+			r[2] = (a.length - float(r[1])) / RECOIL_OUT
+		else:
+			r[2] = minf(float(r[2]) + delta / RECOIL_IN, 1.0)
+		if float(r[2]) <= 0.0 and float(r[1]) > delta * 1.5:
+			_recoils.remove_at(i)
+
+
+func _recoil_additive(sk: Skeleton3D) -> Dictionary:
+	var out := {}
+	for r in _recoils:
+		var clip: String = r[0]
+		if float(r[2]) <= 1e-3:
+			continue
+		if not _swing_ref.has(clip):
+			_swing_ref[clip] = _globals(sk, _clip_locals(sk, clip, 0.0))
+		var ref: Dictionary = _swing_ref[clip]
+		var cur := _globals(sk, _clip_locals(sk, clip, minf(float(r[1]), _anim(clip).length)))
+		for b in cur:
+			var d: Quaternion = (cur[b] as Quaternion) * (ref[b] as Quaternion).inverse()
+			out[b] = Quaternion.IDENTITY.slerp(d, float(r[2])) * (out.get(b, Quaternion.IDENTITY) as Quaternion)
+	return out
+
+
+## The same for the hands' IK targets: turned in component space, and moved as
+## far from the chest as the clip moves them.
+func _kick_target(tg: Dictionary, r: Array) -> void:
+	var w := float(r[2]) * aiming
+	if w <= 1e-3:
+		return
+	var a := _ik_of(r[0], 0.0)
+	var b := _ik_of(r[0], minf(float(r[1]), _anim(r[0]).length))
+	for s in ["r", "l"]:
+		var ua := ((a[s + "c"] as Transform3D) * (a[s] as Transform3D).affine_inverse()).origin
+		var ub := ((b[s + "c"] as Transform3D) * (b[s] as Transform3D).affine_inverse()).origin
+		var dp := ((b[s + "c"] as Transform3D).origin - ub) - ((a[s + "c"] as Transform3D).origin - ua)
+		var dr := ((b[s + "c"] as Transform3D).basis.get_rotation_quaternion() * (a[s + "c"] as Transform3D).basis.get_rotation_quaternion().inverse()).normalized()
+		var c: Transform3D = tg[s + "c"]
+		var chest := c * (tg[s] as Transform3D).affine_inverse()
+		c = Transform3D(Basis(Quaternion.IDENTITY.slerp(dr, w)) * c.basis, c.origin + dp * w)
+		tg[s + "c"] = c
+		tg[s] = chest.affine_inverse() * c
+
+
+## Plays an AGLS clip over the upper body (reload, drawing and holstering).
+func play_action(clip: String, blend_in := 0.0) -> void:
 	action = clip
 	action_t = 0.0
-	action_w = 1.0
+	_action_in = blend_in
+	action_w = 0.0 if blend_in > 0.0 else 1.0
+
+
+var _action_in := 0.0          # a montage's BlendIn
 
 
 ## ALS_OverlayState_Rifle, Start state, entered from the Default overlay (a
@@ -1400,6 +1649,79 @@ func play_action(clip: String) -> void:
 const EQUIP_CLIPS := ["agls_rifle/ALSv2_Equip_Rifle_Stand", "agls_rifle/ALSv2_Equip_Rifle_Crouch"]
 const EQUIP_ATTACH := 0.4261
 const EQUIP_CROSSFADE := 0.35
+## The pistols' (drawn from the right hip), and AGLS's clips that put one weapon
+## away and draw the other: [gone from the hand, in the hand, crossfade to Loop].
+## Times are their ALS_AttachPropToHand notifies.
+const DRAWS := {
+	"agls_rifle/ALSv2_Equip_Rifle_Stand": [-1.0, 0.4261, 0.35],
+	"agls_rifle/ALSv2_Equip_Rifle_Crouch": [-1.0, 0.4261, 0.35],
+	"agls_pistol/ALSv2_Equip_Pistol_1H_Stand": [-1.0, 0.4107, 0.25],
+	"agls_pistol/ALSv2_Equip_Pistol_1H_Crouch": [-1.0, 0.4107, 0.25],
+	"agls_pistol/ALSv2_Equip_Pistol_2H_Stand": [-1.0, 0.4107, 0.35],
+	"agls_pistol/ALSv2_Equip_Pistol_2H_Crouch": [-1.0, 0.4107, 0.35],
+	"agls_pistol/ALSv2_UnEquipRifle_EquipPistol_1H_Stand": [0.4809, 0.9878, 0.25],
+	"agls_pistol/ALSv2_UnEquipRifle_EquipPistol_2H_Stand": [0.4809, 0.9878, 0.35],
+	"agls_pistol/ALSv2_UnEquipPistol1H_EquipRifle_Stand": [0.4056, 0.9571, 0.35],
+	"agls_pistol/ALSv2_UnEquipPistol1H_Stand": [0.4311, INF, 0.25],
+	"agls_pistol/ALSv2_UnEquipPistol1H_Crouch": [0.4311, INF, 0.25],
+	"agls_pistol/ALSv2_UnEquipPistol2H_Stand": [0.4311, INF, 0.25],
+}
+
+
+## One weapon going away while another comes: the right hand is the clip's.
+func in_swap() -> bool:
+	var l := _root_layer()
+	return DRAWS.has(l.action) and l.action_w > 0.0 and l.action.begins_with("agls_pistol/")
+
+
+## The weapon relative to the right hand: AGLS's hand_RifleSocket for the rifle,
+## the pose's own weapon bone for a pistol.
+var holding := "rifle"          # what the hand carries now (the hero, or a swap, says)
+func held_socket() -> Transform3D:
+	var l := _root_layer()
+	if l.holding == "rifle":
+		return socket_relative()
+	var g := _gun_mix(l._slot_srcs(Slot.RELAXED)).interpolate_with(_gun_mix(l._slot_srcs(Slot.READY)), ready_amount)
+	g = g.interpolate_with(_gun_mix(l._slot_srcs(Slot.AIM)), aiming)
+	if _ovr_w > 0.001:
+		g = g.interpolate_with(_gun_of(_ovr_clip, _ovr_t), _ovr_w)
+	if l.action != "" and l.action_w > 0.001 and l.action.begins_with("agls_pistol/"):
+		g = g.interpolate_with(_gun_of(l.action, l.action_t), l.action_w)
+	return g
+
+
+func _gun_mix(srcs: Array) -> Transform3D:
+	var g := Transform3D.IDENTITY
+	var acc := 0.0
+	for c in srcs:
+		if not String(c[0]).begins_with("agls_pistol/"):
+			continue
+		var w: float = c[2]
+		acc += w
+		var x := _gun_of(c[0], c[1])
+		g = x if acc == w else g.interpolate_with(x, w / acc)
+	return g if acc > 0.0 else _gun_of(PISTOL_POSES["1h"] % "Default", 0.0)
+
+
+var _guns := {}
+func _gun_of(clip: String, t: float) -> Transform3D:
+	var key := "%s:%.3f" % [clip, t]
+	if not _guns.has(key):
+		var c := {}
+		if _guns.size() > 600:
+			_guns.clear()
+		_guns[key] = _clip_global(clip, "RightHand", t, c).orthonormalized().affine_inverse() * _clip_global(clip, "ik_hand_gun", t, c).orthonormalized()
+	return _guns[key]
+
+
+## Where the holstered pistol sits, against the hips: where the drawing clip's
+## hand has it at the notify.
+func hip_rest() -> Transform3D:
+	var clip := "agls_pistol/ALSv2_Equip_Pistol_1H_Stand"
+	var t: float = DRAWS[clip][1]
+	var c := {}
+	var hips := _clip_global(clip, "Hips", t, c).orthonormalized()
+	return hips.affine_inverse() * _clip_global(clip, "RightHand", t, c).orthonormalized() * _gun_of(clip, t)
 
 
 ## The rifle on his back, relative to UpperChest: the angle at which the equip
@@ -1424,13 +1746,17 @@ func back_rest() -> Transform3D:
 
 
 func equipping() -> bool:
-	return action in EQUIP_CLIPS
+	return DRAWS.has(action)
 
 
-## 1 while the rifle is still on his back, 0 in his hand. AGLS snaps it at the
-## notify; eased over 0.08 s here (ours), his hand being behind the shoulder.
+## 1 while the weapon being drawn is still on his back (or in the holster), 0 in
+## his hand. AGLS snaps it at the notify; eased over 0.08 s here (ours), his hand
+## being behind the shoulder.
 func equip_on_back() -> float:
-	return 1.0 - smoothstep(EQUIP_ATTACH, EQUIP_ATTACH + 0.08, action_t) if equipping() else 0.0
+	if not equipping() or float(DRAWS[action][0]) >= 0.0:
+		return 0.0         # (a swap: the hero moves both weapons)
+	var at: float = DRAWS[action][1]
+	return 1.0 - smoothstep(at, at + 0.08, action_t)
 
 
 func stop_action() -> void:
@@ -1439,6 +1765,7 @@ func stop_action() -> void:
 
 
 func tick_action(delta: float, fade_after: float = INF) -> void:
+	_tick_recoils(delta)
 	if action == "":
 		return
 	action_t += delta
@@ -1446,9 +1773,14 @@ func tick_action(delta: float, fade_after: float = INF) -> void:
 	var length := a.length if a else 0.0
 	var end := minf(length, fade_after)
 	var fade_rate := 6.0
+	if _action_in > 0.0:
+		end = length - 0.25        # and its BlendOut (UE's default)
+		fade_rate = 4.0
+		if action_t <= end:
+			action_w = smoothstep(0.0, 1.0, action_t / _action_in)
 	if equipping():
-		end = length - EQUIP_CROSSFADE
-		fade_rate = 1.0 / EQUIP_CROSSFADE
+		end = length - float(DRAWS[action][2])
+		fade_rate = 1.0 / float(DRAWS[action][2])
 	if action_t > end:
 		action_w = maxf(0.0, action_w - delta * fade_rate)
 		if action_w <= 0.0:

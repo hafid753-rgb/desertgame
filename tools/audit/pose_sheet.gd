@@ -26,9 +26,17 @@ func _ready() -> void:
 			prop = Rifle.new()
 		_:
 			prop = (load(arg["prop"]) as PackedScene).instantiate()
-	var socket := AglsRifleLayer.socket_relative(arg.get("socket", "hand_RifleSocket")) if prop else Transform3D.IDENTITY
+	var socket := AglsRifleLayer.socket_relative(arg.get("socket", "hand_RifleSocket")) if prop and arg.get("socket", "") != "gun" else Transform3D.IDENTITY
 	if prop:
 		add_child(prop)
+	# socket=gun: the prop rides the clip's own weapon bone (ik_hand_gun in the
+	# right hand), as AGLS holds a pistol (VB RHS_ik_hand_gun)
+	var ghost: Skeleton3D = null
+	if arg.get("socket", "") == "gun":
+		var gh := (load(AglsLibrary.SETS["agls_rifle"]) as PackedScene).instantiate()
+		gh.visible = false
+		add_child(gh)
+		ghost = gh.find_children("*", "Skeleton3D", true, false)[0]
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("a9b4bd")
@@ -78,6 +86,15 @@ func _ready() -> void:
 					sk.set_bone_pose_rotation(b, a.rotation_track_interpolate(i, tt))
 				elif a.track_get_type(i) == Animation.TYPE_POSITION_3D and sk.get_bone_name(b) == "Hips":
 					sk.set_bone_pose_position(b, a.position_track_interpolate(i, tt) * sk.motion_scale)
+			if ghost:
+				ghost.reset_bone_poses()
+				for i in a.get_track_count():
+					var b := ghost.find_bone(String(a.track_get_path(i)).get_slice(":", 1))
+					if b >= 0 and a.track_get_type(i) == Animation.TYPE_ROTATION_3D:
+						ghost.set_bone_pose_rotation(b, a.rotation_track_interpolate(i, tt))
+					elif b >= 0 and a.track_get_type(i) == Animation.TYPE_POSITION_3D:
+						ghost.set_bone_pose_position(b, a.position_track_interpolate(i, tt) * ghost.motion_scale)
+				socket = ghost.get_bone_global_pose(ghost.find_bone("RightHand")).orthonormalized().affine_inverse() * ghost.get_bone_global_pose(ghost.find_bone("ik_hand_gun")).orthonormalized()
 			await get_tree().process_frame
 			if arg.has("measure"):      # where the joints are from his head, cm: x to his left, y forward, z up (AGLS's numbers read alike)
 				var hd := sk.get_bone_global_pose(sk.find_bone("Head")).origin

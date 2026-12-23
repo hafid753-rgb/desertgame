@@ -25,6 +25,12 @@ const PRED_DT := 0.05            # s per prediction sample
 const LERP_SAMPLES := 10         # facing lerp (8 when crawling)
 const IDLE_MAX_CONTROLLER_YAW_RATE := 2.0     # TrajData_Idle (deg/s)
 const MOVING_MAX_CONTROLLER_YAW_RATE := 0.0   # TrajData_MovingA
+## The player's (the consts above); AGLS's zombie predicts 15 samples of 0.1 s
+## and doesn't ease the facing in.
+var pred := PRED
+var pred_dt := PRED_DT
+var ease_facing := true
+var idle_max_rate := IDLE_MAX_CONTROLLER_YAW_RATE
 # GetIsCirclingTresholds: [past, current, angle]
 const CIRCLING_STAND := [160.0, 20.0, 30.0]
 const CIRCLING_STAND_PAD := [120.0, 20.0, 30.0]
@@ -78,7 +84,7 @@ func update(dt: float, s: Dictionary) -> void:
 		last_non_zero_velocity = v
 	# config: TrajData_Idle when SpeedC <= 1 and not GetIsMoving (last frame's values)
 	var idle := speed_cm <= 1.0 and not _get_is_moving(a)
-	var max_rate := IDLE_MAX_CONTROLLER_YAW_RATE if idle else MOVING_MAX_CONTROLLER_YAW_RATE
+	var max_rate := idle_max_rate if idle else MOVING_MAX_CONTROLLER_YAW_RATE
 	# PoseSearchTrajectoryUpdateData
 	if is_nan(_prev_control_yaw):
 		_prev_control_yaw = control_yaw
@@ -101,12 +107,12 @@ func _init_samples(p: Vector3, facing: float, dt: float) -> void:
 	if _ready_samples:
 		return
 	_ready_samples = true
-	var n := HIST + 1 + PRED
+	var n := HIST + 1 + pred
 	times.resize(n)
 	pos.resize(n)
 	yaw.resize(n)
 	for i in n:
-		times[i] = (i - HIST) * (dt if i <= HIST else PRED_DT)
+		times[i] = (i - HIST) * (dt if i <= HIST else pred_dt)
 		pos[i] = p
 		yaw[i] = facing
 
@@ -131,7 +137,7 @@ func _predict(dt: float, p: Vector3, v: Vector3, a: Vector3, facing: float, begi
 	var cur_a := a
 	var cur_f := facing
 	var t := dt
-	var rot_step := deg_to_rad(controller_yaw_rate) * PRED_DT
+	var rot_step := deg_to_rad(controller_yaw_rate) * pred_dt
 	var d := derived_params(prm, analog, a)
 	var last := times.size() - 1
 	var i := HIST
@@ -139,15 +145,15 @@ func _predict(dt: float, p: Vector3, v: Vector3, a: Vector3, facing: float, begi
 		pos[i] = cur_p
 		times[i] = t
 		# bUseLerpingMode + bUseLerpShortestPath (RLerp shortest)
-		var alpha := clampf(float(i - HIST) / float(lerp_n), 0.0, 1.0)
+		var alpha := clampf(float(i - HIST) / float(lerp_n), 0.0, 1.0) if ease_facing else 1.0
 		yaw[i] = begin + angle_difference(begin, cur_f) * alpha
 		if i == last:
 			break
-		cur_p += cur_v * PRED_DT
-		t += PRED_DT
+		cur_p += cur_v * pred_dt
+		t += pred_dt
 		if grounded:
 			cur_a = cur_a.rotated(Vector3.UP, rot_step)
-			cur_v = ground_step(PRED_DT, cur_v, cur_a, d)
+			cur_v = ground_step(pred_dt, cur_v, cur_a, d)
 			cur_f += rot_step
 			if orient and cur_a.length_squared() > 1e-8:
 				# QInterpConstantTo(..., RotateTowardsMovementSpeed = 0): speed 0 jumps to target
@@ -161,13 +167,14 @@ func _predict(dt: float, p: Vector3, v: Vector3, a: Vector3, facing: float, begi
 ## so the ground friction is passed in both cases.
 static func derived_params(prm: Dictionary, analog: float, _a: Vector3) -> Dictionary:
 	return {"max_speed": maxf(float(prm["max_speed"]) * clampf(analog, 0.0, 1.0), AglsMovement.MIN_ANALOG_WALK),
-		"friction": float(prm["friction"]), "braking": maxf(0.0, float(prm["braking"]))}
+		"friction": float(prm["friction"]), "braking": maxf(0.0, float(prm["braking"])),
+		"brake_friction": float(prm.get("brake_friction", prm["friction"]))}
 
 
 ## UE FPoseSearchTrajectoryData::StepCharacterMovementGroundPrediction.
 static func ground_step(h: float, v: Vector3, a: Vector3, d: Dictionary) -> Vector3:
 	if a.length_squared() < 1e-12:
-		return AglsMovement._brake(v, h, float(d["friction"]), float(d["braking"]))
+		return AglsMovement._brake(v, h, float(d.get("brake_friction", d["friction"])), float(d["braking"]))
 	var adir := a.normalized()
 	var vs := v.length()
 	v = v - (v - adir * vs) * minf(h * float(d["friction"]), 1.0)

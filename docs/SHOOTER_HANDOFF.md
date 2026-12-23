@@ -22,8 +22,8 @@ things stand and what to do next.
   feet on the ground with no sliding (stance changes become small steps),
   hands on the ledge edge while hanging, braced feet set on the wall, limbs
   pushed out of walls. Figures are in SHOOTER.md.
-- The rifle overlay is AGLS's own layer blend (FJWAN_LayerBlendingLogic),
-  ported. The locomotion is an additive against ALS_N_Pose, laid over
+- The rifle overlay is AGLS's own layer blend (the `LayerBlending` graph of
+  AGLS_PlayerAnimBP, corrected 2026-12-23), ported. The locomotion is an additive against ALS_N_Pose, laid over
   AGLS's AK-47 poses region by region using that clip's Layering_* curves
   (now exported as <set>_curves.json). The hands follow AGLS's IK
   retargeter, and the left hand goes on the gun after inertialization. The
@@ -43,7 +43,12 @@ things stand and what to do next.
 Controls: WASD move, Shift sprint, mouse look, RMB aim, LMB fire, R reload, E cover,
 Space jump/climb/vault (crouched: stand up), Left Alt tap crouch / stand
 (also drops onto a ledge at an edge, lets go while hanging), Left Alt hold
-0.5 s crawl / get up, double-tap a direction to roll.
+0.5 s crawl / get up, double-tap a direction to roll, Left Ctrl walk.
+**1** rifle, **2** M9, **3** Desert Eagle (the same key again: one hand or two). At a pickup's door **E** gets in
+and out; driving: WASD, Space handbrake, Shift all gears, F lights.
+
+New on 2026-12-23 (details in AGENT_HANDOFF.md, last chapter): the avenue rebuilt, two pistols from AGLS, a
+pickup he can drive, AGLS's zombies (`zombies=<n>`), `tests/zombie_test.tscn`, `tests/pickup_test.tscn`.
 
 ## Setup on a new machine
 

@@ -30,13 +30,47 @@ static func _ensure() -> void:
 		tex.width = 64
 		tex.height = 64
 		_puff_mat.albedo_texture = tex
+		_dust_mat = _puff_mat.duplicate() as StandardMaterial3D
+		_dust_mat.albedo_texture = _smoke_tex()
+		# (a particle not yet thrown has no size; without this Godot draws it where
+		# the emitter is, full size and black)
+		_dust_mat.billboard_keep_scale = true
+		_dust_mat.proximity_fade_enabled = true
+		_dust_mat.proximity_fade_distance = 0.5
 		_spark_mat = StandardMaterial3D.new()
 		_spark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_spark_mat.albedo_color = Color(1.0, 0.8, 0.45)
 		_spark_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		_spark_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_spark_mat.albedo_texture = tex        # (round, not a square)
 	if _shot_stream == null:
 		_shot_stream = _report(0.42, 1.0, 1979)
 		_far_stream = _report(0.5, 0.55, 2024)
+
+
+static var _dust_mat: StandardMaterial3D
+static func dust_material() -> StandardMaterial3D:
+	_ensure()
+	return _dust_mat
+
+
+## A cloud's edge: noise under a round falloff.
+static func _smoke_tex() -> Texture2D:
+	var n := FastNoiseLite.new()
+	n.seed = 7
+	n.frequency = 0.035
+	n.fractal_octaves = 4
+	var s := 96
+	var im := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	for y in s:
+		for x in s:
+			var d := Vector2(x - s * 0.5 + 0.5, y - s * 0.5 + 0.5).length() / (s * 0.5)
+			var k := n.get_noise_2d(x, y) * 0.5 + 0.5
+			var a := clampf((1.0 - d) * 1.5 - (1.0 - k) * 0.95, 0.0, 1.0)
+			var l := 0.86 + 0.14 * k
+			im.set_pixel(x, y, Color(l, l, l, a * a * (3.0 - 2.0 * a)))
+	im.generate_mipmaps()
+	return ImageTexture.create_from_image(im)
 
 
 static func _report(seconds: float, bright: float, seed_v: int) -> AudioStreamWAV:
@@ -68,7 +102,41 @@ static func _report(seconds: float, bright: float, seed_v: int) -> AudioStreamWA
 	return w
 
 
-static func shot_sound(at: Vector3, near: bool) -> void:
+## AGLS's own recordings (tools/agls/sounds.py; local, like all its assets):
+## one of the takes of a sound at a place. False where they are not built here.
+const SOUNDS := "res://game/art/third_party/agls/sounds/"
+const VOICES := "res://game/art/third_party/zombie_voice/"       # CC0 (artisticdude), so it is in the repository
+static var _takes := {}
+static func sound(name_: String, at: Vector3, db := 0.0, size := 6.0, pitch := 1.0) -> bool:
+	if not _takes.has(name_):
+		var got: Array = []
+		if ResourceLoader.exists(SOUNDS + name_ + ".wav"):
+			got.append(load(SOUNDS + name_ + ".wav"))
+		for dir: String in [SOUNDS, VOICES]:
+			for k in 8:
+				if ResourceLoader.exists("%s%s_%d.wav" % [dir, name_, k]):
+					got.append(load("%s%s_%d.wav" % [dir, name_, k]))
+		_takes[name_] = got
+	var takes: Array = _takes[name_]
+	var tree := Engine.get_main_loop() as SceneTree
+	if takes.is_empty() or tree == null or tree.current_scene == null:
+		return false
+	var p := AudioStreamPlayer3D.new()
+	p.stream = takes.pick_random()
+	p.volume_db = db
+	p.pitch_scale = pitch * randf_range(0.97, 1.03)
+	p.unit_size = size
+	p.max_db = 3.0
+	tree.current_scene.add_child(p)
+	p.global_position = at
+	p.play()
+	p.finished.connect(p.queue_free)
+	return true
+
+
+static func shot_sound(at: Vector3, near: bool, gun := "ak47") -> void:
+	if sound(gun + ("_shot" if near else "_far"), at, -3.0 if near else 0.0, 12.0 if near else 18.0):
+		return
 	_ensure()
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree == null or tree.current_scene == null:
@@ -141,8 +209,101 @@ static func impact(parent: Node, at: Vector3, normal: Vector3) -> void:
 	s.global_position = at + normal * 0.03
 	s.emitting = true
 	s.finished.connect(s.queue_free)
+	sound("bullet", at, -8.0, 4.0)
 
 
 ## A round into a raider's daraa: a dark cloth puff (no gore).
 static func hit_puff(parent: Node, at: Vector3, normal: Vector3) -> void:
 	_burst(parent, at, normal, Color(0.25, 0.22, 0.26), 8, 0.6, 2.5, 0.5)
+
+
+## A round into something dead: a dark spray along the bullet, and drops.
+static func blood_puff(parent: Node, at: Vector3, normal: Vector3, dir: Vector3) -> void:
+	_burst(parent, at, normal, Color(0.030, 0.0025, 0.002), 7, 0.24, 1.8, 0.34)
+	_ensure()
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.emitting = false
+	p.amount = 14
+	p.lifetime = 0.55
+	p.explosiveness = 1.0
+	p.direction = (dir + Vector3.UP * 0.35).normalized()
+	p.spread = 24.0
+	p.initial_velocity_min = 1.2
+	p.initial_velocity_max = 5.0
+	p.gravity = Vector3(0, -9.8, 0)
+	p.scale_amount_min = 0.35
+	p.scale_amount_max = 1.0
+	p.color = Color(0.028, 0.002, 0.0015)
+	var m := QuadMesh.new()
+	m.size = Vector2(0.035, 0.035)
+	m.material = _puff_mat
+	p.mesh = m
+	parent.add_child(p)
+	p.global_position = at
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+
+## A dark stain on the ground, wall or whatever is there (a decal): `size` in
+## metres; the oldest go when there are more than STAINS.
+const STAINS := 24
+static var _stain_tex: Array = []
+static var _stains: Array = []
+static func stain(parent: Node, at: Vector3, normal: Vector3, size: float, grow := 0.0) -> void:
+	if _stain_tex.is_empty():
+		for k in 4:
+			_stain_tex.append(_stain_picture(11 + k))
+	var d := Decal.new()
+	d.texture_albedo = _stain_tex.pick_random()
+	d.modulate = Color(1, 1, 1, 0.92)
+	d.albedo_mix = 1.0
+	d.size = Vector3(size, 0.6, size)
+	d.upper_fade = 0.4
+	d.lower_fade = 0.4
+	d.cull_mask = 1
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = 40.0
+	d.distance_fade_length = 10.0
+	parent.add_child(d)
+	var y := normal.normalized()
+	var x := y.cross(Vector3.FORWARD if absf(y.dot(Vector3.FORWARD)) < 0.9 else Vector3.RIGHT).normalized()
+	d.global_transform = Transform3D(Basis(x, y, x.cross(y)).rotated(y, randf() * TAU), at)
+	if grow > 0.0:
+		d.size = Vector3(size * 0.3, 0.6, size * 0.3)
+		d.create_tween().tween_property(d, "size", Vector3(size, 0.6, size), grow).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	_stains.append(d)
+	_stains = _stains.filter(func(o) -> bool: return is_instance_valid(o))
+	if _stains.size() > STAINS:
+		(_stains.pop_front() as Node).queue_free()
+
+
+## A splash: a few blots run together, and drops round it.
+static func _stain_picture(seed_v: int) -> Texture2D:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v
+	var n := FastNoiseLite.new()
+	n.seed = seed_v
+	n.frequency = 0.05
+	var blots: Array = [Vector3(0, 0, 0.42)]
+	for i in 5:
+		var a := rng.randf() * TAU
+		blots.append(Vector3(cos(a) * 0.28, sin(a) * 0.28, rng.randf_range(0.10, 0.24)))
+	for i in 26:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(0.45, 0.95)
+		blots.append(Vector3(cos(a) * r, sin(a) * r, rng.randf_range(0.012, 0.05)))
+	var s := 128
+	var im := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	for y in s:
+		for x in s:
+			var q := Vector2(x + 0.5, y + 0.5) / s * 2.0 - Vector2.ONE
+			q += Vector2(n.get_noise_2d(x, y), n.get_noise_2d(x + 500, y)) * 0.12
+			var v := 0.0
+			for b: Vector3 in blots:
+				v = maxf(v, 1.0 - q.distance_to(Vector2(b.x, b.y)) / b.z)
+			var a := smoothstep(0.0, 0.16, v)
+			var k := lerpf(0.75, 1.0, smoothstep(0.1, 0.5, v)) * (0.9 + 0.2 * n.get_noise_2d(x * 3, y * 3))
+			im.set_pixel(x, y, Color(0.17 * k, 0.022 * k, 0.017 * k, a))
+	im.generate_mipmaps()
+	return ImageTexture.create_from_image(im)

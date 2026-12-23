@@ -50,6 +50,12 @@ var _wait := 1.0
 var _burst := 0
 var _fire_cd := 0.0
 var _aim := 0.0
+## The rifle between shots, AGLS's rule for its AI (AGLS_AI_AnimInstanceBase,
+## CreateOverlayPosesModeState): Ready for ReadyStateDuration after aiming, half
+## of it if he moves, then Relaxed.
+const READY_TIME := 3.0
+var _ready_t := 0.0
+var _ready_fade := OverlayFade.new()
 var _crouch := 0.0
 var _hurt_t := 0.0
 var _face_yaw := 0.0
@@ -284,7 +290,7 @@ func _fire() -> void:
 		elif hit["collider"] != target:
 			ShooterFx.impact(get_tree().current_scene, end, hit["normal"])
 	rifle.fire_fx(end)
-	layer.play_action(RECOIL_CLIP)
+	layer.kick(RECOIL_CLIP)
 	ShooterFx.shot_sound(from, false)
 
 
@@ -356,7 +362,14 @@ func _animate(delta: float) -> void:
 		return
 	layer.aim_point = _aim_point
 	layer.aiming = smoothstep(0.0, 1.0, _aim)
-	layer.ready_amount = 1.0 if alerted else 0.0
+	if movement.rotation_mode == AglsMovement.Mode.AIMING:
+		_ready_t = READY_TIME
+	else:
+		_ready_t = maxf(_ready_t - delta, 0.0)
+		if _ready_t < 0.2 or (_ready_t < READY_TIME * 0.5 and speed > 0.1):
+			_ready_t = 0.0
+	_ready_fade.go(1.0 if _ready_t > 0.0 else 0.0, OverlayFade.TIMES["rifle"]["ready" if _ready_t > 0.0 else "relax"])
+	layer.ready_amount = _ready_fade.tick(delta)
 	# behind a low wall the cover clip is a crouched one (BasePose_CLF)
 	var bp: Dictionary = (model as AglsMan).base_pose_curves() if model is AglsMan else {}
 	var clf := clampf(float(bp.get("clf", 0.0)), 0.0, 1.0)

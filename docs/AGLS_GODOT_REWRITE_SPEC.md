@@ -322,7 +322,9 @@ Tags used by the logic: Pivots, Turns, Stops, Run_Stops, Spins, TurnInPlace, Col
   - Aiming → Aiming. On leaving aim → Ready for 3.0 s.
   - Ready → Relaxed when the timer < 0.2, or the timer < 1.5 and moving, or sprinting, in an action, or in air.
 
-### 4.10 ALS layering [C++ `JWAN_LayerBlendingLogic` = same algorithm as the BP node chain]
+### 4.10 ALS layering [graph `LayerBlending` of AGLS_PlayerAnimBP, `docs/agls_graphs/LayerBlending.txt`]
+(The C++ `JWAN_LayerBlendingLogic` is not used by the player and lays both arm passes on in mesh space. Below, MS and LS
+are the space of the *blend*: LS arms turn with the trunk.)
 ```
 AddMS = MeshSpaceAdditive(Base − BasePose)   AddLS = LocalSpaceAdditive(Base − BasePose)
 Legs   = lerp(Base, Overlay ⊕ AddMS,                 Layering_Legs)

@@ -18,6 +18,16 @@ Run godot --headless tests/tevragh_test.tscn to check 16 grab locations and stan
 - `_shopfront` (jambs, transom, kick plate) and `_planting` (its own random stream) are drawn only: no new collision. tevragh_test: 16 ledges, 98 cover points, 45 suites, 0 failures.
 - The survey view had no lights of its own and drew every shaded surface black: it calls `_zeina_light` now.
 
+## Look, pass 3 (2026-12-23): the street rebuilt
+
+- The owner: "focus on improving environment". The avenue between the hotel and the shops was rebuilt from photoscanned CC0 sets (Poly Haven, one from ambientCG; names in `game/art/third_party/polyhaven/CREDITS.md`) and models of our own.
+- `tools/zeina/`: `slim.py` decimates Poly Haven's models into one `props.glb`; `trees.py` makes the street tree, bushes and date palms, each with a far mesh; `made.py` (on the small modelling kit `kit.py`) the street's own pieces: kerbs, blocks, sandbags, stalls, the khaima, windows, doors, balconies; `cars.py` a saloon and a pickup of no make; `plan.py` writes `game/shooter/zeina/plan.json`, what stands where; `ground.py` bakes road, sand and dirt into two masks and packs the ground layers.
+- `zeina_dress.gd` places the plan (only what it calls solid gets collision), `zeina_props.gd` puts meshes and materials together and draws many of a kind in one call, `zeina_houses.gd` draws the houses on the mapped footprints; `tevragh_zeina.gd` keeps their collision. Shaders: `zeina_ground`, `zeina_wall`, `zeina_prop`, `zeina_car`, `zeina_carglass`, `zeina_leaf`, `zeina_paint`, `zeina_flag`.
+- The flags before the hotel are Mauritania's (crescent and star), drawn by `flag.py`, cloth in the wind by `zeina_flag.gdshader`.
+- Light: late afternoon, sun 18 degrees up, `qwantani_late_afternoon_puresky` for the sky and the shade, dust haze (`shooter.gd` `_zeina_light`).
+- `ship` or `plain` textures: `tools/zeina/imports.py`. Committed as `ship` (compressed), about 85 MB.
+- Known: a few hotel panes flash white, one shop sign is hidden by its awning, dark gaps round the pickup's doors. Frame rate on the owner's PC was never measured.
+
 ## References and scope
 
 The curved frontage, bronze screens, porte cochère and lobby draw on photographs from [FASQ Hotel](https://www.fasqhotel.com/) and its [gallery](https://www.fasqhotel.com/galerie/). No photographs are distributed. The address and [OpenStreetMap](https://www.openstreetmap.org/node/14065985846) place the hotel by Avenue Moktar Ould Daddah. Map reference © OpenStreetMap contributors, ODbL. Their pins differ. The dimensions, rear elevation, surrounding compounds, damage, scaffold and playable layout are artistic estimates. This is a hotel district scene, not a survey of the whole commune. Material credits are in game/art/third_party/pbr/CREDITS.md.

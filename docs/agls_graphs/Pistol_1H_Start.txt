@@ -1,0 +1,25 @@
+StateResult_0 
+ .Result:
+  JWAN_ModifyLayeringGraph_7  <= GetMainAnimInst.CoverCrouchWithDirectionC.X | GetMainAnimInst | CoverCrouchWithDirectionC
+   .SourcePose:
+    JWAN_ModifyLayeringGraph_8  <= GetMainAnimInst.CoverCrouchWithDirectionC.Y | GetMainAnimInst | CoverCrouchWithDirectionC
+     .SourcePose:
+      JWAN_ModifyLayeringGraph_0 {"AlphaCurveName": "BasePose_Cover"}
+       .SourcePose:
+        JWAN_ModifyLayeringGraph_4 {"AlphaCurveName": "BasePose_Ladder"}
+         .SourcePose:
+          JWAN_ModifyLayeringGraph_9 {"AlphaCurveName": "BasePose_CMC_Climbing"}
+           .SourcePose:
+            JWAN_ModifyLayeringGraph_3 {"AlphaCurveName": "BasePose_Crawl"} <= DC5B7FF942294972B9BF64807BCC5EC8 | GetBasePoseCRAWL
+             .SourcePose:
+              JWAN_ModifyLayeringGraph_5 
+               .SourcePose:
+                LayeredBoneBlend_0  <= C3AAABAE4D0DFC1942188385C7BF07B2 | BlendWithCrouchLegsWhenStandAnim
+                 .BasePose:
+                  TwoWayBlend_0 [in {"bClampResult": true}]  <= GetBasePoseCLF
+                   .A:
+                    SequencePlayer_1 {"Sequence": "obj:ALSv2_Equip_Pistol_1H_Stand"}
+                   .B:
+                    SequencePlayer_0 {"Sequence": "obj:ALSv2_Equip_Pistol_1H_Crouch"}
+                 .BlendPoses_0:
+                  SequencePlayer_2 {"Sequence": "obj:ALSv2_Layering_PelvisMotion", "PlayRate": 0.8}

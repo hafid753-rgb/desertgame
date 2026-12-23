@@ -18,6 +18,13 @@ extends SkeletonModifier3D
 const MMDB := "res://game/art/third_party/agls/agls_mmdb_%s.glb"
 const MAX_ACTIVE_BLENDS := 4
 
+## The set the clips' lengths, loops and root motion come from.
+var data: AglsMMData:
+	get:
+		if data == null:
+			data = AglsMMData.get_data()
+		return data
+
 static var _anims := {}        # clip -> Animation
 static var _families := {}     # loaded family -> true
 
@@ -41,8 +48,8 @@ var root_velocity := Vector3.ZERO
 var dropped_weight := 0.0
 
 
-static func family_of(clip: String) -> String:
-	return String(AglsMMData.get_data().runtime["family"].get(clip, ""))
+static func family_of(clip: String, d: AglsMMData = null) -> String:
+	return String((d if d else AglsMMData.get_data()).runtime["family"].get(clip, ""))
 
 
 static func preload_family(fam: String) -> void:
@@ -59,9 +66,9 @@ static func preload_family(fam: String) -> void:
 	src.free()
 
 
-static func anim_of(clip: String) -> Animation:
+static func anim_of(clip: String, d: AglsMMData = null) -> Animation:
 	if not _anims.has(clip):
-		preload_family(family_of(clip))
+		preload_family(family_of(clip, d))
 	# Godot's importer strips a trailing "_Loop" from clip names
 	return _anims.get(clip, _anims.get(clip.trim_suffix("_Loop")))
 
@@ -72,11 +79,11 @@ static func hermite(x: float) -> float:
 
 
 func push(clip: String, time: float, blend_time: float) -> void:
-	var a := anim_of(clip)
+	var a := anim_of(clip, data)
 	if a == null:
 		push_warning("AglsBlendStack: no clip " + clip)
 		return
-	var c := AglsMMData.get_data().clip(clip)
+	var c := data.clip(clip)
 	var p := {"clip": clip, "time": time, "rate": 1.0, "total": maxf(blend_time, 1e-4), "t": 0.0,
 		"anim": a, "loop": bool(c.get("loop", false)),
 		"length": float(int(c.get("frames", 1)) - 1) / 30.0 if bool(c.get("loop", false)) else float(c.get("length", a.length)),
@@ -114,7 +121,7 @@ func advance(dt: float, rate := 1.0) -> void:
 	if players.is_empty():
 		return
 	players[0]["rate"] = rate
-	var d := AglsMMData.get_data()
+	var d := data
 	var dyaws := PackedFloat32Array()
 	var vels: Array[Vector3] = []
 	for p in players:
@@ -164,7 +171,7 @@ func top_time() -> float:
 
 ## Blended anim curve (lowercase name).
 func curve(cname: String) -> float:
-	var d := AglsMMData.get_data()
+	var d := data
 	var v := 0.0
 	for p in players:
 		v += float(p["w"]) * d.curve(String(p["clip"]), cname, float(p["time"]))
@@ -174,7 +181,7 @@ func curve(cname: String) -> float:
 ## Whether any playing clip has the curve (UE GetCurveValueWithDefault's
 ## found flag: a curve no input carries is absent, not 0).
 func curve_found(cname: String) -> bool:
-	var d := AglsMMData.get_data()
+	var d := data
 	for p in players:
 		if float(p["w"]) > 0.0 and d.has_curve(String(p["clip"]), cname):
 			return true

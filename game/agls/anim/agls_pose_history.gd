@@ -11,6 +11,7 @@ extends RefCounted
 const MAP := {"foot_l": "LeftFoot", "foot_r": "RightFoot", "pelvis": "Hips",
 	"hand_l": "LeftHand", "hand_r": "RightHand"}
 
+var data: AglsMMData           # whose schemas ask (the player's if not set)
 var _prev := {}
 var _local_axes := {}     # ue bone -> [Vector3 x3] in the Godot bone's rest frame
 var pose := {"pos": {}, "vel": {}, "axes": {}}
@@ -21,7 +22,7 @@ func update(dt: float, sk: Skeleton3D, to_body: Transform3D) -> Dictionary:
 	var ps := {"root": Vector3.ZERO}
 	var vs := {}
 	var ax := {}
-	var rest: Dictionary = AglsMMData.get_data().runtime.get("ue_rest", {})
+	var rest: Dictionary = (data if data else AglsMMData.get_data()).runtime.get("ue_rest", {})
 	for ue in MAP:
 		var bi := sk.find_bone(MAP[ue])
 		if bi < 0:
