@@ -76,7 +76,7 @@ func stop() -> void:
 	on = false
 	foes.clear()
 	foes.wave = 0
-	foes.quiet = 9.0
+	foes.quiet = float(play.A.get("quiet", "9.0"))
 	ground.who = null
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	eye.process_mode = Node.PROCESS_MODE_DISABLED

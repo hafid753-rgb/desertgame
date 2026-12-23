@@ -20,9 +20,9 @@ uniform float u_air = 1.0;                            // 0: no haze in between (
 uniform bool u_close = false;                         // before the cut the sand he sits on and the dunes far behind him have lamps of their own
 uniform vec3 u_far_c[3];
 uniform vec3 u_far_moon = vec3(0.0, 0.0, 1.0);
-varying vec3 wp; varying vec2 bare; varying float edge_;
+varying vec3 wp; varying vec2 bare; varying float edge_; varying float square_;      // (how large the squares of the ground are here)
 
-instance uniform vec4 u_tile = vec4(0.0);              // first square across, first down, which sheet: 0, 1 fine sheets round him, 2 rings out to the horizon
+instance uniform vec4 u_tile = vec4(0.0);              // first square across, first down, which sheet: 0, 1 fine sheets round him, 2, 3 wide ones where he is far from the middle of the rings, 4 rings out to the horizon
 uniform sampler2D u_sheet0 : filter_nearest, repeat_disable;       // height with ripples, bare
 uniform sampler2D u_sheet1 : filter_nearest, repeat_disable;
 uniform sampler2D u_sheet0_n : filter_nearest, repeat_disable;     // facing with ripples (x, y), bare (x, y)
@@ -31,6 +31,13 @@ uniform sampler2D u_rings : filter_nearest, repeat_disable;
 uniform sampler2D u_rings_n : filter_nearest, repeat_disable;
 uniform vec4 u_win0; uniform vec4 u_win1;              // corner x, y, size of a square, squares along a side
 uniform vec3 u_mid;                                    // middle of the sheets, how far they reach
+uniform sampler2D u_sheet2 : filter_nearest, repeat_disable;       // height with the crests kept, bare
+uniform sampler2D u_sheet3 : filter_nearest, repeat_disable;
+uniform sampler2D u_sheet2_n : filter_nearest, repeat_disable;
+uniform sampler2D u_sheet3_n : filter_nearest, repeat_disable;
+uniform vec4 u_win2; uniform vec4 u_win3;
+uniform bool u_plain = false;                          // (small pictures: the wide sheets and the rings are drawn with every second corner)
+uniform vec3 u_mid2 = vec3(0.0); uniform vec3 u_mid3 = vec3(0.0);     // the wide sheets: middle, how far they reach; 0: they are not there
 
 float radius(int j) { return j == 0 ? 0.0 : j < 400 ? 0.05 + 0.15 * float(j) : j < 973 ? 60.0 * pow(1.0034, float(j - 400)) : 420.0 * pow(1.0068, float(j - 973)); }
 
@@ -41,21 +48,37 @@ float ring_height(vec2 q) {
 	return mix(mix(texelFetch(u_rings, a, 0).x, texelFetch(u_rings, ivec2(b.x, a.y), 0).x, f.x), mix(texelFetch(u_rings, ivec2(a.x, b.y), 0).x, texelFetch(u_rings, b, 0).x, f.x), f.y);
 }
 
+float inside(vec3 m, vec2 p) { return m.z - max(abs(p.x - m.x), abs(p.y - m.y)); }      // how far inside a sheet
+
+// how high a wide sheet lies at a place, on the triangles it is made of
+float wide_height(int l, vec2 q) {
+	vec4 w = l == 2 ? u_win2 : u_win3; vec2 f = (q - w.xy) / w.z; ivec2 a = clamp(ivec2(floor(f)), ivec2(0), ivec2(1023)); f = clamp(f - vec2(a), 0.0, 1.0); ivec2 o = ivec2(0, 1); vec4 h;
+	if (l == 2) { h = vec4(texelFetch(u_sheet2, a, 0).x, texelFetch(u_sheet2, a + o.yx, 0).x, texelFetch(u_sheet2, a + o.xy, 0).x, texelFetch(u_sheet2, a + o.yy, 0).x); }
+	else { h = vec4(texelFetch(u_sheet3, a, 0).x, texelFetch(u_sheet3, a + o.yx, 0).x, texelFetch(u_sheet3, a + o.xy, 0).x, texelFetch(u_sheet3, a + o.yy, 0).x); }
+	return f.x > f.y ? h.x + f.x * (h.y - h.x) + f.y * (h.w - h.y) : h.x + f.y * (h.z - h.x) + f.x * (h.w - h.z);
+}
+
 void vertex() {
 	ivec2 c = ivec2(u_tile.xy + 0.5) + ivec2(VERTEX.xz + 0.5); int which = int(u_tile.z + 0.5); vec3 p; vec4 n;
 	if (which < 2) {
 		vec4 w = which == 0 ? u_win0 : u_win1; vec2 h = which == 0 ? texelFetch(u_sheet0, c, 0).xy : texelFetch(u_sheet1, c, 0).xy; n = which == 0 ? texelFetch(u_sheet0_n, c, 0) : texelFetch(u_sheet1_n, c, 0);
-		p.xy = w.xy + vec2(c) * w.z; float m = max(abs(p.x - u_mid.x), abs(p.y - u_mid.y)); edge_ = 0.0;
+		p.xy = w.xy + vec2(c) * w.z; float m = max(abs(p.x - u_mid.x), abs(p.y - u_mid.y)); edge_ = 0.0; square_ = w.z;
 		if (which == 0) {                                                             // towards its edge the fine sheet lies down on the corners of the wide one
 			float t = ss(0.86, 0.97, m / (w.w * w.z * 0.5)); ivec2 o = c & ivec2(1);
 			if (t > 0.0 && o.x + o.y > 0) { h = mix(h, 0.5 * (texelFetch(u_sheet0, c - o, 0).xy + texelFetch(u_sheet0, c + o, 0).xy), t); n = mix(n, 0.5 * (texelFetch(u_sheet0_n, c - o, 0) + texelFetch(u_sheet0_n, c + o, 0)), t); }
 		} else { edge_ = ss(u_mid.z - 1.0, u_mid.z - 0.2, m); }
 		p.z = mix(h.x, h.y, edge_); n.xy = mix(n.xy, n.zw, edge_);
 		// (far from the middle of the rings their squares are large and lie on the highest ground of each: there the fine sheet comes up to them before it ends)
-		float t = ss(u_mid.z - 5.0, u_mid.z - 1.2, m); if (t > 0.0) { p.z = mix(p.z, ring_height(p.xy), t); }
+		float t = ss(u_mid.z - 5.0, u_mid.z - 1.2, m); if (t > 0.0) { p.z = mix(p.z, u_mid2.z > 0.0 ? wide_height(2, p.xy) : ring_height(p.xy), t); }
+	} else if (which < 4) {                                                            // the wide sheets: each lies a little below the finer one inside it, and comes to the height of the next before it ends
+		vec4 w = which == 2 ? u_win2 : u_win3; p.xy = w.xy + vec2(c) * w.z; vec3 h = which == 2 ? texelFetch(u_sheet2, c, 0).xyz : texelFetch(u_sheet3, c, 0).xyz; p.z = u_plain ? h.z : h.x; n = which == 2 ? texelFetch(u_sheet2_n, c, 0).zwzw : texelFetch(u_sheet3_n, c, 0).zwzw; edge_ = 1.0; square_ = w.z;
+		if (which == 2) { float i = inside(u_mid, p.xy); float t = 1.0 - ss(1.5, 8.0, inside(u_mid2, p.xy)); if (t > 0.0) { p.z = mix(p.z, wide_height(3, p.xy), t); } p.z -= 0.02 * ss(0.0, 0.3, i) + 0.5 * ss(0.5, 1.2, i); }
+		else { float i = inside(u_mid2, p.xy); float t = 1.0 - ss(6.0, 20.0, inside(u_mid3, p.xy)); if (t > 0.0) { p.z = mix(p.z, ring_height(p.xy), t); } p.z -= 0.06 * ss(0.0, 1.0, i) + 1.5 * ss(1.5, 4.0, i); }
 	} else {
 		float a = 6.28318530718 * float(c.y) / 3904.0; ivec2 q = ivec2(c.y % 3904, c.x); p.xy = radius(c.x) * vec2(cos(a), sin(a)); p.z = texelFetch(u_rings, q, 0).x; n = texelFetch(u_rings_n, q, 0).xyxy;
-		float in_ = u_mid.z - max(abs(p.x - u_mid.x), abs(p.y - u_mid.y)); p.z -= 0.06 * ss(0.0, 0.5, in_) + 1.5 * ss(1.2, 2.6, in_); edge_ = 1.0;      // (and under it they are well out of the way: they would come through on every slope)
+		float r = radius(c.x); square_ = r * (r < 420.0 ? 0.0034 : 0.0057); edge_ = 1.0;
+		if (u_mid3.z > 0.0) { float i = inside(u_mid3, p.xy); p.z -= 0.15 * ss(0.0, 2.0, i) + 5.0 * ss(5.0, 10.0, i); }
+		else { float i = inside(u_mid, p.xy); p.z -= 0.06 * ss(0.0, 0.5, i) + 1.5 * ss(1.2, 2.6, i); }      // (and under it they are well out of the way: they would come through on every slope)
 	}
 	bare = n.zw; wp = from_film(p); vec3 f = from_film(vec3(n.xy, sqrt(max(1.0 - dot(n.xy, n.xy), 0.0)))); VERTEX = (VIEW_MATRIX * vec4(wp, 1.0)).xyz; NORMAL = normalize((VIEW_MATRIX * vec4(f, 0.0)).xyz);
 }
@@ -91,8 +114,9 @@ vec4 table(float nv, float near, out vec2 so) {
 	return mix(mix(u_tab_s[(k + 1) * 7 + i], u_tab_s[(k + 1) * 7 + i + 1], u), mix(u_tab_s[k * 7 + i], u_tab_s[k * 7 + i + 1], u), f);
 }
 
-// the corner of the rings nearest to a place
-vec3 ring_facing(vec2 q) {
+// how the ground faces at the corner nearest to a place, beyond the fine sheets
+vec3 far_facing(vec2 q) {
+	if (inside(u_mid3, q) > 1.0) { vec2 m = inside(u_mid2, q) > 1.0 ? texelFetch(u_sheet2_n, ivec2((q - u_win2.xy) / u_win2.z + 0.5), 0).zw : texelFetch(u_sheet3_n, ivec2((q - u_win3.xy) / u_win3.z + 0.5), 0).zw; return vec3(m, sqrt(max(1.0 - dot(m, m), 0.0))); }
 	float r = length(q); int j = int((r < 60.0 ? (r - 0.05) / 0.15 : r < 420.0 ? 400.0 + log(r / 60.0) / log(1.0034) : 973.0 + log(r / 420.0) / log(1.0068)) + 0.5); int i = int(fract(atan(q.y, q.x) / 6.28318530718) * 3904.0 + 0.5) % 3904;
 	vec2 m = texelFetch(u_rings_n, ivec2(i, clamp(j, 0, 1344)), 0).xy; return vec3(m, sqrt(max(1.0 - dot(m, m), 0.0)));
 }
@@ -108,8 +132,8 @@ void fragment() {
 	vec3 n = normalize(NORMAL); vec3 nf = to_film((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 vf = to_film((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	if (edge_ >= 1.0 && d > 30.0) {                                                // the squares round a far crest off and cut it a little low here and there, and a sliver of what lies behind shows: it takes the light of the near face, as the sharp crest itself would
-		float r_ = length(p.xy); vec2 to = normalize(vf.xy + vec2(1e-6)) * max((r_ < 420.0 ? 0.0045 : 0.0075) * r_, px); float own = max(0.02, 2.5 * dot(nf, vf)); vec3 best = nf; float more = 0.0;
-		for (int i = 1; i < 4; i++) { vec3 m = ring_facing(p.xy + to * float(i)); float q = dot(m, vf) - own; if (q > more) { more = q; best = m; } }
+		vec2 to = normalize(vf.xy + vec2(1e-6)) * max(square_ * 1.32, px); float own = max(0.02, 2.5 * dot(nf, vf)); vec3 best = nf; float more = 0.0;
+		for (int i = 1; i < 4; i++) { vec3 m = far_facing(p.xy + to * float(i)); float q = dot(m, vf) - own; if (q > more) { more = q; best = m; } }
 		if (more > 0.0) { nf = normalize(mix(nf, best, ss(0.0, 0.08, more))); n = (VIEW_MATRIX * vec4(from_film(nf), 0.0)).xyz; }
 	}
 	float nv = max(dot(n, VIEW), 0.0); vec3 amb = around(p, nf); vec2 hq = (p.xy - u_patch.xy) / u_patch.z; float he = max(abs(hq.x), abs(hq.y));

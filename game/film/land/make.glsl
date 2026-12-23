@@ -1,7 +1,7 @@
 #[compute]
 #version 450
 // Draws the desert up on the graphics card. what 0: rings out to the horizon, bare shape | 1: how those face | 2: a fine sheet round him (with ripples | bare)
-// 3: how it faces (with ripples x, y | bare x, y) | 4: one footprint pressed into a sheet | 5: a trough from a.xy to a.zw, b: width, depth, how high the sand lies beside it
+// 3: how it faces (with ripples x, y | bare x, y) | 6, 7: a wide sheet, bare | 4: one footprint pressed into a sheet | 5: a trough from a.xy to a.zw, b: width, depth, how high the sand lies beside it
 layout(local_size_x = 8, local_size_y = 8) in;
 #include "land.glslinc"
 layout(set = 1, binding = 0, r32f) uniform restrict image2D far_h;
@@ -32,6 +32,18 @@ void main() {
 	} else if (pc.what == 2) {
 		if (any(greaterThanEqual(q, ivec2(pc.size)))) { return; }
 		vec2 p = pc.win.xy + vec2(q) * pc.win.z; float z = base(p.x, p.y); imageStore(near_h, q, vec4(fine(p.x, p.y, z), z, 0.0, 0.0));
+	} else if (pc.what == 6) {
+		if (any(greaterThanEqual(q, ivec2(pc.size)))) { return; }
+		vec2 p = pc.win.xy + vec2(q) * pc.win.z; float z = base(p.x, p.y); imageStore(near_h, q, vec4(z, z, z, 0.0));
+	} else if (pc.what == 7) {                                                       // a crest that runs through a square would be cut low, and show teeth: a corner beside it takes the highest ground close by (x: every corner is used; z: every second one)
+		if (any(greaterThanEqual(q, ivec2(pc.size)))) { return; }
+		float w = pc.win.z; float z = imageLoad(near_h, q).y; vec2 p = pc.win.xy + vec2(q) * w; vec2 h = vec2(z);
+		for (int s = 0; s < 2; s++) {
+			ivec2 a = max(q - 1 - s, ivec2(0)); ivec2 b = min(q + 1 + s, ivec2(pc.size - 1)); float r = w * float(1 + s);
+			vec2 bend = (2.0 * z - vec2(imageLoad(near_h, ivec2(a.x, q.y)).y, imageLoad(near_h, ivec2(q.x, a.y)).y) - vec2(imageLoad(near_h, ivec2(b.x, q.y)).y, imageLoad(near_h, ivec2(q.x, b.y)).y)) / r; float e = ss(0.12, 0.40, max(bend.x, bend.y));
+			if (e > 0.0) { float top = z; for (int i = 0; i < 8; i++) { float k = 0.78539816 * float(i); top = max(top, base(p.x + 0.5 * r * cos(k), p.y + 0.5 * r * sin(k))); } h[s] = mix(z, top, e); }
+		}
+		imageStore(near_h, q, vec4(h.x, z, h.y, 0.0));
 	} else if (pc.what == 3) {
 		if (any(greaterThanEqual(q, ivec2(pc.size))) || any(lessThan(q, ivec2(0)))) { return; }
 		ivec2 a = max(q - 1, ivec2(0)); ivec2 b = min(q + 1, ivec2(pc.size - 1)); vec2 w = vec2(b - a) * pc.win.z;

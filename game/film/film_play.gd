@@ -880,7 +880,7 @@ func _draw_marks() -> void:
 		return
 	var high := minf(size.y, size.x / WIDE)
 	var u := high / 540.0
-	var mid := size / 2.0 + Vector2(0.0, high / 2.0 - 24.0 * u)
+	var mid := size / 2.0 + Vector2(0.0, high / 2.0 + (14.0 if (size.y - high) / 2.0 > 84.0 * u else -24.0) * u)      # (just under the picture, where there is room)
 	var p: Player = hero.player
 	for q: Array in [[p.hp / p.max_hp, 0.0, 210.0, 2.4, Color.WHITE], [p.stamina / p.max_stamina, 7.0, 150.0, 1.4, Color(0.62, 0.78, 1.0)]]:
 		var w: float = q[2] * u
@@ -892,7 +892,8 @@ func _draw_marks() -> void:
 func _draw_signs() -> void:
 	var high := minf(size.y, size.x / WIDE)
 	var u := high / 540.0
-	var mid := size / 2.0 + Vector2(0.0, high / 2.0 - 52.0 * u)
+	var bar := (size.y - high) / 2.0                                       # under the picture, where the screen has room there, else at its foot
+	var mid := size / 2.0 + Vector2(0.0, high / 2.0 + (bar / 2.0 + (16.0 * u if sign_ == "arrows" else 0.0) if bar > 84.0 * u else -52.0 * u))
 	var pad := not Input.get_connected_joypads().is_empty()
 	var key := func(at_: Vector2, w: float, h: float) -> void:
 		var b := StyleBoxFlat.new()

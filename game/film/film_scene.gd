@@ -255,7 +255,7 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 	if night < 0.0:
 		night = t
 	if land:
-		land.follow(where_, not land.ready_)
+		land.follow(where_, not land.ready_, dt)
 	var ks := on("sky")
 	var env := rows(_sky.fit, ks)
 	var irr := rows(_sky.irr, ks)

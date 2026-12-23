@@ -1,4 +1,4 @@
-// the land as it is drawn: two fine sheets round him, rings out to the horizon. (a set of its own: LAND_SET)
+// the land as it is drawn: two fine sheets round him, two wide ones where he is far from the middle of the rings, rings out to the horizon. (a set of its own: LAND_SET)
 layout(set = LAND_SET, binding = 0) uniform sampler2D sheet0;
 layout(set = LAND_SET, binding = 1) uniform sampler2D sheet1;
 layout(set = LAND_SET, binding = 2) uniform sampler2D rings;
@@ -18,17 +18,32 @@ vec2 sheet_height(sampler2D s, vec4 w, vec2 p) {
 
 float land_ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 
+layout(set = LAND_SET, binding = 4) uniform sampler2D wide20;             // each of the wide sheets twice: one is seen while the other is drawn up
+layout(set = LAND_SET, binding = 5) uniform sampler2D wide21;
+layout(set = LAND_SET, binding = 6) uniform sampler2D wide30;
+layout(set = LAND_SET, binding = 7) uniform sampler2D wide31;
+layout(set = LAND_SET, binding = 8, std430) restrict readonly buffer Wide { vec4 wide_win[2]; vec4 wide_mid[2]; };        // win: corner x, y, cell, cells; mid: middle x, y, how far it reaches (0: not there), which of the two
+
+// beyond the fine sheets
+float land_far(vec2 p) {
+	if (wide_mid[1].z <= 0.0) { return ring_height(p); }
+	float i3 = wide_mid[1].z - max(abs(p.x - wide_mid[1].x), abs(p.y - wide_mid[1].y)); if (i3 <= 6.0) { return ring_height(p); }
+	float i2 = wide_mid[0].z - max(abs(p.x - wide_mid[0].x), abs(p.y - wide_mid[0].y)); float t = 1.0 - land_ss(1.5, 8.0, i2); float h = 0.0;
+	if (t > 0.0) { h = wide_mid[1].w < 0.5 ? sheet_height(wide30, wide_win[1], p).x : sheet_height(wide31, wide_win[1], p).x; if (i3 < 20.0) { h = mix(ring_height(p), h, land_ss(6.0, 20.0, i3)); } if (t >= 1.0) { return h; } }
+	return mix(wide_mid[0].w < 0.5 ? sheet_height(wide20, wide_win[0], p).x : sheet_height(wide21, wide_win[0], p).x, h, t);
+}
+
 float land(vec2 p) {
 	vec2 d = abs(p - mid.xy); float m = max(d.x, d.y);
 	if (m < win[0].w * win[0].z * 0.5 - 0.02) { return sheet_height(sheet0, win[0], p).x; }
-	if (m < mid.z - 0.03) { vec2 h = sheet_height(sheet1, win[1], p); return mix(h.x, h.y, land_ss(mid.z - 1.0, mid.z - 0.2, m)); }
-	return ring_height(p);
+	if (m < mid.z - 1.2) { vec2 h = sheet_height(sheet1, win[1], p); return m < mid.z - 5.0 ? h.x : mix(mix(h.x, h.y, land_ss(mid.z - 1.0, mid.z - 0.2, m)), land_far(p), land_ss(mid.z - 5.0, mid.z - 1.2, m)); }
+	return land_far(p);
 }
 
 float land_bare(vec2 p) {
 	vec2 d = abs(p - mid.xy); float m = max(d.x, d.y);
 	if (m < win[0].w * win[0].z * 0.5 - 0.02) { return sheet_height(sheet0, win[0], p).y; }
-	return m < mid.z - 0.03 ? sheet_height(sheet1, win[1], p).y : ring_height(p);
+	return m < mid.z - 0.03 ? sheet_height(sheet1, win[1], p).y : land_far(p);
 }
 
 // how much of a far lamp stands clear of the dunes, seen from o: the highest the land rises on the way there. j: 0..1, another place to look each picture

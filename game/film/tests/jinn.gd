@@ -42,6 +42,8 @@ func _ready() -> void:
 	scene.ends = false
 	vp.add_child(scene)
 	scene.build(cam)
+	if scene.land:
+		scene.land.plain(w < 1500)
 	var t := float(A.get("f", "585")) / 24.0
 	scene.film_camera(t, true)
 	var him := Vector2(0.029, -0.434)
@@ -128,7 +130,7 @@ func _ready() -> void:
 			o.close()
 			out += 1
 		n += 1
-	print("done")
+	print("done, %.2f million triangles" % (vp.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6))
 	get_tree().quit()
 
 
