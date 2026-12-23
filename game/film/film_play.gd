@@ -302,7 +302,8 @@ var quick := false
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		spin += (e as InputEventMouseMotion).relative * 0.0022
+		if hero == null:                                                    # (with the game's player there, GameInput turns the view)
+			spin += (e as InputEventMouseMotion).relative * 0.0022
 	elif e is InputEventMouseButton and e.pressed:
 		var b: MouseButton = (e as InputEventMouseButton).button_index
 		if b == MOUSE_BUTTON_WHEEL_UP:
