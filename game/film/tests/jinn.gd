@@ -85,6 +85,15 @@ func _ready() -> void:
 		scene.jinn.append(f)
 		js.append([j, f])
 	await get_tree().physics_frame
+	if A.has("cut"):                                                            # the track of the ridden sword across the picture, laid in short pieces as in play: "dx,dy,heading,pieces,width,depth,beside"
+		var v := str(A.cut).split(",")
+		var a := him + Vector2(float(v[0]), float(v[1]))
+		var w_ := deg_to_rad(float(v[2]))
+		for i in int(v[3]):
+			var b := a + Vector2(sin(w_), -cos(w_)) * 0.135
+			scene.land.trough(a, b, float(v[4]), float(v[5]), float(v[6]))
+			w_ += 0.018
+			a = b
 	var clip := str(A.get("clip", "Unarmed_Idle"))
 	for q in js:
 		var an: AnimationPlayer = q[0]._anim

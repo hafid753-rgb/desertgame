@@ -33,13 +33,16 @@ void main() {
 	if (any(greaterThanEqual(q, n))) { return; }
 	vec4 c = texelFetch(colour_tex, q, 0); vec2 vn = texelFetch(tile_tex, q / sq, 0).rg; float ln = length(vn);
 	if (ln < 0.4) { imageStore(result, q, c); return; }
-	// every look is a moment of the open shutter. Did something that stands before this spot pass over it then, one sees that; was this spot's own thing away then, what lies behind it; otherwise what is here now
-	float z0 = far(q); float l0 = length(speed(q, n)); int N = clamp(int(ceil(ln * 2.0)) + 1, 9, int(p.looks)); vec4 s = vec4(0.0);
+	// every look is a moment of the open shutter. This spot's own thing was elsewhere on its own path then: one sees another spot of it, or what lies behind it. And did something else that stands
+	// before it pass over it then, one sees that. (Its own path, not the fastest mover's: else the sand would be smeared one way in one square and another way in the next, and the squares would show.)
+	float z0 = far(q); vec2 v0 = speed(q, n); int N = clamp(int(ceil(ln * 2.0)) + 1, 9, int(p.looks)); vec4 s = vec4(0.0);
 	float j = fract(52.9829189 * fract(dot(vec2(q), vec2(0.06711056, 0.00583715)))) - 0.5;
 	for (int i = 0; i < N; i++) {
-		float t = (float(i) + 0.5 + j) / float(N) * 2.0 - 1.0; ivec2 y = clamp(q + ivec2(round(vn * t)), ivec2(0), n - 1); float d = length(vec2(y - q)); if (d < 0.5) { s += c; continue; }
-		float b = before(far(y), z0);
-		s += mix(c, texelFetch(colour_tex, y, 0), clamp(mix(l0, length(speed(y, n)), b) + 0.5 - d, 0.0, 1.0));
+		float t = (float(i) + 0.5 + j) / float(N) * 2.0 - 1.0; vec4 a = c;
+		ivec2 o = clamp(q + ivec2(round(v0 * t)), ivec2(0), n - 1); if (o != q) { float zo = far(o); a = mix(texelFetch(colour_tex, o, 0), c, clamp((z0 - zo) / max(0.06, 0.02 * z0), 0.0, 1.0)); }
+		ivec2 y = clamp(q + ivec2(round(vn * t)), ivec2(0), n - 1); float d = length(vec2(y - q));
+		if (d >= 0.5) { vec2 v = speed(y, n); float l = length(v); a = mix(a, texelFetch(colour_tex, y, 0), before(far(y), z0) * smoothstep(0.15, 0.45, length(v - v0) / max(l, 1.0)) * clamp(l + 0.5 - d, 0.0, 1.0)); }
+		s += a;
 	}
 	imageStore(result, q, s / float(N));
 }

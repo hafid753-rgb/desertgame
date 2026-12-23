@@ -1,7 +1,7 @@
 #[compute]
 #version 450
 // Draws the desert up on the graphics card. what 0: rings out to the horizon, bare shape | 1: how those face | 2: a fine sheet round him (with ripples | bare)
-// 3: how it faces (with ripples x, y | bare x, y) | 6, 7: a wide sheet, bare | 4: one footprint pressed into a sheet | 5: a trough from a.xy to a.zw, b: width, depth, how high the sand lies beside it
+// 3: how it faces (with ripples x, y | bare x, y) | 6, 7: a wide sheet, bare | 4: one footprint pressed into a sheet | 5: a trough from a.xy to a.zw, b: width, depth, how high the sand lies beside it, 1 if it goes on from the last one
 layout(local_size_x = 8, local_size_y = 8) in;
 #include "land.glslinc"
 layout(set = 1, binding = 0, r32f) uniform restrict image2D far_h;
@@ -54,7 +54,8 @@ void main() {
 		vec2 p = pc.win.xy + vec2(q) * pc.win.z; vec4 h = imageLoad(near_h, q);
 		if (pc.what == 4) { h.x += print_(p, pc.a, pc.b); }
 		else {                                                                         // (where he rolled, slid or landed: the ripples are gone in it, and going over it twice does not make it deeper)
-			vec2 e = pc.a.zw - pc.a.xy; float t = clamp(dot(p - pc.a.xy, e) / max(dot(e, e), 1e-9), 0.0, 1.0); float d = length(p - pc.a.xy - e * t) / (0.5 * pc.b.x);
+			vec2 e = pc.a.zw - pc.a.xy; float t = dot(p - pc.a.xy, e) / max(dot(e, e), 1e-9); if (pc.b.w > 0.5 && t < 0.0) { return; }          // (a piece that goes on from the last one leaves what lies behind it alone: its own round end would heap up sand across the track, piece after piece, like a rope)
+			t = clamp(t, 0.0, 1.0); float d = length(p - pc.a.xy - e * t) / (0.5 * pc.b.x);
 			// (its sides rise gently out over the ripples: cut off straight, every crest and every valley of them would end in a dark step, like the rungs of a ladder)
 			if (d < 1.8) { float i = max(1.0 - d * d, 0.0); float o = max(d - 0.55, 0.0); h.x = min(h.x, h.y - pc.b.y * i * i + 0.020 * o * o); }
 			float r = (d - 1.14) / 0.17; if (pc.b.z > 0.0 && d > 0.8 && d < 1.8) { h.x = max(h.x, h.y + pc.b.z * exp(-r * r) - 0.006 * r * r); }

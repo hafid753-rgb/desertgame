@@ -29,7 +29,7 @@ var where := {}                                       ## set of the land's own t
 var on := 0                                           ## which of the two pairs of sheets is seen
 var mat: ShaderMaterial
 var him := Vector2.ZERO
-var prints: Array[Array] = []                         ## his footsteps: x, y, cos, sin, depth, foot; a trough: from x, y, to x, y, depth, 0, width, how high the sand lies beside it
+var prints: Array[Array] = []                         ## his footsteps: x, y, cos, sin, depth, foot; a trough: from x, y, to x, y, depth, 0, width, how high the sand lies beside it, 1 if it goes on from the last one
 var late: Array = []                                  ## feet that sank in while the next sheets were already being made
 var stamped := false
 var rd: RenderingDevice
@@ -420,7 +420,7 @@ func _press(k: int, m: Vector2, p: Array, deep: float) -> void:
 		for l in 2:
 			var r := _trough_box(m, l, p)
 			if r.size.x > 0 and r.size.y > 0:
-				_make(k, l, r, 5, m, PackedFloat32Array([p[0], p[1], p[2], p[3], p[6], p[4], p[7], 0]))
+				_make(k, l, r, 5, m, PackedFloat32Array([p[0], p[1], p[2], p[3], p[6], p[4], p[7], p[8]]))
 		return
 	for l in 2:
 		var r := _box(m, l, Vector2(p[0], p[1]), 0.31)
@@ -441,7 +441,8 @@ func _trough_box(m: Vector2, l: int, p: Array) -> Rect2i:
 
 ## sand pushed aside from one place to another (they may be the same): where he rolled, slid or came down
 func trough(from: Vector2, to: Vector2, width: float, deep: float, beside: float) -> void:
-	var p := [from.x, from.y, to.x, to.y, deep, 0.0, width, beside]
+	var goes_on: bool = not prints.is_empty() and prints[-1][5] == 0.0 and Vector2(prints[-1][2], prints[-1][3]).distance_to(from) < 0.005 and from.distance_to(to) > 0.005
+	var p := [from.x, from.y, to.x, to.y, deep, 0.0, width, beside, 1.0 if goes_on else 0.0]
 	prints.append(p)
 	if prints.size() > 400:
 		prints.pop_front()
