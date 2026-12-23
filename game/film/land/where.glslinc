@@ -1,4 +1,4 @@
-// the land as it is drawn: two fine sheets round him, two wide ones where he is far from the middle of the rings, rings out to the horizon. (a set of its own: LAND_SET)
+// the land as it is drawn: two fine sheets round him, four wide ones where he is far from the middle of the rings, rings out to the horizon. (a set of its own: LAND_SET)
 layout(set = LAND_SET, binding = 0) uniform sampler2D sheet0;
 layout(set = LAND_SET, binding = 1) uniform sampler2D sheet1;
 layout(set = LAND_SET, binding = 2) uniform sampler2D rings;
@@ -18,19 +18,26 @@ vec2 sheet_height(sampler2D s, vec4 w, vec2 p) {
 
 float land_ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 
-layout(set = LAND_SET, binding = 4) uniform sampler2D wide20;             // each of the wide sheets twice: one is seen while the other is drawn up
-layout(set = LAND_SET, binding = 5) uniform sampler2D wide21;
-layout(set = LAND_SET, binding = 6) uniform sampler2D wide30;
-layout(set = LAND_SET, binding = 7) uniform sampler2D wide31;
-layout(set = LAND_SET, binding = 8, std430) restrict readonly buffer Wide { vec4 wide_win[2]; vec4 wide_mid[2]; };        // win: corner x, y, cell, cells; mid: middle x, y, how far it reaches (0: not there), which of the two
+layout(set = LAND_SET, binding = 4) uniform sampler2DArray wide_;          // the wide sheets, each twice: one is seen while the other is drawn up
+layout(set = LAND_SET, binding = 5, std430) restrict readonly buffer Wide { vec4 wide_win[4]; vec4 wide_mid[4]; };        // win: corner x, y, cell, cells; mid: middle x, y, how far it reaches (0: not there), where it lies in wide_
+
+float wide_at(int l, vec2 p) {
+	vec4 w = wide_win[l]; vec2 q = clamp((p - w.xy) / w.z, vec2(0.0), vec2(w.w - 0.001)); ivec3 i = ivec3(ivec2(q), int(wide_mid[l].w + 0.5)); vec2 f = q - vec2(i.xy);
+	return mix(mix(texelFetch(wide_, i, 0).x, texelFetch(wide_, i + ivec3(1, 0, 0), 0).x, f.x), mix(texelFetch(wide_, i + ivec3(0, 1, 0), 0).x, texelFetch(wide_, i + ivec3(1, 1, 0), 0).x, f.x), f.y);
+}
+
+// how much of a wide sheet counts at a place: towards its edge it comes to the height of the next
+float wide_share(int l, vec2 p) { vec2 d = abs(p - wide_mid[l].xy); return land_ss(16.0, 87.0, (wide_mid[l].z - max(d.x, d.y)) / wide_win[l].z); }
 
 // beyond the fine sheets
 float land_far(vec2 p) {
-	if (wide_mid[1].z <= 0.0) { return ring_height(p); }
-	float i3 = wide_mid[1].z - max(abs(p.x - wide_mid[1].x), abs(p.y - wide_mid[1].y)); if (i3 <= 6.0) { return ring_height(p); }
-	float i2 = wide_mid[0].z - max(abs(p.x - wide_mid[0].x), abs(p.y - wide_mid[0].y)); float t = 1.0 - land_ss(1.5, 8.0, i2); float h = 0.0;
-	if (t > 0.0) { h = wide_mid[1].w < 0.5 ? sheet_height(wide30, wide_win[1], p).x : sheet_height(wide31, wide_win[1], p).x; if (i3 < 20.0) { h = mix(ring_height(p), h, land_ss(6.0, 20.0, i3)); } if (t >= 1.0) { return h; } }
-	return mix(wide_mid[0].w < 0.5 ? sheet_height(wide20, wide_win[0], p).x : sheet_height(wide21, wide_win[0], p).x, h, t);
+	if (wide_mid[0].z <= 0.0) { return ring_height(p); }
+	float t = wide_share(0, p); float h = 0.0; float w = 1.0;
+	if (t > 0.0) { h = t * wide_at(0, p); w = 1.0 - t; if (w <= 0.0) { return h; } }
+	t = wide_share(1, p); if (t > 0.0) { h += w * t * wide_at(1, p); w *= 1.0 - t; if (w <= 0.0) { return h; } }
+	t = wide_share(2, p); if (t > 0.0) { h += w * t * wide_at(2, p); w *= 1.0 - t; if (w <= 0.0) { return h; } }
+	t = wide_share(3, p); if (t > 0.0) { h += w * t * wide_at(3, p); w *= 1.0 - t; if (w <= 0.0) { return h; } }
+	return h + w * ring_height(p);
 }
 
 float land(vec2 p) {

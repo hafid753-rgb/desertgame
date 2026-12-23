@@ -42,8 +42,10 @@ func _ready() -> void:
 	scene.ends = false
 	vp.add_child(scene)
 	scene.build(cam)
+	if A.has("dbg"):
+		scene.show_only(int(A.dbg))
 	if scene.land:
-		scene.land.plain(w < 1500)
+		scene.land.plain(w < 1500 and not A.has("fine"))
 	var t := float(A.get("f", "585")) / 24.0
 	scene.film_camera(t, true)
 	var him := Vector2(0.029, -0.434)

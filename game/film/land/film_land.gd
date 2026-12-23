@@ -2,7 +2,8 @@ class_name FilmLand
 extends Node3D
 ## The film's desert, drawn up on the graphics card from its height function: rings out to the horizon, and two fine sheets of sand that
 ## follow him (1.15 and 2.3 cm a square), with ripples and footprints. Where he is far from the middle of the rings, and their squares would be
-## large round him, two wide sheets (9 and 37 cm a square, out to 188 m) go with him too. Nothing of it is stored; land.buf only holds its random numbers.
+## large round him, four wide sheets (9, 18, 37 and 74 cm a square, out to 47, 94, 188 and 377 m) go with him too, so that the ground is as fine
+## everywhere as it was in the film round the film's place. Nothing of it is stored; land.buf only holds its random numbers.
 ## All numbers are in the film's axes: x west, y south, z up.
 
 const DIR := "res://game/film/data/"
@@ -11,7 +12,8 @@ const RINGS := 1345
 const CELLS := 1024                  ## squares along one side of a sheet
 const TILE := 64
 const CELL := 0.0115
-const SQUARES := [1.0, 2.0, 8.0, 32.0]             ## the squares of the four sheets, in CELLs: two fine ones, two wide ones
+const SQUARES := [1.0, 2.0, 8.0, 16.0, 32.0, 64.0]             ## the squares of the sheets, in CELLs: two fine ones, four wide ones
+const WIDE := 4
 const STEP := CELL * 2.0 * TILE      ## the sheets move in steps this long, so every corner of a square keeps its place in the world
 const AROUND := Vector4(-9.8, -4.9, 19.6, 14.7)      ## the ground the light-tracing knows, as it lies when the sheets' middle is at HOME
 const HOME := Vector2(0.0, STEP * 2.0)
@@ -39,7 +41,7 @@ var sets := {}
 var todo: Array[Callable] = []
 var busy := false
 var next_mid := HOME
-var near_: Array[Array] = [[], [], [], []]
+var near_: Array[Array] = [[], [], [], [], [], []]
 var far_: Array[MeshInstance3D] = []
 var tab: PackedByteArray
 var radii: PackedFloat32Array
@@ -49,8 +51,10 @@ func build(material: ShaderMaterial, sky: PackedVector3Array, near_map: Texture2
 	mat = material
 	tab = FilmData.bytes(DIR + "land.buf")
 	radii = tab.slice(tab.size() - RINGS * 4).to_float32_array()
-	for n in ["far_h", "far_n", "h00", "h01", "h10", "h11", "n00", "n01", "n10", "n11", "h02", "h03", "h12", "h13", "n02", "n03", "n12", "n13", "ground0", "ground1", "sky0", "sky1", "high0", "high1"]:
+	for n in ["far_h", "far_n", "h00", "h01", "h10", "h11", "n00", "n01", "n10", "n11", "ground0", "ground1", "sky0", "sky1", "high0", "high1"]:
 		pic[n] = Texture2DRD.new()
+	pic.wide_h = Texture2DArrayRD.new()
+	pic.wide_n = Texture2DArrayRD.new()
 	rd = RenderingServer.get_rendering_device()
 	_tiles()
 	var s := PackedFloat32Array()
@@ -59,6 +63,9 @@ func build(material: ShaderMaterial, sky: PackedVector3Array, near_map: Texture2
 	RenderingServer.call_on_render_thread(_prepare.bind(s, near_map, far_map))
 	mat.set_shader_parameter("u_rings", pic.far_h)
 	mat.set_shader_parameter("u_rings_n", pic.far_n)
+	mat.set_shader_parameter("u_wide_h", pic.wide_h)
+	mat.set_shader_parameter("u_wide_n", pic.wide_n)
+	_tell_wide()
 	_show(0, HOME)
 
 
@@ -75,7 +82,7 @@ func _tiles() -> void:
 		i.set_instance_shader_parameter("u_tile", tile)
 		add_child(i)
 		return i
-	for l in 4:
+	for l in 2 + WIDE:
 		for y in CELLS / TILE:
 			for x in CELLS / TILE:
 				if l == 1 and x >= 4 and x < 12 and y >= 4 and y < 12:
@@ -83,7 +90,7 @@ func _tiles() -> void:
 				near_[l].append([one.call(Vector4(x * TILE, y * TILE, l, 0)), x, y])
 	for a in COLS / TILE:
 		for r in (RINGS - 1) / TILE:
-			var i: MeshInstance3D = one.call(Vector4(r * TILE, a * TILE, 4, 0))
+			var i: MeshInstance3D = one.call(Vector4(r * TILE, a * TILE, 2 + WIDE, 0))
 			var box := AABB()
 			for q in 5:
 				var w := TAU * (a * TILE + q * TILE / 4.0) / COLS
@@ -128,7 +135,7 @@ func plain(yes: bool) -> void:
 		plain_ = _tile(2)
 	for i in far_:
 		i.mesh = plain_ if yes else fine_
-	for l: int in [2, 3]:
+	for l in range(2, 2 + WIDE):
 		for t in near_[l]:
 			(t[0] as MeshInstance3D).mesh = plain_ if yes else fine_
 	mat.set_shader_parameter("u_plain", yes)
@@ -154,20 +161,20 @@ func _show(k: int, m: Vector2) -> void:
 func _uncover() -> void:
 	var under := func(b: AABB, m: Vector2, far: float) -> bool:
 		return maxf(maxf(absf(b.position.x - m.x), absf(b.end.x - m.x)), maxf(absf(-b.position.z - m.y), absf(-b.end.z - m.y))) <= far
-	for l: int in [2, 3]:
+	for l in range(2, 2 + WIDE):
 		for t in near_[l]:
 			var i: MeshInstance3D = t[0]
-			i.visible = wide and not under.call(i.custom_aabb, mid if l == 2 else wide_mid[0], reach - 1.4 if l == 2 else _cell(2) * CELLS / 2.0 - 5.0)
+			i.visible = wide and not under.call(i.custom_aabb, mid if l == 2 else wide_mid[l - 3], reach - 1.4 if l == 2 else _cell(l - 1) * CELLS / 2.0 - 13.0 * _cell(l))
 	for i in far_:
-		i.visible = not under.call(i.get_meta("box"), wide_mid[1] if wide else mid, _cell(3) * CELLS / 2.0 - 12.0 if wide else reach - 1.2)
+		i.visible = not under.call(i.get_meta("box"), wide_mid[WIDE - 1] if wide else mid, _cell(1 + WIDE) * CELLS / 2.0 - 24.0 if wide else reach - 1.2)
 
 
 # ---------------------------------------------------------------- the wide sheets
 const WIDE_FROM := 45.0                               ## so far from the middle of the rings they come in
 var wide := false                                     ## they are seen
-var wide_on := [0, 0]                                 ## which of the two of each is seen
-var wide_mid := [Vector2.ZERO, Vector2.ZERO]
-var wide_made := [false, false]
+var wide_on := [0, 0, 0, 0]                           ## which of the two of each is seen
+var wide_mid := [Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO]
+var wide_made := [false, false, false, false]
 var wide_l := -1                                      ## the one that is being drawn up, and for where
 var wide_next := Vector2.ZERO
 var wide_todo: Array[Callable] = []
@@ -182,18 +189,19 @@ func _follow_wide(all: bool, dt: float) -> void:
 	if him.length() < (WIDE_FROM - 8.0 if wide else WIDE_FROM):
 		if wide:
 			wide = false
-			wide_made = [false, false]
+			wide_made = [false, false, false, false]
 			wide_l = -1
 			wide_todo.clear()
 			_show_wide()
 		return
 	var off := (him - wide_mid[0] as Vector2).abs()
-	var n := 1000 if all or (maxf(off.x, off.y) > 30.0 if wide else him.length() > WIDE_FROM + 15.0) else mini(int(wide_owed + 60.0 * dt), 8)
-	wide_owed = fmod(wide_owed + 60.0 * dt, 1.0)
+	var per := 60.0 * clampf(going.length() / 6.0, 1.0, 3.0)                       # pieces a second
+	var n := 1000 if all or (maxf(off.x, off.y) > 30.0 if wide else him.length() > WIDE_FROM + 15.0) else mini(int(wide_owed + per * dt), 8)
+	wide_owed = fmod(wide_owed + per * dt, 1.0)
 	while n > 0:
 		n -= 1
 		if wide_l < 0:
-			for l: int in [3, 2]:
+			for l in range(1 + WIDE, 1, -1):
 				var step := _cell(l) * TILE                           # (every corner keeps its place in the world)
 				var want := (him / step).round() * step
 				var d: Vector2 = (him - wide_mid[l - 2]).abs()
@@ -215,31 +223,37 @@ func _follow_wide(all: bool, dt: float) -> void:
 			wide_mid[wide_l - 2] = wide_next
 			wide_made[wide_l - 2] = true
 			wide_l = -1
-			if wide_made[0] and wide_made[1]:
+			if not wide_made.has(false):
 				wide = true
 				_show_wide()
 
 
 func _show_wide() -> void:
-	var a := PackedFloat32Array()
-	for l: int in [2, 3]:
+	_tell_wide()
+	for l in range(2, 2 + WIDE):
 		var c := _cell(l)
-		a.append_array([wide_mid[l - 2].x - CELLS / 2.0 * c, wide_mid[l - 2].y - CELLS / 2.0 * c, c, CELLS])
-	for l: int in [2, 3]:
-		a.append_array([wide_mid[l - 2].x, wide_mid[l - 2].y, CELLS / 2.0 * _cell(l) if wide else 0.0, wide_on[l - 2]])
-	RenderingServer.call_on_render_thread(func() -> void: rd.buffer_update(buf.wide, 0, 64, a.to_byte_array()))
-	for l: int in [2, 3]:
-		var c := _cell(l)
-		var m: Vector2 = wide_mid[l - 2]
-		var o := m - Vector2.ONE * (CELLS / 2.0 * c)
-		mat.set_shader_parameter("u_sheet%d" % l, pic["h%d%d" % [wide_on[l - 2], l]])
-		mat.set_shader_parameter("u_sheet%d_n" % l, pic["n%d%d" % [wide_on[l - 2], l]])
-		mat.set_shader_parameter("u_win%d" % l, Vector4(o.x, o.y, c, CELLS))
-		mat.set_shader_parameter("u_mid%d" % l, Vector3(m.x, m.y, CELLS / 2.0 * c if wide else 0.0))
+		var o: Vector2 = wide_mid[l - 2] - Vector2.ONE * (CELLS / 2.0 * c)
 		for t in near_[l]:
 			var q := o + Vector2(t[1], t[2]) * (TILE * c)
 			(t[0] as MeshInstance3D).custom_aabb = AABB(Vector3(q.x, -60.0, -q.y - TILE * c), Vector3(TILE * c, 120.0, TILE * c))
 	_uncover()
+
+
+## the shaders hear where the wide sheets lie
+func _tell_wide() -> void:
+	var win := PackedVector4Array()
+	var m := PackedVector4Array()
+	for l in range(2, 2 + WIDE):
+		var c := _cell(l)
+		var at_: Vector2 = wide_mid[l - 2]
+		win.append(Vector4(at_.x - CELLS / 2.0 * c, at_.y - CELLS / 2.0 * c, c, CELLS))
+		m.append(Vector4(at_.x, at_.y, CELLS / 2.0 * c if wide else 0.0, l - 2 + WIDE * wide_on[l - 2]))
+	mat.set_shader_parameter("u_wide_win", win)
+	mat.set_shader_parameter("u_wide_mid", m)
+	var a := PackedFloat32Array()
+	for v: Vector4 in win + m:
+		a.append_array([v.x, v.y, v.z, v.w])
+	RenderingServer.call_on_render_thread(func() -> void: rd.buffer_update(buf.wide, 0, a.size() * 4, a.to_byte_array()))
 
 
 ## the ground the light-tracing knows: corner x, y, size
@@ -253,14 +267,17 @@ func high_at() -> Vector2:
 
 
 # ---------------------------------------------------------------- on the graphics card
-func _image(n: String, size: Vector2i, f: int) -> void:
+func _image(n: String, size: Vector2i, f: int, layers := 1) -> void:
 	var t := RDTextureFormat.new()
 	t.width = size.x
 	t.height = size.y
+	if layers > 1:
+		t.texture_type = RenderingDevice.TEXTURE_TYPE_2D_ARRAY
+		t.array_layers = layers
 	t.format = f as RenderingDevice.DataFormat
 	t.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
 	img[n] = rd.texture_create(t, RDTextureView.new())
-	(pic[n] as Texture2DRD).texture_rd_rid = img[n]
+	pic[n].texture_rd_rid = img[n]
 
 
 static func uni(type: int, at_: int, ids: Array) -> RDUniform:
@@ -290,8 +307,13 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 		pipe[n] = rd.compute_pipeline_create(sh[n])
 	_image("far_h", Vector2i(COLS, RINGS), RenderingDevice.DATA_FORMAT_R32_SFLOAT)
 	_image("far_n", Vector2i(COLS, RINGS), RenderingDevice.DATA_FORMAT_R16G16_SFLOAT)
+	_image("wide_h", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT, 2 * WIDE)
+	_image("wide_n", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, 2 * WIDE)
+	for i in 2 * WIDE:                                                        # (each of them on its own, to be drawn into)
+		for n: String in ["h", "n"]:
+			img["%s%d%d" % [n, i / WIDE, 2 + i % WIDE]] = rd.texture_create_shared_from_slice(RDTextureView.new(), img["wide_" + n], i, 0)
 	for k in 2:
-		for l in 4:
+		for l in 2:
 			_image("h%d%d" % [k, l], Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
 			_image("n%d%d" % [k, l], Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
 		_image("ground%d" % k, Vector2i(640, 480), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
@@ -306,10 +328,10 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 	const I := RenderingDevice.UNIFORM_TYPE_IMAGE
 	sets.tab = rd.uniform_set_create([uni(B, 0, [buf.tab])], sh.make, 0)
 	near_s = _samp(false, false)
-	buf.wide = rd.storage_buffer_create(64, PackedFloat32Array([0, 0, 1, CELLS, 0, 0, 1, CELLS, 0, 0, 0, 0, 0, 0, 0, 0]).to_byte_array())
+	buf.wide = rd.storage_buffer_create(32 * WIDE)
 	for k in 2:
 		buf["where%d" % k] = rd.storage_buffer_create(48 + RINGS * 4)
-		for l in 4:
+		for l in 2 + WIDE:
 			sets["make%d%d" % [k, l]] = rd.uniform_set_create([uni(I, 0, [img.far_h]), uni(I, 1, [img.far_n]), uni(I, 2, [img["h%d%d" % [k, l]]]), uni(I, 3, [img["n%d%d" % [k, l]]])], sh.make, 1)
 		sets["land%d" % k] = bind(sh.around, 1, k)
 		sets["around%d" % k] = rd.uniform_set_create([uni(I, 0, [img["ground%d" % k]]), uni(I, 1, [img["sky%d" % k]]), uni(B, 2, [buf["horizon%d" % k]]), uni(T, 3, [_samp(true, false), RenderingServer.texture_get_rd_texture(near_map.get_rid())]), uni(T, 4, [_samp(true, true), RenderingServer.texture_get_rd_texture(far_map.get_rid())]), uni(B, 5, [buf.sky]), uni(I, 6, [img["high%d" % k]])], sh.around, 0)
@@ -322,7 +344,7 @@ var near_s: RID
 func bind(shader: RID, at_: int, k: int) -> RID:
 	const T := RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 	return rd.uniform_set_create([uni(T, 0, [near_s, img["h%d0" % k]]), uni(T, 1, [near_s, img["h%d1" % k]]), uni(T, 2, [near_s, img.far_h]), uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 3, [buf["where%d" % k]]),
-		uni(T, 4, [near_s, img.h02]), uni(T, 5, [near_s, img.h12]), uni(T, 6, [near_s, img.h03]), uni(T, 7, [near_s, img.h13]), uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 8, [buf.wide])], shader, at_)
+		uni(T, 4, [near_s, img.wide_h]), uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 5, [buf.wide])], shader, at_)
 
 
 func _make(k: int, l: int, at_: Rect2i, what: int, m: Vector2, a := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0])) -> void:
