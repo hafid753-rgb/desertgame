@@ -495,7 +495,7 @@ func _draw_menu() -> void:
 		"button_size": "Button size: %s" % ["Small", "Medium", "Large"][Settings.button_scale_index],
 		"sound": "Sound: %s" % ("On" if Settings.sound_on else "Off"),
 		"quality": "Graphics: %s" % Settings.QUALITY_NAMES[Settings.quality],
-		"full_screen": "Whole screen: %s" % ("On" if Settings.is_full_screen() else "Off"),
+		"full_screen": "Full screen: %s" % ("On" if Settings.is_full_screen() else "Off"),
 		"debug": "Performance overlay: %s" % ("On" if Settings.show_debug else "Off"),
 		"species": "Species: %s (tap to change)" % (str(player.species["name"]) if player else "-"),
 		"reset_world": "Begin again" if player and player.journey_mode else "Reset world (village, bricks)",
