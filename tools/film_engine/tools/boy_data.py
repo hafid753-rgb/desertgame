@@ -1,6 +1,6 @@
 """the rest of him: sword in its own axes, hair in the head's axes with its moving guides, and the ground the light bounces off.  boy_data.py [sword] [hair] [ground]"""
 import sys, os, json, struct, numpy as np
-S = __import__("os").environ["FILM_WORK"] + ""; C = S + "/tz/cache/"; O = S + "/gm/proj/game/film/data/boy/"; sys.path.insert(0, S + "/gm/tools"); sys.path.insert(0, S + "/tz/src")
+S = os.environ["FILM_WORK"]; C = S + "/tz/cache/"; O = S + "/gm/proj/game/film/data/boy/"; sys.path.insert(0, S + "/gm/tools"); sys.path.insert(0, S + "/tz/src")
 what = sys.argv[1:] or ["sword", "hair", "ground"]; man = json.load(open(O + "boy.json")); F0, F1 = man["first"], man["last"]; G = lambda v: np.stack([v[..., 0], v[..., 2], -v[..., 1]], -1).astype(np.float32)
 
 

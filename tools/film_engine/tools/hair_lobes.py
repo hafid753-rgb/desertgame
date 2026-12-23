@@ -1,7 +1,7 @@
 """the film's hair (Chiang's model), averaged over the width of a strand: how much comes back round the hair by azimuth, for hairs that lean towards
 the eye by different angles, and averaged over the film's lighter and darker hairs (Random Color .18). -> data/hair.json (old, one angle, one hair), data/boy/hair_lobes.tex data"""
 import json, numpy as np
-P = __import__("os").environ["FILM_WORK"] + "/gm/proj/game/film/data/"
+P = "${FILM_WORK}/gm/proj/game/film/data/"
 def lobes(mel, red, rough, rrough, ior=1.55, n=2001, k=25, th=0.):
     """th: how far the hair leans towards the eye (0 = seen from the side)"""
     q = -np.log(max(1 - mel, 1e-4)); sig = q * (1 - red) * np.array([.506, .841, 1.653]) + q * red * np.array([.343, .733, 1.924]); v = (.726 * rough + .812 * rough ** 2 + 3.7 * rough ** 20) ** 2; s = .626657069 * (.265 * rrough + 1.194 * rrough ** 2 + 5.372 * rrough ** 22)

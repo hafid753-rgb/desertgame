@@ -1,0 +1,1087 @@
+extends Control
+## The film, to play. First his face, close, while the lights change; then he sits on the crest under the falling stars. Press a button and he takes his
+## sword and stands up, just as in the film; then he is yours to walk down the dunes. Space, Enter or a pad's A: stand up (before that: on to the dune). W A S D, the arrows or the left stick: walk (Shift:
+## quicker). Mouse or right stick: look round; wheel or two fingers: nearer, farther. R: again. F: whole screen. Esc: let go of the mouse, leave.
+## Inside the game's project he is the game's own player from the moment he stands (live/film_hero.gd): he runs, rolls, strikes, jumps and rides the sword
+## with the game's own keys; Backspace: again.
+## The picture finds out by itself how fine it can be on this computer; 1 2 3: finest, middle, quickest; 0: by itself again. F3: how fast it runs.
+
+enum {SIT, RISE, WALK, FACE}
+const T0 := 304.0 / 24.0             ## the film from here ...
+const T1 := 612.0 / 24.0             ## ... to here is his standing up
+const WIDE := 2.384                  ## the film's own width to its height
+const HOME := Vector2(0.029, -0.434) ## where he stands when he has got up
+const HERO := "res://game/film/live/film_hero.gd"
+## how fine the picture is, from the film's own down to what a small computer can draw: its width; looks round from every point of him; looks to every lamp
+## from every point of the picture; and in how many pictures all his points have looked round once
+const FINE := [[1920, 4, 2, 1], [1920, 3, 2, 2], [1600, 3, 1, 2], [1360, 2, 1, 2], [1152, 2, 1, 3], [960, 1, 1, 3], [800, 1, 1, 4]]
+const SLOW := 0.035                  ## seconds that one picture may take
+const LONGEST := FilmLive.SLOWEST / FilmLive.RATE      ## ... and the most that happens in one: when they come slower still, everything goes slower, his clothes too
+
+var A := {"look": "2", "live": "1", "hair": "0.25", "keep": "14", "dressed": "1"}
+var state := SIT
+var vp: SubViewport
+var box: SubViewportContainer
+var cam: Camera3D
+var scene: FilmScene
+var walk: FilmWalk
+var signs: Control
+var sign_ := ""                      ## which key is shown: wait, bar, arrows
+var info: Label
+var level := 2                       ## see FINE
+var fixed := false                   ## chosen by hand
+var dark := true                     ## the screen stays black until it is known how fine the picture can be
+var holding := false                 ## ... and until his old footprints are gone, when he starts again
+var skip_ := 0
+var took := PackedFloat32Array()     ## how long the last pictures took
+var slow_ := -1                      ## the coarsest of those that were too slow
+var wide_ := 0
+var night := T0                      ## how long the stars have been out, seconds; when he gets up the film's own clock starts again at T0
+var pressed := -1.0
+var since := 0.0                     ## seconds in this state
+var seen := 0.0
+var running := false
+var sit_q := {}
+var next_fire := 0.0
+var slot := 5
+var dice := RandomNumberGenerator.new()
+var wind := 1.0
+var presses: Array = []
+
+# him, as the lens sees him: where, how fast, how high the middle of him, which way he faces (0 north, + to his left)
+var hero = null                      ## the game's own player, where the game is
+var him := HOME
+var spray: FilmSpray                 ## sand that flies
+var bot: RefCounted                  ## who plays when nobody does (tests, videos)
+var beside := 0.0                    ## how far round from behind him the lens settles, left alone
+var dry := false                     ## tests: only what happens, no picture and no cloth
+var low := 0.55                      ## in a fight the lens stands lower than the game's: the sky belongs in it
+var lean_to := 0.0                   ## how far the lens turns to whom he fights
+var him_go := Vector2.ZERO
+var him_up := 0.98
+var him_rise := 0.0                  ## how fast he goes up or down
+var him_way := 0.0
+
+# the lens that follows him
+var yaw := 0.0                       ## 0: from behind when he faces north; + when he has turned to his left
+var pitch := 0.0
+var dist := 6.0
+var want_dist := 4.6
+var aim := Basis()                   ## how far the film's last picture looks past him
+var ease_ := 0.0
+var pivot := Vector3.ZERO
+var pivot_v := Vector3.ZERO
+var lift := -2.0
+var spin := Vector2.ZERO             ## what the hand on the mouse asks for
+var idle := 9.0
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		var q := a.split("=", true, 1)
+		if q.size() == 2:
+			A[q[0]] = q[1]
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)                  # (from here, inside the tree, the anchors alone would keep it as small as it is)
+	var black := ColorRect.new()
+	black.color = Color.BLACK
+	black.set_anchors_preset(PRESET_FULL_RECT)
+	black.mouse_filter = MOUSE_FILTER_IGNORE
+	mouse_filter = MOUSE_FILTER_IGNORE                                 # (otherwise the black behind the picture would keep the mouse and its wheel to itself)
+	add_child(black)
+	vp = SubViewport.new()
+	vp.transparent_bg = true
+	vp.own_world_3d = true
+	vp.positional_shadow_atlas_size = 0
+	if A.has("auto"):
+		var w := int(A.get("w", "960"))
+		vp.size = Vector2i(w, int(round(w / WIDE / 2.0)) * 2)
+		vp.use_hdr_2d = true
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		add_child(vp)
+	else:
+		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED      # (as many points as the screen has)
+		var frame := AspectRatioContainer.new()
+		frame.ratio = WIDE
+		frame.set_anchors_preset(PRESET_FULL_RECT)
+		frame.mouse_filter = MOUSE_FILTER_IGNORE
+		add_child(frame)
+		box = SubViewportContainer.new()
+		box.stretch = true
+		box.mouse_filter = MOUSE_FILTER_IGNORE
+		frame.add_child(box)
+		box.add_child(vp)
+		vp.use_debanding = true
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		signs = Control.new()
+		signs.set_anchors_preset(PRESET_FULL_RECT)
+		signs.mouse_filter = MOUSE_FILTER_IGNORE
+		signs.draw.connect(_draw_signs)
+		signs.modulate.a = 0.3
+		sign_ = "wait"
+		add_child(signs)
+		marks = Control.new()
+		marks.set_anchors_preset(PRESET_FULL_RECT)
+		marks.mouse_filter = MOUSE_FILTER_IGNORE
+		marks.draw.connect(_draw_marks)
+		marks.modulate.a = 0.0
+		add_child(marks)
+		info = _label(14, 0.6)
+		info.position = Vector2(12, 8)
+		info.visible = false
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	if RenderingServer.get_rendering_device() == null:
+		push_error("This scene needs the Forward+ renderer.")
+		return
+	if not A.has("auto"):
+		for i in 3:                                                         # (a small star is seen while everything is made ready)
+			await get_tree().process_frame
+	cam = Camera3D.new()
+	vp.add_child(cam)
+	cam.near = 0.05
+	cam.far = 9000.0
+	cam.current = true
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	cam.environment = env
+	dice.seed = int(A.get("seed", str(Time.get_ticks_usec())))
+	scene = FilmScene.new()
+	scene.opt = A
+	scene.ends = false
+	vp.add_child(scene)
+	_own_night()
+	scene.build(cam)
+	scene.look.fade = 1.0 if A.has("auto") else 0.0                     # nothing is seen of it before it is ready
+	scene.film_camera(T0, true)
+	scene.land.alone = A.has("auto")
+	scene.land.exact = A.has("bot") and not A.has("tiles")
+	scene.look.moments = int(A.get("moments", "15"))
+	scene.look.smear = float(A.get("smear", "1"))
+	scene.live.leashed = float(A.get("leashed", "1"))
+	scene.live.looks = int(A.get("looks", "0"))
+	scene.live.from = "start_612" if A.has("skip") else "start_304"
+	spray = FilmSpray.new(scene.look, scene.land)
+	if A.has("home"):                                                   # he begins somewhere else than on the film's crest
+		var q := str(A.home).split(",")
+		var to := Vector2(float(q[0]), float(q[1]))
+		scene.rig.moved = Vector3(to.x - HOME.x, to.y - HOME.y, scene.land.height(to) - scene.land.height(HOME))
+	walk = FilmWalk.new(scene.rig, scene.land)
+	sit_q = scene.rig.at_frame(304.0)
+	if A.get("hero", "1") == "1" and ResourceLoader.exists(HERO) and ResourceLoader.exists("res://game/actors/player/player.gd"):
+		hero = load(HERO).new(self)
+		hero.ground.spray = spray
+		if A.has("bot"):
+			bot = load("res://game/film/live/film_bot.gd").new(self, hero)
+	FilmData.done()
+	_sounds()
+	if A.has("auto"):
+		dark = false
+		_auto()
+		return
+	while not scene.land.ready_:                                        # the desert is drawn up a piece at a time
+		scene.land.follow(Vector2.ZERO)
+		await get_tree().process_frame
+	_level_to(level)
+	running = true
+
+
+## the film's first shot, thirteen seconds: nothing to do but look at him
+func _look_at_him() -> void:
+	state = FACE
+	since = 0.0
+	seen = 0.0
+	scene.first = true
+	_play("face", 0.0)
+
+
+func _has_face() -> bool:
+	return scene.face != null and A.get("intro", "0" if A.has("auto") else "1") == "1" and not A.has("skip")
+
+
+## one picture of it. It goes by the clock of what is heard, however fast the pictures come
+func _face(dt: float) -> void:
+	var was := since - dt
+	if snd.has("face") and snd.face.playing:
+		var off: float = snd.face.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency() - since
+		since = maxf(since + (off if absf(off) > 0.25 else clampf(off * 0.1, -0.004, 0.004)), was)
+	if since < FilmScene.CUT:
+		scene.film_camera(since)
+		scene.look.fade = 1.0
+		scene.at(since, since - was)
+		_air_heard(FilmScene.lerp_table(since, FilmScene.GUST[0], FilmScene.GUST[1]) * ss(0.0, 0.8, since))
+		return
+	night = T0 + minf(since - FilmScene.CUT, 0.1)                       # the cut: from here he is seen from behind, and waits
+	state = SIT
+	since = 0.0
+	next_fire = night + 2.6
+	scene.follows = true
+	tick(1e-4)
+
+
+## this night goes its own way: the film's meteors wait until he gets up
+func _own_night() -> void:
+	FilmNight.EV = film_.duplicate(true)
+	for i in FilmNight.EV.size():
+		var e: Dictionary = FilmNight.EV[i]
+		e.own = e.t
+		e.t = 1e6
+		if scene.look:
+			scene.look.learn(i)
+	next_fire = T0 + 2.6
+
+
+## once more from the beginning
+func again() -> void:
+	if not running or dark:
+		return
+	state = SIT
+	if hero:
+		hero.stop()
+	_own_night()
+	scene.look.wait(0.0)
+	scene.land.clear()
+	if spray:
+		spray.clear()
+	scene.gust_ = -1.0
+	scene.mica = Vector2(0.0, 1.4)
+	scene.live.from = "start_304"
+	scene.first = true
+	scene.follows = false
+	scene.film_camera(T0, true)
+	walk = FilmWalk.new(scene.rig, scene.land)
+	presses.clear()
+	night = T0
+	pressed = -1.0
+	since = 0.0
+	seen = 0.0
+	seen_steps = 0
+	want_dist = 4.6
+	spin = Vector2.ZERO
+	stick = Vector2.ZERO
+	holding = true
+	for n in ["stand", "face"]:
+		if snd.has(n):
+			snd[n].stop()
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
+func _label(size_: int, strong: float) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", size_)
+	l.modulate = Color(1, 1, 1, strong)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(l)
+	return l
+
+
+## tests (cost=1): what takes how long on the processor
+var costs := {}
+
+
+func _cost(n: String, from: int) -> int:
+	var now := Time.get_ticks_usec()
+	if A.has("cost"):
+		var q: Array = costs.get_or_add(n, [0, 0, 0])
+		q[0] += now - from
+		q[1] += 1
+		q[2] = maxi(q[2], now - from)
+	return Time.get_ticks_usec()
+
+
+static func ss(a: float, b: float, x: float) -> float:
+	var t := clampf((x - a) / (b - a), 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
+
+# ---------------------------------------------------------------- the hands on the controls
+var stick := Vector2.ZERO            ## to the right, away from the lens
+var quick := false
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		spin += (e as InputEventMouseMotion).relative * 0.0022
+	elif e is InputEventMouseButton and e.pressed:
+		var b: MouseButton = (e as InputEventMouseButton).button_index
+		if b == MOUSE_BUTTON_WHEEL_UP:
+			want_dist = maxf(want_dist * 0.92, 2.0)
+		elif b == MOUSE_BUTTON_WHEEL_DOWN:
+			want_dist = minf(want_dist * 1.08, 9.0)
+		elif running:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	elif e is InputEventPanGesture:                                       # two fingers on a Mac's pad
+		want_dist = clampf(want_dist * (1.0 + 0.03 * (e as InputEventPanGesture).delta.y), 2.0, 9.0)
+	elif e is InputEventMagnifyGesture:
+		want_dist = clampf(want_dist / maxf((e as InputEventMagnifyGesture).factor, 0.2), 2.0, 9.0)
+	elif e is InputEventJoypadButton and e.pressed and (e as InputEventJoypadButton).button_index == JOY_BUTTON_A:
+		stand_up()
+	elif e is InputEventJoypadButton and e.pressed and (e as InputEventJoypadButton).button_index == JOY_BUTTON_START:
+		again()
+	elif e is InputEventKey and e.pressed and not e.echo:
+		match (e as InputEventKey).physical_keycode:
+			KEY_SPACE, KEY_ENTER, KEY_E:
+				stand_up()
+			KEY_1, KEY_2, KEY_3:
+				fixed = true
+				_level_to([0, 3, 6][(e as InputEventKey).physical_keycode - KEY_1])
+			KEY_0:
+				fixed = false
+				slow_ = -1
+				dark = true
+				_level_to(2)
+			KEY_F, KEY_F11:
+				if hero and state == WALK and (e as InputEventKey).physical_keycode == KEY_F:      # (there F is the game's: he stops and reads the sky)
+					return
+				var w := get_window()
+				w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+			KEY_F3:
+				info.visible = not info.visible
+			KEY_R:
+				if hero == null:                                              # (in the game R is his fire sign)
+					again()
+			KEY_BACKSPACE:
+				again()
+			KEY_ESCAPE:
+				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				else:
+					get_tree().quit()
+
+
+func _level_to(k: int) -> void:
+	level = clampi(k, 0, FINE.size() - 1)
+	var f: Array = FINE[level]
+	wide_ = vp.size.x
+	var s := minf((f[0] + 0.5) / wide_, 1.0)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if s == 1.0 or f[0] >= 1600 else Viewport.SCALING_3D_MODE_FSR      # (a fine picture is only spread over the screen, as a film would be)
+	vp.scaling_3d_scale = s
+	scene.boy.rays = f[1]
+	scene.boy.edge = f[2]
+	scene.boy.every = f[3]
+	scene.land.plain(f[0] < 1500)
+	skip_ = 6
+	took.clear()
+
+
+## while the screen is still black it finds out how fine a picture this computer can draw; later it only gives way when that turns out to be too much
+func _judge(dt: float) -> void:
+	if fixed:
+		_light_up()
+		return
+	if skip_ > 0:
+		skip_ -= 1
+		return
+	took.append(dt)
+	if took.size() < (15 if dark else 45):
+		return
+	took.sort()
+	var m := took[took.size() / 2]                                         # (the middle one: a single long one, while something is being compiled, tells nothing)
+	took.clear()
+	if dark:
+		if m > SLOW and level < FINE.size() - 1:
+			slow_ = maxi(slow_, level)
+			_level_to(level + (2 if m > SLOW * 2.0 else 1))
+		elif m < SLOW and level - 1 > slow_:
+			_level_to(level - 1)
+		else:
+			_light_up()
+	elif m > SLOW * 1.35 and level < FINE.size() - 1:
+		_level_to(level + 1)
+
+
+func _light_up() -> void:
+	if dark:
+		dark = false
+		if state == SIT:
+			since = 0.0
+			seen = 0.0
+			next_fire = night + 2.6
+			if A.has("skip"):
+				_standing()
+			elif _has_face():
+				_look_at_him()
+
+
+## tests (skip=1): he stands already, as at the end of the film's shot
+func _standing() -> void:
+	scene.live.from = "start_612"
+	seen = 2.0
+	stand_up()
+	pressed = night - (T1 - T0)
+	next_fire = 0.0
+
+
+func _hands(dt: float) -> void:
+	var k := func(a: Key, b: Key) -> float: return 1.0 if Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b) else 0.0
+	stick = Vector2(k.call(KEY_D, KEY_RIGHT) - k.call(KEY_A, KEY_LEFT), k.call(KEY_W, KEY_UP) - k.call(KEY_S, KEY_DOWN)).limit_length(1.0)
+	quick = Input.is_physical_key_pressed(KEY_SHIFT)
+	for p in Input.get_connected_joypads():
+		var s := Vector2(Input.get_joy_axis(p, JOY_AXIS_LEFT_X), -Input.get_joy_axis(p, JOY_AXIS_LEFT_Y))
+		if s.length() > 0.18:
+			stick = s.limit_length(1.0)
+			quick = s.length() > 0.96
+		var r := Vector2(Input.get_joy_axis(p, JOY_AXIS_RIGHT_X), Input.get_joy_axis(p, JOY_AXIS_RIGHT_Y))
+		if r.length() > 0.15:
+			spin += r * dt * 1.9
+
+
+func stand_up() -> void:
+	if state == FACE and since > 0.6:                                     # (whoever has seen it goes straight on to the dune)
+		since = FilmScene.CUT
+		if snd.has("face"):
+			create_tween().tween_property(snd.face, "volume_db", -50.0, 0.5).finished.connect(snd.face.stop)
+		return
+	if state != SIT or not running or dark or holding or seen < 1.0:
+		return
+	state = RISE
+	since = 0.0
+	pressed = night
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not A.has("auto") else Input.MOUSE_MODE_VISIBLE
+	var later := night - T0
+	for i in FilmNight.EV.size():                                       # the film's own sky from here: every meteor comes when it comes in the film
+		var e: Dictionary = FilmNight.EV[i]
+		if e.has("mine") and night < e.t + e.d + 0.5 and night > e.t:
+			continue                                                      # (one still burns: its place is given back when it is out)
+		_film_fire(i, later)
+	scene.look.wait(later)
+	_play("stand", 0.0)
+
+
+func _film_fire(i: int, later: float) -> void:
+	var e: Dictionary = film_[i].duplicate(true)
+	e.own = e.t
+	e.t += later
+	FilmNight.EV[i] = e
+	scene.look.learn(i)
+
+
+static var film_: Array = FilmNight.EV.duplicate(true)
+
+
+# ---------------------------------------------------------------- falling stars of its own, before and after the film's
+func _sky() -> void:
+	if state == RISE:
+		for i in 7:
+			var e: Dictionary = FilmNight.EV[i]
+			if e.has("mine") and night > e.t + e.d + 0.5:
+				_film_fire(i, pressed - T0)
+		return
+	if state == WALK and night < pressed - T0 + 27.8 and not A.has("fires"):
+		next_fire = maxf(next_fire, pressed - T0 + 30.0)
+		return
+	if night < next_fire:
+		return
+	var way := rad_to_deg(_view_heading())                              # they fall where he, and who looks at him, can see them
+	var from := way + dice.randf_range(-30.0, 30.0)
+	var right := dice.randf() < 0.5
+	var c: Vector3 = [FilmNight.GOLD, FilmNight.ROSE, FilmNight.ICE, FilmNight.VIOLET][dice.randi() % 4]
+	var strong := dice.randf()
+	# (azimuth in the film's way of counting: to the right of north is +)
+	var a := Vector2(-from, dice.randf_range(20.0, 28.0))
+	var e := {"t": night + 0.15, "d": dice.randf_range(0.75, 1.2), "a": a, "b": a + Vector2((1.0 if right else -1.0) * dice.randf_range(16.0, 27.0), -dice.randf_range(12.0, 18.0)), "c": c, "p": 2.2 + 1.2 * strong + (1.2 if strong > 0.9 else 0.0), "soft": 0.06, "mine": true}
+	slot = 8 - slot if state == SIT else (slot + 1) % 6                 # sitting: 3 and 5 in turn, whose places the film needs last
+	FilmNight.EV[slot] = e
+	scene.look.learn(slot)
+	_play("star_%d" % (dice.randi() % 3), -8.0 + 3.0 * strong)
+	var gap := str(A.get("fires", "4.0,9.0")).split(",")
+	next_fire = night + (dice.randf_range(3.6, 6.5) if state == SIT else dice.randf_range(float(gap[0]), float(gap[1])))
+
+
+func _view_heading() -> float:
+	var b := FilmBoy.to_film(-cam.global_transform.basis.z)
+	return atan2(b.x, -b.y)
+
+
+# ---------------------------------------------------------------- one picture
+func _process(delta: float) -> void:
+	if not running or A.has("auto"):
+		return
+	if vp.size.x != wide_:
+		_level_to(level)
+	_hands(delta)
+	tick(minf(delta, 0.25 if state == FACE else LONGEST))
+	_judge(delta)
+	if info.visible:
+		info.text = "%d pictures a second   %.1f ms   %d x %d (%s %d)   cloth: %d small steps   %.1f million triangles   %s, %s" % [Engine.get_frames_per_second(), delta * 1000.0, int(vp.size.x * vp.scaling_3d_scale), int(vp.size.y * vp.scaling_3d_scale), "by hand" if fixed else "by itself", level + 1, scene.live.steps, RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6, RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name()]
+	_words(delta)
+
+
+func tick(dt: float) -> void:
+	since += dt
+	if state == FACE:
+		seen += dt
+		_face(dt)
+		return
+	night += dt
+	if holding and (dry or not scene.land.bare and not scene.land.busy):
+		holding = false
+		if _has_face() and not fell:
+			_look_at_him()
+			return
+		fell = false
+	seen = 0.0 if dark or holding else seen + dt
+	_sky()
+	var film := T0
+	var place := Vector2.ZERO
+	var rig := scene.rig
+	var live := scene.live
+	if state == SIT:
+		rig.pose(_sitting())
+		scene.boy.hold = rig.sword_at(304.0)
+		live.wind = FilmWind.WAY * (0.95 * FilmWind.sway(night))
+		live.gauze = 3.95 * FilmWind.sway_gauze(night)
+		live.share = 1.0
+		wind = 0.95
+	elif state == RISE:
+		film = minf(T0 + night - pressed, T1)
+		var e := ss(0.0, 0.8, film - T0)
+		rig.pose(FilmRig.blend(_sitting(), rig.at_frame(film * 24.0), e))
+		scene.boy.hold = rig.sword_at(film * 24.0)
+		live.wind = (FilmWind.WAY * (0.95 * FilmWind.sway(night))).lerp(FilmWind.at(film), e)
+		live.gauze = lerpf(3.95 * FilmWind.sway_gauze(night), FilmWind.gauze(film), e)
+		live.share = 1.0 - e
+		if film >= T1:
+			scene.film_camera(T1, true)
+			_free()
+	if state == WALK:
+		film = T1
+		place = _walking(dt)
+	if state != WALK:
+		scene.film_camera(film, true)
+	scene.look.fade = 1.0
+	if not dry:
+		var c := Time.get_ticks_usec()
+		scene.at(film, dt, place, night)
+		_cost("scene", c)
+	scene.look.fade = ss(0.15, 2.2, seen)
+	if state == WALK and hero and hero.player.is_dead():                  # he falls: it grows dark, and he sits on the crest again
+		scene.look.fade *= 1.0 - ss(0.9, 2.1, hero.player.state_time)
+		if hero.player.state_time > 2.25 and not fell:
+			fell = true
+			again.call_deferred()
+	var g := scene.gust_ if state == WALK else FilmScene.lerp_table(film, FilmScene.GUST[0], FilmScene.GUST[1])
+	_air_heard(g, scene.look.fade)
+
+
+## how loud the wind is, and the sand it carries
+func _air_heard(g: float, part := 1.0) -> void:
+	_level("wind", linear_to_db(maxf(g * 0.5 * part, 1e-4)))
+	_level("sing", linear_to_db(maxf(pow(g, 1.9) * 0.5 * part, 1e-4)))
+
+
+## he sits and breathes
+func _sitting() -> Dictionary:
+	var q := sit_q.duplicate()
+	var br := sin(night * TAU / 3.4) - sin(T0 * TAU / 3.4)
+	var dr := 0.020 * (sin(night * 0.8) - sin(T0 * 0.8)) + 0.012 * (sin(night * 1.7 + 1.0) - sin(T0 * 1.7 + 1.0))
+	q.chest_R = Basis(Vector3(1, 0, 0), deg_to_rad(-0.9) * br) * (sit_q.chest_R as Basis)
+	q.clavL = sit_q.clavL + Vector2(0.02 * br, 0.0)
+	q.head_R = Basis(Vector3(0, 0, 1), dr) * Basis(Vector3(1, 0, 0), 0.010 * (sin(night * 1.1) - sin(T0 * 1.1))) * (sit_q.head_R as Basis)
+	return q
+
+
+## the film is over, he stands: from here he does what he is told
+func _free() -> void:
+	state = WALK
+	scene.boy.wear(true)                                                    # (his undershirt: from here on the robe may fly open)
+	since = 0.0
+	scene.live.share = 1.0
+	walk.clock = night
+	walk.start(scene.rig.at_frame(612.0), scene.rig.sword_at(612.0))
+	for sd: String in ["L", "R"]:
+		_print(walk.feet[sd].a, 0.0, 1.0 if sd == "L" else -1.0)
+	him = walk.at
+	him_go = Vector2.ZERO
+	him_rise = 0.0
+	him_up = walk._hip + 0.36
+	him_way = 0.0
+	if hero:
+		hero.begin()
+	pivot = _pivot()
+	pivot_v = Vector3.ZERO
+	var xf := cam.global_transform
+	var d := FilmBoy.to_film(xf.origin) - pivot
+	dist = d.length()
+	want_dist = float(A.get("dist", "4.6"))
+	pitch = asin(d.z / dist)
+	yaw = atan2(-d.x, d.y)
+	ease_ = 0.0
+	lift = -2.0
+	lift_v = 0.0
+	aim = _towards(yaw, pitch).inverse() * xf.basis
+	if A.has("home"):                                                   # somewhere else: the lens is already behind him
+		var w := Vector2(0, -1)
+		if bot and not bot.way.is_empty():
+			w = (bot.way[0] - him).normalized()
+		yaw = atan2(w.x, -w.y)
+		pitch = 0.10
+		dist = float(A.get("behind", "3.0"))
+		want_dist = dist
+		aim = Basis()
+		ease_ = 1.0
+	wind = FilmWind.keys(T1, FilmWind.BLOWS)
+	spin = Vector2.ZERO
+
+
+func _pivot() -> Vector3:
+	return Vector3(him.x, him.y, him_up)
+
+
+## the way a lens faces that looks at him from there (engine axes)
+static func _towards(y: float, p: float) -> Basis:
+	var back := FilmBoy.from_film(Vector3(-sin(y) * cos(p), cos(y) * cos(p), sin(p)))
+	var right := Vector3.UP.cross(back).normalized()
+	return Basis(right, back.cross(right), back)
+
+
+func _walking(dt: float) -> Vector2:
+	scene.land.learn(him, him_go)
+	if hero:
+		var c := Time.get_ticks_usec()
+		_trod(hero.step(dt))
+		c = _cost("him: the game's pose on the film's boy", c)
+		hero.foes.step(dt)
+		c = _cost("jinn: strokes and strands", c)
+		if bot == null and (not A.has("auto") or A.has("waves")):
+			hero.foes.come(dt)
+	else:
+		_walk(dt)
+	var c2 := Time.get_ticks_usec()
+	_sink(dt)
+	c2 = _cost("footprints", c2)
+	# the wind gets up and lies down again, slowly
+	var target := 2.35 + 0.75 * sin(night * 0.11 + 1.0) + 0.45 * sin(night * 0.29)
+	wind = lerpf(wind, target, 1.0 - exp(-dt / 3.0))
+	scene.live.wind = FilmWind.WAY * (wind * FilmWind.sway(night - (pressed - T0)))
+	var v := him_go.length()                                              # (the air goes a little with him when he runs: a robe this light would otherwise stand out behind him like a flag)
+	scene.live.wind += Vector3(him_go.x, him_go.y, him_rise) * (1.0 - 1.0 / (1.0 + v / 7.5))
+	scene.live.gauze = lerpf(1.5, 2.6, ss(3.0, 10.0, since)) * FilmWind.sway_gauze(night - (pressed - T0))
+	scene.gust_ = clampf(0.55 + wind * 0.28, 0.6, 1.5) if since > 0.5 else lerpf(1.4, clampf(0.55 + wind * 0.28, 0.6, 1.5), since * 2.0)
+	c2 = Time.get_ticks_usec()
+	_follow(dt)
+	c2 = _cost("lens", c2)
+	spray.step(dt, night, FilmWind.WAY * (wind * FilmWind.sway(night)), FilmBoy.to_film(cam.global_transform.origin))
+	c2 = _cost("flying sand", c2)
+	return him - HOME
+
+
+func _walk(dt: float) -> void:
+	var fast := (1.25 if quick else 0.88) * clampf(stick.length() * 1.05, 0.0, 1.0)
+	var way := yaw - atan2(stick.x, stick.y) if stick.length() > 0.05 else 0.0             # (to the right of the picture is to his right: less heading)
+	walk.want = Vector2(sin(way), -cos(way)) * fast if stick.length() > 0.05 else Vector2.ZERO
+	var off := wrapf(yaw - walk.heading, -PI, PI)
+	walk.look = Vector2(clampf(off, -0.75, 0.75) * 0.8 if absf(off) < 2.0 else 0.0, 0.10)
+	var q := walk.step(dt)
+	scene.rig.limbs(q)
+	scene.boy.hold = walk.hold
+	_trod(walk.landed)
+	him = walk.at
+	him_go = walk.go
+	him_up = walk._hip + 0.36
+	him_way = walk.heading
+
+
+## feet of the film's walk that came down: a print and a sound each
+func _trod(feet: Array) -> void:
+	for f: Array in feet:
+		_print(f[0], f[1] + (0.16 if f[2] > 0.0 else -0.20), f[2])
+		last_step = (last_step + 1 + dice.randi() % 5) % 6
+		_play("step_%d" % last_step, -6.0 + linear_to_db(clampf(0.35 + 0.8 * walk.go.length(), 0.3, 1.3)), dice.randf_range(0.93, 1.07))
+
+
+func _exit_tree() -> void:
+	if hero:
+		hero.leave()
+	scene.land.rest()
+
+
+func _follow(dt: float) -> void:
+	# the lens goes after him like something heavy: no jolt from his steps reaches it
+	var to := _pivot()
+	var foe: Node3D = hero.player.lock_target if hero else null                    # (the one he fights belongs in the picture too)
+	lean_to = move_toward(lean_to, 1.0 if foe and is_instance_valid(foe) else 0.0, dt / 0.9)
+	if foe and is_instance_valid(foe):
+		var f := FilmBoy.to_film(foe.get_global_transform_interpolated().origin) * FilmMirror.K - Vector3(him.x, him.y, 0.0)
+		_foe_at = _foe_at.lerp((Vector3(f.x, f.y, 0.0)).limit_length(5.0), 1.0 - exp(-dt / (0.6 if is_finite(view) else 0.25))) if lean_to > 0.1 else Vector3(f.x, f.y, 0.0).limit_length(5.0)
+	to += _foe_at * 0.30 * ss(0.0, 1.0, lean_to)
+	var W := haste
+	pivot_v += ((to - pivot) * W * W - (pivot_v - Vector3(him_go.x * along, him_go.y * along, him_rise * 0.95) * ss(0.0, 0.5, since)) * 2.0 * W) * dt      # (it knows how fast he goes, or he would run away from it, or down out of the picture)
+	pivot += pivot_v * dt
+	var asked := spin
+	spin = Vector2.ZERO
+	idle = 0.0 if asked.length() > 1e-4 else idle + dt
+	var v := him_go.length()
+	if hero:                                                             # the game's camera knows where he looks (and turns to whom he fights)
+		if since <= dt * 1.5:
+			hero.eye.yaw = yaw - PI - round_
+			hero.eye.pitch = -pitch
+		hero.look(asked)
+		yaw = wrapf(hero.eye.yaw + PI + round_, -PI, PI)
+		pitch = clampf(-hero.eye.pitch * lerpf(1.0, low, ss(0.0, 1.0, lean_to)), -0.16, 1.0)
+	else:
+		yaw = wrapf(yaw - asked.x, -PI, PI)
+		pitch = clampf(pitch + asked.y, -0.16, 1.0)
+	if idle > 1.6 and v > 0.2 and not (hero and hero.player.lock_target):         # left alone, it comes round behind him
+		var off := wrapf(him_way + beside - yaw, -PI, PI)
+		if absf(off) < 2.4:
+			yaw = wrapf(yaw + off * (1.0 - exp(-dt * 0.42 * minf(v, 1.6))), -PI, PI)
+			if hero:
+				hero.eye.yaw = yaw - PI - round_
+	if is_finite(view):                                                  # it looks another way than the game's camera: it swings round there without haste
+		_side_v = clampf(_side_v + (wrapf(view - side_yaw, -PI, PI) * 2.9 - _side_v * 3.3) * dt, -1.0, 1.0)
+		side_yaw = wrapf(side_yaw + _side_v * dt, -PI, PI) if not exact else view
+	else:
+		side_yaw = yaw
+		_side_v = 0.0
+	ease_ = minf(ease_ + dt * (0.10 + 0.14 * v + (0.5 if idle < 0.1 else 0.0)) , 1.0)
+	var s := ease_ * ease_ * (3.0 - 2.0 * ease_)
+	dist += (lerpf(6.2, want_dist, s) - dist) * (1.0 - exp(-dt / 0.6))
+	# over the sand, and never so far behind a crest that he is not seen down to his knees; it begins to rise before it has to
+	var far := dist * (1.0 + 0.2 * ss(0.05, 0.45, maxf(pitch, lift)))                # looking down on him it stands back a little, so that his feet stay in the picture
+	var least := _over(pivot, far)
+	var ahead := pivot + Vector3(him_go.x, him_go.y, 0.0) * (0.8 if v < 1.5 else 1.2 / v)
+	ahead.z += scene.land.height(Vector2(ahead.x, ahead.y)) - scene.land.height(Vector2(pivot.x, pivot.y))
+	var soon := maxf(least, _over(ahead, far))
+	if lift < -1.0:
+		lift = soon
+	lift_v += ((soon - lift) * 9.0 - lift_v * 6.0) * dt
+	lift += lift_v * dt
+	if lift < least:
+		lift = least
+		lift_v = maxf(lift_v, 0.0)
+	var up := maxf(pitch, lift)
+	var b := _towards(side_yaw, up)
+	var at_ := FilmBoy.from_film(pivot) + b.z * far
+	var see := b * Basis(aim.get_rotation_quaternion().slerp(Quaternion(Vector3(1, 0, 0), lerpf(0.055, 0.145, ss(0.05, 0.45, up)) + nod), s))      # he stands a little below the middle, the sky above him
+	cam.global_transform = Transform3D(see.orthonormalized(), at_)
+	scene.look.focus = maxf((at_ - FilmBoy.from_film(pivot)).dot(cam.global_transform.basis.z), 0.5)
+	var m := him + Vector2(-sin(side_yaw), cos(side_yaw)) * 1.83
+	scene.mica = scene.mica.lerp(m, 1.0 - exp(-dt / 0.5)) if since > 0.3 else scene.mica
+
+
+## how high above him the lens has to be, as an angle, to see him from there down to his knees
+func _over(at_: Vector3, far: float) -> float:
+	var flat_ := far * cos(maxf(pitch, 0.0))
+	var knee := scene.land.height(Vector2(at_.x, at_.y)) + 0.24
+	var up := -1.2
+	for i in 10:
+		var k := (i + 1) / 10.0
+		var sand := scene.land.height(Vector2(at_.x, at_.y) + Vector2(-sin(side_yaw), cos(side_yaw)) * flat_ * k) + lerpf(0.02, 0.28, k)
+		up = maxf(up, atan2((sand - knee * (1.0 - k)) / k - at_.z, flat_))
+	return up
+
+
+var lift_v := 0.0
+var view := INF                      ## the way the lens looks (a heading) while somebody else decides that; INF: from behind him, as the game's camera does
+var exact := false                   ## ... and is there already (planned beforehand)
+var side_yaw := 0.0                  ## the way it looks now
+var _side_v := 0.0
+var haste := 5.5                     ## how eagerly the lens goes after him
+var along := 0.80                    ## how much of his own speed it takes on
+var round_ := 0.0                    ## the lens stands this far round to the side of where the game's camera looks from
+var nod := 0.0                       ## the lens looks this much higher (lower: less than nothing) than it would
+var _foe_at := Vector3.ZERO
+
+
+# ---------------------------------------------------------------- his feet in the sand: it gives way while his weight comes on it
+func _print(at_: Vector2, heading: float, foot: float) -> void:
+	presses.append([scene.land.new_print(at_, -heading, foot), 0.0, 0.0])
+
+
+func _sink(dt: float) -> void:
+	for p: Array in presses:
+		p[1] += dt
+		var deep := 0.85 * ss(0.0, 0.16, p[1])
+		if deep > p[2] + 0.12 or (p[1] > 0.16 and deep > p[2]):
+			scene.land.press(p[0], deep - p[2])
+			p[2] = deep
+	presses = presses.filter(func(p: Array) -> bool: return p[2] < 0.849)
+
+
+# ---------------------------------------------------------------- what is heard: the film's own sound, taken apart (tools/play_sound.py)
+var snd := {}
+var heard: Array = []                ## when it plays by itself: what was heard when, how loud, how high (tools/play_mix.py lays it under the pictures)
+var last_step := 0
+
+
+func _sounds() -> void:
+	if A.has("auto"):
+		return
+	for n in ["face", "stand", "wind", "sing", "star_0", "star_1", "star_2", "step_0", "step_1", "step_2", "step_3", "step_4", "step_5"]:
+		var p := AudioStreamPlayer.new()
+		p.stream = load("res://game/film/sound/%s.ogg" % n)
+		p.max_polyphony = 2
+		add_child(p)
+		snd[n] = p
+	for n in ["wind", "sing"]:
+		(snd[n].stream as AudioStreamOggVorbis).loop = true
+		snd[n].volume_db = -80.0
+		snd[n].play()
+
+
+func _play(n: String, loud: float, high := 1.0) -> void:
+	if snd.has(n):
+		snd[n].volume_db = loud
+		snd[n].pitch_scale = high
+		snd[n].play()
+	if A.has("auto"):
+		heard.append([seen, n, loud, high])
+
+
+func _level(n: String, loud: float) -> void:
+	if snd.has(n):
+		snd[n].volume_db = loud
+	elif A.has("auto"):
+		heard.append([seen, n, loud, 1.0])
+
+
+# ---------------------------------------------------------------- which key, without a word
+func _words(dt: float) -> void:
+	var on := ""
+	if dark or holding:
+		on = "wait"
+	elif state == SIT and since > 3.0:
+		on = "bar"
+	elif state == WALK and since > 0.4 and him_go.length() < 0.3 and seen_steps < 1:
+		on = "arrows"
+	elif state == WALK and hero:                                             # each only until he has done it, or for a while
+		var in_fight: bool = not hero.foes.all.is_empty()
+		if hero.player.state == Player.State.SURF:
+			told_.ride = 99.0
+		if in_fight and told_.fight < 9.0:
+			on = "fight"
+		elif not in_fight and seen_steps > 0 and since > 5.0 and told_.ride < 8.0:
+			on = "ride"
+		if on == sign_ and told_.has(on):
+			told_[on] += dt
+	if state == WALK and him_go.length() > 0.5:
+		seen_steps = 1
+	marks_a = move_toward(marks_a, 1.0 if state == WALK and hero and not hero.foes.living().is_empty() else 0.0, dt * 1.2)
+	marks.modulate.a = 0.55 * marks_a
+	if marks_a > 0.0:
+		marks.queue_redraw()
+	signs.modulate.a = move_toward(signs.modulate.a, 0.0 if on != sign_ else 0.3 if on == "wait" else 0.42, dt * 0.6)
+	if signs.modulate.a <= 0.0 and on != sign_:
+		sign_ = on
+	signs.queue_redraw()
+
+
+var seen_steps := 0
+var told_ := {"ride": 0.0, "fight": 0.0}      ## how long a hint was shown
+var marks: Control                   ## in a fight: how much life and breath he has left, two thin lines
+var marks_a := 0.0
+var fell := false                    ## he was beaten: he begins on the crest, not with the close-up
+
+
+func _draw_marks() -> void:
+	if hero == null:
+		return
+	var high := minf(size.y, size.x / WIDE)
+	var u := high / 540.0
+	var mid := size / 2.0 + Vector2(0.0, high / 2.0 - 24.0 * u)
+	var p: Player = hero.player
+	for q: Array in [[p.hp / p.max_hp, 0.0, 210.0, 2.4, Color.WHITE], [p.stamina / p.max_stamina, 7.0, 150.0, 1.4, Color(0.62, 0.78, 1.0)]]:
+		var w: float = q[2] * u
+		var at_ := mid + Vector2(-w / 2.0, q[1] * u)
+		marks.draw_rect(Rect2(at_, Vector2(w, q[3] * u)), Color(q[4], 0.16))
+		marks.draw_rect(Rect2(at_ + Vector2(w * (1.0 - clampf(q[0], 0.0, 1.0)) / 2.0, 0), Vector2(w * clampf(q[0], 0.0, 1.0), q[3] * u)), q[4])
+
+
+func _draw_signs() -> void:
+	var high := minf(size.y, size.x / WIDE)
+	var u := high / 540.0
+	var mid := size / 2.0 + Vector2(0.0, high / 2.0 - 52.0 * u)
+	var pad := not Input.get_connected_joypads().is_empty()
+	var key := func(at_: Vector2, w: float, h: float) -> void:
+		var b := StyleBoxFlat.new()
+		b.draw_center = false
+		b.border_color = Color.WHITE
+		b.set_border_width_all(maxi(1, roundi(1.4 * u)))
+		b.set_corner_radius_all(roundi(5.0 * u))
+		signs.draw_style_box(b, Rect2(at_ - Vector2(w, h) * u / 2.0, Vector2(w, h) * u))
+	var arrow := func(at_: Vector2, way: float) -> void:
+		var p := PackedVector2Array()
+		for q in [Vector2(5.0, 0.0), Vector2(-3.2, -4.6), Vector2(-3.2, 4.6)]:
+			p.append(at_ + (q as Vector2).rotated(way) * u)
+		signs.draw_colored_polygon(p, Color.WHITE)
+	var row := func(words: Array) -> void:                                     # keys and what they do, side by side
+		var f := ThemeDB.fallback_font
+		var s := maxi(8, roundi(12.0 * u))
+		var wide := 0.0
+		for q: Array in words:
+			wide += (f.get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, s).x + f.get_string_size(q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, s).x) + 58.0 * u
+		var x := mid.x - wide / 2.0 + 14.0 * u
+		for q: Array in words:
+			var a := f.get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, s).x
+			key.call(Vector2(x + a / 2.0, mid.y), a / u + 16.0, 24.0)
+			signs.draw_string(f, Vector2(x, mid.y + 4.3 * u), q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, s)
+			signs.draw_string(f, Vector2(x + a + 16.0 * u, mid.y + 4.3 * u), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, s)
+			x += a + f.get_string_size(q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, s).x + 58.0 * u
+	match sign_:
+		"ride":
+			row.call([["RB", "ride the sword"], ["A", "jump"]] if pad else [["L", "ride the sword"], ["Space", "jump"]])
+		"fight":
+			row.call([["X", "strike"], ["B", "roll, hold: guard"], ["LB", "look at one"]] if pad else [["J", "strike"], ["K", "roll, hold: guard"], ["Tab", "look at one"]])
+		"wait":                                                            # one small star
+			var p := PackedVector2Array()
+			for k in 8:
+				p.append(size / 2.0 + Vector2.from_angle(k * PI / 4.0) * (9.0 if k % 2 == 0 else 1.9) * u)
+			signs.draw_colored_polygon(p, Color.WHITE)
+		"bar":
+			if pad:
+				signs.draw_arc(mid, 15.0 * u, 0.0, TAU, 48, Color.WHITE, 1.4 * u, true)
+				signs.draw_string(ThemeDB.fallback_font, mid + Vector2(-20.0, 6.0) * u, "A", HORIZONTAL_ALIGNMENT_CENTER, 40.0 * u, maxi(8, roundi(17.0 * u)))
+			else:
+				key.call(mid, 170.0, 28.0)
+				signs.draw_string(ThemeDB.fallback_font, mid + Vector2(-85.0, 4.3) * u, "S P A C E", HORIZONTAL_ALIGNMENT_CENTER, 170.0 * u, maxi(8, roundi(12.0 * u)))
+		"arrows":
+			if pad:
+				signs.draw_arc(mid, 15.0 * u, 0.0, TAU, 48, Color.WHITE, 1.4 * u, true)
+				signs.draw_circle(mid, 5.0 * u, Color.WHITE)
+				for k in 4:
+					arrow.call(mid + Vector2.from_angle(k * PI / 2.0) * 25.0 * u, k * PI / 2.0)
+			else:
+				for q: Array in [[Vector2(0, -32), -PI / 2.0], [Vector2(-32, 0), PI], [Vector2(0, 0), PI / 2.0], [Vector2(32, 0), 0.0]]:
+					key.call(mid + (q[0] as Vector2) * u, 28.0, 28.0)
+					arrow.call(mid + (q[0] as Vector2) * u, q[1])
+
+
+# ---------------------------------------------------------------- played by itself, picture by picture, for checking
+## auto=OUT press=1.5 plan="0:0,0,0;1:0,1,0" (seconds after he stands: stick right, stick away, quick) to=30 fps=48 every=2 w=960
+## skip=1: he stands from the start   press_="1.5:dodge;2.4:attack" (the game's own buttons, seconds after he stands: which, how long)
+func _auto() -> void:
+	var fps := float(A.get("fps", "48"))
+	var every := int(A.get("every", "2"))
+	var press := float(A.get("press", "1.5"))
+	var to := float(A.get("to", "30"))
+	var from := float(A.get("from", "0"))                             # nothing is drawn before this moment (seconds from the start), and little for a while before
+	var peek := int(A.get("peek", "0"))                               # only every so many-th picture, for looking through
+	var plan := []
+	for p: String in str(A.get("plan", "0:0,0,0")).split(";"):
+		var q := p.split(":")
+		var v := q[1].split(",")
+		plan.append([float(q[0]), Vector2(float(v[0]), float(v[1])), float(v[2]) > 0.0, float(v[3]) if v.size() > 3 else 0.0])
+	running = true
+	dry = A.has("dry")
+	seed(int(A.get("seed", "1")))
+	if A.has("skip"):
+		_standing()
+	elif _has_face():
+		_look_at_him()
+	var n := 0
+	var t0 := Time.get_ticks_msec()
+	while n / fps < to:
+		if state == SIT and n / fps >= press:
+			stand_up()
+		if state == WALK:
+			for p: Array in plan:
+				if since >= p[0]:
+					stick = p[1]
+					quick = p[2]
+					spin.x = p[3] / fps
+			if bot:
+				bot.step(1.0 / fps)
+				if bot.over:
+					break
+			if hero:
+				hero.told(stick, str(A.get("press_", "")), since, 1.0 / fps)
+		tick(1.0 / fps)
+		if A.has("cost"):
+			var q: Array = costs.get_or_add("the game itself (all its physics steps)", [0, 0, 0])
+			var s := int(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1e6)
+			q[0] += s
+			q[1] += 1
+			q[2] = maxi(q[2], s)
+		var draw := n / fps > from - 0.6 and not dry and (peek == 0 or n % peek == 0 or n % peek > peek - 3)
+		scene.boy.every = 1 if draw else 48
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE if draw else SubViewport.UPDATE_DISABLED
+		await RenderingServer.frame_post_draw
+		_heard_in_game()
+		if n / fps >= from and n % every == 0 and not dry and (peek == 0 or n % peek == 0):
+			var im := vp.get_texture().get_image()
+			var o := FileAccess.open(A.auto + "_%04d.raw" % (n / every), FileAccess.WRITE)
+			o.store_32(im.get_width())
+			o.store_32(im.get_height())
+			o.store_32(im.get_format())
+			o.store_buffer(im.get_data())
+			o.close()
+		if n % int(fps) == 0:
+			print("%.1f s: state %d, at %s, going %.2f, middle %.3f, wind %.2f, %d ms%s" % [n / fps, state, him, him_go.length(), him_up, scene.live.wind.length(), Time.get_ticks_msec() - t0, "  " + hero.player.state_name() + " " + hero.player.model.anim_name if hero else ""])
+		if A.has("watch") and n % int(A.watch) == 0:
+			print("   %.2f s: his clothes from their place: %s" % [n / fps, scene.live.slipped()])
+			if A.has("dump"):
+				for q in ["x", "shape_now", "near", "t"]:
+					var o := FileAccess.open("%s_%s_%04d.bin" % [A.auto, q, n], FileAccess.WRITE)
+					o.store_buffer(scene.live.rd.buffer_get_data(scene.live.buf[q]))
+					o.close()
+		if A.has("lens") and n % int(A.lens) == 0 and state == WALK:
+			if hero and hero.player.state == Player.State.SURF:
+				print("   ride %.2f s: %.2f m over the sand (game), in the air %s, %.1f m/s, up %.1f, lean %.2f" % [since, hero.player.surf.ride, hero.player.surf.airborne, hero.player.surf.v3.length(), hero.player.surf.v3.y, hero.player.surf.lean])
+			var c := FilmBoy.to_film(cam.global_transform.origin)
+			var q := (Vector3(him.x, him.y, him_up) - c)
+			var e := FilmBoy.from_film(q) * cam.global_transform.basis                 # in the picture: right, up, ahead
+			print("   lens %.2f s: %.2f m from him (asked %.2f), he goes %.2f, looks down %.3f, his chest at %.0f %% right, %.0f %% up, feet %.0f %%, over the sand %.2f" % [since, q.length(), want_dist, him_go.length(), pitch,
+				100.0 * e.x / -e.z * 22.5 / 36.0, 100.0 * e.y / -e.z * 22.5 / 15.1, 100.0 * (e.y - 1.0) / -e.z * 22.5 / 15.1, c.z - scene.land.height(Vector2(c.x, c.y))])
+			if hero:
+				var l := ""
+				for k: Node3D in hero.foes.living():
+					var o := cam.global_transform.affine_inverse() * (k.get_global_transform_interpolated().origin * FilmMirror.K + Vector3(0, -FilmGround.UP * FilmMirror.K + 0.8, 0))
+					l += "  %.0f %% right %.0f %% up %.1f m" % [100.0 * o.x / -o.z * 22.5 / 36.0, 100.0 * o.y / -o.z * 22.5 / 15.1, -o.z]
+				if l != "":
+					print("      foes %.2f s:%s" % [since, l])
+		if bot and state == WALK:                                          # who stood where, for whoever plans the way of the lens (tools/lens_way.py)
+			var l := "%.4f %s %.3f %.3f %.4f" % [since, bot.part, him.x, him.y, him_way]
+			for k: Array in hero.foes.all:
+				if is_instance_valid(k[0]):
+					var f := FilmBoy.to_film(k[0].global_position) * FilmMirror.K
+					l += " %d,%.3f,%.3f,%.2f,%s,%.0f,%d" % [hero.foes.all.find(k), f.x, f.y, k[0].visual_scale / 0.75, k[0].state_name(), k[0].hp, int(k[0] == hero.player.lock_target)]
+			where_.append(l)
+		n += 1
+	if not where_.is_empty():
+		var o := FileAccess.open(A.auto + ".where", FileAccess.WRITE)
+		o.store_string("\n".join(where_))
+		o.close()
+	var h := FileAccess.open(A.auto + ".heard", FileAccess.WRITE)
+	for q: Array in heard:
+		h.store_line("%.4f %s %.2f %.3f" % q)
+	h.close()
+	if A.has("cost"):                                                  # who is at work each picture and each step of the game
+		var look_ := [get_tree().root]
+		while look_.size() > 0:
+			var q: Node = look_.pop_back()
+			look_.append_array(q.get_children())
+			if q.is_processing() or q.is_physics_processing() or q.is_processing_internal() or q.is_physics_processing_internal():
+				print("AT WORK ", q.get_path(), "  ", q.get_class(), "  ", (q.get_script() as Script).resource_path if q.get_script() else "", "  ", "p" if q.is_processing() else "", "P" if q.is_physics_processing() else "", "i" if q.is_processing_internal() else "", "I" if q.is_physics_processing_internal() else "")
+	FilmClock.tell()
+	for q: String in costs:
+		print("%8.2f ms a picture, most %7.2f, %5d times  %s" % [costs[q][0] / 1000.0 / costs[q][1], costs[q][2] / 1000.0, costs[q][1], q])
+	print("done")
+	get_tree().quit()
+
+
+var where_: Array = []
+
+
+## the game's own sounds (Juice), noted down as they come
+var _juice := 0
+
+
+func _heard_in_game() -> void:
+	if hero == null:
+		return
+	var pool: Array = Juice._pool
+	if hero.player.state == Player.State.SURF:                              # the blade on the sand, for as long as he rides it
+		heard.append([seen, "ride", linear_to_db(clampf(him_go.length() / 9.0, 0.05, 1.4)), clampf(him_go.length() / 9.0, 0.3, 1.5)])
+	for k: Array in hero.foes.all:                                          # and who comes up out of the sand, or falls apart
+		var j: Variant = k[1]
+		if j != null and is_instance_valid(j) and not j.has_meta("told"):
+			j.set_meta("told", true)
+			heard.append([seen, "game/rise", 0.0, 0.8 if j.size > 1.1 else 1.0])
+	while _juice != Juice._next:
+		var p: AudioStreamPlayer3D = pool[_juice]
+		if p.stream:
+			var off := FilmBoy.to_film(p.global_position) * FilmMirror.K + Vector3(0, 0, -FilmGround.UP * FilmMirror.K) - FilmBoy.to_film(cam.global_position)
+			heard.append([seen, "game/" + p.stream.resource_path.get_file().get_basename(), p.volume_db - 20.0 * log(maxf(off.length(), 2.5) / 2.5) / log(10.0), p.pitch_scale])
+		_juice = (_juice + 1) % pool.size()

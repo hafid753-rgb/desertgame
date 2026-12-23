@@ -1,5 +1,5 @@
 import sys, numpy as np
-sys.argv=["x","daraa"]; T=__import__("os").environ["FILM_WORK"] + "/gm/"
+sys.argv=["x","daraa"]; T="${FILM_WORK}/gm/"
 sys.path.insert(0,T+"tools"); sys.path.insert(0,T+"../tz/src")
 exec(open(T+"tools/fit_brdf.py").read().split("if __name__")[0]); from cmp import raw, film, fit as rz
 import cams, json

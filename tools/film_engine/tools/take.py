@@ -2,7 +2,7 @@
 take.py [first last]   ->  proj/game/film/data/boy/
 One list of points P holds everything that is drawn or traced: robe, scarf, trousers, body, head, head_low (a coarse head with its hair, only traced)."""
 import sys, os, json, numpy as np, cv2
-S = __import__("os").environ["FILM_WORK"] + ""; C = S + "/tz/cache/"; O = S + "/gm/proj/game/film/data/boy/"; sys.path.insert(0, S + "/gm/tools"); sys.path.insert(0, S + "/tz/src")
+S = os.environ["FILM_WORK"]; C = S + "/tz/cache/"; O = S + "/gm/proj/game/film/data/boy/"; sys.path.insert(0, S + "/gm/tools"); sys.path.insert(0, S + "/tz/src")
 import subdiv, pc2, kidgeo, hair_sim, cams, scipy.sparse as sp
 from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter1d

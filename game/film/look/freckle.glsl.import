@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cw8nqgiuonml4"
+path="res://.godot/imported/freckle.glsl-afdcf900f07ccc9a294c58af763fb89f.res"
+
+[deps]
+
+source_file="res://game/film/look/freckle.glsl"
+dest_files=["res://.godot/imported/freckle.glsl-afdcf900f07ccc9a294c58af763fb89f.res"]
+
+[params]
+

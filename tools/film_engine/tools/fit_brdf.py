@@ -1,5 +1,5 @@
 import sys, numpy as np; from scipy.optimize import least_squares
-D=__import__("os").environ["FILM_WORK"] + "/gm/data/"
+D="${FILM_WORK}/gm/data/"
 def dirs(ve,le,ph): r=np.radians; v=np.array([np.cos(r(ve)),0,np.sin(r(ve))]); l=np.array([np.cos(r(le))*np.cos(r(ph)),np.cos(r(le))*np.sin(r(ph)),np.sin(r(le))]); return v,l
 def G(c): 
     s=np.sqrt(max(1-c*c,0)); return (np.pi/2-2/3)-c if c<1e-6 else s*(np.arccos(c)-2/3-s*c)+2/3*(s/c)*(1-s**3)

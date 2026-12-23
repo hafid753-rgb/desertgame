@@ -1,15 +1,75 @@
-# The teaser's sword shot, in Godot
+# The teaser's last shot, in the game engine
 
-Work in progress: the last shot of the teaser film (`tools/teaser`) drawn by the game engine, so that the boy, the dunes and the
-sky of the game can look the way they do in the film. Godot ignores this folder (`.gdignore`); it is a working copy that is kept
-here for safety until the scene moves into `game/film/`.
+`game/film/` is the teaser film (`tools/teaser`) as a place in the game: first his face, close, while the lights change; then he sits on the crest of a
+dune under the falling stars, you press a button, he takes his sword and stands up exactly as he does in the film, and then he is yours. Run down on to the
+level sand and the ink jinn come up out of it: first one, then two, then a tall one with two others.
 
-- `scene/`: the scene itself. `film_scene.gd` sets everything for a moment of the film, `film_boy.gd` poses and lights the boy on
-  the graphics card (`boy/*.glsl`), `film_look.gd` is the film's lens and print (`look/*.glsl`), `film_*.gdshader` are what sand,
-  cloth, skin, hair and metal are made of. `match.tscn` renders single moments to be laid beside the film's own pictures.
-- `tools/`: the Python that turns the film's data into what the scene loads, and that measures the pictures against the film.
-  They expect `FILM_WORK` to name a folder that holds the film's work folder (`tz`) and the engine's (`gm`).
+**Play it:** open this repository in Godot 4.7.2, open `game/film/play.tscn` and press F6. Or
 
-The scene's data (desert, sky, cloth and hair motion, about 700 MB before packing) is not here yet. PC only (Forward+).
+    godot --path . res://game/film/play.tscn
 
-Credits are those of the film, see `tools/teaser/README.md`.
+| Key | What it does |
+| --- | --- |
+| Space, Enter, pad A | he takes the sword and stands up |
+| from then on | **the game's own keys**: W A S D or the left stick runs (a stick held a little walks), J or the left mouse button strikes, K rolls (held: guard), Space jumps, L rides the sword, Tab looks at an enemy. His fire (R, E) rests: it is not drawn in the film's way yet |
+| Mouse, right stick | look round; wheel or two fingers: nearer, farther |
+| Backspace, pad Start | again from the beginning |
+| 1 2 3, 0 | finest, middle, quickest picture; 0: it finds out by itself (as it does at the start, while the screen is black) |
+| F3 | how fast it runs |
+| F11, Esc | whole screen; let go of the mouse, then leave |
+
+**He is the game's own player.** From the moment he stands, `live/film_hero.gd` puts the real `Player` on the film's desert (`live/film_ground.gd`
+gives him its ground), and `live/film_mirror.gd` lays every pose of the game's boy on the film's boy: his runs, rolls, blows, jumps, his feet on the
+sand, the sword in his hand, on his back or under his feet. Nothing of the game's player is changed. While he only stands or walks slowly he holds
+himself as in the film. The program for a Mac (`mac.sh`) has all of it. Where the game is missing (the folder on its own) he only walks: W A S D,
+Shift quicker, R begins again.
+
+**They are the game's own jinn.** `live/film_foes.gd` puts the real `Jinn` on this sand (what it wants, its blows, how it is hurt: the game's), and
+`live/film_jinn.gd` draws the film's ink round its bones: a hood, a chalk mask with an ember behind the eye, pale hands, brush strokes that hug the limbs,
+a cloak of strands that hang and swing, a few long strokes that sweep round it. It draws itself up out of the sand, and falls apart into strokes; only its
+mask stays lying there for a while. They darken the light like everything else (`boy/mask.glsl`). Their fire and the ring of the burst are left out here.
+
+It needs a computer with the Forward+ renderer; the phone build leaves `game/film/` out. So far it has only run with Vulkan, on a processor that
+plays graphics card. When a computer draws fewer than 20 pictures a second everything slows down together (his clothes need their small steps). For a Mac everything it asks of Metal is allowed on paper (every shader translates, no picture is used in a way Apple's
+cards refuse), but nobody has started it on one yet, and how fast it runs on a real card is not measured. F3 shows it.
+
+## What is where
+
+- `game/film/film_scene.gd` sets everything for one moment: moon, meteors, sky, haze. `film_night.gd` is the film's own table of them.
+- `film_boy.gd` + `boy/*.glsl`: his body, clothes and hair on the graphics card, and the light on him. Every point of him looks round for sky, sand
+  and cloth, as the film's renderer does, and remembers it for a third of a second.
+- `live/`: his bones (`film_rig.gd`), his walk (`film_walk.gd`), the wind (`film_wind.gd`) and the clothes and hair that move by themselves
+  (`film_live.gd`, `cloth.glsl`, `curls.glsl`): the film's own cloth solver, 720 small steps a second. `film_hero.gd`, `film_ground.gd` and
+  `film_mirror.gd` are the bridge to the game's player.
+- `live/film_foes.gd`, `film_jinn.gd`, `film_ink.gdshader`, `film_chalk.gdshader`: the jinn. `live/film_spray.gd`, `look/sparks.glsl`: sand that flies up
+  from the sword he rides, from feet, rolls and blows. `live/film_bot.gd`: plays by itself for videos and tests.
+- `land/`: the dunes, drawn up from the film's height function out to the horizon; ripples and footprints in two fine sheets that follow him.
+- `film_look.gd` + `look/*.glsl`: the film's lens, stars, meteors, sand in the air, glow and print.
+- `film_*.gdshader`: what sand, cloth, skin, hair and metal are made of, fitted to the film's renderer.
+- `face/`: the close-up: skin with light under it, eyes, star freckles.
+- `film_play.gd`: the play itself. `film_data.gd`: opens the packs in `data/` (118 MB; `tools/pack.py` makes them).
+- `CREDITS.md`: whose free work is in the packs.
+- `tests/`: `mirror.tscn` shows any clip of the game's boy on the film's; `match.tscn` draws single moments to be laid beside the film's own pictures; `hand.tscn` plays the scene with key presses;
+  `walk_test.gd` walks him without a picture; `chk_look.gd` compiles everything; `dump_spv.gd` writes the shaders out for other tools.
+
+## The tools here
+
+`tools/*.py` turn the film's data into what the scene loads, and measure the game's pictures against the film's. The `*.sh` run the engine
+without a screen. They need `FILM_WORK`: a folder with the film's work folder (`tz`, see `tools/teaser/build.sh`) and the engine's (`gm`).
+
+| | |
+| --- | --- |
+| `shot.sh` | the whole shot, 48 pictures a second, two for each of the film's |
+| `play.sh` | the scene plays itself: sits, stands up, walks by a plan |
+| `game.sh` | the same inside the game's project, with the game's player and its buttons |
+| `jbot.sh`, `dry.sh`, `final2.sh` | the stretch of the gameplay video: he runs, rides his sword and fights by himself; `dry.sh` without pictures, `final2.sh` the whole of it in parts at once |
+| `lens_way.py` | plans the way of the lens through a fight that has been played |
+| `fight_mix.py` | the sound of such a stretch, from the list of what was heard |
+| `slip.sh` | walks him at any picture rate without drawing and measures whether his clothes stay in place |
+| `mac.sh` | the scene alone as a Mac program |
+| `cmpall.py`, `cmplook.py`, `drift.py` | how far a game picture is from the film's, by surface, by distance, by place |
+| `clip.py`, `pairs.py`, `three.py` | film and game together, as a video or a picture |
+| `pack.py` | all data into the packs |
+| `gait.py`, `live_data.py`, `land_tab.py`, `play_sound.py` | his walk from the measured one, his clothes' threads, the dunes' numbers, the sounds |
+
+Credits are those of the film, see `tools/teaser/README.md`, and one more measured walk (CMU 07_04).

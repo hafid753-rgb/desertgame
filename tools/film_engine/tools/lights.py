@@ -1,7 +1,7 @@
 """the film's own frame lit by one lamp at a time, to match them one by one in the engine
 usage: lights.py W SPP frame [frame ...] -> ref/l0440_sky.exr, _moon, _fill, _fire"""
 import sys, os, time
-T = __import__("os").environ["FILM_WORK"] + "/tz"; O = T + "/../gm/ref/"
+T = "${FILM_WORK}/tz"; O = T + "/../gm/ref/"
 sys.path.insert(0, T + "/src"); import bpy, film, light
 os.chdir(T); W, SPP = int(sys.argv[1]), int(sys.argv[2]); F = film.Film("back", W, SPP, hair=6000, parts=True, denoise=False); R = F.lamps; t0 = time.time()
 for f in map(int, sys.argv[3:]):

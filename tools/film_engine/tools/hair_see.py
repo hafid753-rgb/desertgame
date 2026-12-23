@@ -2,8 +2,8 @@
 -> data/boy/hair_see.buf  per point: place, how much the finish keeps of its light | 16 x 16 directions (octahedron, the head's own axes), two bits each: how many of 3 rays get out
 -> data/boy/hair_lobes.buf  what one hair sends on, by angle round it (25) and by how far it leans towards the eye (12, 8 degrees apart): R, TT rgb | the rest rgb
 usage: hair_see.py"""
-import sys, json, struct, time, numpy as np
-S = __import__("os").environ["FILM_WORK"] + ""; sys.path[:0] = [S + "/tz/src", S + "/gm/tools"]; O = S + "/gm/proj/game/film/data/boy/"; K = 3; N = 16; Q = 10; t0 = time.time()
+import os, sys, json, struct, time, numpy as np
+S = os.environ["FILM_WORK"]; sys.path[:0] = [S + "/tz/src", S + "/gm/tools"]; O = S + "/gm/proj/game/film/data/boy/"; K = 3; N = 16; Q = 10; t0 = time.time()
 from hair_sim import anchor
 from hair_lobes import lobes
 from embreex import rtcore_scene as rs

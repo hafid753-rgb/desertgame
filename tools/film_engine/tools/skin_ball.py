@@ -1,6 +1,6 @@
 """the film's two skins on plain balls of different sizes under one lamp from the side: light by how it faces the lamp.  -> data/skin_ball.npz     skin_ball.py [spp [head,body]]"""
 import sys, os, numpy as np, bpy
-S = __import__("os").environ["FILM_WORK"] + ""; spp = int(sys.argv[1]) if len(sys.argv) > 1 else 400; out = {}
+S = os.environ["FILM_WORK"]; spp = int(sys.argv[1]) if len(sys.argv) > 1 else 400; out = {}
 R = (.35, .6, 1., 1.8, 3.5, 8.) if len(sys.argv) < 4 else (3.5,); W = 128 if len(sys.argv) < 4 else 256
 bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = "CYCLES"; c = sc.cycles; c.device = "CPU"; c.samples = spp; c.use_adaptive_sampling = False; c.use_denoising = False; c.max_bounces = 6; c.glossy_bounces = 2; c.diffuse_bounces = 2; c.transmission_bounces = 5; c.sample_clamp_indirect = 3; sc.render.threads_mode = "FIXED"; sc.render.threads = 2
 sc.world = bpy.data.worlds.new("w"); sc.world.use_nodes = True; sc.world.node_tree.nodes["Background"].inputs[1].default_value = 0

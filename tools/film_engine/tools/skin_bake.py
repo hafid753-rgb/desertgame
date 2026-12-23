@@ -1,7 +1,7 @@
 """the colour of his head's skin exactly as the film's material makes it (paint, freckles, blotches, hollows), into the pictures the game reads
 -> proj/game/film/data/skin_face.tex, skin_head.tex, rough_...   skin_bake.py [size]"""
 import sys, os, struct, time, numpy as np
-S = __import__("os").environ["FILM_WORK"] + ""; T = S + "/tz"; D = S + "/gm/proj/game/film/data/"; W = int(sys.argv[1]) if len(sys.argv) > 1 else 1024
+S = os.environ["FILM_WORK"]; T = S + "/tz"; D = S + "/gm/proj/game/film/data/"; W = int(sys.argv[1]) if len(sys.argv) > 1 else 1024
 sys.path.insert(0, T + "/src"); import bpy, film; os.chdir(T); t0 = time.time()
 F = film.Film("back", 480, 1, hair=60, parts=True, denoise=False); F.frame(477); sc = bpy.context.scene
 sk = bpy.data.objects["skin"]; imgs = {}; was = {}

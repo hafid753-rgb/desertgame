@@ -1,0 +1,229 @@
+class_name FilmMirror
+extends RefCounted
+## The game's own boy (BoyModel) moves as he always has: his clips, his feet on the sand, his blows. This lays each of his poses on the film's boy.
+## The film's boy has legs nine tenths as long as his, so the film's world is nine tenths of the game's: film metres = game metres x K.
+## It only reads the finished skeleton; nothing of the game is changed.
+
+const K := 0.90
+const TRUNK := {"pelvis_R": "Hips", "chest_R": "UpperChest", "head_R": "Head"}
+const SIDE := {"L": "Left", "R": "Right"}
+const BLADE := 0.41                    ## the middle of the film's blade, from the middle of its grip
+
+var rig: FilmRig
+var skel: Skeleton3D
+var model: Node3D                      ## BoyModel: sword, armed, off_weight
+var shift := Vector3.ZERO              ## where the game's zero lies in the film, film axes, metres
+var hold := Transform3D()              ## the film's sword: z to the tip, zero in the middle of the grip
+var edge_axis := Vector3.RIGHT         ## the game's sword: across the blade, along it, and where the hand is
+var blade_axis := Vector3.UP
+var fists := {}
+var opens := {}
+var _id := {}
+var _back := {}                        # rest turned back, for every bone that is read
+var _pole := {}
+var _own := {}                         # his bones as they are after everything the game does to them, seen from the skeleton
+var _was := {}                         # ... and one step of the game's clock before that
+var _tick := -1
+var _now := {}                         # ... and in the world, in this picture (between those two steps)
+var _middle := Vector3.ZERO            # of the game's blade, from the sword's own zero
+var _sw := Transform3D()
+
+
+func _init(r: FilmRig, m: Node3D) -> void:
+	rig = r
+	model = m
+	skel = m.get("skel")
+	var need := ["Hips", "UpperChest", "Head"]
+	for s: String in SIDE.values():
+		for b: String in ["Shoulder", "UpperArm", "LowerArm", "Hand", "UpperLeg", "LowerLeg", "Foot", "Toes", "IndexProximal", "IndexIntermediate", "MiddleProximal", "MiddleIntermediate", "MiddleDistal", "RingProximal", "LittleProximal", "LittleIntermediate"]:
+			need.append(s + b)
+	for b: String in need:
+		_id[b] = skel.find_bone(b)
+		if _id[b] < 0:
+			push_error("mirror: no bone " + b)
+			continue
+		_back[b] = skel.get_bone_global_rest(_id[b]).basis.orthonormalized().transposed()
+	for sd: String in SIDE:
+		fists[sd] = _curl(rig.man.fist)
+		opens[sd] = _curl(rig.man.open)
+	_sword_axes()
+	for b: String in _id:
+		_own[b] = skel.get_bone_global_pose(_id[b])
+	_was = _own.duplicate()
+	skel.skeleton_updated.connect(_catch)                                    # (only now are the feet on the sand, the hands on the grip; afterwards the engine puts the clip's pose back)
+
+
+func _catch() -> void:
+	if Engine.get_physics_frames() != _tick:
+		_tick = Engine.get_physics_frames()
+		_was = _own.duplicate()
+	for b: String in _id:
+		_own[b] = skel.get_bone_global_pose(_id[b])
+
+
+## he stands somewhere else all of a sudden: nothing lies between this step and the last
+func jump_to_now() -> void:
+	_was = _own.duplicate()
+	_pole.clear()
+
+
+static func _curl(d: Dictionary) -> PackedFloat32Array:
+	var c := PackedFloat32Array()
+	for i in range(1, 6):
+		for k in 3:
+			c.append(d[str(i)][k])
+	c.append(d.oppose)
+	return c
+
+
+## the longest side of the game's sword is the blade, the next the way it cuts
+func _sword_axes() -> void:
+	var s: Node3D = model.get("sword")
+	if s == null:
+		return
+	var box := AABB()
+	var first := true
+	for mi: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+		var bb: AABB = s.global_transform.affine_inverse() * mi.global_transform * mi.get_aabb()
+		box = bb if first else box.merge(bb)
+		first = false
+	var o := [0, 1, 2]
+	o.sort_custom(func(a: int, b: int) -> bool: return box.size[a] > box.size[b])
+	var tip := box.end if absf(box.end[o[0]]) > absf(box.position[o[0]]) else box.position
+	blade_axis = Vector3.ZERO
+	blade_axis[o[0]] = signf(tip[o[0]])
+	edge_axis = Vector3.ZERO
+	edge_axis[o[1]] = 1.0
+	_middle = blade_axis * (absf(tip[o[0]]) * 0.5 + 0.06)
+
+
+static func film_turn(m: Basis) -> Basis:
+	# the same turn seen in film axes
+	return Basis(FilmBoy.to_film(m * Vector3(1, 0, 0)), -FilmBoy.to_film(m * Vector3(0, 0, 1)), FilmBoy.to_film(m * Vector3(0, 1, 0)))
+
+
+func at(b: String) -> Vector3:
+	return FilmBoy.to_film((_now[b] as Transform3D).origin) * K + shift
+
+
+func turned(b: String) -> Basis:
+	return film_turn((_now[b] as Transform3D).basis.orthonormalized() * (_back[b] as Basis))
+
+
+## his pose now, for FilmRig; the rig holds it when this returns
+func pose() -> Dictionary:
+	var smooth := skel.is_physics_interpolated_and_enabled()
+	var g := skel.get_global_transform_interpolated() if smooth else skel.global_transform
+	var w := Engine.get_physics_interpolation_fraction() if smooth else 1.0
+	for b: String in _id:
+		_now[b] = g * (_was[b] as Transform3D).interpolate_with(_own[b], w)
+	var s_: Node3D = model.get("sword")
+	if s_ != null:                                                             # (it is in his hand, on his back or under his feet)
+		_sw = (model.get_global_transform_interpolated() if model.get("surfing") else _now["RightHand" if model.get("armed") else "UpperChest"] as Transform3D) * s_.transform
+	var q := {}
+	for k: String in TRUNK:
+		q[k] = turned(TRUNK[k])
+	var low: float = K * skel.get_bone_global_rest(_id.LeftFoot).origin.y - rig.j("foot.L").z         # (how much higher the game's ankles are than his)
+	q.pelvis = (at("LeftUpperLeg") + at("RightUpperLeg")) * 0.5 - Vector3(0, 0, low)
+	for sd: String in SIDE:
+		var s: String = SIDE[sd]
+		var sg := 1.0 if sd == "L" else -1.0
+		var c := (q.chest_R as Basis).transposed() * turned(s + "Shoulder") * Vector3(sg, 0, 0)
+		q["clav" + sd] = Vector2(asin(clampf(c.z, -0.9, 0.9)), atan2(-c.y, absf(c.x))) * 0.8
+	rig.trunk(q)
+	for sd: String in SIDE:
+		var s: String = SIDE[sd]
+		# leg
+		var F := turned(s + "Foot")
+		q["foot%s_R" % sd] = F
+		q["foot" + sd] = at(s + "Foot") - F * Vector3(0, 0, low)
+		var a := at(s + "UpperLeg")
+		var kn := at(s + "LowerLeg")
+		var f := at(s + "Foot")
+		q["knee" + sd] = _bent(s + "Leg", a, kn, f, F * Vector3(0, -1, 0))
+		var toe := F.transposed() * turned(s + "Toes") * Vector3(0, -1, 0)
+		q["toe" + sd] = clampf(atan2(toe.z, -toe.y), -0.4, 1.0)
+		# arm: the same way out from his own shoulder, as long as his own arm is
+		var A := rig.X[rig.ix["upperarm01." + sd]]
+		var l: Array = rig.limb["arm" + sd]
+		var sh := at(s + "UpperArm")
+		var el := at(s + "LowerArm")
+		var wr := at(s + "Hand")
+		var E: Vector3 = A + (el - sh).normalized() * float(l[0])
+		var W: Vector3 = E + (wr - el).normalized() * float(l[1])
+		q["hand" + sd] = W
+		q["elbow" + sd] = _bent(s + "Arm", A, E, W, (q.chest_R as Basis) * Vector3(0.3 * (1.0 if sd == "L" else -1.0), 1.0, -0.4))
+		var fing := (at(s + "MiddleProximal") - wr).normalized()
+		var palm := turned(s + "Hand") * Vector3(0, 0, -1)
+		q["hand%s_R" % sd] = FilmRig.hand_turn(rig.hand[sd], sd, fing, palm)
+		q["curl" + sd] = _fingers(sd, s)
+	if model.get("sword") != null:
+		_sword(q)
+	rig.limbs(q)
+	return q
+
+
+## which way a limb bends: from the straight line to its middle joint; when it is nearly straight, the way it bent last
+func _bent(n: String, a: Vector3, m: Vector3, e: Vector3, else_: Vector3) -> Vector3:
+	var u := (e - a).normalized()
+	var o := (m - a) - u * (m - a).dot(u)
+	var old: Vector3 = _pole.get(n, else_)
+	var r := o.normalized().lerp((old - u * old.dot(u)).normalized(), clampf(1.0 - o.length() / 0.03, 0.0, 1.0)) if o.length() > 1e-5 else old
+	_pole[n] = r
+	return r
+
+
+## how far his fingers are closed
+func _fingers(sd: String, s: String) -> PackedFloat32Array:
+	var h := turned(s + "Hand")
+	var closed := 0.0
+	for f: String in ["Index", "Middle", "Little"]:
+		var d := (h.transposed() * turned(s + f + "Intermediate")).get_rotation_quaternion()
+		closed += 2.0 * acos(clampf(absf(d.w), 0.0, 1.0)) / 2.3
+	closed = clampf(closed / 3.0, 0.0, 1.0)
+	var c := PackedFloat32Array()
+	for i in 16:
+		c.append(lerpf(opens[sd][i], fists[sd][i], closed))
+	return c
+
+
+## the sword is where the game's is: in his fist, blade and edge the same way, the left hand behind the right one when he takes it with both
+func _sword(q: Dictionary) -> void:
+	var g := _sw.basis
+	var d := FilmBoy.to_film(g * blade_axis).normalized()
+	var e := FilmBoy.to_film(g * edge_axis)
+	e = (e - d * e.dot(d)).normalized()
+	var turn := Basis(e, d.cross(e), d)
+	if model.get("surfing") or not model.get("armed"):
+		hold = Transform3D(turn, FilmBoy.to_film(_sw * _middle) * K + shift - d * BLADE)
+		return
+	var W: Vector3 = q.handR
+	var fing := (at("RightMiddleProximal") - at("RightHand")).normalized()
+	var r := rig.grip("R", Transform3D(turn, Vector3.ZERO), fing)
+	q.handR_R = r[1]
+	q.curlR = fists.R
+	hold = Transform3D(turn, W - (r[0] as Vector3))
+	var w: float = float(model.get("off_weight"))
+	if w > 0.001:
+		var A := rig.X[rig.ix["upperarm01.L"]]
+		var l: Array = rig.limb.armL
+		var behind := Transform3D(turn, hold.origin - d * 0.082)
+		var al := (q.handL - A as Vector3).normalized()
+		var t := []
+		for i in 3:
+			t = rig.grip("L", behind, al)
+			var b := FilmRig.bend(A, t[0], l[0], l[1], q.elbowL)
+			al = ((b[1] as Vector3) - (b[0] as Vector3)).normalized()
+		# out of the left arm's reach: both hands come nearer, the right one leads
+		var far: float = (t[0] as Vector3).distance_to(A) - (float(l[0]) + float(l[1])) * 0.985
+		if far > 0.0:
+			var by := (A - (t[0] as Vector3)).normalized() * far * w
+			hold.origin += by
+			q.handR = W + by
+			t[0] = (t[0] as Vector3) + by
+		q.handL = (q.handL as Vector3).lerp(t[0], w)
+		q.handL_R = FilmRig.mix_(q.handL_R, t[1], w)
+		var c := PackedFloat32Array()
+		for i in 16:
+			c.append(lerpf(q.curlL[i], fists.L[i], w))
+		q.curlL = c

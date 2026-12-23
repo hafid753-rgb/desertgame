@@ -1,7 +1,7 @@
 """the film's own frame, a part of it, lit by one lamp at a time, with all of his hair
 usage: head_ref.py frame W spp x0 x1 y0 y1 name [lamps] -> ref/<name>_<lamp>.exr (full-size picture, black outside the part)"""
 import sys, os, time
-T = __import__("os").environ["FILM_WORK"] + "/tz"; O = T + "/../gm/ref/"
+T = "${FILM_WORK}/tz"; O = T + "/../gm/ref/"
 sys.path.insert(0, T + "/src"); import bpy, film, light
 os.chdir(T); f, W, SPP, x0, x1, y0, y1 = map(int, sys.argv[1:8]); name = sys.argv[8]; want = sys.argv[9].split(",") if len(sys.argv) > 9 else ["all", "sky", "moon", "fill", "fire"]
 F = film.Film("back", W, SPP, hair=60000, parts=True, denoise=False); R = F.lamps; r = bpy.context.scene.render; H = r.resolution_y * r.resolution_percentage // 100; t0 = time.time()

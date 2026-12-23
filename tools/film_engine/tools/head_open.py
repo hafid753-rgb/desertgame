@@ -1,7 +1,7 @@
 """how much light the hair lets through to every point of his head, counted with rays past the film's own 60,000 hairs (rtenv)
 -> data/boy/head_open.buf: one number a point (share of an even sky)     usage: head_open.py [rays]"""
-import sys, json, numpy as np
-S = __import__("os").environ["FILM_WORK"] + ""; sys.path.insert(0, S + "/tz/src"); O = S + "/gm/proj/game/film/data/boy/"
+import os, sys, json, numpy as np
+S = os.environ["FILM_WORK"]; sys.path.insert(0, S + "/tz/src"); O = S + "/gm/proj/game/film/data/boy/"
 from hair_sim import anchor
 from embreex import rtcore_scene as rs
 from embreex.mesh_construction import TriangleMesh

@@ -1,9 +1,9 @@
 """How much of every part of the sky (and of the lit ground) each point of him sees past his own clothes: nine numbers a vertex.
 Traced once; in the game any light may shine on it.   transfer.py frame [rays]"""
-import sys, time, numpy as np
+import os, sys, time, numpy as np
 from embreex import rtcore_scene as rtcs
 from embreex.mesh_construction import TriangleMesh
-S = __import__("os").environ["FILM_WORK"] + ""; D = S + "/gm/data/"
+S = os.environ["FILM_WORK"]; D = S + "/gm/data/"
 BODY = ("daraa", "hawli", "serwal", "body", "skin", "blade", "guard", "grip", "pommel")
 ALB = dict(daraa=(.050, .112, .230), hawli=(.53, .455, .33), serwal=(.03, .036, .062), body=(.27, .125, .07), skin=(.25, .12, .07), blade=(.3, .3, .3), guard=(.3, .2, .08), grip=(.03, .015, .01), pommel=(.3, .2, .08), hair=(.012, .009, .008))
 

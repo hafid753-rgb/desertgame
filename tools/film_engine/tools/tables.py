@@ -1,7 +1,7 @@
 """every surface's light behaviour as small tables the shaders read -> data/brdf.json"""
 import json, numpy as np
-exec(open(__import__("os").environ["FILM_WORK"] + "/gm/tools/fit_brdf.py").read().split("if __name__")[0])
-P = __import__("os").environ["FILM_WORK"] + "/gm/proj/game/film/data/"
+exec(open("${FILM_WORK}/gm/tools/fit_brdf.py").read().split("if __name__")[0])
+P = "${FILM_WORK}/gm/proj/game/film/data/"
 
 
 def fit(q, i, w, tint, alb, sig, x0=(.9, .3, -.9, -.1), free_ch=False):

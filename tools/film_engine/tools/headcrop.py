@@ -1,0 +1,6 @@
+"""his head from behind, film and game pictures side by side.   headcrop.py frame out.jpg raw-stem [raw-stem ...] [gain=14]"""
+import sys, numpy as np, cv2
+sys.path.insert(0, __file__.rsplit("/", 1)[0]); from cmp import raw, film, S
+sys.path.insert(0, S + "/tz/src"); import passes
+f = int(sys.argv[1]); st = [q for q in sys.argv[3:] if "=" not in q]; e = float(([q[5:] for q in sys.argv if q.startswith("gain=")] or ["14"])[0]); A = [raw(q)[..., :3] for q in st]; H, W = A[0].shape[:2]; d = film(f); full, z = passes.join({k: v for k, v in d.items()}, dry=(.30, .07)); r = lambda x, i=cv2.INTER_AREA: cv2.resize(x, (W, H), interpolation=i); T = r(full); ix = np.rint(r(d["ix.V"], cv2.INTER_NEAREST)); m = (ix == 1) | (ix == 2); y, x = np.where(m); y0, y1, x0, x1 = y.min() - 6, y.max() + 14, x.min() - 10, x.max() + 10; k = max(1, int(round(620 / (y1 - y0)))); g = lambda q: cv2.resize((np.clip(q[y0:y1, x0:x1] * e, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)[..., ::-1], None, fx=k, fy=k, interpolation=cv2.INTER_NEAREST); cv2.imwrite(sys.argv[2], np.concatenate([g(q) for q in [T] + A], 1), [1, 93])
+for n, q in zip(st, A): print(n, "hair", (q[ix == 2].mean(0) / T[ix == 2].mean(0)).round(2), "skin", (q[ix == 1].mean(0) / T[ix == 1].mean(0)).round(2))

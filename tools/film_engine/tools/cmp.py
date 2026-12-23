@@ -1,6 +1,6 @@
 """engine frame beside the film's: cmp.py raw frame kind(diff|col|light|gloss|emit) out.jpg [exposure]"""
-import sys, numpy as np, cv2, OpenEXR
-S = __import__("os").environ["FILM_WORK"] + ""
+import os, sys, numpy as np, cv2, OpenEXR
+S = os.environ["FILM_WORK"]
 
 
 def raw(p):

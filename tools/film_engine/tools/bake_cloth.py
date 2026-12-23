@@ -1,6 +1,6 @@
 """the film's cloth materials laid flat and photographed: height (metres), colour, roughness, metal, alpha. uv = metres on the pattern"""
 import sys, os, numpy as np
-S = __import__("os").environ["FILM_WORK"] + ""; sys.path.insert(0, S + "/tz/src")
+S = os.environ["FILM_WORK"]; sys.path.insert(0, S + "/tz/src")
 import bpy, film, OpenEXR; C = film.C; O = S + "/gm/data/"
 q = np.load(C + "daraa_mesh.npz"); hw, L = float(q["half_w"]), float(q["length"]); h = np.load(C + "hawli_mesh.npz"); Lh, Wh = float(h["uv"][..., 0].max()), .26
 

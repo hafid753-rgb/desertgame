@@ -1,8 +1,8 @@
 """his head only, one lamp at a time: light of the skin under the hair and light of the hair itself, film (all 60,000 hairs, head_ref.py) against the game
 headcmp.py film-name lamp game-skin-raw game-hair-raw [c]    prints blocks of 6 x 6 pixels, thousandths"""
-import sys, numpy as np, OpenEXR
+import os, sys, numpy as np, OpenEXR
 np.set_printoptions(linewidth=230, precision=2, suppress=True)
-S = __import__("os").environ["FILM_WORK"] + ""; sys.path.insert(0, S + "/gm/tools"); from cmp import raw
+S = os.environ["FILM_WORK"]; sys.path.insert(0, S + "/gm/tools"); from cmp import raw
 
 
 def ref(p):

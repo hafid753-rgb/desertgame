@@ -2,7 +2,7 @@
 (refined, displaced, posed), in world space, plus the hair strands and the camera.
 usage: export_frame.py OUTDIR frame [frame ...]   (hair=60000 sub=1)"""
 import sys, os, time, numpy as np
-T = __import__("os").environ["FILM_WORK"] + "/tz"
+T = "${FILM_WORK}/tz"
 sys.path.insert(0, T + "/src"); import bpy, film, cams, light
 out = sys.argv[1]; fr = [int(a) for a in sys.argv[2:] if "=" not in a]; kw = {k: int(v) for k, v in (a.split("=") for a in sys.argv[2:] if "=" in a)}
 os.makedirs(out, exist_ok=True); t0 = time.time()

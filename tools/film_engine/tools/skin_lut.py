@@ -2,15 +2,18 @@
 -> proj/game/film/data/skin_lut.tex   96 wide (how it faces the lamp, -1..1), rows: 8 a small lamp, 8 the wide soft lamp, 8 even light; the 8: flat .. a ball of .35 cm (square root of the roundness); 2 rows: brighter the more edge-on it is seen, 0..1
 -> proj/game/film/data/boy/head_curve.buf   per point of the head: square root of the roundness / 2.9 a cm
 -> brdf.json skin_soft, head_soft"""
-import json, struct, numpy as np
+import os, json, struct, numpy as np
 from scipy.spatial import cKDTree
-S = __import__("os").environ["FILM_WORK"] + ""; D = S + "/gm/proj/game/film/data/"; O = D + "boy/"; z = np.load(S + "/gm/data/skin_ball.npz"); R = z["R"]; nl = z["nl"]; W = 96; KM = 2.9
+S = os.environ["FILM_WORK"]; D = S + "/gm/proj/game/film/data/"; O = D + "boy/"; z = np.load(S + "/gm/data/skin_ball.npz"); R = z["R"]; nl = z["nl"]; W = 96; KM = 2.9
 F = np.stack([z["head_%.2f" % r] for r in R]).astype(float); k = 1 / R; o = np.argsort(k); k = k[o]; F = F[o]; F = np.concatenate([(F[0] - (F[1] - F[0]) * k[0] / (k[1] - k[0]))[None], F]); k = np.concatenate([[0], k]); F = np.maximum(F, 0)
 v_ = np.load(S + "/gm/data/skin_view.npz"); V = np.mean([v_[q] for q in v_.files], 0); V[0] = 2 * V[1] - V[2]; vx = (np.arange(16) + .5) / 16; seen = lambda nv: np.stack([np.interp(nv, vx, V[:, q]) for q in range(3)], -1)
 for i, q in enumerate(nl):                                              # the balls were measured over the whole width: take out how they were seen
     m = .93 ** 2 - q * q
     if m > 0: u = np.linspace(0, np.sqrt(m), 64); F[:, i] /= seen(np.sqrt(np.clip(1 - u * u - q * q, 0, 1))).mean(0)
     else: F[:, i] /= seen(np.array([np.sqrt(max(1 - q * q, 0))]))[0]
+ok = nl < .885; near = ok & (nl > .60)                                       # the last ring of the balls is cut by their edge: from there on as the rings before it go
+for i in range(len(F)):
+    for q in range(3): c_ = np.polyfit(nl[near], F[i, near, q], 1); j = np.where(ok)[0][-1]; F[i, ~ok, q] = F[i, j, q] + (nl[~ok] - nl[j]) * c_[0] * .85
 rows = KM * (np.arange(8) / 7) ** 2; G = np.stack([np.stack([np.interp(rows, k, F[:, i, c]) for c in range(3)], -1) for i in range(40)], 1)                                         # 8 x 40 x 3
 c = np.linspace(-1, 1, 2001); T = np.zeros((8, 2001, 3))
 for r in range(8):

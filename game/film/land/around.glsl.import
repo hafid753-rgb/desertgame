@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://0gehumjwxqas"
+path="res://.godot/imported/around.glsl-09287afc37495d68d0221211d3a9385b.res"
+
+[deps]
+
+source_file="res://game/film/land/around.glsl"
+dest_files=["res://.godot/imported/around.glsl-09287afc37495d68d0221211d3a9385b.res"]
+
+[params]
+

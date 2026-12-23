@@ -1,6 +1,6 @@
 """the film's world light (sky_world.hdr at .44, turned half round as Blender reads it) as nine irradiance numbers per colour"""
-import numpy as np, cv2, json
-S = __import__("os").environ["FILM_WORK"] + ""; w = cv2.imread(S + "/tz/cache/sky_world.hdr", cv2.IMREAD_UNCHANGED)[..., ::-1].astype(np.float64); H, W = w.shape[:2]
+import os, numpy as np, cv2, json
+S = os.environ["FILM_WORK"]; w = cv2.imread(S + "/tz/cache/sky_world.hdr", cv2.IMREAD_UNCHANGED)[..., ::-1].astype(np.float64); H, W = w.shape[:2]
 u, v = np.meshgrid((np.arange(W) + .5) / W, 1 - (np.arange(H) + .5) / H); a = (u - .5) * 2 * np.pi; e = (v - .5) * np.pi; d = np.stack([-np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)], -1) * [-1, -1, 1]; dw = np.cos(e) * (2 * np.pi / W) * (np.pi / H); x, y, z = d[..., 0], d[..., 1], d[..., 2]
 def project(w):
     c = [.282095 * np.ones_like(x), .488603 * y, .488603 * z, .488603 * x, 1.092548 * x * y, 1.092548 * y * z, .315392 * (3 * z * z - 1), 1.092548 * x * z, .546274 * (x * x - y * y)]

@@ -1,7 +1,7 @@
 """npz -> small binary meshes the engine loads. Blender (x, y, z) -> Godot (x, z, -y).
 usage: to_godot.py frames f... | terrain"""
 import sys, os, json, struct, numpy as np
-S = __import__("os").environ["FILM_WORK"] + ""; D = S + "/gm/proj/game/film/data/"; C = S + "/tz/cache/"
+S = os.environ["FILM_WORK"]; D = S + "/gm/proj/game/film/data/"; C = S + "/tz/cache/"
 G = lambda v: np.stack([v[..., 0], v[..., 2], -v[..., 1]], -1).astype(np.float32)
 
 
@@ -84,7 +84,8 @@ elif sys.argv[1] == "tex":
     ld = lambda n: np.load(O + n + ".npy"); tint = lambda a: [min(1, c * .6 + .4) for c in a]
     for n, x0, x1, y0, y1, v, t, th in (("daraa", -.46, .46, -.99, .99, .26, tint((.056, .128, .250)), .06), ("hawli", 0., 1.95, 0., .26, .16, tint((.58, .50, .37)), .22), ("serwal", -.25, .25, .15, .75, .30, tint((.030, .036, .062)), 0.)):
         h = ld(n + "_height"); H, W = h.shape; gy, gx = np.gradient(h.astype(np.float64)); tex(n + "_slope", np.stack([gx / ((x1 - x0) / W), -gy / ((y1 - y0) / H)], -1)); c = ld(n + "_colour"); c = c if c.ndim == 3 else np.broadcast_to(c, (H, W, 3)); a = ld(n + "_alpha") if n == "hawli" else np.ones((H, W)); r = ld(n + "_rough"); r = r if r.ndim == 2 else np.full((H, W), r[0]); m = ld(n + "_metal"); m = m if m.ndim == 2 else np.full((H, W), m[0]); k = 2 if n != "serwal" else 1; sm = lambda q: cv2.resize(np.asarray(q, np.float32), (W // k, H // k), interpolation=cv2.INTER_AREA)
-        tex(n + "_colour", np.concatenate([sm(c), sm(a)[..., None]], -1)); tex(n + "_metal", np.stack([sm(r), sm(m)], -1)); man[n] = dict(rect=[x0, y0, 1 / (x1 - x0), 1 / (y1 - y0)], velvet=v, tint=t, through=th)
+        # the colour of the dull part only, gold thread left out before it is made smaller: averaged together, thread and gaps would both come out brown
+        tex(n + "_colour", np.concatenate([sm(c * (1 - m)[..., None]), sm(a)[..., None]], -1)); tex(n + "_metal", np.stack([sm(r), sm(m)], -1)); man[n] = dict(rect=[x0, y0, 1 / (x1 - x0), 1 / (y1 - y0)], velvet=v, tint=t, through=th)
     json.dump(man, open(D + "cloth.json", "w")); lin = lambda d: np.where(d <= .04045, d / 12.92, ((d + .055) / 1.055) ** 2.4)
     for n in ("face", "head"): a = cv2.imread(C + "skin/%s_albedo.png" % n)[..., ::-1]; a = lin(a.astype(np.float32) / 255); a = cv2.resize(a.astype(np.float32), (1024, 1024), interpolation=cv2.INTER_AREA); tex("skin_" + n, a[::1]); print(a.mean((0, 1)))
     a = cv2.imread(C + "blade_marks.png")[..., ::-1].astype(np.float32) / 255; tex("marks", cv2.resize(a, (128, 2250), interpolation=cv2.INTER_AREA)[..., :2]); a = cv2.imread(C + "sky_world.hdr", cv2.IMREAD_UNCHANGED)[..., ::-1]; tex("sky_world", cv2.resize(a, (2048, 1024), interpolation=cv2.INTER_AREA))

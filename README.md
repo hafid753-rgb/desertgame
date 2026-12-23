@@ -14,6 +14,7 @@ and rest until dawn. Godot 4.7.2.
 | New work | arrives on a branch and a pull request, then merges into `main`. |
 | Android build | `releases/hafid-the-room-3.5.4.apk` (old). CI builds a fresh APK for every push: GitHub, *Actions*, latest run, *Artifacts*. |
 | **The teaser film** | `media/videos/hafid-teaser.mp4` (26 seconds, with sound; contains strobing light). Made in Blender by script: [tools/teaser](tools/teaser/README.md). |
+| **The film's last shot, playable** | `game/film/play.tscn`: open it in Godot and press F6 (computer only, Forward+). How it is made: [tools/film_engine](tools/film_engine/README.md). |
 | Videos | `media/videos/`. Only a few older clips are tracked; new reels are made locally and sent separately. |
 
 Your three repositories:

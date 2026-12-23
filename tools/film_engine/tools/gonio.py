@@ -1,7 +1,7 @@
 """A goniometer: the film's own materials on a flat sheet, lit by one lamp, seen from many angles.
 usage: gonio.py sand|daraa|hawli|body out.npz"""
 import sys, os, time, numpy as np
-T = __import__("os").environ["FILM_WORK"] + "/tz"; sys.path.insert(0, T + "/src")
+T = "${FILM_WORK}/tz"; sys.path.insert(0, T + "/src")
 import bpy, film; from mathutils import Matrix, Vector
 which, out = sys.argv[1:3]; C = film.C
 bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; sc.render.engine = "CYCLES"; c = sc.cycles; c.samples = 48; c.use_adaptive_sampling = False; c.use_denoising = False; c.max_bounces = 6; c.diffuse_bounces = 2; c.sample_clamp_indirect = 0

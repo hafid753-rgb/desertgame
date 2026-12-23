@@ -1,0 +1,103 @@
+// The whole desert as one height function (metres; film axes: x west, y south, z up), the same as the film's terrain.py: he sits on the
+// brink of a crescent, sinuous dunes run away to the north. Tables: the noise's random numbers, his old footprints, tongues of sand.
+layout(set = 0, binding = 0, std430) restrict readonly buffer Tab { int perm[4096]; vec2 dir_[4096]; vec4 track[64]; vec4 flow_[420]; float radius[1345]; };
+const int COLS = 3904;                    // rings: columns round him, rings out to the horizon
+const int RINGS = 1345;
+const float TAU = 6.28318530718;
+
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+
+float noise(float x, float y) {
+	float fx = floor(x); float fy = floor(y); int i = int(fx); int j = int(fy); float u = x - fx; float v = y - fy;
+	float a = u * u * u * (u * (6.0 * u - 15.0) + 10.0); float b = v * v * v * (v * (6.0 * v - 15.0) + 10.0);
+	int p0 = perm[i & 4095]; int p1 = perm[(i + 1) & 4095]; vec2 g00 = dir_[(p0 + j) & 4095]; vec2 g10 = dir_[(p1 + j) & 4095]; vec2 g01 = dir_[(p0 + j + 1) & 4095]; vec2 g11 = dir_[(p1 + j + 1) & 4095];
+	return 1.5 * mix(mix(dot(g00, vec2(u, v)), dot(g10, vec2(u - 1.0, v)), a), mix(dot(g01, vec2(u, v - 1.0)), dot(g11, vec2(u - 1.0, v - 1.0)), a), b);
+}
+
+float smax(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0); return b * (1.0 - h) + a * h + k * h * (1.0 - h); }
+float sp(float x, float k) { float t = x / k; return k * (max(t, 0.0) + log(1.0 + exp(-abs(t)))); }
+
+float ridges(float x, float y, float lam, float H, float seed, float wander, float gentle, float steep, float round_) {
+	float s = seed * 17.3; float p = TAU * y / (lam * 2.3) + s; float q = TAU * y / (lam * 0.97) + 2.1 * s;
+	float d = lam * (0.24 * sin(p) + 0.11 * sin(q) + wander * noise(x / (lam * 2.6) + s, y / (lam * 3.1) - s)); float dd = 0.24 * cos(p) + 0.253 * cos(q);
+	float u = (x + d) / lam; float k = floor(u + 0.5); float o = -1e9;
+	for (int i = -1; i <= 1; i++) {
+		float kk = k + float(i); float e = (u - kk) * lam + lam * 0.22 * noise(kk * 7.7 + s, y / (lam * 1.4)); float h = H * (0.62 + 0.55 * noise(kk * 3.1 + s, y / (lam * 1.7) + s) + 0.16 * noise(kk * 5.9 - s, y / (lam * 0.6)));
+		float lee = ss(-0.28, 0.28, dd + 0.35 * noise(kk * 2.3, y / lam)); float sl = tan(radians(gentle + (steep - gentle) * lee)); float sr = tan(radians(steep - (steep - gentle) * lee));
+		o = max(o, h - (e > 0.0 ? sl : sr) * (sqrt(e * e + round_ * round_) - round_));
+	}
+	return o;
+}
+
+float sea(float x, float y) {
+	float base = 1.6 * noise(x / 130.0, y / 160.0) + 0.7 * noise(x / 47.0, y / 53.0); float a = ridges(x, y, 205.0, 30.0, 1.0, 0.55, 15.0, 31.0, 0.8);
+	float b = ridges(x * 0.94 + y * 0.34 + 60.0, y * 0.94 - x * 0.34, 78.0, 10.0, 2.0, 0.45, 13.0, 30.0, 0.5) + 0.35 * max(a, 0.0); float c = ridges(x * 0.86 - y * 0.5, y * 0.86 + x * 0.5, 29.0, 2.6, 3.0, 0.4, 11.0, 26.0, 0.3);
+	float h = smax(a, base, 7.0); h = smax(h, b, 4.0); return h + 0.55 * max(smax(c, 0.0, 1.2), 0.0) * ss(-2.0, 6.0, h);
+}
+
+float brink(float x, out float drop) { float l = sqrt(x * x + 25.0) - 5.0; drop = 0.0032 * l * l / (1.0 + l / 45.0); return 0.0150 * l * l / (1.0 + l / 60.0); }
+float summit(float x) { float l = max(x - 1.25, 0.0); float r = max(-x - 1.35, 0.0); return 0.105 * pow(l, 1.45) / (1.0 + l / 14.0) + 0.060 * pow(r, 1.45) / (1.0 + r / 14.0); }
+
+float crest(float x, float y) {
+	float yc = y - (0.10 * sin(x * 0.23) + 0.018 * x * sin(x * 0.05)); float f = -0.24 * sp(-yc, 0.25) - 0.36 * sp(-yc - 1.0, 0.35); float b = -0.085 * sp(yc, 0.35) - 0.055 * sp(yc - 5.0, 2.0);
+	return f + b + 0.012 * sin(x * 0.8 + 0.4) + 0.25 * 0.69314718056 * 0.24 + 0.35 * 0.69314718056 * 0.085;
+}
+
+float hero(float x, float y) { float dr; float f = brink(x, dr); return crest(clamp(x, -30.0, 30.0), y + f) - dr - summit(x); }
+
+float base(float x, float y) {
+	float far = length(vec2(x, y)); float h = hero(x, y); if (far < 6.0) { return h; }
+	float so = ss(-10.0, 60.0, y); float s = -17.0 + sea(x, y - 40.0) * ss(18.0, 95.0, length(vec2(x * 0.8, y + 6.0))) * (1.0 - so * (0.62 - 0.30 * ss(500.0, 1500.0, far)));
+	float w = ss(6.0, 16.0, far); return smax(h, s, 2.5) * w + h * (1.0 - w);
+}
+
+float ripples(float x, float y) {
+	float w = 0.55 * noise(x / 0.55, y / 0.42) + 0.9 * noise(x / 1.7 + 9.0, y / 1.3) + 2.0 * noise(x / 5.5 - 4.0, y / 4.5); float ph = (y + 0.10 * x) / 0.092 + w * 1.15; float a = 0.55 + 0.75 * noise(x / 0.9 + 31.0, y / 0.7) + 0.35 * noise(x / 3.1, y / 2.7 + 11.0);
+	float t = ph - floor(ph); float s = t < 0.68 ? t / 0.68 : (1.0 - t) / 0.32; s = s * s * (3.0 - 2.0 * s); return 0.0062 * clamp(a, 0.12, 1.4) * (s - 0.5);
+}
+
+// a pressed sole with a pushed-up rim. a: place, cosine and sine of the way it points; b: how deep, which foot
+float print_(vec2 p, vec4 a, vec4 b) {
+	vec2 d = p - a.xy; if (abs(d.x) >= 0.30 || abs(d.y) >= 0.30) { return 0.0; }
+	float u = d.x * a.z - d.y * a.w; float v = d.x * a.w + d.y * a.z; vec2 q = vec2(u / 0.037, (v + 0.048) / 0.046); float toe = exp(-pow(dot(q, q), 1.5)); q = vec2(u / 0.027, (v - 0.060) / 0.034); float heel = exp(-pow(dot(q, q), 1.5));
+	q = vec2((u + b.y * 0.010) / 0.019, v / 0.062); float arch = exp(-pow(dot(q, q), 1.4)); q = vec2((u + b.y * 0.016) / 0.013, (v + 0.100) / 0.014); float big = exp(-pow(dot(q, q), 1.4)); toe = max(toe, 0.9 * big);
+	float r = length(vec2(u / 0.058, v / 0.125)); float e = (r - 1.12) / 0.22; float rim = exp(-e * e) * (1.0 + 0.7 * clamp(v / 0.12, -1.0, 1.0));
+	return b.x * (-0.017 * max(max(toe, 1.15 * heel), 0.60 * arch) + 0.0036 * rim);
+}
+
+float flows(float x, float y) {
+	float z = 0.0;
+	for (int i = 0; i < 210; i++) {
+		vec4 a = flow_[i * 2]; vec4 b = flow_[i * 2 + 1]; float w = a.x; float L = a.w; if (abs(x - a.y) >= 2.6 * w + 0.25 || y >= a.z + 0.2 || y <= a.z - L - 3.0 * w) { continue; }
+		float v = (a.z - y) / L; float t = (v - 0.95) / 0.10; float ww = w * (0.55 + 0.55 * ss(0.0, 0.5, v) + 0.30 * exp(-t * t)); float u = (x - a.y - 0.10 * noise(y / 1.3 + b.y, b.y) - 0.02 * noise(y / 0.22, b.y + 5.0)) / ww;
+		float end = 1.0 - ss(0.0, 1.6, (a.z - L - y) / w + 1.2 * u * u); float on = ss(-0.02, 0.22, v) * end; float e = (abs(u) - 1.05) / 0.24; float g = (v - 0.97) / (0.35 * w / L * 2.2 + 0.02);
+		z += b.x * on * (-0.0085 * clamp(1.0 - u * u, 0.0, 1.0) * (1.0 - ss(0.70, 0.95, v)) + 0.0062 * exp(-e * e) + 0.0135 * exp(-g * g) * clamp(1.0 - 0.7 * u * u, 0.0, 1.0));
+	}
+	return z;
+}
+
+float dent_(vec2 p, vec2 c, vec2 s) { vec2 q = (p - c) / s; return exp(-pow(dot(q, q), 1.5)); }
+
+// what the film adds to the bare shape round the crest: ripples, footprints, his seat, sand that ran down the steep side
+float detail(float x, float y) {
+	float dr; float f = brink(x, dr); float lee = 1.0 - ss(-1.15, -0.35, y + f); float nx = x / 0.42; float ny = (y + 0.16) / 0.42; nx *= nx; ny *= ny; float near = exp(-nx * nx - ny * ny); float d = 0.0;
+	if (lee < 1.0) { d += ripples(x, y) * (1.0 - lee) * (1.0 - 0.85 * near); }
+	if (lee > 0.0) { d += (0.0045 * noise(x / 0.16 + 3.0, y / 1.9) + 0.0075 * noise(x / 0.42, y / 3.1 + 7.0) + 0.0016 * noise(x / 0.06, y / 0.5)) * lee * ss(0.0, 0.5, abs(x) + abs(y + 0.3) * 0.5); }
+	if (y > 0.2 && y < 14.0) { for (int i = 0; i < 31; i++) { d += print_(vec2(x, y), track[i * 2], track[i * 2 + 1]); } }
+	float low = ss(-1.15, -1.75, y + f); if (low > 0.0) { d += low * (flows(x, y) + 0.0014 * noise(x / 0.045, y / 0.30) + 0.0030 * noise(x / 0.85 + 5.0, y / 5.0)); }
+	vec2 p = vec2(x, y); d -= 0.030 * dent_(p, vec2(-0.01, 0.035), vec2(0.20, 0.17)) + 0.013 * dent_(p, vec2(0.168, -0.335), vec2(0.075, 0.135)) + 0.013 * dent_(p, vec2(-0.128, -0.39), vec2(0.075, 0.135));
+	return d + 0.010 * noise(x / 0.31, y / 0.29) * near * 0.5;
+}
+
+// everywhere else: ripples where the ground is gentle, long soft furrows where it is steep
+float detail_far(float x, float y, float steep) {
+	float lee = ss(0.36, 0.47, steep); float d = 0.0; if (lee < 1.0) { d += ripples(x, y) * (1.0 - lee); }
+	if (lee > 0.0) { d += (0.0045 * noise(x / 0.16 + 3.0, y / 1.9) + 0.0075 * noise(x / 0.42, y / 3.1 + 7.0) + 0.0016 * noise(x / 0.06, y / 0.5) + 0.0014 * noise(x / 0.045, y / 0.30) + 0.0030 * noise(x / 0.85 + 5.0, y / 5.0)) * lee; }
+	return d;
+}
+
+float fine(float x, float y, float z0) {
+	float e = min(ss(13.0, 12.0, abs(x)), min(ss(-14.5, -13.0, y), ss(15.0, 13.8, y))); float d = 0.0; if (e > 0.0) { d += e * detail(x, y); }
+	if (e < 1.0) { const float h = 0.25; vec2 g = (vec2(base(x + h, y), base(x, y + h)) - z0) / h; d += (1.0 - e) * detail_far(x, y, length(g)); }
+	return z0 + d;
+}

@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cutm5qewl7edh"
+path="res://.godot/imported/lens.glsl-08ae8dbfad32bb0c410d23e7650954b8.res"
+
+[deps]
+
+source_file="res://game/film/look/lens.glsl"
+dest_files=["res://.godot/imported/lens.glsl-08ae8dbfad32bb0c410d23e7650954b8.res"]
+
+[params]
+

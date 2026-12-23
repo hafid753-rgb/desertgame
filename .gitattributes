@@ -7,3 +7,5 @@
 *.apk binary
 *.glb binary
 *.blend binary
+*.pack binary
+*.ogg binary

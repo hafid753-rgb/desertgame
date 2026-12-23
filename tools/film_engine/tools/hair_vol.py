@@ -1,7 +1,7 @@
 """How deep in the hair every bit of hair (and of scalp) lies, as a small volume in the head's own centimetres, and how much of every direction it still sees.
 hair_vol.py solid   (bpyenv: where the head is)      hair_vol.py vol   (rtenv: thickness of hair, and what each strand sees)"""
-import sys, json, struct, numpy as np
-S = __import__("os").environ["FILM_WORK"] + ""; C = S + "/tz/cache/"; O = S + "/gm/proj/game/film/data/boy/"; D = S + "/gm/data/"; sys.path.insert(0, S + "/tz/src")
+import os, sys, json, struct, numpy as np
+S = os.environ["FILM_WORK"]; C = S + "/tz/cache/"; O = S + "/gm/proj/game/film/data/boy/"; D = S + "/gm/data/"; sys.path.insert(0, S + "/tz/src")
 LO, STEP, N = np.array([-14.4, -7.2, -16.2]), .36, (80, 72, 80); Q = 10
 
 if sys.argv[1] == "solid":

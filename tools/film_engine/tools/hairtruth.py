@@ -2,7 +2,7 @@
 hairtruth.py frame film-name [rnd]   (rtenv; passes first written to npy by hairpass below with bpyenv)"""
 import sys, os, json, numpy as np
 np.set_printoptions(linewidth=230, precision=2, suppress=True)
-S = __import__("os").environ["FILM_WORK"] + ""; f = int(sys.argv[1]); name = sys.argv[2]; Q = "/tmp/film_hp_%s.npz" % name; sys.path[:0] = [S + "/tz/src", S + "/gm/tools"]
+S = os.environ["FILM_WORK"]; f = int(sys.argv[1]); name = sys.argv[2]; Q = "/tmp/film_hp_%s.npz" % name; sys.path[:0] = [S + "/tz/src", S + "/gm/tools"]
 if not os.path.exists(Q):
     from headcmp import load
     o = {}

@@ -1,6 +1,6 @@
 """everything the film's finish needs, in small files the graphics card reads: stars, sky, meteor light curves, noise, mica, sand off the blade, wind"""
-import sys, struct, json, numpy as np
-S = __import__("os").environ["FILM_WORK"] + ""; O = S + "/gm/proj/game/film/data/"; sys.path.insert(0, S + "/tz/src")
+import os, sys, struct, json, numpy as np
+S = os.environ["FILM_WORK"]; O = S + "/gm/proj/game/film/data/"; sys.path.insert(0, S + "/tz/src")
 import cams, light as LT, sky as SK, fx, comp, terrain as TR
 what = sys.argv[1:] or ["stars", "events", "mica", "pour", "wind", "chart", "cams", "sky"]; man = {}
 def buf(name, a): a = np.ascontiguousarray(np.asarray(a, np.float32)); a.tofile(O + name + ".buf"); print(name, a.shape, round(a.nbytes / 1e6, 2), "MB", flush=True)
@@ -28,14 +28,22 @@ if "chart" in what:
     buf("chart", r)
 if "cams" in what:                                                        # the sword shot's camera, 24 a second
     k = np.arange(300, 632); c = [cams.back(f / 24.) for f in k]; buf("cam_back", [[*q["c"], q["lens"], *q["R"][:, 0], q["focus"], *q["R"][:, 1], q["fstop"], *q["R"][:, 2], f] for q, f in zip(c, k)])
-if "sky" in what:                                                         # airglow and Milky Way by direction, finished as in the film (comp.deep), 8192 round
+def rgbe(out):
+    m = np.clip(out, 0, 6e4); ex = np.clip(np.ceil(np.log2(np.maximum(m.max(-1), 1e-9)) + 1e-6), -15, 16); sc = 2. ** (ex - 9); q = np.clip(np.rint(m / sc[..., None]), 0, 511).astype(np.uint32); return (q[..., 0] | q[..., 1] << 9 | q[..., 2] << 18 | (ex + 15).astype(np.uint32) << 27).astype("<u4")
+def night(shot, az0, az, el1, el, W, H0, band=128):                         # airglow and Milky Way by direction, finished as in the film (comp.deep): azimuth from az0 over az, height from el1 down over el (degrees)
     import deepsky as DS
-    W, H0 = 8192, 2176; TOP = 90.; el = np.radians(-4. + (np.arange(H0) + .5) / H0 * 94.)[::-1]; out = np.zeros((H0, W, 3), np.float32); G0 = SK.E2G @ SK.E2W.T @ SK.tilt("back"); P = comp.DEEP["back"]; sb = 2
-    for y in range(0, H0, 128):
-        e = np.radians(90. - (np.arange(y * sb, (y + 128) * sb) + .5) / (H0 * sb) * 94.); a = (np.arange(W * sb) + .5) / (W * sb) * 2 * np.pi; A, E_ = np.meshgrid(a, e); d = np.stack([np.cos(E_) * np.cos(A), np.cos(E_) * np.sin(A), np.sin(E_)], -1).astype(np.float32); q = d @ G0.T.astype(np.float32); g, s_ = (DS.look(q, k).reshape(128, sb, W, sb, 3).mean((1, 3)) for k in "gs"); d = d.reshape(128, sb, W, sb, 3).mean((1, 3)); d /= np.linalg.norm(d, axis=-1, keepdims=True); z = np.clip(d[..., 2:], -.02, 1)
+    out = np.zeros((H0, W, 3), np.float32); G0 = SK.E2G @ SK.E2W.T @ SK.tilt(shot); P = comp.DEEP[shot]; sb = 2
+    for y in range(0, H0, band):
+        n = min(band, H0 - y); e = np.radians(el1 - (np.arange(y * sb, (y + n) * sb) + .5) / (H0 * sb) * el); a = np.radians(az0 + (np.arange(W * sb) + .5) / (W * sb) * az); A, E_ = np.meshgrid(a, e); d = np.stack([np.cos(E_) * np.cos(A), np.cos(E_) * np.sin(A), np.sin(E_)], -1).astype(np.float32); q = d @ G0.T.astype(np.float32); g, s_ = (DS.look(q, k).reshape(n, sb, W, sb, 3).mean((1, 3)) for k in "gs"); d = d.reshape(n, sb, W, sb, 3).mean((1, 3)); d /= np.linalg.norm(d, axis=-1, keepdims=True); z = np.clip(d[..., 2:], -.02, 1)
         s_ = np.maximum(s_, 0); s_ = s_ * s_.max(-1, keepdims=True) ** .85; l = g.mean(-1, keepdims=True); g = np.clip(l + (g - l) * P["sat"], 0, None); q = np.clip(l, 1e-4, None); w = comp.ss(.10, .55, l); g = g * (q / .42) ** (P["p"] - 1) * ((1 - w) * np.array([.72, .90, 1.22]) + w * np.array([1.04, .98, .93])); ext = np.exp(-.055 / np.clip(z + .012, .012, 1)) ** np.array([.8, 1., 1.3])
-        out[y:y + 128] = (g * P["g"] + s_ * P["s"]) * ext + SK.smooth(d * [-1, -1, 1], "back", .29, 0.)
-    m = np.clip(out, 0, 6e4); ex = np.clip(np.ceil(np.log2(np.maximum(m.max(-1), 1e-9)) + 1e-6), -15, 16); sc = 2. ** (ex - 9); q = np.clip(np.rint(m / sc[..., None]), 0, 511).astype(np.uint32); (q[..., 0] | q[..., 1] << 9 | q[..., 2] << 18 | (ex + 15).astype(np.uint32) << 27).astype("<u4").tofile(O + "sky.rgbe"); print("sky", out.shape, out.mean((0, 1)), "max", out.max())
+        out[y:y + n] = (g * P["g"] + s_ * P["s"]) * ext + (SK.smooth(d, "face", comp.BASE["face"], 0.) if shot == "face" else SK.smooth(d * [-1, -1, 1], "back", .29, 0.))
+    print("sky", shot, out.shape, out.mean((0, 1)), "max", out.max()); return out
+if "sky" in what: rgbe(night("back", 0, 360, 90, 94, 8192, 2176)).tofile(O + "sky.rgbe")              # all round, 8192 wide
+if "sky_face" in what:                                                    # what the close-up's lens sees, with smaller and smaller copies for when it is far out of focus: width, height, how many copies, then where it lies
+    o = night("face", 38, 71, 14, 18, 4096, 1040); f = open(O + "sky_face.rgbe", "wb"); f.write(struct.pack("<IIIffff", 4096, 1040, 6, 38, 71, 14, 18))
+    for i in range(6): f.write(rgbe(o).tobytes()); h, w = o.shape[0] // 2 * 2, o.shape[1] // 2 * 2; o = o[:h, :w].reshape(h // 2, 2, w // 2, 2, 3).mean((1, 3))
+    s = SK.Sky(); k = s.mag <= 7.9; k &= s.d[:, 2] > -.01; d = s.d[k] @ SK.tilt("face"); mg, c = s.mag[k], s.col[k]; f = .45 * comp.ss(3.5, 5.5, mg)[:, None]; c = c * (1 - f) + c.mean(1, keepdims=True) * f; fl = 1.7 * 10 ** (-.37 * (mg - 2.)) * (1 + 1.3 * comp.ss(3.0, 1.2, mg)) * (.45 + .55 * comp.ss(6.8, 4.6, mg)) * np.exp(-.10 / np.clip(s.d[k][:, 2] + .02, .02, 1)); sg = np.clip(.62 + .12 * (3 - mg), .60, 1.3); az = np.degrees(np.arctan2(d[:, 1], d[:, 0])); el = np.degrees(np.arcsin(d[:, 2])); k2 = (az > 36) & (az < 111) & (el > -11) & (el < 15)
+    buf("stars_face", np.concatenate([d, s.ph[k][:, None], c * fl[:, None], (sg * np.where(mg < 6, 1, -1))[:, None]], 1)[k2])
 if "grain" in what:
     import cv2
     r = np.random.default_rng(9000); g = [cv2.GaussianBlur(np.tile(r.normal(0, 1, (512, 512)).astype(np.float32), (3, 3)), (0, 0), s)[512:1024, 512:1024] for s in (.62, .8, .8, .8)]; tex("grain", np.stack([q / q.std() for q in g], -1))
