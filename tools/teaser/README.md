@@ -16,8 +16,9 @@ constellations wake in the sky.
 | 0:12.7 to 0:25.5 | From behind: he turns to the sword, takes it, stands up, pulls it free. The last meteor is the big one. |
 | 0:25.5 to 0:26.2 | Dark. Only his constellations. |
 
-- **Video:** `media/videos/hafid-teaser-preview.mp4` is a soft, low-resolution
-  preview. The full film (1920 wide) replaces it once it has rendered.
+- **Video:** `media/videos/hafid-teaser.mp4`, 1920 x 806, 24 pictures a second,
+  with sound. It contains strobing light: the flash check below passes, but warn
+  people when you post it.
 - **Stills at full quality:** `media/stills/teaser/`.
 
 ![His face in the pearl light](../../media/stills/teaser/face.jpg)
