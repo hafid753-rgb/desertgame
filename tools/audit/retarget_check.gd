@@ -42,7 +42,11 @@ func _init() -> void:
 		if a.begins_with("glb="):
 			srcpath = "res://game/art/third_party/agls/" + a.trim_prefix("glb=")
 	var src := (load(srcpath) as PackedScene).instantiate()
-	var man := (load("res://game/art/third_party/vitruvian/man_body.glb") as PackedScene).instantiate()
+	var manpath := "res://game/art/third_party/vitruvian/man_body.glb"
+	for x in OS.get_cmdline_user_args():
+		if x.begins_with("man="):
+			manpath = x.trim_prefix("man=")
+	var man := (load(manpath) as PackedScene).instantiate()
 	root.add_child(src); root.add_child(man)
 	var ss := _skel(src); var ms := _skel(man)
 	print("rest compare (no anim):")
@@ -52,7 +56,7 @@ func _init() -> void:
 		if rm.has(k):
 			print("  %-28s %6.1f deg" % [k, rad_to_deg(rs[k].angle_to(rm[k]))])
 	var ap := src.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer
-	var clips := Array(OS.get_cmdline_user_args()).filter(func(x): return not x.begins_with("glb="))
+	var clips := Array(OS.get_cmdline_user_args()).filter(func(x): return not x.begins_with("glb=") and not x.begins_with("man="))
 	if clips.is_empty():
 		clips = ["MM_Neutral_Run_Loop_F", "MM_Neutral_Stand_Idle_Loop", "ALS_N_Pose"]
 	for c in clips:

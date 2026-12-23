@@ -57,8 +57,12 @@ var climbing: AglsClimbing
 var traversal: AglsTraversal
 
 var ctl := {"move": Vector2.ZERO, "look": Vector2.ZERO, "aim": false, "fire": false, "cover": false,
-	"reload": false, "sprint": false, "swap": false}
+	"reload": false, "sprint": false, "swap": false, "walk": false}
 var autopilot := false
+## AGLS DesiredGait (ALS_Base_CharacterBP): the walk key toggles walking and
+## running (from a sprint it walks), sprint overrides it, and letting go of
+## sprint returns to the run.
+var gait: int = AglsMovement.Gait.RUN
 var state := "MOVE"           # MOVE, COVER, CLIMB (ledges, traversal), ROLL, DEAD
 var health := 100.0
 var ammo := Rifle.MAG_SIZE
@@ -222,6 +226,7 @@ func _read_input() -> void:
 	ctl["reload"] = Input.is_key_pressed(KEY_R)
 	ctl["sprint"] = Input.is_key_pressed(KEY_SHIFT)
 	ctl["swap"] = Input.is_key_pressed(KEY_TAB)
+	ctl["walk"] = Input.is_key_pressed(KEY_CTRL)      # IA_Walk
 
 
 func _pressed(k: String) -> bool:
@@ -692,6 +697,22 @@ func _roll_tick(delta: float) -> void:
 		velocity = Vector3(keep.x, 0.0, keep.y)
 
 
+## ALS_AnimBP CalculateVelocityBlend (F: the forward share of the velocity's
+## direction, at 12 a second) and CalculateRelativeAccelerationAmount (X:
+## forward acceleration over the most he can do): the arm swing's alphas.
+var _swing_vel := Vector3.ZERO
+func _arm_swing_inputs(delta: float) -> void:
+	var hv := Vector3(velocity.x, 0.0, velocity.z)
+	var inv := Basis(Vector3.UP, _face_yaw).inverse()
+	var d := inv * hv.normalized()
+	var sum := absf(d.x) + absf(d.z)
+	var f := clampf(-d.z / sum, 0.0, 1.0) if hv.length() > 0.1 and sum > 0.0 else 0.0
+	layer.run_forward += (f - layer.run_forward) * clampf(delta * 12.0, 0.0, 1.0)
+	var acc := (hv - _swing_vel) / maxf(delta, 1e-4)
+	_swing_vel = hv
+	layer.accel_forward = -(inv * (acc / maxf(movement.max_accel, 0.01)).limit_length(1.0)).z if acc.dot(hv) > 0.0 else 0.0
+
+
 ## Ready stays up while moving (AGLS drops it to Relaxed after 3 s or on a
 ## sprint); -- relaxed_carry restores AGLS's own timing.
 var combat_carry := not OS.get_cmdline_user_args().has("relaxed_carry")
@@ -776,7 +797,13 @@ func _move(delta: float) -> void:
 	var aiming := aim_w > 0.15 or bool(ctl["aim"])
 	var cam_yaw := AglsMovement.yaw_of(cam.flat_forward())
 	movement.rotation_mode = AglsMovement.Mode.AIMING if aiming else AglsMovement.Mode.VELOCITY
-	movement.desired_gait = AglsMovement.Gait.SPRINT if bool(ctl["sprint"]) else AglsMovement.Gait.RUN
+	if _pressed("walk"):
+		gait = AglsMovement.Gait.RUN if gait == AglsMovement.Gait.WALK else AglsMovement.Gait.WALK
+	if _pressed("sprint"):
+		gait = AglsMovement.Gait.SPRINT
+	elif bool(_prev.get("sprint", false)) and not bool(ctl["sprint"]):
+		gait = AglsMovement.Gait.RUN
+	movement.desired_gait = gait
 	var am := model as AglsMan
 	var mods := am.curve_mods() if am else {}
 	_montage_braking(mods)
@@ -1063,8 +1090,13 @@ func _animate(delta: float) -> void:
 	layer.aiming = aim_now
 	_rifle_overlay_state(delta, speed, info)
 	if not _rifle_state_init:
-		_rifle_state_init = true      # spawn in Relaxed, no blend from Ready
-		layer.ready_amount = 0.0
+		# he spawns with the carry he keeps while moving: Ready (combat
+		# carry), or AGLS's own Relaxed with -- relaxed_carry; no blend in
+		_rifle_state_init = true
+		if combat_carry and _rifle_state == RifleState.RELAXED:
+			_rifle_state = RifleState.READY
+			_rifle_state_t = 0.0
+		layer.ready_amount = 1.0 if _rifle_state == RifleState.READY else 0.0
 	layer.ready_amount = move_toward(layer.ready_amount, 1.0 if _rifle_state == RifleState.READY else 0.0, delta / RIFLE_STATE_BLEND)
 	# the overlay's stance from the base clips' curves (GetBasePoseCLF: the
 	# BasePose_CLF curve, or the stance when no clip carries it); the crawl
@@ -1078,6 +1110,7 @@ func _animate(delta: float) -> void:
 		layer.gait = float(bp["gait"])
 		layer.in_air = float(bp["in_air"])
 		layer.move_speed = float(bp["move_speed"])
+		_arm_swing_inputs(delta)
 	else:
 		layer.crouched = 0.0
 		layer.crawl = 0.0

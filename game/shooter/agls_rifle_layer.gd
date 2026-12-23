@@ -102,6 +102,7 @@ const BUTT := Vector3(0.0, 0.02, -0.30)
 ## Right markers. [length, Left marker, Right marker] in seconds.
 const RUN_ARMS := "agls_rifle/ALS_Props_Rifle_Run_F_Arms"
 const SPRINT_ARMS := "agls_rifle/ALS_Props_Rifle_Sprint_F_Arms"
+const SPRINT_IMPULSE := "agls_rifle/ALS_Props_Rifle_Sprint_F_Impulse_Arms"
 const ARM_CYCLES := {RUN_ARMS: [0.8, 0.0356, 0.4332], SPRINT_ARMS: [0.6, 0.0538, 0.354]}
 ## ALS_N_SecondaryMotion: breathing and shoulder sway (local additive, 2.6 s)
 const SECONDARY := "agls_rifle/ALS_N_SecondaryMotion"
@@ -261,10 +262,15 @@ func aiming_angle() -> Vector2:
 ## ALS_OverlayState_Rifle state graphs node for node (decoded in
 ## docs/agls_graphs/Rifle_Relaxed.txt, Rifle_Ready.txt). Each TwoWayBlend's
 ## alpha is its curve through the node's FInputScaleBiasClamp
-## (tick_alphas). Not ported yet: cover / flashlight variants (their alphas
-## are 0 here), the mesh-space arm additives inside Relaxed (the arm cycles
-## below stand in), Ready's ALS_N_SecondaryMotion additive.
+## (tick_alphas). The arm cycles over Relaxed's run and sprint frames are in
+## _arm_swing. Not ported yet: cover / flashlight variants (their alphas are
+## 0 here).
 func _slot_srcs(slot: int) -> Array:
+	# one graph, one set of alphas: the HANDS and GRIP steps ask the overlay
+	# (with their own they always read the standing frame, and in a sprint the
+	# left hand went 10 cm up the rifle and pulled it to his face)
+	if source and not _GRIP_OLD:
+		return source._slot_srcs(slot)
 	var up := 1.0 - crawl                      # TwoWayBlend_17: BasePose_Crawl
 	var out := []
 	if slot == Slot.RELAXED:
@@ -370,6 +376,46 @@ func _apply_ms_additive(sk: Skeleton3D, local: Dictionary, add: Dictionary) -> D
 	return out
 
 
+## audit: each step with its own gait alphas, as before 2026-12-23
+static var _GRIP_OLD := OS.get_cmdline_user_args().has("grip=old")
+
+
+## Rifle Relaxed's ApplyMeshSpaceAdditive_3 and _4: the arms' swing over the
+## run frame (Run_F_Arms, alpha VelocityBlend.F mapped to 0..0.4) and over the
+## sprint frame (Sprint_F_Arms, or Sprint_F_Impulse_Arms by the acceleration
+## forward, 0..0.25 -> 0..1; alpha 0.22), each clip against its own first
+## frame, in step with the feet (sync group Locomotion). bone -> rotation.
+var run_forward := 0.0      # VelocityBlend.F
+var accel_forward := 0.0    # RelativeAccelerationAmount.X
+var _a_impulse := 0.0
+const RUN_SWING := 0.4
+const SPRINT_SWING := 0.22
+static var _NO_SWING := OS.get_cmdline_user_args().has("swingarms=off")
+func _arm_swing(sk: Skeleton3D) -> Dictionary:
+	var g := clampf(gait, 0.0, 1.0) * (1.0 - clampf(base_clf, 0.0, 1.0)) * (1.0 - _a_air) * (1.0 - crawl) * _a_gait1 * (1.0 - ready_amount)
+	var out := {}
+	if g <= 1e-3 or _NO_SWING:
+		return out
+	_advance_arm_phase(move_speed * 0.01)
+	var imp := _a_impulse if _anim(SPRINT_IMPULSE) else 0.0
+	for c in [[RUN_ARMS, RUN_SWING * run_forward * (1.0 - _a_gait2)], [SPRINT_ARMS, SPRINT_SWING * _a_gait2 * (1.0 - imp)], [SPRINT_IMPULSE, SPRINT_SWING * _a_gait2 * imp]]:
+		var w: float = c[1]
+		var a := _anim(c[0])
+		if w <= 1e-3 or a == null:
+			continue
+		if not _swing_ref.has(c[0]):
+			_swing_ref[c[0]] = _globals(sk, _clip_locals(sk, c[0], 0.0))
+		var ref: Dictionary = _swing_ref[c[0]]
+		var cur := _globals(sk, _clip_locals(sk, c[0], _arm_phase * a.length))
+		for b in cur:
+			var d: Quaternion = (cur[b] as Quaternion) * (ref[b] as Quaternion).inverse()
+			out[b] = (out.get(b, Quaternion.IDENTITY) as Quaternion) * Quaternion.IDENTITY.slerp(d, w)
+	return out
+
+
+var _swing_ref := {}
+
+
 ## The base pose's curves this frame (AnimInstance GetCurveValue).
 var gait := 0.0          # Weight_Gait (0 idle, 1 walk, 2 run, 3 sprint)
 var in_air := 0.0        # Weight_InAir
@@ -394,6 +440,7 @@ func tick_alphas(delta: float) -> void:
 	_a_air = _isbc(_a_air, in_air, 0.0, 10.0, delta)
 	_a_gait1 = _isbc(_a_gait1, clampf(gait - 1.0, 0.0, 1.0), 0.0, 10.0, delta)
 	_a_gait2 = _isbc(_a_gait2, clampf(gait - 2.0, 0.0, 1.0), 0.0, 12.0, delta)
+	_a_impulse = _isbc(_a_impulse, clampf(accel_forward / 0.25, 0.0, 1.0), 10.0, 10.0, delta)      # TwoWayBlend_5
 
 
 static func _isbc(cur: float, target: float, up_speed: float, down_speed: float, delta: float) -> float:
@@ -486,9 +533,20 @@ func _overlay_pose(sk: Skeleton3D) -> Dictionary:
 			var qb = _mix_rot(sa, b)
 			base[b] = qb if qb != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
 		aim_local = _apply_ms_additive(sk, base, _aim_additive(sk, sweep_t))
+	var relaxed := {}
+	for b in _ids:
+		relaxed[b] = _mix_rot(sr, b)
+	var swing := _arm_swing(sk)
+	if not swing.is_empty():
+		for b in _ids:
+			if relaxed[b] == null:
+				relaxed[b] = sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
+		if _order.is_empty():
+			_parents_first(sk)
+		relaxed = _apply_ms_additive(sk, relaxed, swing)
 	var rot := {}
 	for b in _ids:
-		var q = _mix_rot(sr, b)
+		var q = relaxed.get(b)
 		if q == null:
 			continue
 		var qr = _mix_rot(sy, b)
