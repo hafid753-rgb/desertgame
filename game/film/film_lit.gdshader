@@ -23,7 +23,7 @@ float inside_of(vec3 o, vec3 r, vec3 lo, vec3 hi, out vec3 n) {
 void fragment() {
 	vec3 to = normalize(wp - CAMERA_POSITION_WORLD); float d = length(VERTEX); float fr = exp(-max(d - 25.0, 0.0) / 720.0); vec3 col;
 	if (u_flame.y > 0.0) {                                                      // white only in its heart; tongues of it run back and tear off
-		float c = clamp(-dot(normalize(wn), to), 0.0, 1.0) * (1.0 + 0.5 * min(ball.z, 0.0)); float f = c + 1.5 * (fbm(ball * vec3(1.9, 1.9, 1.1) + vec3(0.0, 0.0, 6.0 * TIME), 3, 0.55, 0.0) - 0.5); f = mix(f, max(f, 0.62), ss(-0.45, -0.05, ball.z)); if (f < 0.20) { discard; }        // (its front, pressed by the air, is whole and bright to the edge)
+		float c = clamp(-dot(normalize(wn), to), 0.0, 1.0) * (1.0 + 0.5 * min(ball.z, 0.0)); float f = c + 1.5 * (fbm(ball * vec3(1.9, 1.9, 1.1) + vec3(0.0, 0.0, 6.0 * TIME), 3, 0.55, 0.0) - 0.5); float e = clamp(-dot(normalize(wn), to), 0.0, 1.0); f = mix(f, max(f, mix(0.24, 0.62, ss(0.05, 0.62, e))) * mix(0.55, 1.0, ss(0.0, 0.50, e)) + 0.10, ss(-0.45, -0.05, ball.z)); if (f < 0.20) { discard; }        // (its front, pressed by the air, is whole and bright to the edge)
 		float h = ss(0.20, 1.05, f); col = mix(mix(vec3(1.0, 0.13, 0.015) * 0.045, FLAME * 0.22, ss(0.0, 0.5, h)), vec3(1.0, 0.74, 0.40), ss(0.60, 1.0, h)) * u_flame.x;
 	} else if (u_flame.x > 0.0) { vec3 n = normalize(wn); float c = clamp(-dot(n, to), 0.0, 1.0); col = mix(FLAME * 0.8, vec3(1.0, 0.72, 0.36), c) * u_flame.x * (0.35 + 0.65 * c); }
 	else {

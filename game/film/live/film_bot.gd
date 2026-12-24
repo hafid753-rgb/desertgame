@@ -24,6 +24,7 @@ var stroll := []
 var _stood := 0.0
 var _tap_at := 0.0
 var _roll_at := -9.0
+var _dives := Vector2.ZERO
 var _side := 1.0
 var _cuts := 0
 var _breath := 0.0
@@ -194,6 +195,8 @@ func step(dt: float) -> void:
 					_toward(Vector2(sin(w), -cos(w)), lerpf(l[k][2], n[2], e))
 			if since > float(play.A.get("rest", "4.0")):
 				over = true
+	if play.A.has("dodges"):                                                 # (dodges=1: he sees a fireball come and rolls aside in the last moment)
+		_from_fire()
 	if part in ["meet", "fight"]:
 		_call()
 	for k: int in foes.all.size():                                              # what happened, for the log
@@ -214,6 +217,26 @@ func step(dt: float) -> void:
 	if part != _said:
 		_said = part
 		print("%.2f s: %s, he is at (%.1f, %.1f)" % [t, part, him.x, him.y])
+
+
+func _from_fire() -> void:
+	if player.state != Player.State.MOVE or t - _roll_at < 0.8:
+		if t - _roll_at < 0.30 and _dives != Vector2.ZERO:
+			play.stick = _dives
+		return
+	_dives = Vector2.ZERO
+	for f: Node3D in play.get_tree().get_nodes_in_group("fireball"):
+		var d := Combat.flat(player.global_position - f.global_position)
+		if not f._done and d.length() < 3.6 and d.length() > 0.8 and Combat.flat(f.dir).normalized().dot(d.normalized()) > 0.6:
+			_side = -_side
+			_dives = Vector2(_side, 0.55).normalized()
+			play.stick = _dives
+			_tap("dodge")
+			_roll_at = t
+			_tap_at = t + 0.44
+			_cuts = 0
+			print("      %.2f s: he rolls out of the fire's way" % t)
+			return
 
 
 ## those whose turn it is come up out of the sand
