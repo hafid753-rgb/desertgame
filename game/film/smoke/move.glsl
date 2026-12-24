@@ -36,7 +36,7 @@ void main() {
 	if (w > 0.0) { v /= w; } vec3 to = air(x, c_.z);
 	vec3 u = p.fresh > 0.5 ? to : textureLod(was, (x - p.from.xyz) / whole, 0.0).yzw; float ease = 1.0 - exp(-dt * mix(4.5, 2.2, TORN)); u = mix(u, to, ease); u = mix(u, v, m);
 	vec4 h = p.fresh > 0.5 ? vec4(s, to) : textureLod(was, (x - u * dt - p.from.xyz) / whole, 0.0); u = mix(mix(h.yzw, to, ease), v, m); float d = h.x;
-	float life = mix(0.28, 0.95, nz.a) * mix(1.0, 1.7, ss_(0.0, 0.3, TORN)) * mix(1.0, 1.4, 1.0 - FORMED); d = max(d * exp(-dt / life) - dt * 0.05, 0.0);
+	float life = mix(0.28, 0.95, nz.a) * mix(1.0, 1.7, ss_(0.0, 0.3, TORN)) * mix(1.0, 1.4, 1.0 - FORMED) * mix(1.0, 0.40, DOWN); d = max(d * exp(-dt / life) - dt * 0.05, 0.0);
 	s *= 1.0 - clear_; if (s > d) { d += (s - d) * (1.0 - exp(-dt * 16.0)); }
 	d *= 1.0 - clear_ * (1.0 - exp(-dt * 22.0)); if (cut > 0.0) { d *= 1.0 - 0.92 * cut; u += blow * 0.30; } u += push * (1.0 - exp(-dt * 14.0));
 	vec3 g = min(vec3(q) + 0.5, vec3(n) - vec3(q) - 0.5) / 7.0; g.z = q.z < n.z / 2 ? 1.0 : g.z; d *= clamp(min(g.x, min(g.y, g.z)), 0.0, 1.0);

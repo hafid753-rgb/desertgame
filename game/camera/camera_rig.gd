@@ -35,6 +35,7 @@ const MID := 0.76
 const LATE := 0.15                  ## it is never further than this, of its distance, from where it should be
 const FEET := 0.92                  ## his feet stay so near to the picture's middle (1: its lower edge); they are led there softly
 const SOFT := 0.07
+const SIDE := 0.98                  ## in a fight: so far round to the side it may stand (from straight behind him)
 const OVER := 0.12                  ## within this of the sand's hand's breadth it begins to lift (m)
 const LAZY := 0.15                  ## up and down it learns of his speed so late (s)
 const HOP := 0.8                    ## so high (m) he jumps before it goes up with him
@@ -644,7 +645,8 @@ func _apart(apart: float, a: float, d: float) -> float:
 ## all round: both must be in the picture and neither behind the other, nobody
 ## between him and the lens; it goes no further than it has to, and rather
 ## looks towards the light. The place it has is left only for one that is
-## better by `keep`.
+## better by `keep`. Not quite from their side: a blade that sweeps level is
+## seen edge on from there, a line that does not go anywhere.
 func _stand(t: Node3D, foes: Array, d: float, keep: float) -> float:
 	var to := Combat.flat(t.get_global_transform_interpolated().origin - _him)
 	if to.length() < 0.3:
@@ -656,7 +658,7 @@ func _stand(t: Node3D, foes: Array, d: float, keep: float) -> float:
 	var best := _theta
 	var least := INF
 	for i in range(-1 if keep > 0.0 else 0, 14):
-		var a := _theta if i < 0 else (0.28 + 0.14 * (i % 7)) * (1.0 if i < 7 else -1.0)
+		var a := _theta if i < 0 else (0.28 + 0.11 * (i % 7)) * (1.0 if i < 7 else -1.0)
 		var y := base + a
 		var f := Vector3(-sin(y), 0.0, -cos(y))
 		var r := Vector3(cos(y), 0.0, -sin(y))
@@ -664,7 +666,7 @@ func _stand(t: Node3D, foes: Array, d: float, keep: float) -> float:
 		var cam := _him - f * d - r * xb
 		var c := 0.42 * absf(wrapf(a - now, -PI, PI)) + 0.35 * absf(absf(a) - 0.56)
 		if i < 0:
-			c += 5.0 * (maxf(absf(a) - 1.25, 0.0) + maxf(0.22 - absf(a), 0.0)) - keep
+			c += 5.0 * (maxf(absf(a) - SIDE, 0.0) + maxf(0.22 - absf(a), 0.0)) - keep
 		if is_finite(light):
 			c += 0.75 * (1.0 - cos(y - light))
 		for k: Array in foes:

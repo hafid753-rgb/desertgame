@@ -490,6 +490,9 @@ func begin(dt: float) -> void:
 		_falls = LANDS - float(who.get("state_time")) if _there() else _falls - dt      # (by its own clock: the blade holds it for a moment first)
 		if _falls <= 0.0:
 			news.append(["down", _mid, _blow.normalized(), 1.0, Vector3(0, 0, 1)])
+			_lies = LIES
+	elif _lies > 0.0:
+		_lies -= dt
 	elif _dead:
 		torn = minf(torn + dt / FALLS, 1.0)
 	_limbs()
@@ -636,7 +639,7 @@ func _feels(hp: float) -> void:
 ## a blade went through it: strokes jump off the limbs, ink flies
 func struck(way: Vector3, hard := 1.0) -> void:
 	shock = maxf(shock, 0.75 * hard)
-	_hit = way * hard + Vector3(0, 0, 0.35 * hard)
+	_hit = way * hard + Vector3(0, 0, 0.35 * hard if hard < 1.9 else 0.15)      # (the last one throws it down)
 	var from := at("chest").lerp(at("spine"), _rng.randf_range(0.0, 0.7)) - way * 0.10 * size
 	for i in int(9 + 6 * hard):
 		var side := way.cross(Vector3(0, 0, 1))
@@ -668,10 +671,13 @@ const CLOSES := 0.42                  ## seconds from when the blade is out
 const WIDE := 0.25                    ## so far from its middle it is cut open to both sides (size 1)
 var news: Array = []                  ## this picture's: ["in" or "out", where, which way the blade goes, how hard, along the blade]: sand, sparks, light (film_foes.gd)
 var glow := Vector4.ZERO              ## where it burns now, and how strongly
+var glow_deep := Vector3.ZERO         ## so far back its two ends lie: it goes round its front
 var glow_line := Vector4.ZERO         ## from there half its length to one side; how thick
 var cut_down: Array = []              # the blow that felled it
 var _falls := 0.0
+var _lies := 0.0
 const LANDS := 0.45                   ## seconds until it lies on its back (Jinn.HURLED_IN)
+const LIES := 0.42                    ## and so long one sees it lie there
 var _told: Array = []                 # what the game says of blows since the last picture
 var _cuts: Array = []                 # {b: the bone it belongs to, p, way, deep: in that bone's axes, to_: way in the world's, hard, to: how far it is open (-1..1), t: since the blade is out (-1: it is in), age}
 var _rags: Array = []                 # what was torn out of it: {p, v, t, life, r, much}
@@ -748,10 +754,11 @@ func _cut_open(dt: float) -> PackedFloat32Array:
 				v.append_array(_piece(a + deep * k * size, r, e + deep * k * size, r * 0.9, _go, _go, 1.0, 4.0))
 		var hot: float = float(c.hard) * (0.85 if c.t < 0.0 else 0.85 * pow(1.0 - shut, 2.0))
 		if hot > glow.w:
-			var m := (a + e) * 0.5 - deep * 0.10 * size
+			var m := (a + e) * 0.5 - deep * 0.12 * size
 			glow = Vector4(m.x, m.y, m.z, hot)
 			var l := (e - a) * 0.42
 			glow_line = Vector4(l.x, l.y, l.z, (0.020 + 0.012 * float(c.hard)) * size)
+			glow_deep = deep * 0.24 * size
 	_cuts = _cuts.filter(func(c: Dictionary) -> bool: return c.t < CLOSES)
 	for d: Dictionary in _rags:
 		d.t += dt

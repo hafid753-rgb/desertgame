@@ -26,6 +26,8 @@ layout(set = 0, binding = ONE_AT, std430) restrict readonly buffer One { vec4 J[
 #define FEET J[24].yzw          // the sand under it
 #define WOUND J[25]             // where a blade went into it; how it burns there
 #define GASH J[26]              // from there half the length of the cut; how thick the glow is
+#define INTO J[27].xyz          // and so far back round its sides it goes at both ends
+#define DOWN J[27].w            // 1: it is thrown on its back. What still hangs in the air where it stood is soon gone: one sees it fall
 struct Puff { vec4 a; vec4 b; vec4 va; vec4 vb; };        // one end, how thick | the other end, how thick | how fast the one goes, how dense | how fast the other goes, what it is (0 limb, 1 strand, 2 a blade, 3 somebody who walks through it, 4 clear air)
 Puff puff(uint i) { uint o = 32u + i * 4u; return Puff(J[o], J[o + 1u], J[o + 2u], J[o + 3u]); }
 float ss_(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }

@@ -96,10 +96,11 @@ void main() {
 		if (pc.what == 4) { h.x += print_(p, pc.a, pc.b); }
 		else {                                                                         // (where he rolled, slid or landed: the ripples are gone in it, and going over it twice does not make it deeper)
 			vec2 e = pc.a.zw - pc.a.xy; float t = dot(p - pc.a.xy, e) / max(dot(e, e), 1e-9); if (pc.b.w > 0.5 && t < 0.0) { return; }          // (a piece that goes on from the last one leaves what lies behind it alone: its own round end would heap up sand across the track, piece after piece, like a rope)
-			t = clamp(t, 0.0, 1.0); float d = length(p - pc.a.xy - e * t) / (0.5 * pc.b.x);
-			// (its sides rise gently out over the ripples: cut off straight, every crest and every valley of them would end in a dark step, like the rungs of a ladder)
-			if (d < 1.8) { float i = max(1.0 - d * d, 0.0); float o = max(d - 0.55, 0.0); h.x = min(h.x, h.y - pc.b.y * i * i + 0.020 * o * o); }
-			float r = (d - 1.14) / 0.17; if (pc.b.z > 0.0 && d > 0.8 && d < 1.8) { h.x = max(h.x, h.y + pc.b.z * exp(-r * r) - 0.006 * r * r); }
+			float behind = max(-t, 0.0) * length(e); t = clamp(t, 0.0, 1.0); float n1 = noise(p.x / 0.150 + 3.0, p.y / 0.150); float n2 = noise(p.x / 0.052, p.y / 0.052 - 7.0);
+			float d = length(p - pc.a.xy - e * t) / (0.5 * pc.b.x * (1.0 + 0.13 * n1 + 0.05 * n2)); if (d > 2.2) { return; }
+			// (the ripples die away towards it: cut off where its side meets them, every crest and every valley of them would end in a dark step, like the rungs of a ladder)
+			float i = max(1.0 - d * d, 0.0); float r = (d - 1.22) / 0.30; float z = mix(fine(p.x, p.y, h.y), h.y, 1.0 - ss(0.90, 2.2, d)) - pc.b.y * i * i;
+			z += pc.b.z * exp(-r * r) * clamp(0.80 + 0.75 * n1 + 0.45 * n2, 0.10, 1.6) * exp(-behind / (0.4 * pc.b.x)); h.x = mix(h.x, z, 1.0 - ss(1.5, 2.2, d));
 		}
 		imageStore(near_h, q, h);
 	}

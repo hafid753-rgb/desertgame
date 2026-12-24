@@ -174,6 +174,10 @@ func feed(jinn: Array, dt: float, dirs: Array, cols: Array, wide: Array, by: Vec
 		for i in 4:
 			h[100 + i] = j.glow[i]
 			h[104 + i] = j.glow_line[i]
+		h[108] = j.glow_deep.x
+		h[109] = j.glow_deep.y
+		h[110] = j.glow_deep.z
+		h[111] = 1.0 if j._falls > 0.0 or j._lies > 0.0 else 0.0
 		h.append_array(all.slice(0, many * 16))
 		list.append({"id": id, "by": h.to_byte_array(), "cells": n, "cell": cell, "box": box, "fresh": fresh, "mid": mid, "dt": dt, "steps": clampi(ceili(dt * 48.0 - 0.01), 1, 3)})
 	_on = now

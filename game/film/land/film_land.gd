@@ -518,12 +518,18 @@ func _box(m: Vector2, l: int, p: Vector2, r: float) -> Rect2i:
 
 func _trough_box(m: Vector2, l: int, p: Array) -> Rect2i:
 	var c := (Vector2(p[0], p[1]) + Vector2(p[2], p[3])) * 0.5
-	return _box(m, l, c, Vector2(p[0], p[1]).distance_to(c) + (p[6] as float) * (1.9 if p.size() > TRAIL else 0.9) + 0.02)
+	return _box(m, l, c, Vector2(p[0], p[1]).distance_to(c) + (p[6] as float) * (1.9 if p.size() > TRAIL else 1.32) + 0.02)
 
 
 ## sand pushed aside from one place to another (they may be the same): where he rolled, slid or came down
 func trough(from: Vector2, to: Vector2, width: float, deep: float, beside: float) -> void:
-	var goes_on: bool = not prints.is_empty() and prints[-1][5] == 0.0 and Vector2(prints[-1][2], prints[-1][3]).distance_to(from) < 0.005 and from.distance_to(to) > 0.005
+	var goes_on := false
+	if from.distance_to(to) > 0.005:
+		for i in range(prints.size() - 1, maxi(prints.size() - 16, 0) - 1, -1):               # (two feet that slide draw theirs by turns)
+			var q: Array = prints[i]
+			if q[5] == 0.0 and q.size() <= TRAIL and Vector2(q[2], q[3]).distance_to(from) < 0.005:
+				goes_on = true
+				break
 	var p := [from.x, from.y, to.x, to.y, deep, 0.0, width, beside, 1.0 if goes_on else 0.0]
 	prints.append(p)
 	if prints.size() > 400:
