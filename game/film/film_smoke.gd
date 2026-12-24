@@ -172,7 +172,7 @@ func feed(jinn: Array, dt: float, dirs: Array, cols: Array, wide: Array, by: Vec
 		h[98] = j._feet.y
 		h[99] = j._feet.z
 		h.append_array(all.slice(0, many * 16))
-		list.append({"id": id, "by": h.to_byte_array(), "cells": n, "cell": cell, "box": box, "was": box if fresh else was.box, "fresh": fresh, "mid": mid, "dt": dt, "steps": clampi(ceili(dt * 48.0 - 0.01), 1, 3)})
+		list.append({"id": id, "by": h.to_byte_array(), "cells": n, "cell": cell, "box": box, "fresh": fresh, "mid": mid, "dt": dt, "steps": clampi(ceili(dt * 48.0 - 0.01), 1, 3)})
 	_on = now
 	RenderingServer.call_on_render_thread(func() -> void:
 		jobs = list
@@ -186,7 +186,7 @@ func _volume(j: Dictionary) -> Dictionary:
 	if vols.has(j.id):
 		_free(vols[j.id])
 	var n: Vector3i = j.cells
-	var v := {"cells": n, "on": 0, "box": j.box, "a": _space(n), "b": _space(n), "lit": _space(n / 2), "most": _space(n / 8), "land": _space(Vector3i.ONE * 8), "one": rd.storage_buffer_create((HEAD + 4 * PUFFS) * 16),
+	var v := {"cells": n, "on": 0, "box": j.box, "empty": true, "a": _space(n), "b": _space(n), "lit": _space(n / 2), "most": _space(n / 8), "land": _space(Vector3i.ONE * 8), "one": rd.storage_buffer_create((HEAD + 4 * PUFFS) * 16),
 		"list": rd.storage_buffer_create((n.x / 8) * (n.y / 8) * (n.z / 8) * LIST * 4)}
 	vols[j.id] = v
 	return v
@@ -215,13 +215,16 @@ func _step(j: Dictionary) -> void:
 	var n: Vector3i = j.cells
 	_run("near", [one, _b(1, v.list)], _groups(n / 8))
 	var steps: int = j.steps
+	var fresh: bool = j.fresh or v.empty
 	for i in steps:
-		var from: Vector3 = j.was if i == 0 else j.box
+		var from: Vector3 = v.box if i == 0 and not fresh else j.box           # (where it stood in the last picture that was drawn: one may have been left out)
 		var a: RID = v.a if v.on == 0 else v.b
 		var b: RID = v.b if v.on == 0 else v.a
 		_run("move", [one, _t(1, a, smooth), _i(2, b), _t(3, tex.curl, round_), _b(4, v.list)], _groups(n),
-			PackedFloat32Array([from.x, from.y, from.z, float(j.dt) / steps, (i + 1.0) / steps, 1.0 if j.fresh and i == 0 else 0.0, 0.0, 0.0]))
+			PackedFloat32Array([from.x, from.y, from.z, float(j.dt) / steps, (i + 1.0) / steps, 1.0 if fresh and i == 0 else 0.0, 0.0, 0.0]))
 		v.on = 1 - v.on
+	v.box = j.box
+	v.empty = false
 	if land:
 		_run("ground", [one, _i(1, v.land)], Vector3i.ONE * 2, PackedFloat32Array(), _land_set())
 	_run("light", [one, _t(1, v.b if v.on == 1 else v.a, smooth), _i(2, v.lit), _t(3, v.land, edge)], _groups(n / 2))

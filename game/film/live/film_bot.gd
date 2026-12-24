@@ -30,6 +30,7 @@ var _cuts := 0
 var _breath := 0.0
 var _said := ""
 var _giant := ""
+var _thumb := Vector2.ZERO
 var _seen := {}
 var answers := ["parry", "parry", "roll", "roll"]        ## what he does about a blow while so many of them stand (last one: parry)
 var _parried := -9.0
@@ -182,6 +183,8 @@ func step(dt: float) -> void:
 				_next("fight")
 		"fight":
 			_fight(dt, him)
+			_thumb = play.stick if _roll_at == t or player.state != Player.State.MOVE else _thumb.lerp(play.stick, 1.0 - exp(-dt / 0.11))       # (a thumb takes a moment to get round)
+			play.stick = _thumb
 		"after":
 			if play.A.has("leave"):                                           # seconds,heading,stick;...: he goes on his way
 				var l := _numbers("leave")

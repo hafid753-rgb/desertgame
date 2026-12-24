@@ -2043,8 +2043,6 @@ func _circle_dir(theta: float) -> void:
 		# his hips come round to the other side: carried over like a new clip
 		if orient:
 			orient.cut()
-		if _plant:
-			_plant.round_cut()
 		if inertia and use_inertia:
 			inertia.transition(0.18 * 0.6 * EASE)
 

@@ -153,7 +153,6 @@ var planted := [0.0, 0.0]
 var round_way := 0.0
 var _round := 0.0
 var _round_v := 0.0
-var _round_cut := true
 ## He walks (set by BoyModel): whoever walks is never off the ground. When a
 ## clip has both his feet over it (the side step hops as its feet cross; or he
 ## goes over from one clip to another), all of him comes down by the lower one.
@@ -168,10 +167,6 @@ func _ready() -> void:
 		return
 	for k in ["LeftFoot", "RightFoot", "LeftLowerLeg", "RightLowerLeg", "LeftUpperLeg", "RightUpperLeg", "Hips"]:
 		_bones[k] = sk.find_bone(k)
-
-
-func round_cut() -> void:
-	_round_cut = true
 
 
 ## Forget the locks (teleports, respawns, leaving the ground).
@@ -217,14 +212,11 @@ func _process_modification_with_delta(delta: float) -> void:
 	# changed at once while the steps were still long, and the foot jumped 12 cm)
 	_s_now = _s_now.lerp(Vector3(stride_dir.x * stride_dir.x, stride_dir.x * stride_dir.z, stride_dir.z * stride_dir.z) * (stride - 1.0), 1.0 - exp(-delta / STRIDE_TIME))
 	_ease = move_toward(_ease, 1.0 if standing > 0.0 else 0.0, delta / EASE_TIME)
-	if _round_cut:
-		_round = round_way
-		_round_v = 0.0
-		_round_cut = false
-	else:
-		var rr := BoyInertia.decay(Vector3(angle_difference(round_way, _round), 0, 0), Vector3(_round_v, 0, 0), BoyOrientWarp.HALFLIFE, delta)
-		_round = wrapf(round_way + (rr[0] as Vector3).x, -PI, PI)
-		_round_v = (rr[1] as Vector3).x
+	# (it comes after the pose has been carried over from clip to clip, so it
+	# never jumps itself)
+	var rr := BoyInertia.decay(Vector3(_round - round_way, 0, 0), Vector3(_round_v, 0, 0), BoyOrientWarp.HALFLIFE, delta)
+	_round = round_way + (rr[0] as Vector3).x
+	_round_v = (rr[1] as Vector3).x
 	var hips_turn := float(model.orient.turned) if model.get("orient") else 0.0
 	var place: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var own: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
