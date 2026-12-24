@@ -2183,7 +2183,9 @@ func _gait(speed: float, sprinting: bool, vel: Vector3, heading_for := 0.0) -> v
 	elif gait_dir != 0:
 		_pace = 0
 	else:
-		var soon := maxf(speed, minf(heading_for, speed + SETS_OFF)) if not on_guard else speed
+		# (only while he gathers speed: along a wall he goes slower than he wants)
+		var gathers := not on_guard and (_slows < -2.0 or not (anim_name in KEEP_STEP or anim_name in SIDE_STEP))
+		var soon := maxf(speed, minf(heading_for, speed + SETS_OFF)) if gathers else speed
 		var up := 0 if soon < jog_from else (1 if soon < RUN_FROM else 2)
 		var edge := jog_from if mini(up, mini(_pace, 2)) == 0 else RUN_FROM
 		if up != _pace and (_pace == 3 or absf(up - _pace) > 1 or absf(soon - edge) > PACE_HYST):
