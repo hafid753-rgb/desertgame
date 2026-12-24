@@ -52,6 +52,8 @@ const JOURNEY_ROLL_TIME := 1.0
 ## (1.08 m) hangs in the air a fifth longer.
 const JOURNEY_SPEED := 0.74
 const JOURNEY_SPRINT := 1.38
+const JOURNEY_SPRINT_DELAY := 1.2       # s at a run before he sprints: a held key is a full stick, so on a
+                                        # keyboard he was sprinting nearly all the time
 const JOURNEY_ACCEL := 14.0
 const JOURNEY_DECEL := 18.0
 const JOURNEY_SKID := 26.0
@@ -189,6 +191,7 @@ var max_stamina: float = BASE_STAMINA
 var stamina: float = BASE_STAMINA
 var move_speed: float = BASE_SPEED
 var sprint_mult := SPRINT_MULT
+var sprint_delay := SPRINT_DELAY
 var jump_velocity := JUMP_VELOCITY
 var gravity := GRAVITY                 # (on foot; the riding sword has its own)
 var climb_mult: float = 1.0
@@ -335,6 +338,7 @@ func set_species(id: String) -> void:
 	if journey_mode:
 		move_speed *= JOURNEY_SPEED
 		sprint_mult = JOURNEY_SPRINT
+		sprint_delay = JOURNEY_SPRINT_DELAY
 		jump_velocity = JOURNEY_JUMP
 		gravity = JOURNEY_GRAVITY
 	climb_mult = float(species["climb"])
@@ -954,7 +958,7 @@ func _tick_move(delta: float) -> Vector3:
 		winded = true
 	elif stamina >= max_stamina * BREATH_BACK:
 		winded = false
-	sprinting = sprint_time > SPRINT_DELAY and not winded
+	sprinting = sprint_time > sprint_delay and not winded
 	var spd := move_speed * (sprint_mult if sprinting else 1.0) * (0.5 if is_charging() else 1.0)
 	# owner: in a fight the boy moves with weight: locked on (circling,
 	# stepping in and out) he walks at FIGHT_PACE of his speed, no sprint

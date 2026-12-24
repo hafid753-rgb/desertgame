@@ -800,8 +800,16 @@ func _rolls_on() -> void:
 			was[i] = q
 	_check("rolled at a run he comes up running", rolled > 40 and slowest > 1.5 and paces.size() == 1, "%d steps rolled, slowest %.2f m/s, then %s" % [rolled, slowest, paces])
 	_check("... and his feet are not thrown round on the way", thrown < 40.0, "%.0f degrees in a step" % thrown)
+	# a key held down (a full stick) from standing: a run first, then the sprint
+	GameInput.touch_move = Vector2.ZERO
+	await _frames(60)
+	p.stamina = p.max_stamina
 	GameInput.touch_move = Vector2(0, -1)
-	await _frames(35)
+	await _frames(54)
+	var ran := Combat.flat(p.velocity).length()
+	await _frames(66)
+	var sprang := Combat.flat(p.velocity).length()
+	_check("with the key held he runs for a second before he sprints", ran > 3.4 and ran < 4.2 and sprang > 4.9, "%.1f m/s after 0.9 s, %.1f after 2" % [ran, sprang])
 	p.stamina = 3.0
 	var changed := 0
 	var sprints := p.sprinting
