@@ -55,7 +55,7 @@ const JOURNEY_SPRINT := 1.38
 const JOURNEY_SPRINT_DELAY := 1.2       # s at a run before he sprints: a held key is a full stick, so on a
                                         # keyboard he was sprinting nearly all the time
 const JOURNEY_ACCEL := 14.0
-const JOURNEY_DECEL := 18.0
+const JOURNEY_DECEL := 12.0             # (he had come to rest in a fifth of a second, before his braking foot was down)
 const JOURNEY_SKID := 26.0
 ## On the run the same key is a roll or the guard: until that is decided he
 ## runs on, a little slower, and into the roll he pushes himself off. (He stopped
@@ -71,7 +71,7 @@ const JOURNEY_FACE := 0.65             # how quickly he comes round, of the Room
 ## Journey attacks: every phase this much longer, and the final pose held. (A
 ## light cut comes once a second: a greatsword's pace, see COMBO.)
 const ATTACK_SLOW: Dictionary = {"windup": 1.45, "active": 1.65, "recovery": 1.4}
-const FINISH_WINDUP := 0.72            # (s; the finishing blow in the journey: he raises the sword over the open jinn)
+const FINISH_WINDUP := 0.72            # (s; the finishing blow in the journey, and the one from behind: he raises the sword over the jinn)
 const FINISH_REST := 0.3               # (s; and stays down over him so much longer, before he gets up)
 ## How much longer it was when the strength of the blows was balanced (_blade_hit).
 const ATTACK_SLOW_THEN := 1.025
@@ -798,10 +798,12 @@ func _try_critical() -> bool:
 		attack_hit_done = false
 		queued_attack = false
 		if journey_mode:
+			# (what was left of the run into some earlier blow pushed him off at 3.9 m/s
+			# from where he stood)
+			_runs = Combat.flat(velocity)
 			current_attack = _slowly(current_attack)
 			current_attack["recovery"] = float(current_attack["recovery"]) + FINISH_REST
-			if kind == "riposte":
-				current_attack["windup"] = FINISH_WINDUP
+			current_attack["windup"] = FINISH_WINDUP
 			if j.has_method("await_blow"):
 				j.await_blow(float(current_attack["windup"]) + float(current_attack["active"]) + 0.1)
 		_enter(State.ATTACK)
@@ -1048,7 +1050,9 @@ static func turn_time(speed: float) -> float:
 # Jinn are smokeless fire: by the existing rules fire passes through them
 # (no damage, no burn). The sign is therefore a SPACE-MAKER: the blast throws
 # them back, hurts their posture and interrupts a wind-up; it ignites props.
-const SIGN := {"windup": 0.35, "active": 0.3, "recovery": 0.5, "cost": 35.0, "range": 4.2, "half_angle": 25.0,
+## The times are his arm's (the clip "Cast"): back beside his shoulder, out, and
+## the fire bursts when the open hand is there.
+const SIGN := {"windup": 0.56, "active": 0.35, "recovery": 0.6, "cost": 35.0, "range": 4.2, "half_angle": 25.0,
 	"turn": [540.0, 240.0, 30.0, 120.0], "knockback": 5.5, "posture": 14.0}
 const SIGN_COOLDOWN := 1.2
 var sign_cd := 0.0
@@ -1066,6 +1070,7 @@ func _start_sign() -> void:
 	_sign_hit.clear()
 	_aim_node = _aim_candidate()
 	current_attack = SIGN
+	_runs = Combat.flat(velocity)
 	_enter(State.SIGN)
 
 
@@ -1078,7 +1083,7 @@ func _tick_sign(delta: float) -> Vector3:
 		var want := Combat.flat(_aim_node.global_position - global_position)
 		if want.length() > 0.05:
 			rotation.y += clampf(attack_turn_angle(_forward(), want.normalized()), -deg_to_rad(w) * delta, deg_to_rad(w) * delta)
-	var hand := global_position + Vector3.UP * 1.25 + _forward() * 0.45
+	var hand := sign_hand()
 	if state_time >= w0 and state_time - delta < w0:
 		FireSignFx.spawn(fx_parent, hand, _forward())
 		Juice.play("fire", hand)             # (heard when it bursts, not when the arm goes back)
@@ -1096,7 +1101,12 @@ func _tick_sign(delta: float) -> Vector3:
 				t.receive_element(Combat.Element.FIRE, _forward(), 10.0 * f)
 	if state_time >= w0 + act + float(SIGN["recovery"]):
 		_enter(State.MOVE)
-	return Vector3.ZERO
+	return _run_out(delta) if journey_mode else Vector3.ZERO      # (at a run he stood still within one step)
+
+
+## Where the palm of his left hand is when the fire comes out of it.
+func sign_hand() -> Vector3:
+	return global_position + Vector3.UP * 1.17 + _forward() * 0.5 + Vector3.UP.cross(_forward()) * 0.13
 
 
 ## Everything inside the sign's cone that the hand can see: jinn and
@@ -1220,10 +1230,11 @@ var _runs := Vector3.ZERO
 
 func _run_out(delta: float) -> Vector3:
 	_runs = _runs.move_toward(Vector3.ZERO, _grip(false, _runs.length()) * delta)
-	if _aim_node and is_instance_valid(_aim_node):
-		var to := Combat.flat(_aim_node.global_position - global_position).normalized()
+	var whom := critical_target if critical_target != null else _aim_node
+	if whom and is_instance_valid(whom):
+		var to := Combat.flat(whom.global_position - global_position).normalized()
 		var on := maxf(_runs.dot(to), 0.0)
-		return _runs - to * on * (1.0 - clampf((_gap_to(_aim_node) - 0.55) / 1.2, 0.0, 1.0))
+		return _runs - to * on * (1.0 - clampf((_gap_to(whom) - 0.55) / 1.2, 0.0, 1.0))
 	return _runs
 
 

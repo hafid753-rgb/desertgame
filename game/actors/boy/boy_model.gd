@@ -959,8 +959,16 @@ func turns(by: float) -> void:
 	_way += by
 
 
+var _looked := 0.0                        # the way he was shown to face a tick ago, and how fast that turned
+var _looked_v := 0.0
+
+
 func _come_round(delta: float, free: bool, rolls: bool = false) -> void:
 	var way := (get_parent() as Node3D).global_rotation.y if get_parent() is Node3D else 0.0
+	if _way != INF and delta > 1e-5:
+		var looks := _way + rotation.y
+		_looked_v = clampf(angle_difference(_looked, looks) / delta, -20.0, 20.0)
+		_looked = looks
 	var v := angle_difference(_way, way) / delta if _way != INF and delta > 1e-5 else 0.0
 	if absf(v) > 60.0:                      # (he was put there)
 		v = _way_v
@@ -1065,9 +1073,11 @@ func animate(delta: float, info: Dictionary) -> void:
 					anim_name = ""
 				_play("Hurt1" if _hit_flip else "Hurt2", 0.09, 0.95)
 			"SIGN":
-				# the off hand comes up and throws the sign forward
-				var sl := anim.get_animation("ThrowL").length
-				_scrub("ThrowL", clampf(t, 0.0, 1.0) * sl * 0.9)
+				# the off hand goes back beside his shoulder and out again with the
+				# fire in it (a recorded throw, as long as the sign itself; in the
+				# clip before it his hips shot ahead at 8 m/s and the hand at 17,
+				# .4 s after the fire)
+				_play("moves/Cast", 0.18)
 			"DEAD":
 				_play("Die1", 0.1)
 			"REST":
@@ -1168,7 +1178,14 @@ func animate(delta: float, info: Dictionary) -> void:
 	if blade_ground:
 		blade_ground.lifts = move_toward(blade_ground.lifts, 1.0 if state in ["ATTACK", "HEAVY"] else 0.0, delta / 0.1)
 	if weight:
-		weight.active = not surfing
+		# (the lean of his run goes with him on to the sword and fades there, and
+		# off it he begins upright: switched off and on with what was left in it,
+		# his whole body tilted by 10 degrees in one step)
+		var leans := move_toward(weight.influence, 0.0 if surfing else 1.0, delta / 0.22)
+		if weight.influence == 0.0 and leans > 0.0:
+			weight.rest()
+		weight.influence = leans
+		weight.active = leans > 0.0
 		var ws: float = WEIGHT_BY_STATE.get(state, 0.0)
 		weight.strength = lerpf(weight.strength, ws, 1.0 - exp(-6.0 * delta))
 		weight.look_target = info.get("look_at", look_target)
@@ -1180,14 +1197,13 @@ func animate(delta: float, info: Dictionary) -> void:
 			weight.ground_up = (_plant.ground_n[0] + _plant.ground_n[1]).normalized()
 	if _plant:
 		# a roll, the air, the board: the feet go over to the clip in LET_GO s
-		# (and what is left of a pinned foot's way back to the clip fades out
-		# first: cut off, a foot jumped 15 cm in a roll to the side)
-		var going := not grounded and (_plant.say > 0.0 or _plant.behind() > 0.005) and not (surfing and _mount_t < 0.0)
+		var going := not grounded and _plant.say > 0.0 and not (surfing and _mount_t < 0.0)
 		if not (grounded or going):
 			_plant.say = 0.0
 			_plant.reset_contacts()
 		_plant.on_ground = grounded
 		_plant.active = grounded or going
+		_plant.sand = 0.0
 		if grounded and _slides(state, Vector2(vel.x, vel.z).length()):
 			_plough(Vector2(vel.x, vel.z).length())
 		else:
@@ -1896,6 +1912,8 @@ func _surf_pose(delta: float, info: Dictionary) -> void:
 		var hop := 0.15 * sin(PI * clampf((_mount_t - 0.08) / (MOUNT_LAND - 0.08), 0.0, 1.0))
 		var low := -maxf(ride_h, 0.0) * (1.0 - smoothstep(0.03, 0.15, _mount_t))
 		rig.transform = Transform3D(tilt * RIG_HOME.basis, Vector3(0, low + hop + RIDE_FLOOR * smoothstep(0.1, 0.3, _mount_t), 0))
+		if _plant:
+			_plant.sand = low
 		if loose:
 			sword.transform = _flown(board_x, (MOUNT_LAND - 0.12 - 0.04 if _threw else MOUNT_LAND - 0.08) / MOUNT_RATE, delta)
 	else:
@@ -1953,8 +1971,8 @@ const FIRST_STEP := 0.16
 const LEAP_FROM := 2.0
 const LAND_RATE := 0.95
 const STOP_FROM := 2.6
-const BRAKES_FROM := 10.0              # m/s2
-const STOP_AT := 0.16                  # s into the clip: the braking foot is out
+const BRAKES_FROM := 8.0               # m/s2
+const STOP_AT := Vector2(0.24, 0.32)   # s into the clip: the braking foot is on its way out / comes down
 var _pace := 0                         # 0 walk, 1 jog, 2 run, 3 sprint
 var _air_t := 0.0
 var _leap_v := 0.0
@@ -1997,11 +2015,15 @@ func _brakes(delta: float, speed: float) -> bool:
 		_set_stride(1.0, Vector3.ZERO)
 		return true
 	if _slows > BRAKES_FROM and speed > STOP_FROM and _pace >= 1 and gait_dir == 0 and not on_guard and anim_name in KEEP_STEP:
-		# the foot that comes forward next takes it
-		var ph := fposmod(anim.current_animation_position / maxf(anim.current_animation_length, 0.01), 1.0)
-		_stop_clip = "moves/RunStop" + ("R" if ph > 0.1 and ph < 0.6 else "L") + ("Sword" if armed else "")
-		_stop_t = anim.get_animation(_stop_clip).length - STOP_AT
-		_play_at(_stop_clip, STOP_AT, 0.12)
+		# the foot that comes forward next takes it, from where it is in its swing.
+		# (Always begun at the first of the recorded braking steps, he had come to
+		# rest before the last one and then went down on his haunches for nothing;
+		# and the foot behind him flew round by the side)
+		var ph := fposmod(anim.current_animation_position / maxf(anim.current_animation_length, 0.01) - BACK_STEP, 1.0)
+		var at := lerpf(STOP_AT.x, STOP_AT.y, fposmod(ph, 0.5) * 2.0)
+		_stop_clip = "moves/RunStop" + ("R" if ph >= 0.5 else "L") + ("Sword" if armed else "")
+		_stop_t = anim.get_animation(_stop_clip).length - at
+		_play_at(_stop_clip, at, 0.12)
 		return true
 	return false
 
@@ -2022,11 +2044,18 @@ var _back_by := 0.0                    # how far he goes round, + to his left
 var _back_old := Vector3.ZERO          # the way he went
 var _back_go := Vector3.ZERO           # the way he wants to go
 var _back_v := 0.0                     # how fast he still goes the old way
+## He enters the recording in the middle of a half stride, where the body
+## already comes round as fast as it will: that speed he takes up within a few
+## steps (it was there in one, and flung the foot behind him 13 cm aside).
+const BACK_TAKES := 0.06
+var _back_off := Vector3.ZERO          # in x: how far he still is behind the recording's way round, and how fast he catches up
+var _back_off_v := Vector3.ZERO
 
 
 func _turns_back(delta: float, vel: Vector3, want: Vector3) -> bool:
 	var v := Combat.flat(vel)
-	if _back_t < 0.0:
+	var begins := _back_t < 0.0
+	if begins:
 		if v.length() < BACK_FROM or want.length() < 0.3 or v.normalized().dot(want.normalized()) > -0.5 or _pace < 1 or gait_dir != 0:
 			return false
 		if not (anim_name in KEEP_STEP or _stop_t > 0.0):
@@ -2065,8 +2094,15 @@ func _turns_back(delta: float, vel: Vector3, want: Vector3) -> bool:
 	var x := _back_t / whole * (way.size() - 1)
 	var i := mini(int(x), way.size() - 2)
 	var there := _back_yaw + _back_by * lerpf(way[i], way[i + 1], x - i)
-	_round.x = wrapf(there - _way, -PI, PI)
-	_round_v.x = _back_by * (float(way[i + 1]) - float(way[i])) * (way.size() - 1) / whole * _back_rate - _way_v
+	var turns_v := _back_by * (float(way[i + 1]) - float(way[i])) * (way.size() - 1) / whole * _back_rate
+	if begins:
+		_back_off = Vector3(wrapf(_looked - there, -PI, PI), 0.0, 0.0)
+		_back_off_v = Vector3(_looked_v - turns_v, 0.0, 0.0)
+	var d_ := BoyInertia.decay(_back_off, _back_off_v, BACK_TAKES, delta)
+	_back_off = d_[0]
+	_back_off_v = d_[1]
+	_round.x = wrapf(there + _back_off.x - _way, -PI, PI)
+	_round_v.x = turns_v + _back_off_v.x - _way_v
 	rotation.y = _round.x
 	_play(_back_clip, 0.12, _back_rate)
 	_set_stride(1.0, Vector3.ZERO)
@@ -2364,6 +2400,10 @@ const WEIGHT_BY_STATE := {"MOVE": 1.0, "GUARD": 0.7, "DEFENSE": 0.7, "HEAVY_CHAR
 ## (attacks, guard, rolls...) 0: the clips' fighter crouch is right there.
 func _upright_knee(state: String, speed: float) -> float:
 	if state != "MOVE" or _land_t > 0.0 or _stop_t > 0.0 or _off_t >= 0.0 or on_guard:
+		return 0.0
+	# (turning back he is slow for a moment, but he does not stand: he shot up
+	# straight in the middle of it, and down again)
+	if _back_t >= 0.0:
 		return 0.0
 	# (the jog and the run are a real runner's: his knees are right as they are)
 	if anim_name.begins_with("moves/") and _pace > 0 and speed > 1.0:

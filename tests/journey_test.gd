@@ -42,6 +42,9 @@ func _ready() -> void:
 	await _turns_round()
 	await _rolls_on()
 	await _runs_into_the_roll()
+	await _stabs_from_behind()
+	await _throws_his_fire()
+	await _stops_running()
 	await _guiding_wind()
 	await _climb_walker()
 	await _no_jolts()
@@ -756,11 +759,136 @@ func _turns_round() -> void:
 				worst = k
 				where = "%s in step %d of %d" % [n, i, w.size()]
 	_check("turned back at a run he goes round on his foot and runs on", did == 3 and slowest > 0.93 and off < 15.0, "%d times, then at %.2f of his pace at least, %.0f degrees off his way at most" % [did, slowest, off])
-	_check("... and no joint of his jumps on the way", worst < 0.30, "kink %.2f m (%s)" % [worst, where])
+	_check("... and no joint of his jumps on the way", worst < 0.15, "kink %.2f m (%s)" % [worst, where])
 	p.respawn()
 	p.global_position = keep_pos
 	p.rotation = keep_rot
 	await _frames(3)
+
+
+## The stab from behind: he raises the sword over the jinn in his own time (it was
+## up over his head within a tenth of a second), and the jinn, which has not
+## noticed him, stands where it is until it has landed.
+func _stabs_from_behind() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var sk := (p.model as BoyModel).skel
+	var hand := [Vector3.ZERO]
+	var see := func() -> void:
+		hand[0] = sk.get_bone_global_pose(sk.find_bone("RightHand")).origin - sk.get_bone_global_pose(sk.find_bone("Hips")).origin
+	sk.skeleton_updated.connect(see)
+	p.respawn()
+	p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
+	p.rotation.y = 0.0
+	p.stamina = p.max_stamina
+	await _frames(20)
+	var jn: Jinn = j.director._spawn("shade")
+	jn.global_position = p.global_position + Vector3(0, 0, -1.3)
+	jn.max_hp = 900.0
+	jn.hp = 900.0
+	jn._enter(Jinn.S.CIRCLE)
+	jn.rotation.y = 0.0
+	var began := p._try_critical()
+	var faces := jn.rotation.y
+	var stood := jn.global_position
+	var fast := 0.0
+	var turned := 0.0
+	var went := 0.0
+	var at := 0.0
+	await _frames(2)
+	var was: Vector3 = hand[0]
+	for i in 90:
+		await _frames(1)
+		if jn.hp < 900.0:
+			at = p.state_time
+			break
+		if p.state_time < 0.45:
+			fast = maxf(fast, was.distance_to(hand[0]) * 60.0)
+		was = hand[0]
+		turned = maxf(turned, absf(angle_difference(faces, jn.rotation.y)))
+		went = maxf(went, stood.distance_to(jn.global_position))
+	sk.skeleton_updated.disconnect(see)
+	jn.queue_free()
+	await _frames(70)
+	p.respawn()
+	_check("the stab from behind: he raises the sword in his own time (< 4 m/s), then it lands", began and at > 0.5 and fast < 4.0, "%.1f m/s, lands after %.2f s" % [fast, at])
+	_check("... and the jinn that has not noticed him stands still for it", began and turned < 0.05 and went < 0.25, "turned %.0f degrees, went %.2f m" % [rad_to_deg(turned), went])
+
+
+## The fire of his sign comes out of his open hand: the arm is out when it
+## bursts (it was thrown .4 s after that), and nothing of him is flung about for
+## it (his hips shot ahead at 8 m/s, the hand at 17).
+func _throws_his_fire() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var sk := (p.model as BoyModel).skel
+	var now := {}
+	var see := func() -> void:
+		var f := (sk.global_transform.affine_inverse() * (p.global_position))
+		for n: String in ["LeftHand", "Head"]:
+			now[n] = sk.global_basis * (sk.get_bone_global_pose(sk.find_bone(n)).origin - f)
+	sk.skeleton_updated.connect(see)
+	p.respawn()
+	p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
+	p.rotation.y = 0.0
+	p.stamina = p.max_stamina
+	await _frames(30)
+	GameInput.press("sign")
+	await _frames(2)
+	GameInput.release("sign")
+	var began := p.state == Player.State.SIGN
+	var was := now.duplicate()
+	var fast := {"LeftHand": 0.0, "Head": 0.0}
+	var off := INF
+	for i in 120:
+		await _frames(1)
+		for n: String in fast:
+			fast[n] = maxf(fast[n], (now[n] as Vector3).distance_to(was[n]) * 60.0)
+		was = now.duplicate()
+		if off == INF and p.state_time >= float(Player.SIGN["windup"]):
+			off = (now["LeftHand"] as Vector3).distance_to(p.sign_hand() - p.global_position)
+		if p.state != Player.State.SIGN:
+			break
+	sk.skeleton_updated.disconnect(see)
+	await _frames(20)
+	_check("the fire of his sign bursts out of his open hand (< 15 cm off)", began and off < 0.15, "%.0f cm off" % (100.0 * off))
+	_check("... thrown calmly: the hand < 8 m/s, his head < 2", fast["LeftHand"] < 8.0 and fast["Head"] < 2.0, "hand %.1f, head %.1f m/s" % [fast["LeftHand"], fast["Head"]])
+
+
+## He lets go of the key at a run and at a sprint, in four places of his stride:
+## he sinks over the braking foot while he is still going, and not on to his
+## haunches after he has come to rest (he was there in a fifth of a second).
+func _stops_running() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var sk := (p.model as BoyModel).skel
+	var now := {}
+	var see := func() -> void:
+		now["hips"] = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Hips")).origin).y - p.global_position.y
+	sk.skeleton_updated.connect(see)
+	var slowest := INF
+	var deepest := INF
+	for steps: int in [60, 66, 72, 78]:
+		p.respawn()
+		p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
+		p.rotation.y = 0.0
+		p.stamina = p.max_stamina
+		await _frames(30)
+		GameInput.touch_move = Vector2(0, -1)
+		await _frames(steps)
+		GameInput.touch_move = Vector2.ZERO
+		var low := INF
+		var v := 0.0
+		for i in 60:
+			await _frames(1)
+			if float(now["hips"]) < low:
+				low = now["hips"]
+				v = Combat.flat(p.velocity).length()
+		slowest = minf(slowest, v)
+		deepest = minf(deepest, low / float(now["hips"]))
+	sk.skeleton_updated.disconnect(see)
+	_check("he lets go at a run: he sinks over the braking foot while he still goes (> 0.8 m/s)", slowest > 0.8, "%.1f m/s" % slowest)
+	_check("... and not on to his haunches (> 0.76 of his height)", deepest > 0.76, "%.2f" % deepest)
 
 
 ## Out of a run into a roll to every side: he keeps his speed while the key is
@@ -894,7 +1022,7 @@ func _no_jolts() -> void:
 	p.stamina = p.max_stamina
 	var sk: Skeleton3D = (p.model as BoyModel).skel
 	var way := {}
-	for n in ["LeftHand", "RightHand", "LeftLowerArm", "RightLowerArm", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot"]:
+	for n in ["LeftHand", "RightHand", "LeftLowerArm", "RightLowerArm", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Head"]:
 		way[n] = PackedVector3Array()
 	var hips := sk.find_bone("Hips")
 	var now := {}
@@ -930,7 +1058,7 @@ func _no_jolts() -> void:
 			if k > worst:
 				worst = k
 				where = "%s in step %d of %d" % [n, i, w.size()]
-	_check("no joint of his jumps from one step to the next", worst < 0.25 and way["LeftHand"].size() > 300 and Player.State.SURF in did and Player.State.ATTACK in did, "kink %.2f m (%s), states %s" % [worst, where, did])
+	_check("no joint of his jumps from one step to the next", worst < 0.15 and way["LeftHand"].size() > 300 and Player.State.SURF in did and Player.State.ATTACK in did, "kink %.2f m (%s), states %s" % [worst, where, did])
 	p.respawn()
 	p.global_position = keep_pos
 	p.rotation = keep_rot

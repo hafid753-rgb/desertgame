@@ -403,7 +403,9 @@ func _physics_process(delta: float) -> void:
 	_tick_shake(delta)
 	_perceive(delta)
 	retreat_t = maxf(0.0, retreat_t - delta)
-	if ai_enabled and state in [S.CIRCLE, S.CHASE]:
+	_unaware = maxf(0.0, _unaware - delta)
+	var stands := _unaware > 0.0 and state != S.STAGGER and state != S.DEAD
+	if ai_enabled and state in [S.CIRCLE, S.CHASE] and not stands:
 		if _brain == null:
 			_brain = JinnBrain.build_player(self)
 		_brain_acc += delta
@@ -411,7 +413,7 @@ func _physics_process(delta: float) -> void:
 			_brain_acc = 0.0
 			_brain.update(1.0 / JinnBrain.HZ)
 	var h := Vector3.ZERO
-	match state:
+	match S.SUBDUED if stands else state:
 		S.IDLE:
 			if ai_enabled and target and not target.is_dead() and _target_in_territory():
 				_enter(S.CHASE)
@@ -954,10 +956,15 @@ func _stagger(duration: float) -> void:
 
 
 ## The finishing blow is on its way: open as it stands, it stays so until that
-## has landed.
+## has landed. One he has got behind has not noticed: it stands where it is.
 func await_blow(seconds: float) -> void:
 	if state == S.STAGGER:
 		stagger_time = maxf(stagger_time, state_time + seconds)
+	else:
+		_unaware = seconds
+
+
+var _unaware := 0.0
 
 
 func _die() -> void:

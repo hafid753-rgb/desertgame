@@ -140,7 +140,7 @@ func step(dt: float, n: float) -> Array:
 	var signs: bool = hero.player.state == Player.State.SIGN and hero.player.state_time >= float(Player.SIGN["windup"])
 	if signs and not _signed:
 		var go: Vector3 = hero.player._forward()
-		var p := film(hero.player.global_position + Vector3.UP * 1.18 + go * 0.50)
+		var p := film(hero.player.sign_hand())
 		var ahead := FilmBoy.to_film(go)
 		for i in 420:
 			var a := dice.randf() * TAU

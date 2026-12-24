@@ -110,6 +110,25 @@ func _ready() -> void:
 		_ids[n] = sk.find_bone(n)
 
 
+## Nothing is left of how he moved before (he was on his sword).
+func rest() -> void:
+	_prev_pos = Vector3.INF
+	_vel = Vector3.INF
+	_acc = Vector3.ZERO
+	_yaw_rate = 0.0
+	_lean = Vector2.ZERO
+	_lean_v = Vector2.ZERO
+	_bob = 0.0
+	_bob_v = 0.0
+	_look = Vector2.ZERO
+	_look_v = Vector2.ZERO
+	_slope = Vector3.ZERO
+	_slope_v = Vector3.ZERO
+	_eyes = 0.0
+	idle_t = 0.0
+	settle = 0.0
+
+
 ## How often he breathes (times a second): at rest, and out of breath.
 const BREATH := Vector2(0.28, 0.75)
 
@@ -166,8 +185,8 @@ func _process_modification_with_delta(dt: float) -> void:
 		var span := float(tick - _tick) / float(Engine.physics_ticks_per_second)
 		var v := (pos - _prev_pos) / span
 		v.y = 0.0
-		var nv := _vel.lerp(v, 1.0 - exp(-span / 0.05))
-		acc = (nv - _vel) / span
+		var nv := v if _vel == Vector3.INF else _vel.lerp(v, 1.0 - exp(-span / 0.05))
+		acc = Vector3.ZERO if _vel == Vector3.INF else (nv - _vel) / span
 		_vel = nv
 		yaw_rate = wrapf(yaw - _prev_yaw, -PI, PI) / span
 		_prev_pos = pos
@@ -178,7 +197,7 @@ func _process_modification_with_delta(dt: float) -> void:
 	var basis := model.global_basis
 	var fwd := -basis.z
 	var right := basis.x
-	var speed := _vel.length()
+	var speed := 0.0 if _vel == Vector3.INF else _vel.length()
 	var a_fwd := acc.dot(fwd)
 	# lateral: dv/dt already holds the turn's centripetal part (v w): the
 	# velocity vector rotating toward the inside of the turn

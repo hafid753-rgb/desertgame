@@ -216,11 +216,11 @@ func _process_modification_with_delta(dt: float) -> void:
 		_has = true
 		_force = BACK_WAY
 	elif phase == Phase.DOWN:
-		_k -= dt / DOWN_TIME
-		if _k <= 0.0:
+		# (his hand may be down before his elbow has swung round: that is let go
+		# only when it is there, too, or it jumped the last 20 cm)
+		_k = maxf(_k - dt / DOWN_TIME, 0.0)
+		if _to_grip(sk, chest, inv, smoothstep(0.0, 1.0, _k), dt) and _k == 0.0:
 			phase = Phase.AWAY
-			return
-		_to_grip(sk, chest, inv, smoothstep(0.0, 1.0, _k), dt)
 		return
 	if _pend > 0.0:
 		if _cut:                               # there is nowhere it comes from
@@ -265,20 +265,21 @@ func _process_modification_with_delta(dt: float) -> void:
 const SWIVEL := 15.0
 
 
-func _swing_round(sk: Skeleton3D, chest: Transform3D, inv: Transform3D, dt: float) -> void:
+func _swing_round(sk: Skeleton3D, chest: Transform3D, inv: Transform3D, dt: float) -> bool:      # (whether it is there)
 	var a := inv * sk.get_bone_global_pose(_ids[0]).origin
 	var h := inv * sk.get_bone_global_pose(_ids[2]).origin
 	var d := (h - a).normalized()
 	var was := _elbow - d * _elbow.dot(d)
 	if was.length() < 0.05:
-		return
+		return true
 	was = was.normalized()
 	var by := was.signed_angle_to(_bend(a, inv * sk.get_bone_global_pose(_ids[1]).origin, h), d)
 	if absf(by) <= SWIVEL * dt:
-		return
+		return true
 	var turned := sk.get_bone_global_pose(_ids[2]).basis.get_rotation_quaternion()
 	BoyLimbIK._solve(sk, _ids[0], _ids[1], _ids[2], chest * h, chest * (a + was.rotated(d, signf(by) * SWIVEL * dt) * 0.4))
 	sk.set_bone_pose_rotation(_ids[2], (sk.get_bone_global_pose(_ids[1]).basis.get_rotation_quaternion().inverse() * turned).normalized())
+	return false
 
 
 func _note_elbow(sk: Skeleton3D, inv: Transform3D) -> void:
@@ -343,7 +344,8 @@ func _grip(sk: Skeleton3D, inv: Transform3D) -> Transform3D:
 
 
 ## The hand `k` of the way from where the clip has it to the grip on his back.
-func _to_grip(sk: Skeleton3D, chest: Transform3D, inv: Transform3D, k: float, dt: float) -> void:
+## (Returns whether his elbow keeps up with it.)
+func _to_grip(sk: Skeleton3D, chest: Transform3D, inv: Transform3D, k: float, dt: float) -> bool:
 	var a := inv * sk.get_bone_global_pose(_ids[0]).origin
 	var hc := inv * sk.get_bone_global_pose(_ids[2]).orthonormalized()
 	var e1 := _bend(a, inv * sk.get_bone_global_pose(_ids[1]).origin, hc.origin)
@@ -351,8 +353,9 @@ func _to_grip(sk: Skeleton3D, chest: Transform3D, inv: Transform3D, k: float, dt
 	var p := hc.origin.lerp(g.origin, k) + Vector3(-0.17, 0.02, 0.06) * sin(PI * k)
 	var q := hc.basis.get_rotation_quaternion().slerp(g.basis.get_rotation_quaternion(), k)
 	_solve(sk, chest, a, Transform3D(Basis(q), p), e1.lerp(BACK_ELBOW, k))
-	_swing_round(sk, chest, inv, dt)
+	var there := _swing_round(sk, chest, inv, dt)
 	_note_elbow(sk, inv)
+	return there
 
 
 func _solve(sk: Skeleton3D, chest: Transform3D, a: Vector3, hand: Transform3D, elbow: Vector3) -> void:

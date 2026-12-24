@@ -93,9 +93,18 @@ var _lim := [Vector2.ZERO, Vector2.ZERO]
 ## in TAKE s; switched off and on they jumped up to 60 cm in one tick.
 var on_ground := true
 var say := 0.0                      # 1 the ground's, 0 the clip's
+## How far over his own place the sand is (m; below: he is on his way up on to
+## the sword, whose height he has at once while his foot still pushes off).
+var sand := 0.0
 const LET_GO := 0.15
 const TAKE := 0.07
 const REACH := 0.996
+## While he goes, the leg he stands on keeps this much of a bend: of its whole
+## length only so much (0.986: 19 degrees). Straightened all the way the knee
+## came out again by 5 to 6 cm for each one the foot came nearer: in the middle
+## of a turn it was thrown out by 16 cm from one step to the next.
+const REACH_GOING := 0.986
+var _reach := REACH
 var _over := [false, false]
 var _raise := 0.0
 ## Stride warping (BoyModel._gait): feet spread along stride_dir about the
@@ -173,11 +182,6 @@ func _ready() -> void:
 		_bones[k] = sk.find_bone(k)
 
 
-## How far the foot that is farthest from its place in the clip has still to go (m).
-func behind() -> float:
-	return maxf(_c_off_p[0].length(), _c_off_p[1].length()) if _c_init else 0.0
-
-
 ## Forget the locks (teleports, respawns, leaving the ground).
 func reset_contacts() -> void:
 	_c_init = false
@@ -203,7 +207,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	_sx = _mx * (model.global_transform.affine_inverse() * sk.global_transform)
 	var space := sk.get_world_3d().direct_space_state
 	var root := _mx.origin
-	var root_y := root.y
+	var root_y := root.y + sand
 	var up := Vector3.UP
 	var feet := ["LeftFoot", "RightFoot"]
 	var knees := ["LeftLowerLeg", "RightLowerLeg"]
@@ -221,6 +225,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	# changed at once while the steps were still long, and the foot jumped 12 cm)
 	_s_now = _s_now.lerp(Vector3(stride_dir.x * stride_dir.x, stride_dir.x * stride_dir.z, stride_dir.z * stride_dir.z) * (stride - 1.0), 1.0 - exp(-delta / STRIDE_TIME))
 	_ease = move_toward(_ease, 1.0 if standing > 0.0 else 0.0, delta / EASE_TIME)
+	_reach = lerpf(REACH_GOING, REACH, smoothstep(0.0, 1.0, _ease))
 	# (it comes after the pose has been carried over from clip to clip, so it
 	# never jumps itself)
 	var rr := BoyInertia.decay(Vector3(_round - round_way, 0, 0), Vector3(_round_v, 0, 0), BoyOrientWarp.HALFLIFE, delta)
@@ -258,7 +263,9 @@ func _process_modification_with_delta(delta: float) -> void:
 			var in_contact: bool = heights[i] < (CONTACT_OFF if _c_state[i] else CONTACT_ON)
 			p = _contact_update(i, p, in_contact, delta, speed)
 		elif _c_init:
-			p = _contact_update(i, p, false, delta, speed)      # what was pinned lets go
+			# what was pinned lets go. (What is left of its way back to the clip
+			# is over with the ground's say: cut off then, a foot jumped 15 cm)
+			p = own[i].lerp(_contact_update(i, p, false, delta, speed), smoothstep(0.0, 0.6, say))
 		place[i] = p
 		if on_ground:
 			_ground_under(i, p, float(heights[i]), root_y, space, delta)
@@ -328,7 +335,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		if kb >= 0:
 			var kn := _sx * sk.get_bone_global_pose(kb).origin
 			var ft := _sx * sk.get_bone_global_pose(_bones[feet[i]]).origin
-			var whole := (hip.distance_to(kn) + kn.distance_to(ft)) * REACH
+			var whole := (hip.distance_to(kn) + kn.distance_to(ft)) * _reach
 			var most := lerpf(minf(hip.distance_to(ft), whole), whole, maxf(smoothstep(0.0, 1.0, float(_wide[i])), plant_w[i]))
 			var r := tgt - hip
 			if r.length() > most:
@@ -366,7 +373,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		var b := ll.distance_to(ft)
 		var tgt := shown[i]
 		var hz := Vector2(ul.x - tgt.x, ul.z - tgt.z).length()
-		var lmax := (a + b) * REACH
+		var lmax := (a + b) * _reach
 		if hz >= lmax:
 			_over[i] = _over[i] or _c_lock[i]
 			continue
@@ -388,8 +395,11 @@ func _process_modification_with_delta(delta: float) -> void:
 				first = false
 	if on_ground:
 		want_raise = clampf(minf(want_raise, reach_raise), -MAX_DROP, MAX_RAISE)
-		# drop fast (the reach is a hard limit), rise gently
-		var rate := 30.0 if want_raise < _raise else 8.0
+		# drop fast where a leg cannot reach (that is a hard limit), else gently (as
+		# he set off he sank 5 cm in two steps, and his knees shot forward)
+		var rate := 8.0
+		if want_raise < _raise:
+			rate = 30.0 if reach_raise < _raise else 14.0
 		_raise = lerpf(_raise, want_raise, 1.0 - exp(-rate * delta))
 	if absf(_raise) > 1e-4:
 		sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + _sx.basis.inverse() * Vector3(0, _raise * g, 0))
@@ -442,7 +452,7 @@ func _reachable(sk: Skeleton3D, i: int, p: Vector3) -> bool:
 	var ul := _sx * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
 	var ll := _sx * sk.get_bone_global_pose(_bones[["LeftLowerLeg", "RightLowerLeg"][i]]).origin
 	var ft := _sx * sk.get_bone_global_pose(_bones[["LeftFoot", "RightFoot"][i]]).origin
-	var lmax := (ul.distance_to(ll) + ll.distance_to(ft)) * REACH
+	var lmax := (ul.distance_to(ll) + ll.distance_to(ft)) * _reach
 	var hz := Vector2(ul.x - p.x, ul.z - p.z).length()
 	if hz >= lmax:
 		return false
