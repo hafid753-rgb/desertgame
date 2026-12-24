@@ -21,8 +21,8 @@ func _init(p: Control, h: RefCounted) -> void:
 	var m := SphereMesh.new()
 	m.radius = 1.0
 	m.height = 2.0
-	m.radial_segments = 20
-	m.rings = 10
+	m.radial_segments = 48
+	m.rings = 24
 	_heart = m
 
 
