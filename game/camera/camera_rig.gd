@@ -33,6 +33,11 @@ const ROUND := 1.5                  ## never faster round than this by itself (r
 const TALL := 1.45                  ## how tall he is with his hair, m, and the middle of him
 const MID := 0.76
 const LATE := 0.15                  ## it is never further than this, of its distance, from where it should be
+const FEET := 0.92                  ## his feet stay so near to the picture's middle (1: its lower edge); they are led there softly
+const SOFT := 0.07
+const LAZY := 0.15                  ## up and down it learns of his speed so late (s)
+const HOP := 0.8                    ## so high (m) he jumps before it goes up with him
+const STANCE := Vector2(0.2, 0.5)   ## so far from where he stands are his feet, and in a blow
 const SOON := 0.8                   ## it gets ready for a fight so long before he is there, s
 
 enum Shot { FOOT, RIDE, DUEL, FINISH, AFTER, DRINK, SKY }
@@ -65,16 +70,21 @@ var _lift := Vector2(-2, 0)         # how far it has to look down to see him ove
 var _push := Vector2.ZERO
 var _pull := 1.0                    # drawn in by a wall
 var _behind := 0.0                  # since he is hidden by one
+var _all := Vector2(1, 0)           # 1: his feet belong in the picture too
+var _stance := Vector2(STANCE.x, 0)
+var _below := Vector2.ZERO          # so far (m) the one he fights has slipped under the picture
 var _aside := Vector2.ZERO          # gone round him for want of room
 var _aside_to := 0.0
 var _look_round := 0.0
 var _come := 0.0                    # how fast it comes round behind him (rad/s)
 var _at := Vector3.ZERO             # the place it follows, and how fast that goes
 var _at_v := Vector3.ZERO
-var _limp := 0.0                    # 1: he is in the air, it follows him up and down only lazily
+var _tall := 0.0                    # (its height, before it is held near him)
 
 var _him := Vector3.ZERO            # his feet
 var _go := Vector3.ZERO             # his speed
+var _base := 0.0                    # the height it follows: his feet, and while he jumps the sand under him
+var _took_off := INF                # he jumped off something else than sand: its height
 var _way := 0.0                     # the yaw he goes, and how fast that turns
 var _turn := 0.0
 var _idle := 9.0                    # since the hand last moved the camera
@@ -187,12 +197,23 @@ func _look_at_him(dt: float) -> void:
 	if _him.distance_to(was) > LEAP:               # he woke at a well far away: a cut, not a flight across the desert
 		_new = true
 	var v := Vector3.ZERO
+	_base = _him.y
 	if follow is CharacterBody3D:
 		v = (follow as CharacterBody3D).velocity
 		if p and p.state == Player.State.SURF and p.hovering():
 			v = p.surf.v3
+		elif p and p.state == Player.State.AIR:
+			v.y = _flies(v, p.gravity)
+		elif p and p.is_on_floor():
+			_took_off = INF if _on_sand() else _him.y
+			v.y = _falls(v)
 	v *= Engine.time_scale
-	_go = _go.lerp(v, 1.0 - exp(-dt / 0.09)) if not _new else v
+	if _new:
+		_go = v
+	else:                                          # (up and down it is heavier still)
+		_go.y = lerpf(_go.y, v.y, 1.0 - exp(-dt / LAZY))
+		_go.x = lerpf(_go.x, v.x, 1.0 - exp(-dt / 0.09))
+		_go.z = lerpf(_go.z, v.z, 1.0 - exp(-dt / 0.09))
 	var flat := Vector2(_go.x, _go.z).length()
 	if flat > 0.7:
 		var w := Combat.yaw_for(_go)
@@ -405,7 +426,6 @@ func _direct(dt: float) -> void:
 	var come := 0.42 * minf(speed, 3.6)
 	if shot == Shot.FOOT and is_finite(light):        # not dead behind him: a little round, so that the light catches one side of him
 		swing = 0.32 * quick * sin(light - yaw)
-	_limp = move_toward(_limp, 1.0 if state == Player.State.AIR or riding and p.surf.airborne else 0.0, dt / 0.22)
 	match shot:
 		Shot.RIDE:
 			var r := smoothstep(4.0, 22.0, speed)
@@ -506,8 +526,9 @@ func _direct(dt: float) -> void:
 	var soon := cut + clampf((cut - _cut) / maxf(dt, 1e-4), 0.0, 1.5) * 0.35      # (it is heavy: it has to begin before)
 	_cut = cut
 	_room = clampf(_room + clampf(soon, -0.4, 0.8) * 4.0 * dt, 0.0, 1.0)
-	oy -= 0.34 * _room * _own
-	big /= 1.0 + 0.24 * _room * _own
+	oy -= 0.28 * _room * _own
+	big /= 1.0 + 0.34 * _room * _own
+	big /= 1.0 + 0.3 * clampf(_below.x / 0.5, 0.0, 1.0) * _own
 	# down a steep face it would look so far down that there is only sand:
 	# rather than lose the horizon it lets him sit lower in the picture
 	if shot in [Shot.FOOT, Shot.RIDE, Shot.AFTER]:
@@ -555,6 +576,8 @@ func _direct(dt: float) -> void:
 	_fov = draw(_fov, fov, eager * 0.9, dt)
 	_high = draw(_high, high, eager, dt)
 	_close = draw(_close, steep, eager, dt)
+	_all = draw(_all, 1.0 if shot in [Shot.FOOT, Shot.DUEL, Shot.FINISH, Shot.AFTER] else 0.0, 4.0, dt)
+	_stance = draw(_stance, STANCE.y if state == Player.State.ATTACK else STANCE.x, 6.0, dt)
 	_roll = draw(_roll, roll, 2.4, dt)
 
 
@@ -658,24 +681,29 @@ func _carry(dt: float) -> void:
 	_at.z = _after(2, w, part, dt)
 	# (a jump leaves it where it is; down the face of a dune on the sword it
 	# goes with him, or his feet and the sword fall out of the picture)
+	_at.y = _tall
 	if shot == Shot.RIDE:
-		_at.y = _after(1, 8.5, 1.0, dt)
+		_tall = _after(1, 8.5, 1.0, dt)
 	else:
-		_at.y = _after(1, lerpf(8.5, 3.4, _limp), 0.94 * (1.0 - 0.55 * _limp), dt)
-	# never so late that he leaves the picture
+		_tall = _after(1, 5.4, 0.94, dt)
+	# never so late that he leaves the picture: the further it is from him the
+	# more it is held, not all at once
 	var room := _dist.x * tan(deg_to_rad(_fov.x) * 0.5)
-	_at.y = clampf(_at.y, _him.y - 0.62 * room, _him.y + 0.45 * room)
+	_tall = clampf(_tall, _him.y - 1.6 * room, _him.y + 1.2 * room)
+	var most := room * (0.66 if _tall < _him.y else 0.50)
+	_at.y = _him.y + most * tanh((_tall - _him.y) / most)
 	focus = _at + Vector3(0, _high.x, 0)
 
 
 func _after(i: int, w: float, part: float, dt: float) -> float:
+	var to := _him[i] if i != 1 else _base
 	var u := _go[i] * part
-	var d := _at[i] + u * dt - _him[i]
+	var d := _at[i] + u * dt - to
 	var y := _at_v[i] - u
 	var c := y + w * d
 	var e := exp(-w * dt)
 	_at_v[i] = u + (y - w * c * dt) * e
-	return _him[i] + (d + c * dt) * e
+	return to + (d + c * dt) * e
 
 
 # ---------------------------------------------------------------- the place
@@ -702,8 +730,8 @@ func _place(dt: float) -> void:
 		if _lift.x < seen:
 			_lift = Vector2(minf(seen, _lift.x + 1.3 * dt), maxf(_lift.y, 0.0))
 		_lift.x = maxf(_lift.x, _clear(_at, d, _view.x) + up)
-		# (the lower of the two; when he looks up gently from the one to the other)
-		var soft := 0.10 * _close.x + 1e-5
+		# (the lower of the two, gently from the one to the other)
+		var soft := 0.07 + 0.03 * _close.x
 		var h := clampf(0.5 + 0.5 * (-_lift.x - look) / soft, 0.0, 1.0)
 		look = lerpf(-_lift.x, look, h) - soft * h * (1.0 - h)
 	var view := Basis.from_euler(Vector3(look, _view.x + _aside.x, 0.0))
@@ -720,7 +748,77 @@ func _place(dt: float) -> void:
 	if absf(_roll.x) > 1e-4:
 		view = view * Basis(Vector3(0, 0, 1), _roll.x)
 	camera.fov = _fov.x
-	camera.global_transform = Transform3D(view, him + off * _pull)
+	var at := him + off * _pull
+	camera.global_transform = Transform3D(view, at - view.y * _feet(at, view, t, dt))
+
+
+## How far (m) it has to come down so that his feet stay in the picture. Down
+## the side of a dune, in a lunge or with a foe above him he sank out of it.
+## And one who stands below him there is seen down to the knee.
+func _feet(at: Vector3, view: Basis, t: float, dt: float) -> float:
+	var low_foe := 0.0
+	if shot == Shot.DUEL and is_instance_valid(_foe):
+		var c := (_foe.get_global_transform_interpolated().origin + Vector3(0, 0.3 * _size(_foe), 0) - at) * view
+		if c.z < -0.5:
+			low_foe = clampf(c.z * t * FEET - c.y, 0.0, 1.5)
+	_below = draw(_below, low_foe, 6.0, dt)
+	if _all.x < 0.01:
+		return 0.0
+	# where he stands, and the lowest that a foot can be round it: towards the
+	# lens or down the slope
+	var near := Vector3(view.z.x, 0.0, view.z.z).normalized() * _stance.x
+	var mid := _seen(_him, at, view, t)
+	var low := mid.x - Vector2(mid.x - _seen(_him + near, at, view, t).x, mid.x - _seen(_him + near.cross(Vector3.UP), at, view, t).x).length()
+	var x := -FEET - low
+	var up := 0.0 if x < -SOFT else x if x > SOFT else (x + SOFT) * (x + SOFT) / (4.0 * SOFT)
+	# (drawn in by a wall it can't have the whole of him: rather his head then)
+	var top := (_him + Vector3(0, TALL, 0) - at) * view
+	return minf(maxf(up * mid.y, _below.x), maxf(0.94 - top.y / (maxf(-top.z, 0.3) * t), 0.0) * mid.y) * _all.x
+
+
+## How high in the picture the sand is seen there (1: its upper edge), and half
+## the picture's height at that distance.
+func _seen(p: Vector3, at: Vector3, view: Basis, t: float) -> Vector2:
+	if _on_sand():
+		p.y += float(_ground().height(p.x, p.z)) - float(_ground().height(_him.x, _him.z))
+	var c := (p - at) * view
+	var half := maxf(-c.z, 0.3) * t
+	return Vector2(c.y / half, half)
+
+
+func _on_sand() -> bool:
+	return _ground() != null and absf(_him.y - float(_ground().height(_him.x, _him.z))) < 0.4
+
+
+## How fast the sand takes him up or down as he goes over it (m/s): his body
+## itself is only set down on it and doesn't know.
+func _falls(v: Vector3) -> float:
+	return _rises(v) if _on_sand() else 0.0
+
+
+func _rises(v: Vector3) -> float:
+	var n: Vector3 = _ground().normal_at(_him.x, _him.z)
+	return clampf(-(n.x * v.x + n.z * v.z) / maxf(n.y, 0.3), -8.0, 8.0)
+
+
+## He jumps: it goes on along the sand under him and lets him rise in the
+## picture, and it isn't thrown down the slope with him. Only what he gets
+## higher than a hop it goes up too. Returns how fast (m/s).
+func _flies(v: Vector3, gravity: float) -> float:
+	var sand := _took_off
+	var goes := 0.0
+	if not is_finite(sand):
+		if _ground() == null:
+			return v.y
+		sand = _ground().height(_him.x, _him.z)
+		goes = _rises(v)
+	if _him.y < sand:                              # (down from something)
+		return v.y
+	var x := _him.y - sand - HOP
+	var up := 0.0 if x < -0.3 else x if x > 0.3 else (x + 0.3) * (x + 0.3) / 1.2
+	_base = sand + up
+	# (it learns of his speed late: how much quicker he falls by then is known)
+	return lerpf(goes, v.y - gravity * LAZY, clampf((x + 0.3) / 0.6, 0.0, 1.0))
 
 
 ## How far down it has to look so that it is itself over the sand.
@@ -830,6 +928,7 @@ func _reach(from: Vector3, off: Vector3) -> float:
 func _start() -> void:
 	_new = false
 	_at = _him
+	_tall = _him.y
 	_at_v = _go
 	_view = Vector2(yaw, 0)
 	_goal = yaw

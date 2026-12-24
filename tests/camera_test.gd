@@ -80,6 +80,7 @@ func _ready() -> void:
 	rig.wide = 16.0 / 9.0
 	ground = journey.get("terrain")
 	await _the_dunes()
+	await _the_face(journey)
 	await _the_sky_from_a_face()
 	await _the_lanes()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
@@ -457,6 +458,73 @@ func _the_dunes() -> void:
 	_check("he never leaves the picture", _share(func(e: Dictionary) -> bool: return absf(e.mid.x) < 0.8 and e.head.y < 1.0 and e.feet.y > -1.05) > 0.98, "%.1f%%" % (100.0 * _share(func(e: Dictionary) -> bool: return absf(e.mid.x) < 0.8 and e.head.y < 1.0 and e.feet.y > -1.05)))
 	_check("and it never jerks", jk.worst < 14.0, "turns at most %.0f deg/s, changes by %.1f deg/s from one picture to the next" % [jk.fast, jk.worst])
 	_check("(he did ride)", mounted and jumped, "")
+
+
+## On foot down the face of a dune, with a jump, and a fight there with one who
+## stands above him: his feet stay in the picture, and the lens isn't thrown
+## down the slope with him.
+func _the_face(journey: Node3D) -> void:
+	var b := _brow(Vector2(-60, 400), 90.0)
+	var down: Vector3 = b[1]
+	var at: Vector3 = b[0] + down * 2.0
+	at.y = ground.height(at.x, at.z) + 0.2
+	_put(at, Combat.yaw_for(down))
+	rig.yaw = Combat.yaw_for(down)
+	rig.jump_to_him()
+	await _frames(20)
+	_watch()
+	for i in 170:
+		_stick(down)
+		if i == 60:
+			GameInput.press("jump")
+		elif i == 72:
+			GameInput.release("jump")
+		await _frames(1)
+	watching = false
+	GameInput.touch_move = Vector2.ZERO
+	var hard := 0.0
+	for i in range(2, seen.size()):
+		var a: float = (seen[i - 1].from.y - seen[i - 2].from.y) / seen[i - 1].dt
+		var c: float = (seen[i].from.y - seen[i - 1].from.y) / seen[i].dt
+		hard = maxf(hard, absf(c - a) / seen[i].dt)
+	_check("a jump down the face of a dune does not throw the lens", hard < 80.0, "its speed up and down changes by at most %.0f m/s in a second" % hard)
+	var whole := func(e: Dictionary) -> bool: return e.head.y < 1.0 and e.feet.y > -1.0
+	_check("... and he is in the picture from head to foot", _share(whole) > 0.99, "%.1f%%, %s %s" % [100.0 * _share(whole), _range("head", 1), _range("feet", 1)])
+	await _frames(60)
+	var j := Jinn.new()
+	j.ai_enabled = false
+	journey.add_child(j)
+	foe = j
+	j.global_position = player.global_position - down * 2.6
+	await _frames(5)
+	player._set_lock(j)
+	_watch()
+	for i in 420:
+		var to := player.global_position - down * 2.6
+		to.y = ground.height(to.x, to.z)
+		j.global_position = j.global_position.lerp(to, 0.06)
+		if i in [70, 210, 330]:
+			var y := rig.camera.global_rotation.y
+			GameInput.touch_move = Vector2(down.dot(Vector3(cos(y), 0, -sin(y))), -down.dot(Vector3(-sin(y), 0, -cos(y))))
+			player.stamina = player.max_stamina
+			GameInput.press("dodge")
+		elif i in [76, 216, 336]:
+			GameInput.release("dodge")
+			GameInput.touch_move = Vector2.ZERO
+		elif i in [10, 40, 150, 185, 290]:
+			player.stamina = player.max_stamina
+			GameInput.press("attack")
+		elif i in [14, 44, 154, 189, 294]:
+			GameInput.release("attack")
+		await _frames(1)
+	watching = false
+	_check("a fight on it, the foe above him, rolls downhill: his feet stay in the picture", _share(whole) > 0.98, "%.1f%%, %s" % [100.0 * _share(whole), _range("feet", 1)])
+	var jk := _jerk()
+	_check("without a jerk", jk.worst < 14.0, "%.1f deg/s from one picture to the next" % jk.worst)
+	player._set_lock(null)
+	foe = null
+	j.queue_free()
+	await _frames(5)
 
 
 ## asked to look up while he still runs: he stops, and the lens tips up; as soon as he goes on it comes down again
