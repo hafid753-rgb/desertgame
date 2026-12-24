@@ -24,9 +24,15 @@ const BONES: Array[String] = ["Hips", "Spine", "Chest", "UpperChest", "Neck", "H
 	"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand",
 	"LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot"]
 
+## He gets up no faster than this (m/s, his head): struck down in a deep lunge
+## he stood upright a tenth of a second later.
+const RISES := 1.7
+
 var bones: Array[String] = BONES      # (the hips first; the jinn have their own names for theirs)
 var halflife := 0.1
 var _ids: PackedInt32Array = []
+var _head := -1
+var _head_was := 0.0         # how high it was shown a step ago
 # per bone: rotation offset + angular velocity offset (scaled axis, scaled axis/s)
 var _off_r: PackedVector3Array = []
 var _off_w: PackedVector3Array = []
@@ -116,6 +122,8 @@ func _ready() -> void:
 		var i := sk.find_bone(n)
 		if i >= 0:
 			_ids.append(i)
+			if n.to_lower() == "head":
+				_head = i
 	for i in _ids.size():
 		_off_r.append(Vector3.ZERO)
 		_off_w.append(Vector3.ZERO)
@@ -145,6 +153,9 @@ func _process_modification_with_delta(dt: float) -> void:
 			_fresh[k] = 1
 		_off_p = _out_p - sk.get_bone_pose_position(hips)
 		_off_v = (_out_p - _was_p) / _out_dt if _out_dt > 0.0 else Vector3.ZERO
+		if _head >= 0:
+			# (such a spring is at its fastest at .51 of its way in a halflife)
+			halflife = clampf(maxf(halflife, 0.51 * (sk.get_bone_global_pose(_head).origin.y - _head_was) / RISES), 0.03, 0.3)
 		_fresh_p = true
 		_asleep = false
 	elif _fresh_p:
@@ -172,6 +183,7 @@ func _process_modification_with_delta(dt: float) -> void:
 			_out_q[k] = q
 		_out_p = sk.get_bone_pose_position(hips)
 		_clip_p = _out_p
+		_note_head(sk)
 		return
 	var y := halflife_to_damping(halflife) / 2.0
 	var e := exp(-y * dt)
@@ -204,3 +216,9 @@ func _process_modification_with_delta(dt: float) -> void:
 		_asleep = true
 		worst = 0.0
 	debug_offset = worst
+	_note_head(sk)
+
+
+func _note_head(sk: Skeleton3D) -> void:
+	if _head >= 0:
+		_head_was = sk.get_bone_global_pose(_head).origin.y

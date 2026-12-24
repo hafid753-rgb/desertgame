@@ -316,7 +316,7 @@ func _blow_tests() -> void:
 	var runs := true
 	var lands := 0.0
 	var step := 0.0
-	var late := ""                                 # what he does after the cut: he holds it .3 s and is back in the guard when the attack is over
+	var late := ""                                 # what he does after the cut: he holds it .3 s at least and is back in the guard when the attack is over
 	var back := true
 	var game := []                                 # [the game's blow, its recording]
 	for i in Player.COMBO.size():
@@ -332,19 +332,20 @@ func _blow_tests() -> void:
 		var whole := wind + _slowed(g, "active") + _slowed(g, "recovery") + Player.ATTACK_HOLD
 		lands = maxf(lands, absf(BoyBlow.at(wind, wind, whole, cut, way) - cut[1]))
 		var go := BoyBlow.thrown(wind, cut, way)
+		var back_from := BoyBlow.gets_up(wind, whole, cut, way)
 		var was := BoyBlow.at(0.0, wind, whole, cut, way)
 		for i in range(1, int(whole * 240.0) + 1):
 			var now := BoyBlow.at(i / 240.0, wind, whole, cut, way)
 			runs = runs and now >= was - 1e-5
 			# (while he holds the blow the recording stands still, however fast it is played)
-			if i / 240.0 < go.x + go.y or i / 240.0 > go.x + go.y + BoyBlow.HOLD:
+			if i / 240.0 < go.x + go.y or i / 240.0 > back_from:
 				step = maxf(step, (now - was) * 240.0)
 			was = now
-		var held := BoyBlow.at(go.x + go.y + BoyBlow.HOLD, wind, whole, cut, way)
-		back = back and absf(held - cut[3]) < 0.01 and was > lerpf(cut[3], cut[5], 0.75)
+		var held := BoyBlow.at(back_from, wind, whole, cut, way)
+		back = back and back_from - go.x - go.y > BoyBlow.HOLD - 0.001 and absf(held - cut[3]) < 0.01 and was > lerpf(cut[3], cut[5], 0.75)
 		late += "%s %.2f of the way back; " % [c.get_file(), (was - cut[3]) / (cut[5] - cut[3])]
 	_check("a blow runs through in one piece: never back, never at more than twice its recorded pace", runs and step < 2.1, "at most %.2f times its pace" % step)
-	_check("he holds the follow-through for .3 s and is back in the guard when the blow is over", back, late)
+	_check("he holds the follow-through for .3 s at least and is back in the guard when the blow is over", back, late)
 	_check("and the blade is at the hit when the game has the hit", lands < 0.002, "%.4f s off" % lands)
 	# how far the blade turns from tick to tick in the cut itself: the
 	# recordings start and stop at full speed (6 degrees, then 56)

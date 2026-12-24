@@ -45,6 +45,9 @@ const BACK := 0.30
 ## the most at this pace of the recording. (The recordings stand still for half
 ## a second after the cut, and the attack was over before they had moved again:
 ## he crouched there like a stone for .8 s.)
+## A recording may ask for longer (the seventh number of its cut): after the
+## heavy blow he springs back a hand's breadth out of his knees, and hurried
+## through that his head jerked up at 5 m/s.
 const HOLD := 0.3
 const HOLD_SHARE := 0.45
 const BACK_PACE := 1.05
@@ -135,7 +138,7 @@ static func _thrown_at(t: float, w: float, whole: float, c: PackedFloat32Array, 
 	var rest := way[way.size() - 1]
 	var s := maxf(whole - cut.x - cut.y, 0.05)
 	var q := clampf(t - cut.x - cut.y, 0.0, s)
-	var hold := minf(HOLD, s * HOLD_SHARE)
+	var hold := _held(s, c)
 	var held := (c[3] - rest) / hold
 	var back := minf(((c[5] if c.size() > 5 else c[3] + 0.4) - c[3]) / (s - hold), BACK_PACE)
 	var mid := 2.0 * held * back / (held + back)
@@ -144,13 +147,23 @@ static func _thrown_at(t: float, w: float, whole: float, c: PackedFloat32Array, 
 	return _curve(c[3], mid, c[3] + back * (s - hold), back, s - hold, q - hold)
 
 
-## When he begins to come back into the guard (s into the attack).
+## When the blade begins to come back into the guard (s into the attack) ...
 static func goes_back(w: float, whole: float, c: PackedFloat32Array, way: PackedFloat32Array) -> float:
 	if way.is_empty():
 		return INF
 	var cut := thrown(w, c, way)
 	var s := maxf(whole - cut.x - cut.y, 0.05)
 	return cut.x + cut.y + minf(HOLD, s * HOLD_SHARE)
+
+
+## ... and when he does himself: at the same time, or he stays down a little longer.
+static func gets_up(w: float, whole: float, c: PackedFloat32Array, way: PackedFloat32Array) -> float:
+	var cut := thrown(w, c, way)
+	return cut.x + cut.y + _held(maxf(whole - cut.x - cut.y, 0.05), c)
+
+
+static func _held(s: float, c: PackedFloat32Array) -> float:
+	return minf(c[6] if c.size() > 6 else HOLD, s * HOLD_SHARE)
 
 
 ## From `a` (at the pace va) to `b` (at the pace vb) in `long` seconds: where it is at q.

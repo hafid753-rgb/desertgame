@@ -66,6 +66,7 @@ func _ready() -> void:
 	await _weapon_test()
 	await _standing_test()
 	await _put_down_test()
+	await _gets_up_test()
 	await _tied_test()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
@@ -678,7 +679,7 @@ func _put_down_test() -> void:
 	for c: Array in [["the finishing blow", "HEAVY", 0, Player.FINISH_WINDUP, Player.RIPOSTE], ["the last cut", "ATTACK", 2, Player.COMBO[2]["windup"] * Player.ATTACK_SLOW["windup"], Player.COMBO[2]]]:
 		var wind: float = c[3]
 		var live: float = c[4]["active"] * Player.ATTACK_SLOW["active"]
-		var whole: float = wind + live + c[4]["recovery"] * Player.ATTACK_SLOW["recovery"] + Player.ATTACK_HOLD
+		var whole: float = wind + live + c[4]["recovery"] * Player.ATTACK_SLOW["recovery"] + Player.ATTACK_HOLD + (Player.FINISH_REST if c[1] == "HEAVY" else 0.0)
 		var clip: String = boy.attack_clip(c[1] == "HEAVY", c[2])
 		var held := BoyBlow.goes_back(wind, whole, boy.cut_of(clip), boy.way_of(clip)) - 0.1      # (the swing has run out, he holds it)
 		var at := 0.0
@@ -701,6 +702,40 @@ func _put_down_test() -> void:
 			tip[1] = tip[0]
 		_cb = Callable()
 		_check("after %s he lets the blade down, he does not whirl it (< 13.5 m/s)" % c[0], after < 13.5 and cut > 20.0, "%.1f m/s at %.2f s, after a cut of %.1f; he holds it from %.2f s, the blow lasts %.2f" % [after, at, cut, held, whole])
+
+
+## Down in a deep lunge he is hit; he kneels after the finishing blow: either way
+## he comes up in his own time. (His head went up at 3.5 and at 3.9 m/s: struck,
+## he stood upright a tenth of a second later.)
+func _gets_up_test() -> void:
+	var dt := 1.0 / 60.0
+	var sk := boy.skel
+	var head := sk.find_bone("Head")
+	var y := [0.0, INF]
+	for c: String in ["hit in a lunge", "after the finishing blow"]:
+		var hit := c.begins_with("hit")
+		var wind: float = Player.COMBO[1]["windup"] * Player.ATTACK_SLOW["windup"] if hit else Player.FINISH_WINDUP
+		var from: Dictionary = Player.COMBO[1] if hit else Player.RIPOSTE
+		var live: float = from["active"] * Player.ATTACK_SLOW["active"]
+		var whole: float = wind + live + from["recovery"] * Player.ATTACK_SLOW["recovery"] + Player.ATTACK_HOLD + (0.0 if hit else Player.FINISH_REST)
+		await _settle(90, {"state": "MOVE", "move": 0.0})
+		y[1] = INF
+		_cb = func() -> void: y[0] = (sk.global_transform * sk.get_bone_global_pose(head)).origin.y
+		var most := 0.0
+		var up := 0.0
+		var low := INF
+		for i in int((wind + live + (0.9 if hit else 1.7)) * 60.0):
+			var t := i * dt
+			var struck := hit and t > wind + live + 0.1
+			boy.animate(dt, {"state": "HITSTUN"} if struck else {"state": "ATTACK" if hit else "HEAVY", "combo": 1 if hit else 0, "t": t / whole, "windup": wind, "windup_frac": wind / whole, "active_frac": (wind + live) / whole})
+			await get_tree().physics_frame
+			if t > wind + live and y[1] != INF:
+				most = maxf(most, (y[0] - y[1]) * 60.0)
+				low = minf(low, y[0])
+				up = maxf(up, y[0] - low)
+			y[1] = y[0]
+		_cb = Callable()
+		_check("%s he comes up in his own time (< 3 m/s)" % c, up > 0.3 and most < 3.0, "%.1f m/s, %.2f m up" % [most, up])
 
 
 func _least(a: PackedFloat32Array) -> float:

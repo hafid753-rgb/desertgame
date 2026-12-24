@@ -56,13 +56,15 @@ const JOURNEY_ACCEL := 14.0
 const JOURNEY_DECEL := 18.0
 const JOURNEY_SKID := 26.0
 const JOURNEY_GUARD_GRIP := 8.0        # on guard, step by step: a new way takes him a quarter of a second
-const JOURNEY_JUMP := 6.1
-const JOURNEY_GRAVITY := 17.2
+const JOURNEY_JUMP := 5.35              # as high as before (1.1 m), but .82 s in the air, not .71:
+const JOURNEY_GRAVITY := 13.0          # nearer to a real leap (.94)
+const JOURNEY_AIR := 0.6               # how much he can steer or brake in the air, of the Room's: a body there keeps its way
 const JOURNEY_FACE := 0.65             # how quickly he comes round, of the Room's
 ## Journey attacks: every phase this much longer, and the final pose held. (A
 ## light cut comes once a second: a greatsword's pace, see COMBO.)
 const ATTACK_SLOW: Dictionary = {"windup": 1.45, "active": 1.65, "recovery": 1.4}
 const FINISH_WINDUP := 0.72            # (s; the finishing blow in the journey: he raises the sword over the open jinn)
+const FINISH_REST := 0.3               # (s; and stays down over him so much longer, before he gets up)
 ## How much longer it was when the strength of the blows was balanced (_blade_hit).
 const ATTACK_SLOW_THEN := 1.025
 ## ... and its strength in the table is so much more. Measured from 35 places
@@ -75,7 +77,7 @@ const JOURNEY_ROLL_SPEED := 0.5
 ## If the stick is still pushed that way he runs on as soon as his feet are
 ## under him, this far through the roll. (He stood dead still at the end of
 ## every roll and set off anew.)
-const ROLL_UP := 0.82
+const ROLL_UP := 0.85
 const IFRAME_START := 0.03
 const IFRAME_END := 0.43            # DS3: a roll grants 12 i-frames = 0.4 s
 ## DS3 stamina: 1 point is enough to act; an action may drive it to -60, and
@@ -781,6 +783,7 @@ func _try_critical() -> bool:
 		queued_attack = false
 		if journey_mode:
 			current_attack = _slowly(current_attack)
+			current_attack["recovery"] = float(current_attack["recovery"]) + FINISH_REST
 			if kind == "riposte":
 				current_attack["windup"] = FINISH_WINDUP
 			if j.has_method("await_blow"):
@@ -1749,7 +1752,7 @@ func _tick_air(delta: float) -> Vector3:
 	var target := dir * move_speed
 	if air_horizontal.length() > target.length() and dir.dot(air_horizontal) > 0.0:
 		target = dir.normalized() * air_horizontal.length() if dir.length() > 0.1 else air_horizontal
-	air_horizontal = air_horizontal.lerp(target, 1.0 - exp(-AIR_CONTROL * 4.0 * delta))
+	air_horizontal = air_horizontal.lerp(target, 1.0 - exp(-AIR_CONTROL * 4.0 * (JOURNEY_AIR if journey_mode else 1.0) * delta))
 	_face_target_or(air_horizontal, delta, 8.0 * (JOURNEY_FACE if journey_mode else 1.0))
 	# Grab a wall we are flying into.
 	if now >= regrab_at and dir.length() > 0.4 and stamina > 1.0:

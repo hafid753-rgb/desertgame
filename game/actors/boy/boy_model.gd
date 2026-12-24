@@ -49,7 +49,7 @@ const BLOWS := {
 	"ual2/Cut_A": [0.196, 0.239, 0.312, 0.58, 0.0347, 1.00],
 	"ual2/Cut_B": [0.200, 0.250, 0.312, 0.86, 0.0427, 1.43],
 	"ual2/Sword_Dash_RM": [0.267, 0.310, 0.379, 1.03, 0.1253, 1.42],
-	"HeavyRelease": [0.408, 0.473, 0.512, 1.00, 0.1253, 1.48]}
+	"HeavyRelease": [0.408, 0.473, 0.512, 1.00, 0.1253, 1.48, 0.52]}
 ## The way of the cut in each: how long the tip's is (m), the first moment of the
 ## recording that is shown, then its moments at equal shares of that way, from
 ## the top of the wind-up to where the sword comes to rest (BoyBlow.thrown; read
@@ -378,8 +378,8 @@ static func _clean_library() -> AnimationLibrary:
 ## How fast the clip of the roll runs, thirtieth by thirtieth of a second. Played
 ## evenly he went over in a third of a second, his hips at 1200 degrees a second;
 ## so they turn at 700, and he goes down and comes up a little sooner for it.
-const ROLL_PACE: Array[float] = [0.96, 0.96, 0.96, 0.96, 0.96, 0.96, 0.96, 0.9, 0.8, 0.65, 0.72, 0.68, 0.53, 0.48, 0.55, 0.8]
-const ROLL_RISES := 0.85
+const ROLL_PACE: Array[float] = [0.96, 0.96, 0.96, 0.96, 0.96, 0.96, 0.96, 0.9, 0.8, 0.65, 0.72, 0.68, 0.53, 0.48, 0.55, 0.55, 0.65, 0.8]
+const ROLL_RISES := 0.95
 
 
 func _roll_pace() -> float:
