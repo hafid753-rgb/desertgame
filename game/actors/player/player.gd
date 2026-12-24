@@ -939,6 +939,7 @@ func _toggle_element() -> void:
 func _enter(s: int) -> void:
 	state = s
 	state_time = 0.0
+	_held = 0.0
 	if s != State.ATTACK:
 		critical_target = null
 	if s == State.MOVE:
@@ -1210,7 +1211,7 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 	queued_attack = false
 	# no snap: the attack turns toward its target at a bounded rate (_tick_attack)
 	_aim_node = _aim_candidate()
-	if combo_step > 0 and not heavy:
+	if journey_mode or combo_step > 0 and not heavy:
 		current_attack = _go_after(atk)
 	_runs = Combat.flat(velocity)
 	_blade_hit_set.clear()
@@ -1242,7 +1243,8 @@ func _run_out(delta: float) -> Vector3:
 ## A cut throws whom it meets back by almost a metre, more than the next one
 ## steps in: the second and the third cut the air before him. So a blow that
 ## follows another goes after him, up to FOLLOW metres farther than its own
-## step, until the blade reaches him.
+## step, until the blade reaches him. (In the journey every blow: the first of a
+## row fell short of whoever just took a step back.)
 const FOLLOW := 0.95
 const FOLLOW_TO := 0.75                  # so far from its body (m)
 
@@ -1266,6 +1268,16 @@ func _gap_to(j: Node3D) -> float:
 
 
 func _tick_attack(delta: float) -> Vector3:
+	# the blade is held in a body, a moment after it has met it
+	var sticks := 1.0
+	if _held > 0.0:
+		if _held_in > 0:
+			_held_in -= 1
+		else:
+			_held -= delta
+			sticks = HOLDS
+			state_time -= delta * (1.0 - HOLDS)
+			delta *= HOLDS
 	# cut resistance: give back part of this frame while the blade is in a body
 	if _bite_c > 0.0:
 		state_time -= delta * (1.0 - CombatMath.bite_rate(_bite_t, _bite_c))
@@ -1302,7 +1314,7 @@ func _tick_attack(delta: float) -> Vector3:
 			if current_attack.get("after", false):
 				h = Combat.flat(_aim_node.global_position - global_position).normalized()
 		h *= spd
-	h += _run_out(delta)
+	h = (h + _run_out(delta)) * sticks
 	var tracker: BladeTracker = model.get("blade") if model else null
 	if tracker:
 		# the sword's real swept path decides what is hit (BladeSweep), only
@@ -1431,7 +1443,9 @@ func _blade_hit(hit: Dictionary, atk: Dictionary) -> void:
 	var counter := 1.5 if counter_window > 0.0 and critical_target == null else 1.0
 	if critical_target == null and j.state == Jinn.S.ATTACK:
 		counter *= COUNTER_HIT
-	var where := hb.mult * (0.3 if s < 0.12 else 1.0)
+	# (close to the hand it cuts badly; in the journey he is often as close as
+	# that, and his heaviest blow scratched a jinn at arm's length: 13 of 65)
+	var where := hb.mult * ((0.8 if journey_mode else 0.3) if s < 0.12 else 1.0)
 	if critical_target != null:
 		where = maxf(where, 1.0)        # (the finishing blow goes home, whatever the blade has touched on its way)
 	var d_raw: float = float(atk["damage"]) * k * a * where * counter
@@ -1449,15 +1463,49 @@ func _blade_hit(hit: Dictionary, atk: Dictionary) -> void:
 		var at: Vector3 = hit["point"]
 		if journey_mode:
 			SlashFx.spawn(fx_parent, at, _forward(), is_heavy, 1.0 if combo_step % 2 == 0 else -1.0)
-		# heavier blows ring lower; the freeze grows with the damage dealt
-		Juice.play("hit", at, lerpf(1.08, 0.78, clampf(hit_dmg / 40.0, 0.0, 1.0)))
-		Juice.hitstop(CombatMath.hitstop_frames(hit_dmg, critical_target != null) / 60.0)
-		# then the blade bites: the swing slows through the body (_tick_attack)
+		# the freeze grows with the damage dealt, then the blade bites: the swing
+		# slows through the body (_tick_attack)
+		var seconds := CombatMath.hitstop_frames(hit_dmg, critical_target != null) / 60.0
 		_bite_c = CombatMath.bite_depth(mass)
 		_bite_t = 0.0
+		if journey_mode:
+			_sinks_in(j, seconds, int(atk["stagger"]), at)
+		else:
+			# (heavier blows ring lower)
+			Juice.play("hit", at, lerpf(1.08, 0.78, clampf(hit_dmg / 40.0, 0.0, 1.0)))
+			Juice.hitstop(seconds)
 	elif now - _hint_at > 6.0:
 		_hint_at = now
 		announced.emit("Steel passes through smoke: enchant with Water or Earth (ELM)", Color(0.8, 0.9, 1.0))
+
+
+## A cut of the journey that lands (owner: "I don't feel any weight to the hits
+## of the character on the enemies"). He and whom he hits are held in it, each by
+## his own clock (Jinn.hold): the whole world used to stand still, cloth, sand,
+## smoke and all, and that looked like a picture that hangs. Then the blade drags
+## through what is left of the body and comes free. A blow that fells somebody
+## gets the time to be seen.
+const BITES := Vector2(0.60, 0.78)        # how much slower the blade goes in it: a light cut, a heavy one
+const HOLDS := 0.04                       # so slowly his own time goes on while it is held (Jinn.HOLD_PACE)
+const FELLS := Vector2(0.38, 0.42)        # the world's pace when somebody falls, for how long (s)
+const HELD := [0.10, 0.16, 0.22]          # so long at least they hold each other: a light cut, the last of a row, a heavy one (s)
+const HIT_SOUNDS := ["cut1", "cut2", "cut3"]
+var _held := 0.0
+var _held_in := 0
+
+
+func _sinks_in(j: Node3D, seconds: float, stagger: int, at: Vector3) -> void:
+	var hard := clampi(stagger, 0, 2)
+	_bite_c = maxf(_bite_c, BITES.x if hard < 1 else BITES.y)
+	Juice.play(HIT_SOUNDS[hard], at)
+	if not Juice.enabled_hitstop:
+		return
+	_held = maxf(seconds, HELD[hard])
+	_held_in = 1
+	if j.has_method("hold"):
+		j.hold(_held)
+	if j.is_dead():
+		Juice.slow(FELLS.y, FELLS.x)
 
 
 func _melee_hit(atk: Dictionary) -> void:
@@ -2634,6 +2682,9 @@ func _heavy_sword(atk: Dictionary) -> Dictionary:
 	a["damage"] = float(atk["damage"]) * 1.4 * ATTACK_WEIGHT
 	a["posture"] = float(atk.get("posture", 1.0)) * ATTACK_WEIGHT
 	a["range"] = float(atk["range"]) * 1.2
+	# (the table's second blow is a stab; the boy's is a cut across. Counted as a
+	# stab, along the blade, it hardly scratched: 2 of its 20)
+	a["thrust"] = false
 	return _slowly(a)
 
 

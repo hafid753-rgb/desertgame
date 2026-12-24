@@ -34,7 +34,7 @@ class Spider extends InkCrawler:
 			return _t
 
 	func state_name() -> String:
-		return ["MOVE", "MOVE", "TELEGRAPH", "ATTACK", "STAGGER", "DEAD"][mode]
+		return ["MOVE", "MOVE", "TELEGRAPH", "ATTACK", "STAGGER", "DEAD", "THROWN"][mode]
 
 	func telegraph_time(_what: String) -> float:
 		return CROUCH_T
@@ -279,19 +279,23 @@ func step(dt: float) -> void:
 			var t: float = 0.5 * play.cam.size / play.cam.near / 2.384
 			if c.z < -0.3:
 				print("HEAD %.2f %d %.2f %.2f %.2f" % [play.night, i, (j.global_position - hero.player.global_position).length(), c.x / -c.z / t / 2.384, c.y / -c.z / t])
+		if play.spray and play.fire:
+			for n: Array in ink.news:
+				_lands(ink, n)
+			_slides(ink, j, dt)
 		if j and not j.ai_enabled and ink.formed >= 0.97 and not j.is_dead():
 			j.ai_enabled = true
 		if ink.formed < 0.85 and play.spray:                                       # sand runs off it while it comes up
 			var a: float = play.dice.randf() * TAU
 			play.spray.kick(Vector2(ink._feet.x + cos(a) * 0.22 * ink.size, ink._feet.y + sin(a) * 0.22 * ink.size), Vector3(cos(a) * 0.5, sin(a) * 0.5, 1.4 * ink.formed + 0.6), 14, 0.08, 0.06)
 		if j is Spider and play.spray:                                              # it throws itself at him, and comes down hard
-			var up: bool = j.mode == InkCrawler.C.LEAP
+			var up: bool = j.mode == InkCrawler.C.LEAP or j.mode == InkCrawler.C.THROWN
 			if up != ink.aloft:
 				play.spray.ring(Vector2(ink._feet.x, ink._feet.y), 0.16, 0.9 if up else 1.3, 40 if up else 90, 0.10)
 			ink.aloft = up
 		if ink._dead and not dead:
 			felled += int(not j is WatcherJinn)
-			if play.spray:
+			if play.spray and ink._falls <= 0.0:
 				play.spray.ring(Vector2(ink._feet.x, ink._feet.y), 0.28 * ink.size, 1.6, 90, 0.14)
 		if ink.done:
 			ink.leave()
@@ -299,6 +303,64 @@ func step(dt: float) -> void:
 	all = all.filter(func(q: Array) -> bool: return not q[1].done)
 	if giant and giant[1].done:
 		giant = []
+
+
+## His blade goes into one of them, or comes out of it on the other side: a few sparks spring back where it goes in, it lights up what is near for a moment, and the
+## sand gives way under the feet; where it comes out a fan of sparks flies after it with the torn smoke (film_jinn.gd, _tears).
+func _lands(ink: Node3D, n: Array) -> void:
+	var p: Vector3 = n[1]
+	var way: Vector3 = n[2]
+	var hard: float = n[3]
+	var deep: Vector3 = n[4]
+	var up := way.cross(deep).normalized()
+	var fire: RefCounted = play.fire
+	var d: RandomNumberGenerator = fire.dice
+	var s: float = ink.size
+	if n[0] == "down":                                                              # it comes down on its back: a crown of sand, and what it was made of leaps up
+		play.spray.ring(Vector2(p.x, p.y), 0.42 * s, 1.9, 190, 0.26)
+		Juice.play("land", FilmBoy.from_film(p + Vector3(0, 0, FilmGround.UP * K)) / K, 0.62, 5.0)
+		for i in 60:
+			fire.ember(p + Vector3(d.randfn(0, 0.22), d.randfn(0, 0.22), 0.05) * s, Vector3(d.randfn(0, 0.8), d.randfn(0, 0.8), d.randf_range(0.6, 3.2)), d.randf_range(0.7, 2.2), d.randf_range(0.2, 0.8), d.randf_range(0.5, 1.3))
+		return
+	if n[0] == "in":
+		for i in int(24.0 * hard):
+			var v := -way * d.randf_range(0.2, 2.4) - deep * d.randf_range(0.0, 1.8) + up * d.randfn(0.0, 0.9) + Vector3(0, 0, 0.4)
+			fire.ember(p + way * d.randf_range(-0.04, 0.10) * s, v, d.randf_range(0.8, 2.4), d.randf_range(0.2, 0.7), d.randf_range(0.18, 0.5))
+		fire.bursts.append([p - deep * 0.30 * s, 0.0, 4.2 * hard, 0.20 + 0.10 * hard, 0.10])                    # (for him and the sand; its own smoke would burn like a bonfire so near to it)
+		var push := (Vector3(way.x, way.y, 0.0) * 0.8 + Vector3(ink._mid.x - play.him.x, ink._mid.y - play.him.y, 0.0).normalized() * 0.5).normalized()
+		for sd: String in ["toes.l", "toes.r"] if not ink.low else []:
+			var q: Vector3 = ink.at(sd)
+			if q.z - play.scene.land.height(Vector2(q.x, q.y)) < 0.10 * s:
+				play.spray.kick(Vector2(q.x, q.y), push * (0.8 + 0.5 * hard) + Vector3(0, 0, 0.7), int(26.0 * hard), 0.09 * s, 0.10 * hard)
+		return
+	for i in int(70.0 * hard):
+		var v := (way + up * d.randfn(0.0, 0.26) + deep * d.randfn(0.0, 0.36)).normalized() * d.randf_range(1.0, 7.0) * (0.55 + 0.45 * hard)
+		fire.ember(p + (up * d.randf_range(-0.12, 0.12) + deep * d.randf_range(-0.12, 0.12)) * s, v, d.randf_range(0.8, 3.2), d.randf_range(0.15, 0.9), d.randf_range(0.22, 0.85), d.randf() * 0.03)
+	if hard > 1.2:
+		play.spray.ring(Vector2(ink._feet.x, ink._feet.y), 0.24 * s, 1.1 + 0.3 * hard, int(60.0 * hard), 0.10)
+
+
+## Thrown back, it does not float: its feet go through the sand and leave their furrows.
+func _slides(ink: Node3D, j: Variant, dt: float) -> void:
+	var thrown: bool = j != null and not j is Spider and (j.state == Jinn.S.STAGGER or j.state == Jinn.S.DEAD) and dt > 1e-4
+	for sd: String in ["l", "r"]:
+		var q: Vector3 = ink.at("toes." + sd).lerp(ink.at("foot." + sd), 0.35) if thrown else Vector3.ZERO
+		var p := Vector2(q.x, q.y)
+		var was: Vector2 = ink.get_meta("sole_" + sd, Vector2.INF)
+		ink.set_meta("sole_" + sd, p if thrown else Vector2.INF)
+		var from: Vector2 = ink.get_meta("furrow_" + sd, Vector2.INF)
+		if not thrown or was == Vector2.INF or q.z - play.scene.land.height(p) > 0.075 * float(ink.size):
+			ink.set_meta("furrow_" + sd, Vector2.INF)
+			continue
+		var v := (p - was) / dt
+		if v.length() < 0.7 or v.length() > 9.0:
+			continue
+		play.spray.plough(was, p, v.normalized() * maxf(v.length(), 1.05), 0.75 * float(ink.size), dt)
+		if from == Vector2.INF:
+			ink.set_meta("furrow_" + sd, was)
+		elif from.distance_to(p) > 0.10:
+			play.scene.land.trough(from, p, 0.11 * float(ink.size), 0.026, 0.012)
+			ink.set_meta("furrow_" + sd, p)
 
 
 ## does it stand between the lens and him? Then its ink grows thin

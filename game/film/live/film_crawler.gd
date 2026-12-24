@@ -101,15 +101,10 @@ func _watch() -> void:
 		want = 1.0
 	elif m == InkCrawler.C.LEAP:
 		want = 1.5
-	elif m in [InkCrawler.C.RECOVER, InkCrawler.C.DEAD]:
+	elif m in [InkCrawler.C.RECOVER, InkCrawler.C.DEAD, InkCrawler.C.THROWN]:
 		want = 0.0
 	ember = lerpf(ember, want * smoothstep(0.85, 1.0, formed), 0.16)
-	var hp := float(who.get("hp"))
-	if _hp >= 0.0 and hp < _hp - 0.01:
-		var away := at("chest") - watched
-		away.z = 0.0
-		struck(away.normalized(), clampf((_hp - hp) / 12.0, 0.6, 2.0))
-	_hp = hp
+	_feels(float(who.get("hp")))
 	if m == InkCrawler.C.DEAD and not _dead:
 		beaten()
 

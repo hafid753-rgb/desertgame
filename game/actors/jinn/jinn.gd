@@ -50,6 +50,25 @@ const STRIKES := {"ink/InkRake": [0.417, 0.650, 0.850, 1.58],
 ## of its own skeleton (0.85 m x visual_scale). All begin with the left foot ahead.
 const GAITS := {"walk": ["ink/InkWalk", 0.69], "heavy": ["ink/InkHeavy", 0.63], "lope": ["ink/InkLope", 2.76],
 	"rush": ["ink/InkRush", 3.26], "left": ["ink/InkStalkL", 0.94], "right": ["ink/InkStalkR", 0.94]}
+## What a cut does to it. (Owner: "I don't feel any weight to the hits of the
+## character on the enemies". It walked on under the first two cuts, shoved back a
+## little; a heavy one had it lean back.) Now its body takes every one of them: a
+## light cut doubles it over the blade and drives it back, the third of a row, a
+## heavy or a finishing one spins it round and sends it staggering away. [clip,
+## how long it can do nothing (s): until the next cut of a row is there]. The
+## clips carry their way over the ground ("way", sixty places a second, in
+## lengths of its skeleton): its own steps take it there. Even a blow that is on
+## its way is broken off, but not for ever: whom a heavy one has thrown, or three
+## light ones one after the other, stands firm for a while (STEADY): then a light
+## cut no longer stops what it has begun. Nothing moves the big ones.
+const REELS := {"light": ["ink/InkFold", 1.25], "heavy": ["ink/InkSpin", 1.45]}
+const REEL_BIG := Vector2(2.0, 3.0)       # from this visual_scale on nothing light, nothing heavy moves it
+const REEL_LATE := 0.5                    # so far into its wind-up a light cut comes too late for one that stands firm
+const STEADY := 2.4                       # (s)
+const REEL_IN := 0.035                    # it has begun to give way when the blade meets it (s)
+## Blade and body hold each other for a moment (Player._sinks_in): so slowly its
+## own time goes on meanwhile.
+const HOLD_PACE := 0.04
 const VANISH_TIME := 2.0
 const CHASE_SPEED := 3.2
 const CIRCLE_SPEED := 2.0
@@ -293,6 +312,11 @@ func apply_chill(seconds: float, speed_multiplier: float = 0.6) -> void:
 	chill_multiplier = minf(chill_multiplier, speed_multiplier)
 
 
+## A blade has gone into it: where, how fast, how hard ("point", "velocity",
+## "amount", "impact", "stagger"), whatever it does about it.
+signal struck(info: Dictionary)
+
+
 func take_damage(info: Dictionary) -> void:
 	if state == S.DEAD or hidden:
 		return
@@ -342,7 +366,9 @@ func take_damage(info: Dictionary) -> void:
 		var hv: Vector3 = info["velocity"]
 		if hv.length() > 0.01:
 			var h_local := global_basis.inverse() * hv.normalized()
-			_flinch.hit(h_local, float(info.get("impact", 1.0)) * clampf(pow(60.0 / mass, 1.0 / 3.0), 0.3, 1.5))
+			var arm := global_basis.inverse() * ((info.get("point", global_position) as Vector3) - global_position)
+			_flinch.hit(h_local, float(info.get("impact", 1.0)) * clampf(pow(60.0 / mass, 1.0 / 3.0), 0.3, 1.5), clampf(arm.cross(h_local).y * 3.0, -1.0, 1.0))
+		struck.emit(info)
 	var col := Color(1, 1, 1)
 	if element == Combat.Element.FIRE:
 		col = Color(1, 0.55, 0.2)
@@ -357,12 +383,15 @@ func take_damage(info: Dictionary) -> void:
 	Fx.popup(fx_parent, global_position + Vector3(0, 2.3, 0), str(roundi(amount)), col, 84 if deathblow else (72 if amount >= 25 else 56))
 	if hp <= 0.0:
 		_die()
+		_hurled(info, push)
 		return
-	# Light hits do not interrupt attacks; stagger >= 2, or wind stagger >= 1
-	# during a telegraph, does.
+	# Stagger >= 2, or wind stagger >= 1 during a telegraph, interrupts it (what
+	# a blade does: _reel).
 	var interrupts := stagger >= 2 or (stagger >= 1 and (state == S.TELEGRAPH and element == Combat.Element.WIND or state == S.RECOVER or state == S.CIRCLE))
 	if interrupts and not broken:
 		_stagger(0.6 + 0.15 * stagger)
+	if info.has("velocity"):
+		_reel(info, stagger)
 
 
 ## Steel, Wind and Fire pass through the smoke: no damage, no burn.
@@ -389,6 +418,16 @@ func _pass_through(info: Dictionary, element: int) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var pace := 1.0
+	if held > 0.0:
+		if _held_in > 0:
+			_held_in -= 1
+		else:
+			held -= delta
+			pace = HOLD_PACE
+	delta *= pace
+	_row_for = maxf(_row_for - delta, 0.0)
+	_steady = maxf(_steady - delta, 0.0)
 	state_time += delta
 	_vanish_cd = maxf(0.0, _vanish_cd - delta)
 	_range_cd = maxf(0.0, _range_cd - delta)
@@ -443,6 +482,7 @@ func _physics_process(delta: float) -> void:
 			if state_time >= rec:
 				_enter(S.CIRCLE if ai_enabled else S.IDLE)
 		S.STAGGER:
+			h = _thrown(delta)
 			if state_time >= stagger_time:
 				_enter(S.CIRCLE if ai_enabled else S.IDLE)
 		S.DEAD:
@@ -456,16 +496,20 @@ func _physics_process(delta: float) -> void:
 			if _pool_mat:
 				_pool_mat.albedo_color.a = 0.85 * (1.0 - clampf(state_time / 1.2, 0.0, 1.0))
 			_drive_anim(1.0 / 60.0)
+			if _reels != "":
+				_flies(delta, pace)
 			if state_time > 1.3:
 				defeated.emit(self)
 				queue_free()
 			return
 	knock_velocity = knock_velocity.lerp(Vector3.ZERO, 1.0 - exp(-7.0 * delta))
-	velocity = h + knock_velocity
+	velocity = (h + knock_velocity) * pace
 	velocity.y = 0.0
 	move_and_slide()
 	_separate_from_player()
 	_animate(delta)
+	if _anim and pace < 1.0:
+		_anim.speed_scale *= pace
 
 
 func _has_token() -> bool:
@@ -950,9 +994,102 @@ func _tick_posture(delta: float) -> void:
 
 
 func _stagger(duration: float) -> void:
+	_reels = ""
 	stagger_time = duration
 	_enter(S.STAGGER)
 	_eye_mat.albedo_color = Color(0.35, 0.3, 0.4)
+
+
+var _reels := ""                          # what throws it just now
+var _row := 0                             # so many light ones one after the other
+var _row_for := 0.0
+var _steady := 0.0
+var _way := PackedVector2Array()
+var _way_yaw := 0.0
+
+
+## The cut throws it: which way the blade went and which way he pushes.
+func _reel(info: Dictionary, stagger: int) -> void:
+	var heavy := stagger >= 1
+	if visual_scale >= (REEL_BIG.y if heavy else REEL_BIG.x):
+		return
+	if not heavy and _steady > 0.0 and (state == S.ATTACK or state == S.TELEGRAPH and state_time > telegraph_time(current) * REEL_LATE):
+		return
+	var away := Combat.flat(global_position - (info["from"] as Vector3)).normalized()
+	var cut := Combat.flat(info["velocity"]).normalized()
+	var push := away * (0.6 if heavy else 0.75) + cut * (0.8 if heavy else 0.65)
+	if push.length() < 0.3:
+		push = away
+	var what: Array = REELS["heavy" if heavy else "light"]
+	var clip: String = what[0] + ("R" if (global_basis.inverse() * push).x > 0.0 else "L")
+	if _anim == null or not _anim.has_animation(clip):
+		return
+	_row = _row + 1 if _row_for > 0.0 else 1
+	_row_for = 2.5
+	if heavy or _row >= 3:
+		_row_for = 0.0
+		_steady = float(what[1]) + STEADY
+	var open_ := maxf(stagger_time - state_time, 0.0) if state == S.STAGGER and (riposte_open or broken) else 0.0
+	_stagger(maxf(float(what[1]), open_))
+	_reels = clip
+	_anim_clip = ""                                                    # (thrown once more: from the beginning)
+	_way = _anim.get_animation(clip).get_meta("way", PackedVector2Array())
+	if _way.size() > 1:
+		var end := _way[_way.size() - 1]
+		_way_yaw = Combat.yaw_for(push) - Combat.yaw_for(Vector3(-end.x, 0, -end.y))
+		knock_velocity = Vector3.ZERO
+	state_time = REEL_IN
+
+
+## The blow that fells it throws it on its back, the way the blade went.
+const HURLED := 3.4                       # (m/s: the best part of a metre)
+const HURLED_IN := 0.15                   # so far into its fall it begins (the blow has already bent it): it lies .45 s later
+
+
+func _hurled(info: Dictionary, push: Vector3) -> void:
+	if visual_scale >= REEL_BIG.y or not info.has("velocity"):
+		return
+	var way := push * 0.8 + Combat.flat(info["velocity"]).normalized() * 0.55
+	if way.length() > 0.3:
+		push = way.normalized()
+	knock_velocity = push * HURLED * (1.0 if int(info.get("stagger", 0)) < 1 else 1.25)
+	_way_yaw = Combat.yaw_for(-push)
+	_reels = "ink/InkFall"
+
+
+func _flies(delta: float, pace: float) -> void:
+	rotation.y = rotate_toward(rotation.y, _way_yaw, 9.0 * delta)
+	_anim.speed_scale = pace                                               # (the blade still holds it)
+	knock_velocity = knock_velocity.lerp(Vector3.ZERO, 1.0 - exp(-(2.2 if state_time < 0.45 else 9.0) * delta))
+	velocity = knock_velocity * pace
+	move_and_slide()
+	if is_instance_valid(target) and target.hover_ground:
+		global_position.y = target.hover_ground.height(global_position.x, global_position.z)
+
+
+## Where its steps take it while it is thrown (m/s).
+func _thrown(delta: float) -> Vector3:
+	if _reels == "" or _way.size() < 2 or delta <= 0.0:
+		return Vector3.ZERO
+	rotation.y = rotate_toward(rotation.y, _way_yaw, 9.0 * delta)
+	var d := (_way_at(state_time) - _way_at(state_time - delta)) * (0.85 * visual_scale)
+	return Basis(Vector3.UP, _way_yaw) * Vector3(-d.x, 0, -d.y) / delta
+
+
+func _way_at(t: float) -> Vector2:
+	var f := clampf(t * 60.0, 0.0, _way.size() - 1.0)
+	var i := mini(int(f), _way.size() - 2)
+	return _way[i].lerp(_way[i + 1], f - i)
+
+
+var held := 0.0
+var _held_in := 0
+
+
+## The blade is held in it for so long (s), from the next tick but one on.
+func hold(seconds: float) -> void:
+	held = maxf(held, seconds)
+	_held_in = 1
 
 
 ## The finishing blow is on its way: open as it stands, it stays so until that
@@ -969,6 +1106,7 @@ var _unaware := 0.0
 
 func _die() -> void:
 	_enter(S.DEAD)
+	_reels = ""
 	if _climb_body:
 		_climb_body.collision_layer = 0
 	Juice.play("banish", global_position)
@@ -1144,10 +1282,22 @@ func _drive_anim(delta: float) -> void:
 			_go(delta)
 		S.STAGGER:
 			_gait = ""
-			_jplay("ink/InkReel", 0.08, 1.1)
+			if _reels != "" and state_time > _anim.get_animation(_reels).length - 0.03:
+				_stand()                                                    # (it gets its breath back)
+			elif _reels != "":
+				var new := _anim_clip != _reels
+				_jplay(_reels, 0.055)
+				if new:
+					_anim.seek(state_time)
+			else:
+				_jplay("ink/InkReel", 0.08, 1.1)
 		S.DEAD:
 			_gait = ""
-			_jplay("ink/InkFall", 0.12, 0.8)
+			if _reels == "":
+				_jplay("ink/InkFall", 0.12, 0.8)
+			elif _anim_clip != _reels:
+				_jplay(_reels, 0.055)
+				_anim.seek(HURLED_IN)
 		S.SUBDUED:
 			_gait = ""
 			_jplay("Sit_Floor_Idle", 0.4, 0.8)

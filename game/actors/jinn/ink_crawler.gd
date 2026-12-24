@@ -21,8 +21,10 @@ extends Node3D
 ## (radius, state, riposte_open, is_dead(), take_damage()).
 
 signal defeated(who: Node3D)
+## A blade has gone into it (as Jinn.struck).
+signal struck(info: Dictionary)
 
-enum C { IDLE, STALK, CROUCH, LEAP, RECOVER, DEAD }
+enum C { IDLE, STALK, CROUCH, LEAP, RECOVER, DEAD, THROWN }
 const LEGS := 8                 # four per side, like a spider
 const BODY_H := 0.26
 const STEP_DIST := 0.3
@@ -41,6 +43,12 @@ const HP := 16.0               # two clean cuts of the takouba (CombatMath: ~6-9
 const CONTACT_D := 0.75         # m: its body radius + the boy's
 const STANDOFF := 1.6           # m: inside this it backs off to leap again
 const SLEEP_D := 40.0           # m: beyond this an idle crawler sleeps
+## It is light: a cut flings it off its feet, out of its leap too. The first
+## throws it back on its hind legs, the one that fells it over and over; it is
+## beaten then, but comes apart only where it has come down.
+const FLUNG := [Vector2(3.0, 1.7), Vector2(4.4, 2.9)]   # (m/s along the sand and up: a cut, a heavy one or the last)
+const REARS := 0.95             # rad: so far a cut tips it up
+const FALLS := 9.8              # m/s2
 
 var radius := 0.5
 var state: int = -1            # Jinn.S values while telegraphing / attacking
@@ -76,6 +84,17 @@ var _form := 1.0
 var _player: Node3D
 var _asleep := false
 var _drawn := false
+var target: Node3D:             # (whom it hunts, by the name the others have for him)
+	get: return _player
+var held := 0.0                 # the blade is in it for so long (Jinn.hold)
+var _held_in := 0
+var _flung := Vector3.ZERO
+var _rises := 1.0
+var _over := Vector3.RIGHT      # the axis it is thrown round
+var _tips := 0.0                # so far (rad) until it is down
+var _tipped := 0.0
+var _was := Basis.IDENTITY
+var _skid := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -177,11 +196,59 @@ func _build_body() -> void:
 
 
 func is_dead() -> bool:
-	return mode == C.DEAD
+	return mode == C.DEAD or hp <= 0.0
+
+
+func hold(seconds: float) -> void:
+	held = maxf(held, seconds)
+	_held_in = 1
+
+
+func _fling(info: Dictionary) -> void:
+	var hard := hp <= 0.0 or int(info.get("stagger", 0)) >= 1
+	var away := Combat.flat(global_position - (info.get("from", global_position) as Vector3)).normalized()
+	var push := away * 0.8 + Combat.flat(info["velocity"]).normalized() * 0.6
+	push = push.normalized() if push.length() > 0.2 else -Combat.flat(global_basis.z).normalized()
+	var f: Vector2 = FLUNG[1 if hard else 0]
+	_flung = push * f.x + Vector3.UP * f.y
+	_rises = f.y
+	_over = Vector3.UP.cross(push)
+	_tips = TAU if hard else REARS
+	_tipped = 0.0
+	_was = _body.global_basis.orthonormalized()
+	_crouch = 0.0
+	_t = 0.0
+	mode = C.THROWN
+	state = -1
+	riposte_open = false
+
+
+func _flies(delta: float) -> void:
+	_flung.y -= FALLS * delta
+	global_position += _flung * delta
+	var u := clampf(_t * FALLS / (2.0 * _rises), 0.0, 1.0)
+	_tipped = _tips * u if _tips > PI else _tips * sin(PI * u)
+	_body.global_basis = Basis(_over, _tipped) * _was
+	var g := _ground(global_position)
+	if _flung.y < 0.0 and global_position.y < g.y + BODY_H * 0.6:
+		global_position.y = g.y + BODY_H * 0.6
+		_skid = Combat.flat(_flung) * 0.7
+		_tipped = wrapf(_tipped, -PI, PI)
+		Fx.ring(get_parent(), g + Vector3.UP * 0.05, Color(0.05, 0.04, 0.05, 0.5), 1.0, 0.3)
+		mode = C.RECOVER
+		_t = 0.0
+		if hp <= 0.0:
+			_die()
+
+
+func _slides(delta: float) -> void:
+	if _skid.length() > 0.05:
+		global_position += _skid * delta
+		_skid = _skid.lerp(Vector3.ZERO, 1.0 - exp(-6.0 * delta))
 
 
 func take_damage(info: Dictionary) -> void:
-	if mode == C.DEAD:
+	if is_dead():
 		return
 	if info.get("sign", false):
 		# the Fire sign throws the crawler (smokeless fire does not burn it)
@@ -193,6 +260,10 @@ func take_damage(info: Dictionary) -> void:
 			state = -1
 		return
 	hp -= float(info.get("amount", 0.0))
+	if info.has("velocity"):
+		struck.emit(info)
+		_fling(info)
+		return
 	var from: Vector3 = info.get("from", global_position)
 	var push := Combat.flat(global_position - from).normalized() * float(info.get("knockback", 1.0)) * 0.25
 	global_position += push
@@ -237,7 +308,14 @@ static func leap_velocity(from: Vector3, to: Vector3) -> Vector3:
 
 
 func _physics_process(delta: float) -> void:
+	if held > 0.0:
+		if _held_in > 0:
+			_held_in -= 1
+		else:
+			held -= delta
+			delta *= Jinn.HOLD_PACE
 	if mode == C.DEAD:
+		_slides(delta)
 		return
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D
@@ -304,7 +382,10 @@ func _physics_process(delta: float) -> void:
 			global_position = Ballistic.at(_leap_from, _leap_v, minf(_leap_t, _leap_T))
 			if _leap_t >= _leap_T:
 				_land()
+		C.THROWN:
+			_flies(delta)
 		C.RECOVER:
+			_slides(delta)
 			riposte_open = false
 			if _t >= RECOVER_T:
 				mode = C.STALK
@@ -317,7 +398,7 @@ func _physics_process(delta: float) -> void:
 			rotation.y = lerp_angle(rotation.y, Combat.yaw_for(_vel), 1.0 - exp(-8.0 * delta))
 	elif mode != C.LEAP:
 		_vel = Vector3.ZERO
-	if mode != C.LEAP:
+	if mode != C.LEAP and mode != C.THROWN:
 		# two bodies never share space: push out to the contact distance
 		if d < CONTACT_D and d > 1e-4:
 			global_position -= to_p / d * (CONTACT_D - d)
@@ -360,7 +441,9 @@ func _settle_body(delta: float) -> void:
 	global_position.y = lerpf(global_position.y, mean.y + h, 1.0 - exp(-14.0 * delta))
 	var fwd := -global_basis.z
 	var x := fwd.cross(_up).normalized()
-	_body.global_basis = Basis(x, _up, x.cross(_up)).orthonormalized() if x.length() > 0.1 else _body.global_basis
+	_tipped *= exp(-12.0 * delta)                 # (what was left of its fall)
+	if x.length() > 0.1:
+		_body.global_basis = Basis(_over, _tipped) * Basis(x, _up, x.cross(_up)).orthonormalized()
 
 
 func _legs(delta: float) -> void:
@@ -372,6 +455,11 @@ func _legs(delta: float) -> void:
 		if airborne:
 			# legs reach forward and out in the air
 			_feet[i] = _feet[i].lerp(xf * (_rest[i] * Vector3(1.1, 0.5, 1.2) + Vector3(0, 0.05, -0.15)), 1.0 - exp(-12.0 * delta))
+			_step_k[i] = -1.0
+			continue
+		if mode == C.THROWN:
+			# they are thrown about with it, half drawn in
+			_feet[i] = _feet[i].lerp(_body.global_transform * (_rest[i] * Vector3(0.72, 0.35, 0.72)), 1.0 - exp(-13.0 * delta))
 			_step_k[i] = -1.0
 			continue
 		if _step_k[i] >= 0.0:

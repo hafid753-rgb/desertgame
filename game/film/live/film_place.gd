@@ -762,7 +762,7 @@ func lit(p: Vector3, dt: float, free: bool) -> Dictionary:
 	var top_ := -1
 	for i in burning.size():
 		var b: Array = burning[i]
-		hot.append([b[0], Vector3.ZERO, Vector3.ZERO, 0.0, 0.0, b[1], b[2]])
+		hot.append([b[0], Vector3.ZERO, Vector3.ZERO, 0.0, 0.0, b[1], b[2], b[3] if b.size() > 3 else 1.0])
 		if top_ < 0 or _reach(hot[i], p) > _reach(hot[top_], p):
 			top_ = i
 	if lamps.is_empty() and hot.is_empty():

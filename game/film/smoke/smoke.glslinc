@@ -20,10 +20,12 @@ layout(set = 0, binding = ONE_AT, std430) restrict readonly buffer One { vec4 J[
 #define EMBER J[7].w            // what burns behind it
 #define LAMP(i) J[8 + (i)]      // moon, first and second meteor: which way they stand; 1: it is there
 #define SHINE(i) J[11 + (i)]    // how strong, by colour; half as wide as it looks
-#define BY J[14]                // a lamp near by in place of the second meteor: where; 1: there is one (SHINE is then how strong it is a metre away)
+#define BY J[14]                // a lamp near by in place of the second meteor: where; how much of it the smoke takes, 0: there is none (SHINE is then how strong it is a metre away)
 #define SKY(i) J[15 + (i)]      // light of the whole sky: nine
 #define THIN J[24].x            // less where it stands between the lens and him
 #define FEET J[24].yzw          // the sand under it
+#define WOUND J[25]             // where a blade went into it; how it burns there
+#define GASH J[26]              // from there half the length of the cut; how thick the glow is
 struct Puff { vec4 a; vec4 b; vec4 va; vec4 vb; };        // one end, how thick | the other end, how thick | how fast the one goes, how dense | how fast the other goes, what it is (0 limb, 1 strand, 2 a blade, 3 somebody who walks through it, 4 clear air)
 Puff puff(uint i) { uint o = 32u + i * 4u; return Puff(J[o], J[o + 1u], J[o + 2u], J[o + 3u]); }
 float ss_(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }

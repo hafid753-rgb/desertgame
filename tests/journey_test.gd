@@ -37,6 +37,7 @@ func _ready() -> void:
 	await _jinn()
 	await _jinn_limbs()
 	await _combo_follows()
+	await _has_weight()
 	await _blow_from_run()
 	await _skids_off()
 	await _turns_round()
@@ -580,6 +581,109 @@ func _combo_follows() -> void:
 	_check("the second and the third cut go after whom the first threw back", landed == [0, 1, 2], "landed: %s, it was driven %.1f m" % [landed, thrown])
 	jn.queue_free()
 	await _frames(2)
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+
+
+## His cuts have weight (owner: "I don't feel any weight to the hits of the
+## character on the enemies"): whom they meet is folded over the blade or spun
+## round and driven off, on its own feet, the way the blade goes; blade and body
+## hold each other for a moment while the rest of the world goes on. Even what is
+## about to strike is stopped, unless a heavy one has thrown it just before.
+func _has_weight() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var held := {}
+	var blade: BladeTracker = p.model.blade
+	for what: String in ["first", "second", "third", "heavy", "late", "firm", "fells", "far"]:
+		p.respawn()
+		p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
+		p.rotation.y = 0.0
+		p.stamina = p.max_stamina
+		var jn: Jinn = j.director._spawn("shade")
+		jn.ai_enabled = false
+		jn.max_hp = 500.0 if what != "fells" else 5.0
+		jn.hp = jn.max_hp
+		var z := -170.0 - (1.5 if what != "far" else 2.9)
+		jn.global_position = Vector3(60, t.height(60, z), z)
+		jn.rotation.y = PI
+		await _frames(20)
+		var sk := jn._skel
+		var now := {}
+		var see := func() -> void:
+			for b: String in ["head", "hips"]:
+				now[b] = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(b))).origin
+		sk.skeleton_updated.connect(see)
+		await _frames(3)
+		var n: int = {"second": 1, "third": 2}.get(what, 0)
+		p.combo_step = n
+		p._start_attack(Player.HEAVY_ATTACK if what == "heavy" else Player.COMBO[n], what == "heavy")
+		var hp := jn.hp
+		var head: Vector3 = now["head"]
+		var at := jn.global_position
+		var hit := -1
+		var stuck := 0
+		var lean := 0.0
+		var back := 0.0
+		var world := 1.0
+		var clip := ""
+		var way := Vector3.ZERO
+		var said := [Vector3.ZERO]
+		jn.struck.connect(func(info: Dictionary) -> void: said[0] = Combat.flat(info["velocity"]).normalized())
+		var tip := blade.t1
+		for i in 170:
+			if (what == "late" or what == "firm") and hit < 0:                # (its arm is nearly up as he meets it)
+				if what == "firm":
+					jn._steady = 1.0
+				jn.current = "swipe"
+				jn.state = Jinn.S.TELEGRAPH
+				jn.state_time = jn.telegraph_time("swipe") * 0.8
+			await _frames(1)
+			if not is_instance_valid(jn) or jn.is_queued_for_deletion():
+				break
+			if hit < 0 and jn.hp < hp:
+				hit = i
+				clip = jn._anim_clip
+				at = jn.global_position
+			if hit >= 0:
+				world = minf(world, Engine.time_scale)
+				if i > hit + 1 and stuck == i - hit - 2 and blade.t1.distance_to(tip) * 60.0 < 6.0:
+					stuck += 1
+				if i == hit + 4:
+					clip = jn._anim_clip
+				if i < hit + 30:
+					lean = maxf(lean, rad_to_deg((now["head"] - now["hips"]).angle_to(Vector3.UP)))
+				if i == hit + 26:
+					back = Combat.flat((now["head"] as Vector3) - head).length()
+				if i == hit + 80:
+					way = Combat.flat(jn.global_position - at)
+			tip = blade.t1
+		var off := Vector3(0, 0, -1) * 0.7 + (said[0] as Vector3) * 0.7
+		held[what] = stuck
+		match what:
+			"first", "second":
+				_check("the %s cut folds it over the blade" % what, clip.begins_with("ink/InkFold") and lean > 35.0 and back > 0.35, "%s, leans %.0f degrees, its head goes %.2f m" % [clip, lean, back])
+				_check("... and drives it back a step, the way the blade goes", way.length() > 0.45 and way.length() < 1.2 and way.normalized().dot(off.normalized()) > 0.8, "%.2f m" % way.length())
+			"third", "heavy":
+				_check("the %s one spins it round and sends it staggering off" % what, clip.begins_with("ink/InkSpin") and lean > 45.0 and way.length() > 1.0 and way.normalized().dot(off.normalized()) > 0.8, "%s, leans %.0f degrees, goes %.2f m" % [clip, lean, way.length()])
+			"far":
+				_check("he steps in to one that stands nearly three metres off", hit >= 0, "%d ticks" % hit)
+			"late":
+				_check("a light cut breaks off a blow that is on its way", hit >= 0 and clip.begins_with("ink/InkFold"), clip)
+			"firm":
+				_check("... but not that of one who stands firm again after a heavy one", hit >= 0 and not clip.begins_with("ink/InkFold") and jn.state != Jinn.S.STAGGER, "%s, %s" % [clip, jn.state_name()])
+			"fells":
+				_check("when one falls the world goes slowly for a moment, then on again", world < 0.5 and Engine.time_scale > 0.99, "%.2f of its pace, then %.2f" % [world, Engine.time_scale])
+		if what == "first":
+			_check("the blade is held in it, and the world does not stand still for that", stuck >= 4 and stuck < 14 and world > 0.99, "%d ticks" % stuck)
+		if is_instance_valid(jn):
+			jn.queue_free()
+		await _frames(2)
+	_check("a heavy one is held longer", held["heavy"] > held["first"] + 3, "%d ticks, %d" % [held["heavy"], held["first"]])
 	p.respawn()
 	p.global_position = keep_pos
 	p.rotation = keep_rot

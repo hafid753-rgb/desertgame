@@ -35,6 +35,7 @@ const MID := 0.76
 const LATE := 0.15                  ## it is never further than this, of its distance, from where it should be
 const FEET := 0.92                  ## his feet stay so near to the picture's middle (1: its lower edge); they are led there softly
 const SOFT := 0.07
+const OVER := 0.12                  ## within this of the sand's hand's breadth it begins to lift (m)
 const LAZY := 0.15                  ## up and down it learns of his speed so late (s)
 const HOP := 0.8                    ## so high (m) he jumps before it goes up with him
 const STANCE := Vector2(0.2, 0.5)   ## so far from where he stands are his feet, and in a blow
@@ -766,7 +767,13 @@ func _place(dt: float) -> void:
 	if absf(_roll.x) > 1e-4:
 		view = view * Basis(Vector3(0, 0, 1), _roll.x)
 	camera.fov = _fov.x
-	camera.global_transform = Transform3D(view, him + off * _pull)
+	var at := him + off * _pull
+	# (beside him on a steep face the sand may lie higher than straight behind
+	# him, where _clear looked: a hand's breadth over it, whatever the rest says)
+	if _ground():
+		var x := float(_ground().height(at.x, at.z)) + 0.20 - at.y
+		at.y += 0.0 if x < -OVER else x if x > OVER else (x + OVER) * (x + OVER) / (4.0 * OVER)
+	camera.global_transform = Transform3D(view, at)
 
 
 ## How far (m) it has to come down so that his feet stay in the picture. Down

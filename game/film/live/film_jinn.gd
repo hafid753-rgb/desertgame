@@ -105,6 +105,8 @@ func _init(jinn: Node3D, s: FilmScene, moved: Vector3) -> void:
 	_rng.seed = _count * 7919
 	_meet()
 	_hp = float(jinn.get("hp"))
+	if jinn.has_signal("struck"):
+		jinn.connect("struck", func(info: Dictionary) -> void: _told.append(info))
 	_build()
 
 
@@ -476,6 +478,7 @@ func step(dt: float) -> void:
 ## its limbs, as the game holds them
 func begin(dt: float) -> void:
 	clock += dt
+	news.clear()
 	_turn += 1
 	_flip = not _flip
 	if _there():
@@ -483,7 +486,11 @@ func begin(dt: float) -> void:
 		_watch()
 	formed = minf(formed + dt / rises, 1.0)
 	shock *= exp(-dt / 0.13)
-	if _dead:
+	if _falls > 0.0:                                                       # (it falls first, and comes apart on the sand)
+		_falls = LANDS - float(who.get("state_time")) if _there() else _falls - dt      # (by its own clock: the blade holds it for a moment first)
+		if _falls <= 0.0:
+			news.append(["down", _mid, _blow.normalized(), 1.0, Vector3(0, 0, 1)])
+	elif _dead:
 		torn = minf(torn + dt / FALLS, 1.0)
 	_limbs()
 	_head(dt)
@@ -598,13 +605,32 @@ func _watch() -> void:
 	ember = lerpf(ember, want * smoothstep(0.85, 1.0, formed), 0.16)
 	_claw = lerpf(_claw, claw, 0.2)
 	var hp := float(who.get("hp"))
+	_feels(hp)
+	if s == S.get("DEAD", -1) and not _dead:
+		beaten()
+		_falls = LANDS if size < 2.0 and not cut_down.is_empty() else 0.0
+
+
+## what a blow does to it that has just been dealt
+func _feels(hp: float) -> void:
 	if _hp >= 0.0 and hp < _hp - 0.01:
 		var away := at("chest") - watched
 		away.z = 0.0
-		struck(away.normalized(), clampf((_hp - hp) / 20.0, 0.6, 2.0))
+		away = away.normalized()
+		var cut := {}
+		for i: Dictionary in _told:
+			if i.has("velocity") and i.has("point"):
+				cut = i
+		if cut.is_empty():
+			struck(away, clampf((_hp - hp) / 20.0, 0.6, 2.0))
+		else:
+			var hard: float = [0.8, 1.25, 1.6][clampi(int(cut.get("stagger", 0)), 0, 2)] if hp > 0.0 else 2.0
+			var way := FilmBoy.to_film(cut.velocity).normalized()
+			struck((away * 0.5 + way * 0.8).normalized(), hard)
+			cuts(FilmBoy.to_film(cut.point) * K + shift, way, hard)
+	cut_down = _told.duplicate() if hp <= 0.0 else []
+	_told.clear()
 	_hp = hp
-	if s == S.get("DEAD", -1) and not _dead:
-		beaten()
 
 
 ## a blade went through it: strokes jump off the limbs, ink flies
@@ -633,6 +659,127 @@ func beaten() -> void:
 	for h: Dictionary in _hangs:
 		for i in (h.q as PackedVector3Array).size():
 			h.q[i] += way * _rng.randf_range(0.5, 1.6) + Vector3(0, 0, _rng.randf_range(0.1, 0.9))
+
+
+# ---------------------------------------------------------------- a blade in it
+## (Owner: "I don't feel any weight to the hits of the character on the enemies". It drifted a little and closed at once.) Where the blade goes through, its smoke is
+## open as far as the steel has come, and burns there from inside; when the steel comes out on the other side it tears smoke out with it. Then the gap closes.
+const CLOSES := 0.42                  ## seconds from when the blade is out
+const WIDE := 0.25                    ## so far from its middle it is cut open to both sides (size 1)
+var news: Array = []                  ## this picture's: ["in" or "out", where, which way the blade goes, how hard, along the blade]: sand, sparks, light (film_foes.gd)
+var glow := Vector4.ZERO              ## where it burns now, and how strongly
+var glow_line := Vector4.ZERO         ## from there half its length to one side; how thick
+var cut_down: Array = []              # the blow that felled it
+var _falls := 0.0
+const LANDS := 0.45                   ## seconds until it lies on its back (Jinn.HURLED_IN)
+var _told: Array = []                 # what the game says of blows since the last picture
+var _cuts: Array = []                 # {b: the bone it belongs to, p, way, deep: in that bone's axes, to_: way in the world's, hard, to: how far it is open (-1..1), t: since the blade is out (-1: it is in), age}
+var _rags: Array = []                 # what was torn out of it: {p, v, t, life, r, much}
+
+
+func cuts(p: Vector3, way: Vector3, hard: float) -> void:
+	var steel := [p, p + (at("chest") - watched).normalized() * 0.01]
+	var foe: Variant = who.get("target") if _there() else null
+	if is_instance_valid(foe) and foe.get("model") and foe.model.get("sword"):               # (the game's own sword: the film's stands where it was a picture ago)
+		var o := FilmBoy.to_film(foe.model.sword.global_position) * K + shift
+		var y := FilmBoy.to_film(foe.model.sword.global_basis.y.normalized())
+		steel = [o + y * 0.14, o + y * 0.93]
+	var c := {"to_": way, "hard": hard, "to": -1.0, "t": -1.0, "age": 0.0}
+	_sits(c, steel[0], steel[1])
+	_cuts.append(c)
+	if _cuts.size() > 3:
+		_cuts.pop_front()
+	var t: Transform3D = _j[c.b]
+	news.append(["in", t * (c.p as Vector3) - way * 0.14 * size, way, hard, t.basis * (c.deep as Vector3)])
+
+
+## where the blade stands in it: nearest to the middle of its body. It goes on a good way from where it first touched it until it is held, and the body folds round it
+func _sits(c: Dictionary, from: Vector3, tip: Vector3) -> void:
+	var near := INF
+	var q := at("chest")
+	c.b = "chest"
+	for s: Array in [["hips", "spine", 1.0], ["spine", "chest", 1.0], ["chest", "head", 0.45]]:
+		var g := Geometry3D.get_closest_points_between_segments(at(s[0]), at(s[0]).lerp(at(s[1]), s[2]), from, tip)
+		var d := g[0].distance_to(g[1])
+		if d < near:
+			near = d
+			q = g[0].lerp(g[1], minf(0.5, 0.12 * size / maxf(d, 0.001)))
+			c.b = s[0]
+	var way: Vector3 = c.to_
+	var deep := (tip - from).normalized()
+	deep = (deep - way * deep.dot(way)).normalized()
+	var b: Basis = (_j[c.b] as Transform3D).basis.inverse()
+	c.p = b * (q - at(c.b))
+	c.way = b * way
+	c.deep = b * deep
+
+
+## the cuts of this picture: open, burning, torn. Appended to what its smoke comes from
+func _cut_open(dt: float) -> PackedFloat32Array:
+	var v := PackedFloat32Array()
+	glow = Vector4.ZERO
+	var h: Transform3D = scene.boy.hold if scene.boy else Transform3D()
+	var held: bool = _there() and float(who.get("held")) > 0.0
+	for c: Dictionary in _cuts:
+		if c.t < 0.0 and held:
+			_sits(c, h * Vector3(0, 0, 0.14), h * Vector3(0, 0, 0.93))
+		var t: Transform3D = _j[c.b]
+		var p: Vector3 = t * (c.p as Vector3)
+		var way: Vector3 = t.basis * (c.way as Vector3)
+		var deep: Vector3 = t.basis * (c.deep as Vector3)
+		c.age += dt
+		if c.t < 0.0:
+			var on := Geometry3D.get_closest_point_to_segment(p, h * Vector3(0, 0, 0.14), h * Vector3(0, 0, 0.93)) - p
+			var x := on.dot(way) / (WIDE * size)
+			c.to = maxf(c.to, clampf(x + 0.15, -1.0, 1.0))
+			if not held and (x > 0.75 or c.age > 0.75 or c.age > 0.12 and on.length() > 0.55 * size):
+				c.to = 1.0
+				c.t = 0.0
+				_tears(p + way * 0.12 * size, way, deep, c.hard)
+				news.append(["out", p + way * 0.16 * size, way, c.hard, deep])
+		else:
+			c.t += dt
+		var shut: float = clampf(c.t / CLOSES, 0.0, 1.0)
+		var r: float = (0.034 + 0.016 * float(c.hard)) * size * (1.0 - shut * shut)
+		var a := p - way * WIDE * size
+		var e := p + way * WIDE * size * float(c.to)
+		if r > 0.012 * size and float(c.to) > -0.95:
+			for k: float in [-0.17, -0.085, 0.0]:                                              # (from him to its middle: one looks into it)
+				v.append_array(_piece(a + deep * k * size, r, e + deep * k * size, r * 0.9, _go, _go, 1.0, 4.0))
+		var hot: float = float(c.hard) * (0.85 if c.t < 0.0 else 0.85 * pow(1.0 - shut, 2.0))
+		if hot > glow.w:
+			var m := (a + e) * 0.5 - deep * 0.10 * size
+			glow = Vector4(m.x, m.y, m.z, hot)
+			var l := (e - a) * 0.42
+			glow_line = Vector4(l.x, l.y, l.z, (0.020 + 0.012 * float(c.hard)) * size)
+	_cuts = _cuts.filter(func(c: Dictionary) -> bool: return c.t < CLOSES)
+	for d: Dictionary in _rags:
+		d.t += dt
+		d.v = (d.v as Vector3).lerp(wind * 0.3 + Vector3(0, 0, 0.25), 1.0 - exp(-dt / 0.20))
+		d.p += (d.v as Vector3) * dt
+		var u: float = d.t / d.life
+		var r: float = float(d.r) * size * (1.0 + 1.2 * u)
+		var back: Vector3 = (d.v as Vector3) * 0.045
+		v.append_array(_piece(d.p, r, (d.p as Vector3) - back, r * 0.6, d.v, (d.v as Vector3) * 0.75, float(d.much) * (1.0 - u * u), 1.0))
+	_rags = _rags.filter(func(d: Dictionary) -> bool: return d.t < d.life)
+	return v
+
+
+## the blade comes out: rags of smoke fly after it, a fan of them, the fastest in its middle
+func _tears(p: Vector3, way: Vector3, deep: Vector3, hard: float) -> void:
+	var up := way.cross(deep).normalized()
+	for i in int(6 + 6 * hard):
+		var a := _rng.randf_range(-1.0, 1.0)
+		var b := _rng.randf_range(-1.0, 1.0)
+		var fast := _rng.randf_range(2.4, 5.6) * (0.55 + 0.45 * hard) * (1.0 - 0.45 * absf(a))
+		_rags.append({"p": p + up * a * 0.12 * size + deep * b * 0.10 * size, "v": (way + up * a * 0.35 + deep * b * 0.45).normalized() * fast + Vector3(0, 0, 0.5), "t": 0.0,
+			"life": _rng.randf_range(0.16, 0.34), "r": _rng.randf_range(0.030, 0.055), "much": _rng.randf_range(0.7, 1.0)})
+	while _rags.size() > 26:
+		_rags.pop_front()
+
+
+static func _piece(a: Vector3, ra: float, b: Vector3, rb: float, va: Vector3, vb: Vector3, much: float, what: float) -> Array:
+	return [a.x, a.y, a.z, ra, b.x, b.y, b.z, rb, va.x, va.y, va.z, much, vb.x, vb.y, vb.z, what]
 
 
 # ---------------------------------------------------------------- the limbs
@@ -975,11 +1122,12 @@ func _show() -> void:
 var smoky := false                    ## it is smoke; else ink, stroke by stroke (film_ink.gdshader)
 var _puffs := PackedFloat32Array()    # sixteen numbers each: one end, how thick | the other end, how thick | how fast the one goes, how dense | how fast the other goes, what it is
 var _puffed := PackedFloat32Array()   # one picture ago
+var _more := PackedFloat32Array()     # what a blade has done to it (_cut_open), with its own speeds
 var _hit := Vector3.ZERO              # which way the last blow went, and how hard
 
 
 func smoke() -> PackedFloat32Array:
-	return _puffs
+	return _puffs if _more.is_empty() or _puffs.is_empty() else _puffs + _more
 
 
 ## what burns behind its face
@@ -1016,6 +1164,7 @@ func _smokes(dt: float) -> void:
 				_puffs[i + 8 + e] = v.x
 				_puffs[i + 9 + e] = v.y
 				_puffs[i + 10 + e] = v.z
+	_more = _cut_open(dt)
 
 
 ## how much of a limb is there while it rises: from the feet up

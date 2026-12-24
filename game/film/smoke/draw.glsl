@@ -48,8 +48,9 @@ void main() {
 		float a = torn(q, x, whole, m);
 		if (a > 0.002) {
 			float k = 1.0 - exp(-a * much); vec4 L = textureLod(lit, q, 0.0); vec3 alb = mix(vec3(0.20, 0.194, 0.21), vec3(0.030, 0.028, 0.034), ss(0.03, 0.50, a)); vec3 s = amb * (L.a * 0.55);
-			for (int n = 0; n < 3; n++) { if (LAMP(n).w <= 0.0) { continue; } float g = ph[n]; float f = 1.0; if (n == 2 && BY.w > 0.0) { vec3 w = BY.xyz - x; float e = max(dot(w, w), 0.09); f = 1.0 / e; float mu = dot(w, d) * inversesqrt(e); g = mix(hg(mu, 0.55), hg(mu, -0.20), 0.45); } s += SHINE(n).rgb * (g * f * L[n]); }
+			for (int n = 0; n < 3; n++) { if (LAMP(n).w <= 0.0) { continue; } float g = ph[n]; float f = 1.0; if (n == 2 && BY.w > 0.0) { vec3 w = BY.xyz - x; float e = max(dot(w, w), 0.09); f = BY.w / e; float mu = dot(w, d) * inversesqrt(e); g = mix(hg(mu, 0.55), hg(mu, -0.20), 0.45); } s += SHINE(n).rgb * (g * f * L[n]); }
 			s *= alb; if (EMBER > 0.01) { vec3 w = x - MASK; float e = dot(w, w) / (TALL * TALL); s += vec3(1.0, 0.27, 0.05) * (EMBER * 0.020 * exp(-e / 0.010) + EMBER * 0.0035 * exp(-e / 0.05)); }
+			if (WOUND.w > 0.01) { vec3 w = x - WOUND.xyz; float h = clamp(dot(w, GASH.xyz) / max(dot(GASH.xyz, GASH.xyz), 1e-6), -1.0, 1.0); w -= GASH.xyz * h; float e = dot(w, w) / (GASH.w * GASH.w); s += (vec3(1.0, 0.42, 0.11) * exp(-e) + vec3(1.0, 0.24, 0.04) * 0.030 * exp(-e * 0.10)) * (WOUND.w * 0.55); }
 			C += T * k * s; zs += T * k * t; vs += T * k * m.yzw; ws += T * k; T *= 1.0 - k;
 		}
 		t += st;

@@ -171,6 +171,9 @@ func feed(jinn: Array, dt: float, dirs: Array, cols: Array, wide: Array, by: Vec
 		h[97] = j._feet.x
 		h[98] = j._feet.y
 		h[99] = j._feet.z
+		for i in 4:
+			h[100 + i] = j.glow[i]
+			h[104 + i] = j.glow_line[i]
 		h.append_array(all.slice(0, many * 16))
 		list.append({"id": id, "by": h.to_byte_array(), "cells": n, "cell": cell, "box": box, "fresh": fresh, "mid": mid, "dt": dt, "steps": clampi(ceili(dt * 48.0 - 0.01), 1, 3)})
 	_on = now

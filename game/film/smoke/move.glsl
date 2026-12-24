@@ -15,7 +15,7 @@ vec3 air(vec3 x, float up) {                                                    
 	vec3 q = (x - MID) / TALL; float s = sqrt(TALL); vec3 c = textureLod(curl, q * 0.62 + vec3(0.03, 0.05, -0.16) * CLOCK + SEED, 0.0).xyz * 0.80 + textureLod(curl, q.yzx * 1.55 + vec3(-0.11, 0.07, 0.19) * CLOCK + SEED * 3.0, 0.0).xyz * 0.50;
 	vec3 v = c * s * (0.62 + 1.1 * TORN) + vec3(0.0, 0.0, (0.34 + 0.25 * TORN) * s) + WIND * (0.12 + 0.16 * clamp(up, 0.0, 1.2) + 0.30 * TORN);
 	if (FORMED < 1.0) { vec2 o = x.xy - FEET.xy; float l = max(length(o), 0.02); float k = (1.0 - ss_(0.55, 1.0, FORMED)) * s; v += vec3(vec2(-o.y, o.x) / l * 1.9 - o * 1.3 / TALL, 0.85) * k; }        // while it rises the air turns round it and draws in
-	return v + HIT * (SHOCK * 1.6);
+	vec3 w = x - WOUND.xyz; return v + HIT * (SHOCK * (1.6 + 3.4 * exp(-dot(w, w) / (0.16 * TALL * TALL))));                                  // (a blow: most of it where the blade is)
 }
 
 void main() {

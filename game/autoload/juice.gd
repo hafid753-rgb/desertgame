@@ -7,6 +7,7 @@ const SOUNDS := [
 	"swing", "hit", "parry", "block", "dodge", "perfect", "hurt", "tier1", "tier2", "tier3",
 	"fire", "wind", "jump", "land", "glide", "grab", "tel_swipe", "tel_lunge", "tel_burst", "banish",
 	"step1", "step2", "step3", "wade1", "wade2", "wade3", "dip", "skid",
+	"cut1", "cut2", "cut3",
 ]
 const POOL_SIZE := 12
 
@@ -78,13 +79,30 @@ func hitstop(seconds: float) -> void:
 	Engine.time_scale = HITSTOP_SCALE
 
 
-func _process(delta: float) -> void:
-	if _hold <= 0.0:
+var _slow := 0.0
+var _slow_for := 1.0
+var _slow_pace := 1.0
+
+
+## The world goes slowly for a moment (somebody falls), then finds back to its
+## own pace: `seconds` as one looks at it.
+func slow(seconds: float, pace: float) -> void:
+	if not enabled_hitstop or seconds <= 0.0:
 		return
-	_hold -= delta / maxf(Engine.time_scale, 1e-3)
-	if _hold <= 0.0:
-		_hold = 0.0
-		Engine.time_scale = 1.0
+	_slow = seconds
+	_slow_for = seconds
+	_slow_pace = pace
+	Engine.time_scale = minf(Engine.time_scale, pace)
+
+
+func _process(delta: float) -> void:
+	if _hold <= 0.0 and _slow <= 0.0 or Engine.time_scale <= 0.0:          # (nothing, or the menu is open)
+		return
+	var real := delta / maxf(Engine.time_scale, 1e-3)
+	_hold = maxf(_hold - real, 0.0)
+	_slow = maxf(_slow - real, 0.0)
+	var pace := lerpf(1.0, _slow_pace, smoothstep(0.0, 0.55, _slow / _slow_for))
+	Engine.time_scale = minf(HITSTOP_SCALE, pace) if _hold > 0.0 else pace
 
 
 func shake(amount: float) -> void:

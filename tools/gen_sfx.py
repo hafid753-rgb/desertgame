@@ -174,6 +174,40 @@ def main():
     hiss = y * gate * np.minimum(1, ts / 0.012) * slows ** 1.5
     push = np.sin(2 * np.pi * (74 * ts - 30 * ts ** 2)) * np.exp(-ts * 16)
     save("skid", hiss + push * 0.5, 0.5)
+
+    # A blade going into a jinn: a light cut, the last of a row, a heavy or
+    # finishing one. ("hit" is a short click; the blows had no weight.) First
+    # the blow itself, low, falling fast and driven a little so that a small
+    # loudspeaker has its overtones; on it a knock, what is hard in it, and
+    # the dull tearing of the smoke. The blade is held in there for a moment
+    # (Player._sinks_in); when it comes out it tears once more, brighter, and
+    # after a heavy one the ground goes on for a while.
+    crng = np.random.default_rng(47)
+
+    def cnoise(n):
+        return crng.uniform(-1, 1, n)
+
+    for k, (sec, f0, f1, dies, drive, comes_out, ground) in enumerate([
+            (0.60, 230, 84, 0.062, 1.9, 0.15, 0.06),
+            (0.95, 205, 70, 0.092, 2.6, 0.30, 0.16),
+            (1.30, 190, 60, 0.120, 3.2, 0.38, 0.26)]):
+        tc = t(sec)
+        n = tc.size
+        fall = f1 + (f0 - f1) * np.exp(-tc / 0.032)
+        turns = 2 * np.pi * np.cumsum(fall) / SR
+        thud = np.tanh((np.sin(turns) + 0.45 * np.sin(2 * turns + 0.6)) * np.exp(-tc / dies) * drive + 0.25 * np.exp(-tc / dies)) * np.minimum(1, tc * 900)
+        knock = (np.sin(2 * np.pi * (330 - 45 * k) * tc) + 0.6 * np.sin(2 * np.pi * (535 - 60 * k) * tc)) * np.exp(-tc / (0.020 + 0.004 * k))
+        grains = crng.uniform(0.25, 1.0, n // 26 + 1).repeat(26)[:n]
+        dull = (lowpass(cnoise(n), 0.30) - lowpass(cnoise(n), 0.05)) * grains * np.exp(-tc / (0.040 + 0.012 * k))
+        tears = tc - comes_out
+        opens = np.where(tears < 0, np.exp(np.minimum(tears, 0) / 0.030), np.exp(-np.maximum(tears, 0) / (0.055 + 0.022 * k)))
+        z = cnoise(n)
+        bright = (lowpass(z, 0.62) - lowpass(z, 0.16)) * grains * opens
+        deep = lowpass(lowpass(cnoise(n), 0.022), 0.03)
+        deep = deep / np.max(np.abs(deep)) * np.minimum(1, tc / 0.03) * np.exp(-tc / (0.10 + ground * 0.5))
+        x = thud * 0.8 + knock * 0.75 + dull * 3.4 + bright * (0.85 + 0.15 * k) + deep * ground
+        x = np.tanh(x / np.max(np.abs(x)) * (2.4 + 0.5 * k))          # (dense, as a blow is: its peak alone would leave the rest faint)
+        save("cut%d" % (k + 1), x * np.minimum(1, (sec - tc) / 0.05), 0.95)
     print("wrote", len(os.listdir(OUT)), "files to", os.path.abspath(OUT))
 
 

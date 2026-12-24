@@ -10,7 +10,7 @@ var hero: RefCounted                 ## film_hero.gd
 var balls := {}                      ## the game's fireball -> [its heart, where it was, how old, how much larger than one of the small ones']
 var hands := {}                      ## a jinn that is about to throw -> [the heart in its hand, where that is]
 var gone: Array = []                 ## the last picture's hands that let go: where
-var bursts: Array = []               ## [where, how old, how strong, how long]
+var bursts: Array = []               ## [where, how old, how strong, how long, how much of it the smoke of the jinn takes (1)]
 var _heart: Mesh
 var _signed := false
 var dice := RandomNumberGenerator.new()
@@ -156,7 +156,7 @@ func step(dt: float, n: float) -> Array:
 	bursts = bursts.filter(func(b: Array) -> bool: return b[1] < b[3])
 	for b: Array in bursts:
 		var t: float = b[1] / b[3]
-		burning.append([_outside(b[0]), (_not_blinding(b[0], float(b[2])) if b[2] > 9.0 else float(b[2])) * (1.0 - t) * (1.0 - t), 0.12])
+		burning.append([_outside(b[0]), (_not_blinding(b[0], float(b[2])) if b[2] > 9.0 else float(b[2])) * (1.0 - t) * (1.0 - t), 0.12, b[4] if b.size() > 4 else 1.0])
 	return burning
 
 
