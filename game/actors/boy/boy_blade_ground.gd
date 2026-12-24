@@ -26,11 +26,15 @@ const FASTEST := 36.0                        # rad/s
 ## round fast, and laid flat it whipped: 64 degrees in one tick.)
 const LIFT := 0.6
 const REACH := 0.26
-## He lifts it, and lets it down again, no faster than this (m/s): a tip that
-## goes into the sand at 30 m/s threw his fist up by 13 cm in one tick, and
-## dropped it as fast. What the arm lacks the wrist does.
-const LIFT_UP := 4.0
+## He lifts it as a spring would, half of the way in this time (s), and lets it
+## down again no faster than LIFT_DOWN (m/s): a tip that goes into the sand at
+## 30 m/s threw his fist up by 13 cm in one tick, and dropped it as fast. What
+## the arm lacks the wrist does.
+const LIFT_HALF := 0.05
 const LIFT_DOWN := 2.4
+## The blade does not strike the sand's surface and turn there at once: it
+## leaves its way so far above it (m; in a blow, else NEARS.x) and glides on.
+const NEARS := Vector2(0.04, 0.2)
 const ARM: Array[String] = ["RightUpperArm", "RightLowerArm", "RightHand"]
 
 var hand_mount := Transform3D.IDENTITY     # BoyModel.HAND_SWORD
@@ -43,6 +47,8 @@ var off_hand: BoyOffHand
 var lifts := 0.0
 var lifted := 0.0                            # last frame's lift of the hand (m), tests
 var _lift := 0.0
+var _lift_v := 0.0
+var _need := 0.0                             # the lift that was called for, held a moment
 var _hand := -1
 var _arm := PackedInt32Array()
 var _shown := Vector3.ZERO                   # where the blade pointed in the last tick (world)
@@ -80,6 +86,8 @@ func _evenly(sk: Skeleton3D, dt: float) -> void:
 func forget() -> void:
 	_shown = Vector3.ZERO
 	_lift = 0.0
+	_lift_v = 0.0
+	_need = 0.0
 	_side = Vector3.ZERO
 
 
@@ -108,6 +116,33 @@ func _swing_round(sk: Skeleton3D, dt: float) -> void:
 	_side = chest.inverse() * now
 
 
+## How high the sand lies where the tip is. On the side of a dune that can be
+## higher than his hand (a level cut to the hill's side went a metre into it,
+## and for one tick in between, when the tip hung lower than the fist, it was
+## thrown out: 75 cm up and 75 cm down again). But only sand that lies between
+## his shoulder and the tip: not a wall it stands beside, or a roof over it.
+func _sand_under(space: PhysicsDirectSpaceState3D, shoulder: Vector3, tip: Vector3) -> float:
+	var over := Vector3(tip.x, maxf(tip.y, shoulder.y) + 1.6, tip.z)      # (from below its surface the sand is not seen)
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(over, tip + Vector3.DOWN * 1.5, Combat.LAYER_WORLD))
+	if hit.is_empty():
+		return -INF
+	var y := (hit["position"] as Vector3).y
+	if y > tip.y + 0.02:
+		var through := space.intersect_ray(PhysicsRayQueryParameters3D.create(shoulder, tip, Combat.LAYER_WORLD))
+		if through.is_empty() or (through["normal"] as Vector3).y < 0.5:
+			hit = space.intersect_ray(PhysicsRayQueryParameters3D.create(tip, tip + Vector3.DOWN * 1.5, Combat.LAYER_WORLD))
+			return (hit["position"] as Vector3).y if not hit.is_empty() else -INF
+	return y
+
+
+## The height the tip comes to that would be at y: a soft corner between its
+## own way and the floor.
+func _glides(y: float, floor_y: float) -> float:
+	var m := lerpf(NEARS.x, NEARS.y, lifts)
+	var d := floor_y - y
+	return y if d <= -m else floor_y if d >= m else y + (d + m) * (d + m) / (4.0 * m)
+
+
 func _turn(sk: Skeleton3D, hx: Transform3D, turn: Quaternion) -> void:
 	var pg := (sk.global_transform * sk.get_bone_global_pose(sk.get_bone_parent(_hand))).basis.get_rotation_quaternion()
 	sk.set_bone_pose_rotation(_hand, (pg.inverse() * turn * hx.basis.get_rotation_quaternion()).normalized())
@@ -124,16 +159,15 @@ func _ground(sk: Skeleton3D, arm: bool = true, dt: float = 0.0) -> void:
 	var hx := sk.global_transform * sk.get_bone_global_pose(_hand)
 	var tip := (hx * hand_mount) * tip_local
 	var grip := hx.origin
-	var floor_y := -INF
-	if tip.y < grip.y:
-		var space := sk.get_world_3d().direct_space_state
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(tip + Vector3.UP * 1.2, tip + Vector3.DOWN * 1.5, Combat.LAYER_WORLD))
-		if not hit.is_empty():
-			floor_y = (hit["position"] as Vector3).y - BITE
+	var floor_y := _sand_under(sk.get_world_3d().direct_space_state, sk.global_transform * sk.get_bone_global_pose(_arm[0]).origin, tip) - BITE
 	# the arm first (in a roll his legs are where it would lift the sword to)
 	if arm:
 		var most := minf(maxf(floor_y - tip.y, 0.0) * LIFT, REACH) * lifts
-		_lift = move_toward(_lift, most, (LIFT_UP if most > _lift else LIFT_DOWN) * dt)
+		if dt > 1e-5:
+			_need = maxf(most, _need - LIFT_DOWN * dt)
+			var s := BoyInertia.decay(Vector3(_lift - _need, 0.0, 0.0), Vector3(_lift_v, 0.0, 0.0), LIFT_HALF, dt)
+			_lift = maxf(_need + (s[0] as Vector3).x, 0.0)
+			_lift_v = (s[1] as Vector3).x
 		lifted = _lift
 	if arm and _lift > 1e-4:
 		var a := sk.get_bone_global_pose(_arm[0]).origin
@@ -145,7 +179,8 @@ func _ground(sk: Skeleton3D, arm: bool = true, dt: float = 0.0) -> void:
 	hx = sk.global_transform * sk.get_bone_global_pose(_hand)
 	tip = (hx * hand_mount) * tip_local
 	grip = hx.origin
-	if tip.y >= floor_y:
+	var to := _glides(tip.y, floor_y)
+	if to <= tip.y + 1e-4:
 		if arm and _lift > 1e-4 and off_hand and off_hand.weight > 0.001:
 			off_hand.meet(sk)
 		return
@@ -153,7 +188,7 @@ func _ground(sk: Skeleton3D, arm: bool = true, dt: float = 0.0) -> void:
 	var flat := Vector3(r.x, 0, r.z)
 	var horiz := flat.normalized() if flat.length() > 1e-4 else (-(sk.global_basis.z)).normalized()
 	var len := r.length()
-	var phi_new := asin(clampf((maxf(floor_y, tip.y) - grip.y) / len, -1.0, 1.0))
+	var phi_new := asin(clampf((to - grip.y) / len, -1.0, 1.0))
 	var want := (horiz * cos(phi_new) + Vector3.UP * sin(phi_new)).normalized()
 	var turn := Quaternion(r.normalized(), want)
 	correction += turn.get_angle()

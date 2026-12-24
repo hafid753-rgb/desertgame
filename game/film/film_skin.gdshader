@@ -40,6 +40,7 @@ vec3 glowing(vec2 at, float z, float lean) {      // the same careful look at th
 void fragment() {
 	vec3 c;
 	vec2 dry = mix(u_dry, vec2(0.55, 0.13), u_face * ss(0.36, 0.27, abs(UV.x - 0.5)));
+	if (u_shirt > 0.0) { dry = mix(vec2(1.0, 0.08), vec2(0.45, 0.06), ss(0.30, 0.10, worn_.z)); }      // (as he plays: sand sticks to his bare feet and takes their shine; with the moon behind him his instep was white as a slipper)
 	if (u_painted) { c = texture(u_colour_map, vec2(UV.x, 1.0 - UV.y)).rgb * u_tint; }
 	else { float n = fbm(rest_ * 26.0, 5, 0.5, 0.05); c = mix(vec3(0.225, 0.100, 0.054), vec3(0.310, 0.150, 0.084), n); c = mix(c, vec3(0.20, 0.078, 0.046), UV.x * 0.35) * u_tint; }
 	if (u_painted) { c *= mix(0.62, 1.0, ss(0.30, 0.80, open_)); }                         // (the game has fewer hairs than the film, each thicker: more of the scalp peeps through)
