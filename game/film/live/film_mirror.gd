@@ -254,6 +254,7 @@ func _sword(q: Dictionary) -> void:
 	var w: float = float(model.get("off_weight"))
 	if w <= 0.001:
 		_left = Basis()
+		_way = Quaternion()
 	else:
 		var A := rig.X[rig.ix["upperarm01.L"]]
 		var l: Array = rig.limb.armL
@@ -272,10 +273,11 @@ func _sword(q: Dictionary) -> void:
 			hold.origin += by
 			q.handR = W + by
 			t[0] = (t[0] as Vector3) + by
-		# (the game's left hand comes to its own grip on its own way: only what this grip is off from that one is added)
+		# (the game's left hand comes to its own grip on its own way, and this one the same way to this grip. Once there it is there: his arms are shorter than the game's, and it hung 3 to 12 cm beside it)
 		var hand: Transform3D = _now["RightHand"]
-		q.handL = (q.handL as Vector3) + ((t[0] as Vector3) - (FilmBoy.to_film(hand.origin - (hand.basis * (model.get("sword") as Node3D).basis.y).normalized() * BoyOffHand.GRIP_GAP) * K + shift)) * w
-		q.handL_R = FilmRig.mix_(q.handL_R, t[1], w)
+		var still := at("LeftHand") - (FilmBoy.to_film(hand.origin - (hand.basis * (model.get("sword") as Node3D).basis.y).normalized() * BoyOffHand.GRIP_GAP) * K + shift)
+		q.handL = (q.handL as Vector3).lerp((t[0] as Vector3) + still * clampf((1.0 - w) / 0.15, 0.0, 1.0), w)
+		q.handL_R = _roll(q.handL_R, t[1], w)
 		var c := PackedFloat32Array()
 		for i in 16:
 			c.append(lerpf(q.curlL[i], fists.L[i], w))
@@ -285,6 +287,19 @@ func _sword(q: Dictionary) -> void:
 ## a hand that holds a grip hardly turns on it. (Where his forearm came to lie along the blade it flew round to the other side: 83 degrees in one step)
 const SLIP := 5.0                      ## rad/s
 var _left := Basis()                   ## his left hand as the sword sees it; as it is made: not on the grip
+var _way := Quaternion()               ## and which way round it turns to the grip and back
+
+
+## from the turn a towards b. On its way to the grip his hand turns nearly half round: where that passes the half the short way is suddenly the other one, so it keeps to the one it has begun (it flew round by 42 degrees in one step)
+func _roll(a: Basis, b: Basis, w: float) -> Basis:
+	var by := (a.transposed() * b).get_rotation_quaternion()
+	if by.dot(_way) < 0.0 if _way != Quaternion() and w < 0.999 else by.w < 0.0:
+		by = -by
+	_way = by
+	var v := Vector3(by.x, by.y, by.z)
+	if v.length() < 1e-5:
+		return b if w > 0.5 else a
+	return a * Basis(v.normalized(), 2.0 * atan2(v.length(), by.w) * w)
 
 
 func _slip(sword: Transform3D, t: Array) -> void:

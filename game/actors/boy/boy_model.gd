@@ -995,7 +995,10 @@ func animate(delta: float, info: Dictionary) -> void:
 	# two-bone IK carries the feet on the board while surfing
 	var grounded := foot_plant and not surfing and (_off_t < 0.0 or _off_t > OFF_LAND) and state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"]
 	if off_ik:
-		var ow := _off_hand_want(state) * smoothstep(0.6, 1.0, sword_path.u)
+		# (out of the guard into a cut both hands stay on it: the left one let
+		# go half way and took it again within a fifth of a second)
+		var stays := state in ["ATTACK", "HEAVY"] and _off_u > 0.5
+		var ow := _off_hand_want(state) * (1.0 if stays else smoothstep(0.6, 1.0, sword_path.u))
 		var wanted := ow > 0.0
 		off_place.pull = float(OFF_PULL.get(state, 0.165))
 		if not wanted:
