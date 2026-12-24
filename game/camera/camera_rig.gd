@@ -744,12 +744,12 @@ func _place(dt: float) -> void:
 	if flat.length() > 1e-4:
 		late += flat * (LATE * d * tanh(flat.length() / (LATE * d)) / flat.length() - 1.0)
 	off += late
+	off -= view.y * (_feet(him + off * _pull, view, t, dt) / _pull)
 	_walls(him, off, dt)
 	if absf(_roll.x) > 1e-4:
 		view = view * Basis(Vector3(0, 0, 1), _roll.x)
 	camera.fov = _fov.x
-	var at := him + off * _pull
-	camera.global_transform = Transform3D(view, at - view.y * _feet(at, view, t, dt))
+	camera.global_transform = Transform3D(view, him + off * _pull)
 
 
 ## How far (m) it has to come down so that his feet stay in the picture. Down
@@ -771,9 +771,13 @@ func _feet(at: Vector3, view: Basis, t: float, dt: float) -> float:
 	var low := mid.x - Vector2(mid.x - _seen(_him + near, at, view, t).x, mid.x - _seen(_him + near.cross(Vector3.UP), at, view, t).x).length()
 	var x := -FEET - low
 	var up := 0.0 if x < -SOFT else x if x > SOFT else (x + SOFT) * (x + SOFT) / (4.0 * SOFT)
-	# (drawn in by a wall it can't have the whole of him: rather his head then)
+	# (drawn in by a wall it can't have the whole of him: rather his head then;
+	# and it stays over the sand)
 	var top := (_him + Vector3(0, TALL, 0) - at) * view
-	return minf(maxf(up * mid.y, _below.x), maxf(0.94 - top.y / (maxf(-top.z, 0.3) * t), 0.0) * mid.y) * _all.x
+	var most := maxf(0.94 - top.y / (maxf(-top.z, 0.3) * t), 0.0) * mid.y
+	if _ground():
+		most = minf(most, maxf(at.y - 0.2 - float(_ground().height(at.x, at.z)), 0.0))
+	return minf(maxf(up * mid.y, _below.x), most) * _all.x
 
 
 ## How high in the picture the sand is seen there (1: its upper edge), and half

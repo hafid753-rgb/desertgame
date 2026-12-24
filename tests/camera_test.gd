@@ -521,6 +521,10 @@ func _the_face(journey: Node3D) -> void:
 	_check("a fight on it, the foe above him, rolls downhill: his feet stay in the picture", _share(whole) > 0.98, "%.1f%%, %s" % [100.0 * _share(whole), _range("feet", 1)])
 	var jk := _jerk()
 	_check("without a jerk", jk.worst < 14.0, "%.1f deg/s from one picture to the next" % jk.worst)
+	var least := 99.0
+	for e: Dictionary in seen:
+		least = minf(least, e.over)
+	_check("and the lens stays over the sand", least > 0.12, "lowest %.2f m" % least)
 	player._set_lock(null)
 	foe = null
 	j.queue_free()
