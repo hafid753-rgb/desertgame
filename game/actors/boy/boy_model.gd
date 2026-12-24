@@ -464,8 +464,13 @@ static func _soften(a: Animation, from: float, to: float, width: float) -> void:
 ## How fast the clip of the roll runs, thirtieth by thirtieth of a second. Played
 ## evenly he went over in a third of a second, his hips at 1200 degrees a second;
 ## so they turn at 700, and he goes down and comes up a little sooner for it.
-const ROLL_PACE: Array[float] = [0.96, 0.96, 0.96, 0.96, 0.96, 0.96, 0.96, 0.9, 0.8, 0.65, 0.72, 0.68, 0.53, 0.48, 0.55, 0.55, 0.65, 0.8]
+const ROLL_PACE: Array[float] = [0.62, 0.62, 0.66, 0.72, 0.8, 0.88, 0.93, 0.9, 0.8, 0.65, 0.72, 0.68, 0.53, 0.48, 0.55, 0.55, 0.65, 0.8]
 const ROLL_RISES := 0.95
+## The recording lets him drop into his crouch in .07 s, three times as fast as
+## anything falls (his hips by 31 cm). That is left out: it begins with the
+## crouch, and he sinks into it out of whatever he was doing (BoyInertia).
+const ROLL_FROM := 0.075
+const DUCK_PACE := 0.2
 
 
 func _roll_pace() -> float:
@@ -942,6 +947,7 @@ func attack_clip(heavy: bool, combo: int) -> String:
 ## A turn that begins or ends all at once goes the same way: with the stick
 ## thrown back at a sprint his body was 33 degrees round in one tick.
 const TURN_HALF := 0.05
+const TURN_HALF_ROLL := 0.08             # into a roll (to the side out of a run his feet were flung round, 22 cm in one step)
 var _round := Vector3.ZERO                # what is left of it, in x; how fast it goes
 var _round_v := Vector3.ZERO
 var _way := INF                           # which way he faced a tick ago, and how fast he turned (rad/s)
@@ -953,7 +959,7 @@ func turns(by: float) -> void:
 	_way += by
 
 
-func _come_round(delta: float, free: bool) -> void:
+func _come_round(delta: float, free: bool, rolls: bool = false) -> void:
 	var way := (get_parent() as Node3D).global_rotation.y if get_parent() is Node3D else 0.0
 	var v := angle_difference(_way, way) / delta if _way != INF and delta > 1e-5 else 0.0
 	if absf(v) > 60.0:                      # (he was put there)
@@ -964,7 +970,7 @@ func _come_round(delta: float, free: bool) -> void:
 	_way_v = v
 	if _round == Vector3.ZERO and _round_v == Vector3.ZERO:
 		return
-	var d := BoyInertia.decay(_round, _round_v, TURN_HALF, delta)
+	var d := BoyInertia.decay(_round, _round_v, TURN_HALF_ROLL if rolls else TURN_HALF, delta)
 	_round = d[0]
 	_round_v = d[1]
 	if absf(_round.x) < 0.001 and absf(_round_v.x) < 0.01:
@@ -976,7 +982,7 @@ func _come_round(delta: float, free: bool) -> void:
 func animate(delta: float, info: Dictionary) -> void:
 	_t += delta
 	var state: String = info.get("state", "MOVE")
-	_come_round(delta, state != "SURF")
+	_come_round(delta, state != "SURF", state == "DODGE")
 	if state != "MOVE":
 		_back_t = -1.0
 	var move: float = info.get("move", 0.0)
@@ -1046,7 +1052,7 @@ func animate(delta: float, info: Dictionary) -> void:
 						anim_name = ""
 				_duck_t -= delta
 				if _duck_t > 0.0:
-					_play("Roll", 0.13, 0.6 * anim.get_animation("Roll").length * 0.95 / ROLL_TIME)
+					_play("Roll", 0.13, DUCK_PACE)
 				else:
 					_play("Guarding", 0.12, _with_breath("Guarding"))
 			"DODGE", "MOBILITY":
@@ -1129,6 +1135,10 @@ func animate(delta: float, info: Dictionary) -> void:
 	# grounded: plant the feet on the sand (slopes, dune crests); the same
 	# two-bone IK carries the feet on the board while surfing
 	var grounded := foot_plant and not surfing and (_off_t < 0.0 or _off_t > OFF_LAND) and state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"]
+	# (ducking on the run he is on his way into the roll: held to the sand for
+	# those few steps, his feet let go of it again one after the other)
+	if state == "GUARD" and _duck_t > 0.0 and Vector2(vel.x, vel.z).length() > 1.5:
+		grounded = false
 	if off_ik:
 		# (out of the guard into a cut both hands stay on it: the left one let
 		# go half way and took it again within a fifth of a second)
@@ -1170,7 +1180,9 @@ func animate(delta: float, info: Dictionary) -> void:
 			weight.ground_up = (_plant.ground_n[0] + _plant.ground_n[1]).normalized()
 	if _plant:
 		# a roll, the air, the board: the feet go over to the clip in LET_GO s
-		var going := not grounded and _plant.say > 0.0 and not (surfing and _mount_t < 0.0)
+		# (and what is left of a pinned foot's way back to the clip fades out
+		# first: cut off, a foot jumped 15 cm in a roll to the side)
+		var going := not grounded and (_plant.say > 0.0 or _plant.behind() > 0.005) and not (surfing and _mount_t < 0.0)
 		if not (grounded or going):
 			_plant.say = 0.0
 			_plant.reset_contacts()
@@ -2450,6 +2462,8 @@ func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 			at = float(into.get(clip.get_slice("/", 1).trim_suffix("Sword"), 0.8))
 		else:
 			at = FIRST_STEP
+	elif clip == "Roll":
+		at = ROLL_FROM / anim.get_animation("Roll").length
 	_play_at(clip, at * anim.get_animation(clip).length, blend, speed)
 
 

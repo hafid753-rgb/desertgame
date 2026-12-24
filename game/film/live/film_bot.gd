@@ -33,6 +33,7 @@ var _giant := ""
 var _thumb := Vector2.ZERO
 var _seen := {}
 var answers := ["parry", "parry", "roll", "roll"]        ## what he does about a blow while so many of them stand (last one: parry)
+var _answered := 0
 var _parried := -9.0
 var _through := -9.0
 
@@ -324,7 +325,7 @@ func _fight(_dt: float, _him: Vector2) -> void:
 				return
 			continue
 		var left: float = k.telegraph_time(k.current) - k.state_time
-		if answers[l.size() % answers.size()] == "parry" or float(k.visual_scale) > 0.9:
+		if answers[(l.size() + (_answered if play.A.has("turns") else 0)) % answers.size()] == "parry" or float(k.visual_scale) > 0.9:       # (turns=1: one after the other, also with a single enemy)
 			if kd > 4.4 or player.state == Player.State.ATTACK:
 				continue
 			player._set_lock(k)                                                  # he waits for it, circling, and catches it at the last moment
@@ -333,6 +334,7 @@ func _fight(_dt: float, _him: Vector2) -> void:
 				_tap("dodge", 0.34)
 				_roll_at = t
 				_parried = t
+				_answered += 1
 				_tap_at = t + 0.55
 				_cuts = 0
 			return
@@ -340,6 +342,7 @@ func _fight(_dt: float, _him: Vector2) -> void:
 			if player.state == Player.State.ATTACK and k == j and k.hp < 14.0:
 				continue                                                           # (his blow is quicker)
 			var side := player.global_basis.x.dot(Combat.flat(k.global_position - player.global_position))
+			_answered += 1
 			_side = -1.0 if side > 0.4 else (1.0 if side < -0.4 else -_side)
 			play.stick = Vector2(_side, 0.75 if kd > 2.2 else 0.35).normalized()
 			_tap("dodge")

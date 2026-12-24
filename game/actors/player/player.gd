@@ -57,6 +57,12 @@ const JOURNEY_SPRINT_DELAY := 1.2       # s at a run before he sprints: a held k
 const JOURNEY_ACCEL := 14.0
 const JOURNEY_DECEL := 18.0
 const JOURNEY_SKID := 26.0
+## On the run the same key is a roll or the guard: until that is decided he
+## runs on, a little slower, and into the roll he pushes himself off. (He stopped
+## dead within one step, 5.4 to 1.2 m/s, stood there for as long as the key was
+## down, and was off again at full speed in the next.)
+const JOURNEY_TAP_SLOWS := 8.0          # m/s in a second
+const JOURNEY_ROLL_PUSH := 45.0
 const JOURNEY_GUARD_GRIP := 8.0        # on guard, step by step: a new way takes him a quarter of a second
 const JOURNEY_JUMP := 5.35              # as high as before (1.1 m), but .82 s in the air, not .71:
 const JOURNEY_GRAVITY := 13.0          # nearer to a real leap (.94)
@@ -245,6 +251,7 @@ var _turn_to := Vector3.ZERO           # the way he is turning back to (zero: he
 var _turn_rate := Vector2.ZERO         # how hard he brakes and pushes off (m/s2)
 const LAND_LAG := 0.14
 var ground_vel := Vector3.ZERO
+var _went := Vector3.ZERO                # his own speed over the ground in the step before (without a blow's push)
 var heading_for := 0.0                 # the speed he is about to have (m/s), for his model
 var land_lag := 0.0
 var _skid_puffed := false
@@ -610,11 +617,15 @@ func _physics_process(delta: float) -> void:
 			_face_target_or(horizontal, delta, 8.0)
 		State.GUARD:
 			horizontal = _move_vector() * move_speed * 0.3
+			if journey_mode:
+				horizontal = _went.move_toward(horizontal, (JOURNEY_TAP_SLOWS if state_time < TAP_MAX and not guard_absorbed else JOURNEY_DECEL) * delta)
 			_face_target_or(Vector3.ZERO, delta, 12.0)
 			if not dodge_held and state_time > TAP_MAX:
 				_enter(State.MOVE)
 		State.DODGE:
 			horizontal = _tick_dodge()
+			if journey_mode:
+				horizontal = _went.move_toward(horizontal, JOURNEY_ROLL_PUSH * delta)
 		State.CAST:
 			horizontal = _tick_cast(delta)
 		State.SIGN:
@@ -687,6 +698,7 @@ func _physics_process(delta: float) -> void:
 	_tick_stamina(delta)
 	PerfLogger.player_state = state_name()
 	_update_armed()
+	_went = horizontal
 	_animate(delta, horizontal)
 
 

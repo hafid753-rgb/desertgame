@@ -173,6 +173,11 @@ func _ready() -> void:
 		_bones[k] = sk.find_bone(k)
 
 
+## How far the foot that is farthest from its place in the clip has still to go (m).
+func behind() -> float:
+	return maxf(_c_off_p[0].length(), _c_off_p[1].length()) if _c_init else 0.0
+
+
 ## Forget the locks (teleports, respawns, leaving the ground).
 func reset_contacts() -> void:
 	_c_init = false
@@ -334,7 +339,11 @@ func _process_modification_with_delta(delta: float) -> void:
 			var knee := _sx * sk.get_bone_global_pose(kb).origin
 			# (his knees go where his hips look)
 			var ahead := (_mx.basis * Vector3(0, 0, -0.6)).rotated(up, -hips_turn)
-			poles[i].position = _mx.affine_inverse() * (knee + (ahead + up * _pelvis) * g)
+			var at := knee + ahead + up * _pelvis
+			if g < 1.0:
+				var ft := _sx * sk.get_bone_global_pose(_bones[feet[i]]).origin
+				at = (hip + _bend(knee - hip, ft - hip, tgt - hip, ahead)).lerp(at, g)
+			poles[i].position = _mx.affine_inverse() * at
 	# Reach: a planted foot must stay within the leg's length of the hip.
 	# Stride warping and the lock leave the trailing foot behind; past full
 	# extension the IK fell short and the foot was dragged up to 7 cm. In
@@ -386,6 +395,20 @@ func _process_modification_with_delta(delta: float) -> void:
 		sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + _sx.basis.inverse() * Vector3(0, _raise * g, 0))
 	debug = {"off_l": _off[0], "off_r": _off[1], "pelvis": _pelvis, "lock_l": _c_lock[0], "lock_r": _c_lock[1], "raise": _raise,
 		"h_l": heights[0], "h_r": heights[1]}
+
+
+## Off the ground a knee bends the way it does in the clip, also while the foot
+## is still on its way there: the clip's own plane, turned with the leg. (It was
+## read from where the clip's knee is; with the leg nearly straight and the foot
+## a few centimetres off it bent over to the other side, 40 cm in one step.)
+static func _bend(knee: Vector3, foot: Vector3, to: Vector3, ahead: Vector3) -> Vector3:
+	if foot.length() < 1e-4 or to.length() < 1e-4:
+		return knee + ahead
+	var d := foot.normalized()
+	var n := knee - d * knee.dot(d) + (ahead - d * ahead.dot(d)) * 0.02
+	if n.length() < 1e-5:
+		return knee + ahead
+	return Quaternion(d, to.normalized()) * n.normalized() * 0.6 + to * 0.5
 
 
 ## How much higher or lower than his own place the sand is under foot i, where

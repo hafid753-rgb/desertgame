@@ -41,6 +41,7 @@ func _ready() -> void:
 	await _skids_off()
 	await _turns_round()
 	await _rolls_on()
+	await _runs_into_the_roll()
 	await _guiding_wind()
 	await _climb_walker()
 	await _no_jolts()
@@ -760,6 +761,56 @@ func _turns_round() -> void:
 	p.global_position = keep_pos
 	p.rotation = keep_rot
 	await _frames(3)
+
+
+## Out of a run into a roll to every side: he keeps his speed while the key is
+## down (he stood still for as long, 1.2 m/s), and neither a knee nor a foot is
+## thrown about (by up to 36 cm from one step to the next).
+func _runs_into_the_roll() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var sk := (p.model as BoyModel).skel
+	var joints := ["LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot"]
+	var now := [Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO]
+	var see := func() -> void:
+		var hips := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Hips")).origin
+		for i in joints.size():
+			now[i] = sk.global_transform * sk.get_bone_global_pose(sk.find_bone(joints[i])).origin - hips
+	sk.skeleton_updated.connect(see)
+	var slowest := INF
+	var worst := 0.0
+	var where := ""
+	for deg: int in [0, 60, 90, 150]:
+		for extra in range(0, 24, 8):
+			p.respawn()
+			p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
+			p.rotation.y = 0.0
+			GameInput.touch_move = Vector2.ZERO
+			await _frames(20)
+			p.stamina = p.max_stamina
+			GameInput.touch_move = Vector2(0, -1)
+			await _frames(40 + extra)
+			GameInput.press("dodge")
+			var way := [[], [], [], []]
+			for f in 34:
+				GameInput.touch_move = Vector2(0, -1).rotated(deg_to_rad(deg))
+				if f == 4:
+					GameInput.release("dodge")
+				await _frames(1)
+				if p.state == Player.State.GUARD:
+					slowest = minf(slowest, Combat.flat(p.velocity).length())
+				for i in joints.size():
+					(way[i] as Array).append(now[i])
+					var w: Array = way[i]
+					if f >= 3:
+						var kink: float = (w[f] - 3.0 * w[f - 1] + 3.0 * w[f - 2] - w[f - 3]).length()
+						if kink > worst:
+							worst = kink
+							where = "%s, %d degrees, step %d" % [joints[i], deg, f]
+	sk.skeleton_updated.disconnect(see)
+	GameInput.touch_move = Vector2.ZERO
+	_check("running he goes into the roll at his pace", slowest > 3.0, "%.1f m/s at the slowest" % slowest)
+	_check("... and no leg is thrown about on the way (< 18 cm)", worst < 0.18, "%.0f cm: %s" % [100.0 * worst, where])
 
 
 ## Rolled on the run with the stick held he comes up running (he stood dead
