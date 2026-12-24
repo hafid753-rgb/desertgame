@@ -92,6 +92,7 @@ var _flick_armed := true
 var _swipe_acc := 0.0
 var _sky := 0.0                    # he reads the sky: the yaw where there is something to see, and how long still
 var _sky_for := 0.0
+var _sky_since := 0.0              # how long he has been at it
 var _sand: Array[RID] = []
 var _ball := SphereShape3D.new()
 var _new := true
@@ -128,6 +129,7 @@ func shake(_amount: float) -> void:
 func look_up(way: float, seconds: float) -> void:
 	_sky = way
 	_sky_for = seconds
+	_sky_since = 0.0
 	_own = 1.0
 	_idle = 9.0
 
@@ -321,7 +323,9 @@ func _direct(dt: float) -> void:
 	_alone = 0.0 if near > 0 or locked else _alone + dt
 	var struck: Variant = p.critical_target if p and state == Player.State.ATTACK else null          # (it may be gone already)
 	var was := shot
-	_sky_for = maxf(_sky_for - dt, 0.0) if _own > 0.5 and _alone > 0.5 and GameInput.get_move().length() < 0.2 else 0.0
+	var goes := GameInput.get_move().length() >= 0.2
+	_sky_since += dt                                         # (asked for at a run: the hand has half a second to let go)
+	_sky_for = maxf(_sky_for - dt, 0.0) if _own > 0.5 and _alone > 0.5 and not (goes and _sky_since > 0.5) else 0.0
 	var drinks := p != null and p.now < p.busy_until and p.busy_anim == "DRINK"
 	if drinks and not _drank:
 		_own = 1.0
@@ -335,7 +339,7 @@ func _direct(dt: float) -> void:
 		shot = Shot.DUEL
 	elif drinks and _own > 0.5:
 		shot = Shot.DRINK
-	elif _sky_for > 0.0:
+	elif _sky_for > 0.0 and not goes:
 		shot = Shot.SKY
 	elif _own > 0.5 and _still > 0.5 and _alone > 0.9 and (_alone < 14.0 or _still > 6.0):
 		shot = Shot.AFTER

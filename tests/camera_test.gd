@@ -14,6 +14,8 @@ extends Node
 ##  8 a foe that is not a Jinn (the ink spider) is looked at just as well
 ##  9 through the lanes of the town: it does not go inside the walls
 ## 10 he falls and wakes at a well far away: a cut, not a flight over the desert
+## 11 he looks up at the sky: the lens sinks and tips up; also when he is still
+##    running as he is asked to
 
 var passed := 0
 var failed := 0
@@ -57,6 +59,7 @@ func _ready() -> void:
 	await _the_hand()
 	await _wakes_elsewhere()
 	await _comes_round()
+	await _the_sky()
 	await _the_fight(main, 16.0 / 9.0)
 	await _the_fight(main, 4.0 / 3.0)
 	await _the_wall(main)
@@ -453,3 +456,22 @@ func _the_dunes() -> void:
 	_check("he never leaves the picture", _share(func(e: Dictionary) -> bool: return absf(e.mid.x) < 0.8 and e.head.y < 1.0 and e.feet.y > -1.05) > 0.98, "%.1f%%" % (100.0 * _share(func(e: Dictionary) -> bool: return absf(e.mid.x) < 0.8 and e.head.y < 1.0 and e.feet.y > -1.05)))
 	_check("and it never jerks", jk.worst < 14.0, "turns at most %.0f deg/s, changes by %.1f deg/s from one picture to the next" % [jk.fast, jk.worst])
 	_check("(he did ride)", mounted and jumped, "")
+
+
+## asked to look up while he still runs: he stops, and the lens tips up; as soon as he goes on it comes down again
+func _the_sky() -> void:
+	GameInput.touch_move = Vector2(0, -1)
+	await _frames(90)
+	var level := rad_to_deg(rig.camera.global_rotation.x)
+	rig.look_up(rig.yaw, 4.0)
+	await _frames(12)
+	GameInput.touch_move = Vector2.ZERO
+	await _frames(100)
+	var up := rad_to_deg(rig.camera.global_rotation.x)
+	_check("asked for at a run: he stops and the lens looks up", up > level + 12.0 and rig.shot == CameraRig.Shot.SKY, "from %.0f to %.0f degrees" % [level, up])
+	GameInput.touch_move = Vector2(0, -1)
+	await _frames(120)
+	var on := rad_to_deg(rig.camera.global_rotation.x)
+	GameInput.touch_move = Vector2.ZERO
+	_check("he goes on: it looks ahead again", absf(on - level) < 4.0, "%.0f degrees" % on)
+	await _frames(30)
