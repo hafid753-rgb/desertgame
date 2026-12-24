@@ -53,7 +53,7 @@ pickup 18, tevragh), all passing on 12-23.
 **What he has:** the trailer `Fasq_pickup_trailer.mp4` (54 s; frames and sound joined by `tools/breakdown/cut.py`) and the
 private `Breakdown_for_the_game.zip`: the people, all five of the dead, and every file under `third_party/agls/` that differs from
 the private repo's `godot-export` branch. It replaces the zip of 14:41, which had left out `mm/databases.json`,
-`montages.json`, `schemas.json`, `curves.json` and four more: with old ones of those under new code the animation is wrong.
+`montages.json`, `schemas.json`, `curves.json` and three more: with old ones of those under new code the animation is wrong.
 **Compare with that branch (its large files are LFS pointers: compare the sha256), not with the last zip.**
 
 The first matcher's set, `agls_mm.glb` (100 MB, on no branch), is not in it: `AglsLibrary` loads it only where the newer data is missing.
