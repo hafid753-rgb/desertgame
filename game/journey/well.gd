@@ -36,14 +36,8 @@ func build(masonry: Material, wood: Material) -> void:
 	var ring_mat := (masonry as ShaderMaterial).duplicate() as ShaderMaterial
 	ring_mat.set_shader_parameter("sand_height", 0.0)
 	var ring := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 1.05
-	cm.bottom_radius = 1.15
-	cm.height = 0.85
-	cm.radial_segments = 20
-	ring.mesh = cm
+	ring.mesh = _tube(0.78, 1.05, 1.15, 0.85, 0.1)
 	ring.material_override = ring_mat
-	ring.position.y = 0.42
 	add_child(ring)
 	var hole := MeshInstance3D.new()
 	var hm := CylinderMesh.new()
@@ -54,7 +48,7 @@ func build(masonry: Material, wood: Material) -> void:
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color(0.03, 0.02, 0.02) if working else Color(0.55, 0.38, 0.28)
 	hole.material_override = dark
-	hole.position.y = 0.86
+	hole.position.y = 0.22                    # (so far down one sees no more of it)
 	add_child(hole)
 	var col := StaticBody3D.new()
 	col.add_to_group("rock")
@@ -94,15 +88,23 @@ func build(masonry: Material, wood: Material) -> void:
 	add_child(rope)
 	# goatskin bucket (delou)
 	bucket = MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.17
-	bm.bottom_radius = 0.12
-	bm.height = 0.3
-	(bucket as MeshInstance3D).mesh = bm
+	(bucket as MeshInstance3D).mesh = _tube(0.15, 0.17, 0.12, 0.15, 0.0, 24, -0.15)
 	var bmat := StandardMaterial3D.new()
 	bmat.albedo_color = Color(0.3, 0.19, 0.12)
 	(bucket as MeshInstance3D).material_override = bmat
 	add_child(bucket)
+	var water := MeshInstance3D.new()
+	var wm := CylinderMesh.new()
+	wm.top_radius = 0.152
+	wm.bottom_radius = 0.152
+	wm.height = 0.02
+	water.mesh = wm
+	var wmat := StandardMaterial3D.new()
+	wmat.albedo_color = Color(0.10, 0.19, 0.23)
+	wmat.roughness = 0.1
+	water.material_override = wmat
+	water.position.y = 0.09
+	bucket.add_child(water)
 	_set_bucket(HANGS)
 	if working:
 		lantern = OmniLight3D.new()
@@ -128,13 +130,36 @@ func build(masonry: Material, wood: Material) -> void:
 		add_child(glow)
 
 
+## A round wall that is open in the middle: outside, top, and inside down to
+## `deep` (heights: foot `low`, top `high`).
+static func _tube(inner: float, top: float, foot: float, high: float, deep: float, sides := 48, low := 0.0) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var out := Vector2(high - low, foot - top).normalized()
+	var rows := [[foot, low, out], [top, high, out], [top, high, Vector2(0, 1)], [inner, high, Vector2(0, 1)], [inner, high, Vector2(-1, 0)], [inner, deep, Vector2(-1, 0)]]
+	for r: Array in rows:
+		for k in sides + 1:
+			var a := TAU * k / sides
+			var d := Vector3(cos(a), 0, sin(a))
+			st.set_normal(d * r[2].x + Vector3.UP * r[2].y)
+			st.set_uv(Vector2(a * r[0], r[1]))
+			st.add_vertex(d * r[0] + Vector3.UP * r[1])
+	for r in [0, 2, 4]:
+		for k in sides:
+			var a: int = r * (sides + 1) + k
+			var b := a + sides + 1
+			for i in [a, a + 1, b + 1, a, b + 1, b]:
+				st.add_index(i)
+	return st.commit()
+
+
 func _stick(a: Vector3, b: Vector3, r: float, mat: Material, _c: Color) -> void:
 	var mi := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = r * 0.8
 	cm.bottom_radius = r
 	cm.height = a.distance_to(b)
-	cm.radial_segments = 6
+	cm.radial_segments = 12
 	mi.mesh = cm
 	mi.material_override = mat
 	add_child(mi)

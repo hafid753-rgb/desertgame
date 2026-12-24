@@ -108,6 +108,8 @@ func build(game: Node, bare := false) -> void:
 		world.oasis_palms(_oasis())
 		for mi: MeshInstance3D in world.clay:
 			mi.set_meta("wears", "clay")
+	for b: StaticBody3D in world.find_children("*", "StaticBody3D", true, false):
+		b.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE               # (the world stands still, but its walls and rocks go on being solid)
 	for w: Node3D in world.wells:
 		w.rope.set_meta("moves", true)
 		w.bucket.set_meta("moves", true)
@@ -117,6 +119,9 @@ func build(game: Node, bare := false) -> void:
 			elif mi is MeshInstance3D and mi.material_override is ShaderMaterial:              # (its ring: stones of the walls)
 				mi.set_meta("wears", "masonry")
 				mi.set_meta("tint", Vector4(1, 1, 1, 1.5))
+				mi.set_meta("round", 1.1)
+		for mi in w.bucket.get_children():
+			mi.set_meta("moves", true)
 
 
 ## tests: only what is built of stone and earth
@@ -184,6 +189,9 @@ class Most extends JourneyWorld:
 				x = r.randf_range(65.0, 87.0)
 				z = r.randf_range(-92.0, -20.0)
 			var s := r.randf_range(0.5, 1.2) if k % 3 > 0 else r.randf_range(1.2, 3.4)
+			var way := x - (72.0 + (10.0 - z) * 0.043)                                 # (the caravans' way through stays free)
+			if absf(way) < 4.0 + s * 0.8:
+				x += (4.0 + s * 0.8) * (1.0 if way > 0.0 else -1.0) - way
 			var g := terrain.height(x, z)
 			_box("rock", Vector3(x, g + s * 0.22, z), Vector3(s * r.randf_range(1.0, 1.6), s * r.randf_range(0.6, 1.0), s * r.randf_range(0.9, 1.3)), r.randf() * PI, Color.WHITE, "rock", g, Vector3(r.randf_range(-0.35, 0.35), 0, r.randf_range(-0.35, 0.35)))
 
@@ -569,6 +577,9 @@ func show_in(scene: FilmScene) -> void:
 			c.set_instance_shader_parameter("u_tint", Vector4(col.r, col.g, col.b, 1.0))
 		if g.has_meta("tint"):
 			c.set_instance_shader_parameter("u_tint", g.get_meta("tint"))
+		if g.has_meta("round"):                                                    # (a round wall: its stones run round it)
+			var o := FilmBoy.to_film(c.transform.origin)
+			c.set_instance_shader_parameter("u_round", Vector4(o.x, o.y, float(g.get_meta("round")) * K, 0.0))
 		if w in ["twig", "bark", "wood", "plain"]:
 			_lacy.append([_copy(g), w == "twig"])
 		if g.has_meta("moves"):

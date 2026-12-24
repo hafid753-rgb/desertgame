@@ -206,6 +206,29 @@ static func table(w: JourneyWorld, key: String, out: PackedVector2Array, top: fl
 	for i in n:
 		lid.append(Vector2(v[(nr - 1) * n + i].x, v[(nr - 1) * n + i].z))
 	var flat := Geometry2D.triangulate_polygon(lid)
+	if flat.is_empty():                                                          # (so far in, the outline of a great table crosses itself: laid out anew, and tucked in under the edge)
+		for q: PackedVector2Array in Geometry2D.offset_polygon(lid, 0.5 * fine):
+			if Geometry2D.is_polygon_clockwise(q) == Geometry2D.is_polygon_clockwise(lid) or q.size() < 3:
+				var tri := Geometry2D.triangulate_polygon(q)
+				var heap = w._heap(key, Vector3(q[0].x, top, q[0].y))
+				var o: int = heap.verts.size()
+				for c in q:
+					var i0 := 0
+					for i in n:
+						if lid[i].distance_squared_to(c) < lid[i0].distance_squared_to(c):
+							i0 = i
+					heap.put(Vector3(c.x, v[(nr - 1) * n + i0].y - 0.06 * fine, c.y), Vector3.UP, color, v[(nr - 1) * n + i0].y - ground[i0])
+				for t in range(0, tri.size(), 3):
+					var a := tri[t]
+					var b := tri[t + 1]
+					var c := tri[t + 2]
+					if (q[b] - q[a]).cross(q[c] - q[a]) < 0.0:
+						var x := b
+						b = c
+						c = x
+					for k: int in [a, b, c]:
+						heap.idx.append(o + k)
+						faces.append(heap.verts[o + k])
 	if not flat.is_empty():
 		var heap = w._heap(key, Vector3(lid[0].x, top, lid[0].y))
 		var o: int = heap.verts.size()

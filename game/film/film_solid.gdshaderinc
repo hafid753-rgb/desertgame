@@ -37,10 +37,11 @@ vec3 plaster(vec3 p, vec3 n, float px, out float h) {
 
 #endif
 #if KIND == 1
+instance uniform vec4 u_round = vec4(0.0);          // the wall of a well: its middle (film x, y) and how far it is from there
 // flat stones laid dry: courses of uneven height, every stone a little out of line, dark between them
 vec3 stones(vec3 p, vec3 n, float px, out float h) {
-	float u = abs(n.x) > abs(n.y) ? p.y : p.x; if (abs(n.z) > 0.8) { return plaster(p, n, px, h); }
-	float v = p.z / 0.15 + 0.35 * snoise(vec3(u * 0.7, p.z * 0.4, 2.0)); float r = floor(v); float fv = v - r; float l = mix(0.24, 0.55, cell2(vec2(r, 7.0))); float x = u / l + 9.0 * cell2(vec2(r, 1.0)); float k = floor(x); float fx = x - k;
+	float u = u_round.z > 0.0 ? atan(p.y - u_round.y, p.x - u_round.x) * u_round.z : abs(n.x) > abs(n.y) ? p.y : p.x; if (abs(n.z) > 0.8) { return plaster(p, n, px, h); }
+	float v = p.z / 0.15 + 0.35 * snoise(vec3(u * 0.7, p.z * 0.4, 2.0)); float r = floor(v); float fv = v - r; float l = mix(0.24, 0.55, cell2(vec2(r, 7.0))); float many = 1e6; if (u_round.z > 0.0) { many = max(round(6.2831853 * u_round.z / l), 1.0); l = 6.2831853 * u_round.z / many; } float x = u / l + 9.0 * cell2(vec2(r, 1.0)); float k = floor(x); float fx = x - k; if (u_round.z > 0.0) { k = mod(k, many); }          // (once round and it fits)
 	float id = cell2(vec2(k, r)); float id2 = cell2(vec2(k + 31.0, r)); float e = min(min(fx, 1.0 - fx) * l, min(fv, 1.0 - fv) * 0.15) + 0.007 * snoise(p * 26.0) - 0.004 * id2;
 	float gap = 1.0 - ss(0.002, 0.016, e); float g = fbm(p * 21.0, 4, 0.6, px * 21.0); float near = 1.0 - ss(0.025, 0.10, px);
 	vec3 c = id < 0.45 ? mix(vec3(0.300, 0.165, 0.100), vec3(0.190, 0.108, 0.070), id / 0.45) : mix(vec3(0.300, 0.165, 0.100), vec3(0.400, 0.262, 0.165), (id - 0.45) / 0.55);

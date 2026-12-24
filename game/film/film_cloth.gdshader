@@ -64,7 +64,7 @@ void fragment() {
 	float nv = max(dot(n, VIEW), 0.0); vec4 T = tab7(u_tab, nv); vec2 so = soft7(u_soft, nv);
 	vec3 f0_ = to_film((INV_VIEW_MATRIX * vec4(n0, 0.0)).xyz); vec3 f1_ = to_film((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 amb = (FRONT_FACING ? front_ : back_) * clamp(sky_light(f1_) / max(sky_light(f0_), vec3(1e-6)), vec3(0.6), vec3(1.6));
-	if (u_least > 0.0) { amb = max(amb, u_least * sky_light(f1_)); }
+	if (u_least > 0.0) { amb = max(amb, u_least * sky_light(f1_)); c.rgb = mix(c.rgb, vec3(0.022, 0.048, 0.150), 0.85 * smoothstep(0.34, 0.54, UV.y)); }          // (and the robe's indigo comes off on what is under it)
 	vec3 thr = (FRONT_FACING ? back_ : front_) * u_through * vec3(1.25, 1.18, 1.05) * c.rgb;
 	float solid = 1.0 - u_through; vec3 vv = u_velvet_w * u_velvet_tint * solid; vec3 vel = vv * T.y; float base = T.x * solid; float al = broad(rm.r * rm.r, n); if (thin(rim)) { al = rm.r * rm.r; }          // (there it is looked at in five places instead)
 	vec3 ld = (VIEW_MATRIX * vec4(from_film(film_lamp_dir), 0.0)).xyz; float nl = dot(n, ld); vec3 lb = normalize(ld + n * max(0.12 - nl, 0.0)); float w = FRONT_FACING ? lamp_.x : lamp_.y;

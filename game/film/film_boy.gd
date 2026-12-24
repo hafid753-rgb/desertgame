@@ -158,7 +158,7 @@ var face: Node3D                     ## his eyes, lashes, brows and the stars un
 ## the undershirt, put on when nobody is looking
 func wear(yes: bool) -> void:
 	body_m.set_shader_parameter("u_shirt", 1.0 if yes and dressed else 0.0)
-	trousers_m.set_shader_parameter("u_least", 0.6 if yes and dressed else 0.0)
+	trousers_m.set_shader_parameter("u_least", 0.75 if yes and dressed else 0.0)
 
 
 ## each star: a small square that turns to the lens

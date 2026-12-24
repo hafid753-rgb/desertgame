@@ -136,5 +136,35 @@ func _ready() -> void:
 		if it["kind"] == "house" and float(it["base"]) > 2.45:
 			steep += 1
 	_check("no house on ground falling > 2.45 m under it", steep == 0, "%d" % steep)
+	await _in_the_films_look()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
+
+
+## The film's look (game/film) shows the same town and lets it stand still:
+## its walls, and the rocks of the gorge, must stay solid all the same.
+func _in_the_films_look() -> void:
+	var place: RefCounted = load("res://game/film/live/film_place.gd").new(10.0, 403.0)
+	place.build(self)
+	for i in 3:
+		await get_tree().physics_frame
+	var space := get_tree().root.find_world_3d().direct_space_state
+	var ground: JourneyTerrain = place.terrain
+	var high := func(at: Vector2) -> float:                                     # how far the solid thing there reaches over the sand
+		var g := ground.height(at.x, at.y)
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(at.x, g + 60.0, at.y), Vector3(at.x, g - 2.0, at.y), Combat.LAYER_WORLD))
+		return -9.0 if hit.is_empty() else (hit.position as Vector3).y - g
+	var houses := 0
+	var solid := 0
+	for it: Dictionary in place.world.town.items:
+		if it["kind"] == "house":
+			houses += 1
+			var most := -9.0                                                        # (some have an open yard in the middle)
+			for c: Vector2 in _footprint(it):
+				most = maxf(most, high.call(c.lerp(it["at"], 0.12)))
+			if most > 1.5:
+				solid += 1
+	_check("in the film's look the houses are solid", houses > 20 and solid == houses, "%d of %d" % [solid, houses])
+	var cliffs: Array = [Vector2(20, -60), Vector2(-100, -60), Vector2(130, -60)].map(high)
+	_check("... and so are the cliffs of the gorge, and its way through is free", cliffs.min() > 4.0 and high.call(Vector2(76, -90)) < 0.5,
+		"%s m high; the way %.1f" % [cliffs.map(func(h: float) -> String: return "%.1f" % h), high.call(Vector2(76, -90))])
