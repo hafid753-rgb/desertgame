@@ -18,6 +18,8 @@ float far(ivec2 q) { float d = texelFetch(reach_tex, q, 0).b; return d < -39.0 ?
 // how much of what lies at depth a counts as standing before, or beside, what lies at b
 float before(float a, float b) { return clamp(1.0 - (a - b) / max(0.06, 0.02 * b), 0.0, 1.0); }
 
+#define BESIDE 0.015                                            // so far off (share of the picture's width) along its way a blade is over
+
 void main() {
 	ivec2 q = ivec2(gl_GlobalInvocationID.xy); ivec2 n = textureSize(colour_tex, 0); int sq = int(p.square);
 	if (p.mode < 0.5) {
@@ -36,27 +38,49 @@ void main() {
 	// every look is a moment of the open shutter. This spot's own thing was elsewhere on its own path then: one sees another spot of it, or what lies behind it. And did something else that stands
 	// before it pass over it then, one sees that. (Its own path, not the fastest mover's: else the sand would be smeared one way in one square and another way in the next, and the squares would show.)
 	float z0 = far(q); vec2 v0 = speed(q, n); int N = clamp(int(ceil(ln * 2.0)) + 1, 9, int(p.looks)); vec4 s = vec4(0.0);
-	// a swung blade is only a few pixels wide: where something that quick passes over (a small part of the picture) every pixel on its way is looked at once, and with it
-	// those to either side, so that neither gaps nor the steps of its edge draw lines
-	float lm = max(abs(vn.x), abs(vn.y)); bool quick = length(vn - v0) > 5.0; int side = 0; ivec2 beside = abs(vn.x) >= abs(vn.y) ? ivec2(0, 1) : ivec2(1, 0); bool own = false;
-	if (!quick && length(v0) > 5.0) { ivec2 w = ivec2(round(v0 / length(v0) * 8.0)); own = min(length(speed(q + w, n) - v0), length(speed(q - w, n) - v0)) > 5.0; }              // (it is the blade that is seen here now)
-	if (quick || own) { N = min(2 * int(ceil(lm)) + 1, 97); side = ln > 9.0 ? 2 : ln > 5.0 ? 1 : 0; }
+	// A swung blade is only a few pixels wide: where something that quick passes over (a small part of the picture) every pixel on its way is looked at once, and with it those to either side,
+	// so that neither gaps nor the steps of its edge draw lines.
+	float lm = max(abs(vn.x), abs(vn.y)); bool quick = length(vn - v0) > 5.0, own = false; ivec2 q0 = q, q1 = q; vec2 v1 = v0; vec4 c1 = c; float z1 = z0;
+	if (length(v0) > max(5.0, 0.4 * ln)) {
+		// where the blade itself is seen now it is reckoned as on either side of it, with what lies on both sides for what lies behind it (worked out from its own path it came out brighter or darker:
+		// a hard line along the middle of the smear)
+		ivec2 w = ivec2(round(v0 / length(v0) * BESIDE * float(n.x))); ivec2 a_ = clamp(q + w, ivec2(0), n - 1), b_ = clamp(q - w, ivec2(0), n - 1); vec2 va = speed(a_, n), vb = speed(b_, n);
+		own = min(length(va - v0), length(vb - v0)) > 5.0;
+		if (own) {
+			float za = far(a_), zb = far(b_); bool na = za < z0 - 0.3, nb = zb < z0 - 0.3;           // (what stands before the blade does not lie behind it)
+			if (na && !nb) { a_ = b_; za = zb; va = vb; } else if (nb && !na) { b_ = a_; zb = za; vb = va; }
+			q0 = a_; v0 = va; c = texelFetch(colour_tex, a_, 0); q1 = b_; v1 = vb; c1 = texelFetch(colour_tex, b_, 0); z0 = za; z1 = zb;
+		}
+	}
+	if (quick || own) {
+		N = min(2 * int(ceil(lm)) + 1, 97); int side = ln > 9.0 ? 2 : ln > 5.0 ? 1 : 0; ivec2 beside = abs(vn.x) >= abs(vn.y) ? ivec2(0, 1) : ivec2(1, 0); vec4 over = vec4(0.0); float share = 0.0;
+		for (int i = 0; i < N; i++) {
+			float t = (float(i) - 0.5 * float(N - 1)) / lm; ivec2 o = clamp(q0 + ivec2(round(v0 * t)), ivec2(0), n - 1);
+			vec4 e = o == q0 ? c : mix(texelFetch(colour_tex, o, 0), c, clamp((z0 - far(o)) / max(0.06, 0.02 * z0), 0.0, 1.0));      // what is seen there while nothing quick is before it
+			if (own) { o = clamp(q1 + ivec2(round(v1 * t)), ivec2(0), n - 1); e = 0.5 * (e + (o == q1 ? c1 : mix(texelFetch(colour_tex, o, 0), c1, clamp((z1 - far(o)) / max(0.06, 0.02 * z1), 0.0, 1.0)))); }
+			s += e;
+			ivec2 y0 = q + ivec2(round(vn * t)); float d = length(vec2(y0 - q));
+			for (int k = -side; k <= side; k++) {
+				ivec2 y = clamp(y0 + beside * k, ivec2(0), n - 1); vec3 r = texelFetch(reach_tex, y, 0).rgb; if (r.b < -39.0) { continue; }
+				vec2 v = (r.rg - p.shift) * p.open_ * 0.5; float l = length(v); if (l > p.most) { v *= p.most / l; l = p.most; }
+				float w = before(metres(exp2(r.b)), max(z0, z1)) * smoothstep(0.15, 0.45, length(v - v0) / max(l, 1.0)) * smoothstep(1.0, 3.0, l) * clamp(l + 0.5 - d, 0.0, 1.0); if (w <= 0.0) { continue; }
+				// for how long it is there: the slower it goes the longer (only what is about as quick as the blade is reckoned so exactly). A shutter does not open and close all at once: brightest in the middle of its way it fades towards both ends (else it is a slab
+				// with hard edges; .586: the mean). And the two outermost to its sides count half: on a slanting way a thin blade is then met equally often from every pixel, else a chessboard shows
+				w *= mix(1.0, ln / l * (1.0 - 0.92 * smoothstep(0.1, 1.0, d / l)) / 0.586, smoothstep(0.3, 0.5, l / ln)) * (side == 0 ? 1.0 : abs(k) == side ? 0.25 / float(side) : 0.5 / float(side));
+				over += texelFetch(colour_tex, y, 0) * w; share += w;
+			}
+		}
+		s /= float(N); over /= float(N); share /= float(N);
+		imageStore(result, q, share > 1.0 ? over / share : s * (1.0 - share) + over); return;
+	}
 	float j = fract(52.9829189 * fract(dot(vec2(q), vec2(0.06711056, 0.00583715)))) - 0.5;
 	for (int i = 0; i < N; i++) {
-		float t = quick || own ? (float(i) - 0.5 * float(N - 1)) / lm : (float(i) + 0.5 + j) / float(N) * 2.0 - 1.0; vec4 a = c;
-		ivec2 o = clamp(q + ivec2(round(v0 * t)), ivec2(0), n - 1);
-		if (own) {
-			a = vec4(0.0); for (int k = -side; k <= side; k++) { ivec2 y = clamp(o + beside * k, ivec2(0), n - 1); a += mix(texelFetch(colour_tex, y, 0), c, clamp((z0 - far(y)) / max(0.06, 0.02 * z0), 0.0, 1.0)); }
-			a /= float(2 * side + 1);
-		} else if (o != q) { float zo = far(o); a = mix(texelFetch(colour_tex, o, 0), c, clamp((z0 - zo) / max(0.06, 0.02 * z0), 0.0, 1.0)); }
-		ivec2 y0 = q + ivec2(round(vn * t)); float d = length(vec2(y0 - q));
+		float t = (float(i) + 0.5 + j) / float(N) * 2.0 - 1.0; vec4 a = c;
+		ivec2 o = clamp(q + ivec2(round(v0 * t)), ivec2(0), n - 1); if (o != q) { float zo = far(o); a = mix(texelFetch(colour_tex, o, 0), c, clamp((z0 - zo) / max(0.06, 0.02 * z0), 0.0, 1.0)); }
+		ivec2 y = clamp(q + ivec2(round(vn * t)), ivec2(0), n - 1); float d = length(vec2(y - q));
 		if (d >= 0.5) {
-			vec4 all_ = vec4(0.0);
-			for (int k = -side; k <= side; k++) {
-				ivec2 y = clamp(y0 + beside * k, ivec2(0), n - 1); vec3 r = texelFetch(reach_tex, y, 0).rgb; vec2 v = r.b < -39.0 ? vec2(0.0) : (r.rg - p.shift) * p.open_ * 0.5; float l = length(v); if (l > p.most) { v *= p.most / l; l = p.most; }
-				all_ += mix(a, texelFetch(colour_tex, y, 0), before(r.b < -39.0 ? 1e5 : metres(exp2(r.b)), z0) * smoothstep(0.15, 0.45, length(v - v0) / max(l, 1.0)) * clamp(l + 0.5 - d, 0.0, 1.0));
-			}
-			a = all_ / float(2 * side + 1);
+			vec3 r = texelFetch(reach_tex, y, 0).rgb; vec2 v = r.b < -39.0 ? vec2(0.0) : (r.rg - p.shift) * p.open_ * 0.5; float l = length(v); if (l > p.most) { v *= p.most / l; l = p.most; }
+			a = mix(a, texelFetch(colour_tex, y, 0), before(r.b < -39.0 ? 1e5 : metres(exp2(r.b)), z0) * smoothstep(0.15, 0.45, length(v - v0) / max(l, 1.0)) * clamp(l + 0.5 - d, 0.0, 1.0));
 		}
 		s += a;
 	}
