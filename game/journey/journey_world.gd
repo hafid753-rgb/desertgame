@@ -1251,7 +1251,11 @@ func _planned_town() -> void:
 				_town_stall(it)
 			"palm":
 				var lean := Vector3(_rng.randf_range(-0.6, 0.6), 0, _rng.randf_range(-0.6, 0.6))
-				Vegetation.date_palm(self, Vector3(at.x, float(it["y"]) - 0.05, at.y), float(it["h"]), lean, _rng, false)
+				_town_palm(Vector3(at.x, float(it["y"]) - 0.05, at.y), float(it["h"]), lean)
+
+
+func _town_palm(at: Vector3, tall: float, lean: Vector3) -> void:
+	Vegetation.date_palm(self, at, tall, lean, _rng, false)
 
 
 func _town_tower(it: Dictionary, tint: Color) -> void:

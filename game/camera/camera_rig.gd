@@ -33,7 +33,7 @@ const ROUND := 1.5                  ## never faster round than this by itself (r
 const TALL := 1.45                  ## how tall he is with his hair, m, and the middle of him
 const MID := 0.76
 
-enum Shot { FOOT, RIDE, DUEL, FINISH, AFTER }
+enum Shot { FOOT, RIDE, DUEL, FINISH, AFTER, DRINK, SKY }
 
 var follow: Node3D
 var lock_target: Node3D
@@ -81,6 +81,7 @@ var _alone := 99.0                  # since a foe was near
 var _calm := 0.0                    # 1: he walks or stands, and has for a while
 var _own := 1.0                     # how far it may compose by itself (0: the hand has it)
 var _swing := 0.0                   # further round than the hand says
+var _drank := false                 # he was drinking a picture ago
 var _fold := false                  # a fight has turned it: "ahead" has to follow
 var _goal := 0.0                    # the yaw it is on its way to (gliding: it neither starts nor stops with a jerk)
 var _theta := 0.5                   # in a fight: how far round from straight behind him
@@ -89,6 +90,8 @@ var _look_again := 0.0
 var _press := 0.0
 var _flick_armed := true
 var _swipe_acc := 0.0
+var _sky := 0.0                    # he reads the sky: the yaw where there is something to see, and how long still
+var _sky_for := 0.0
 var _sand: Array[RID] = []
 var _ball := SphereShape3D.new()
 var _new := true
@@ -118,6 +121,15 @@ static func draw_angle(x: Vector2, to: float, eager: float, dt: float) -> Vector
 ## it draws the lens a little nearer, and lets it go again.)
 func shake(_amount: float) -> void:
 	pass
+
+
+## He stands and reads the sky: the lens sinks behind him and tips up to where
+## something is to be seen (yaw `way`), for so long or until he goes on.
+func look_up(way: float, seconds: float) -> void:
+	_sky = way
+	_sky_for = seconds
+	_own = 1.0
+	_idle = 9.0
 
 
 func _ready() -> void:
@@ -309,19 +321,29 @@ func _direct(dt: float) -> void:
 	_alone = 0.0 if near > 0 or locked else _alone + dt
 	var struck: Variant = p.critical_target if p and state == Player.State.ATTACK else null          # (it may be gone already)
 	var was := shot
+	_sky_for = maxf(_sky_for - dt, 0.0) if _own > 0.5 and _alone > 0.5 and GameInput.get_move().length() < 0.2 else 0.0
+	var drinks := p != null and p.now < p.busy_until and p.busy_anim == "DRINK"
+	if drinks and not _drank:
+		_own = 1.0
+		_idle = 9.0
+	_drank = drinks
 	if is_instance_valid(struck):
 		shot = Shot.FINISH
 	elif riding:
 		shot = Shot.RIDE
 	elif foe:
 		shot = Shot.DUEL
+	elif drinks and _own > 0.5:
+		shot = Shot.DRINK
+	elif _sky_for > 0.0:
+		shot = Shot.SKY
 	elif _own > 0.5 and _still > 0.5 and _alone > 0.9 and (_alone < 14.0 or _still > 6.0):
 		shot = Shot.AFTER
 	else:
 		shot = Shot.FOOT
 	# the fight is over and the hand at rest: "ahead" is now what the picture
 	# shows (and not where the last foe stood)
-	if shot in [Shot.DUEL, Shot.FINISH]:
+	if shot in [Shot.DUEL, Shot.FINISH, Shot.SKY]:
 		_fold = true
 	elif _fold and GameInput.get_move().length() < 0.2:
 		_fold = false
@@ -416,10 +438,36 @@ func _direct(dt: float) -> void:
 			# slowly round, towards the light if it knows of one
 			var off := wrapf(light - _view.x, -PI, PI) if is_finite(light) else 1.0
 			yaw += clampf(off * 0.5, -1.0, 1.0) * 0.14 * e * dt
+		Shot.DRINK:                                         # from the side, so that one sees him drink; rather against the light
+			var faces := Combat.yaw_for(p._forward())
+			if was != Shot.DRINK:
+				var least := INF
+				for a: float in [1.2, -1.2]:
+					var c := 0.5 * absf(wrapf(faces + a - _view.x, -PI, PI)) - (0.4 * cos(faces + a - light) if is_finite(light) else 0.0)
+					if c < least:
+						least = c
+						_theta = a
+			swing = wrapf(faces - yaw, -PI, PI) + _theta
+			big = fill * 1.30
+			fov = lens - 6.0
+			ox = -0.24 * signf(_theta)
+			oy = -0.06
+			tip = 0.05
+			come = 0.0
+			eager = 1.7
+		Shot.SKY:
+			yaw = lerp_angle(yaw, _sky, 1.0 - exp(-dt / 0.35))
+			big = fill * 0.74
+			fov = lens + 2.0
+			ox = 0.0
+			oy = -0.44
+			tip = 0.26 - pitch
+			come = 0.0
+			eager = 2.0
 	var d := _far(big, fov)
 	# what it does by itself it gives up while the hand has the camera
 	swing *= _own
-	tip = clampf(tip, -0.55, 0.30) * _own
+	tip = clampf(tip, -0.55, 0.30 if shot != Shot.SKY else 0.9) * _own
 	# left alone it comes round behind him; not when he runs towards it
 	var off := wrapf(_way - yaw, -PI, PI)
 	var goal := 0.0
