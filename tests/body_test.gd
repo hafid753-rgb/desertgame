@@ -67,6 +67,7 @@ func _ready() -> void:
 	await _standing_test()
 	await _put_down_test()
 	await _gets_up_test()
+	await _swing_test()
 	await _tied_test()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
@@ -736,6 +737,49 @@ func _gets_up_test() -> void:
 			y[1] = y[0]
 		_cb = Callable()
 		_check("%s he comes up in his own time (< 3 m/s)" % c, up > 0.3 and most < 3.0, "%.1f m/s, %.2f m up" % [most, up])
+
+
+## Three cuts out of one another as the journey plays them: into each the sword
+## is raised, and that slower than it cuts; and the cut itself gathers speed.
+## (Between the second and the third it was whirled right round in front of him,
+## its tip at 30 m/s; and every cut was off at full speed from one step to the
+## next, 9 to 29 m/s.)
+func _swing_test() -> void:
+	var dt := 1.0 / 60.0
+	var tip := [Vector3.ZERO, Vector3.INF]
+	await _settle(90, {"state": "MOVE", "move": 0.0})
+	_cb = func() -> void: tip[0] = boy.sword.global_transform * boy.blade.tip_local
+	var raised := PackedFloat32Array()
+	var jerk := PackedFloat32Array()
+	var cuts := PackedFloat32Array()
+	for k in 3:
+		var c: Dictionary = Player.COMBO[k]
+		var wind: float = c["windup"] * Player.ATTACK_SLOW["windup"]
+		var live: float = c["active"] * Player.ATTACK_SLOW["active"]
+		var rest: float = c["recovery"] * Player.ATTACK_SLOW["recovery"] + Player.ATTACK_HOLD
+		var whole := wind + live + rest
+		var clip := boy.attack_clip(false, k)
+		var go := BoyBlow.thrown(wind, boy.cut_of(clip), boy.way_of(clip))
+		var most := [0.0, 0.0, 0.0]
+		var was := 0.0
+		for i in int((wind + live + rest * float(c["combo_open"])) * 60.0):
+			var t := i * dt
+			boy.animate(dt, {"state": "ATTACK", "combo": k, "t": t / whole, "windup": wind, "windup_frac": wind / whole, "active_frac": (wind + live) / whole})
+			await get_tree().physics_frame
+			var v := (tip[0] as Vector3).distance_to(tip[1]) * 60.0 if tip[1] != Vector3.INF else 0.0
+			tip[1] = tip[0]
+			if t < go.x:
+				most[0] = maxf(most[0], v)
+			elif t < go.x + go.y:
+				most[1] = maxf(most[1], v - was)
+				most[2] = maxf(most[2], v)
+			was = v
+		raised.append(most[0])
+		jerk.append(most[1])
+		cuts.append(most[2])
+	_cb = Callable()
+	_check("into each cut he raises the sword, he does not whirl it (< 21 m/s)", _most(raised) < 21.0, "%.0f, %.0f and %.0f m/s" % [raised[0], raised[1], raised[2]])
+	_check("... and the cut gathers speed (< 11 m/s more from step to step)", _most(jerk) < 11.0 and _least(cuts) > 22.0, "%.0f, %.0f and %.0f; at its fastest %.0f, %.0f and %.0f m/s" % [jerk[0], jerk[1], jerk[2], cuts[0], cuts[1], cuts[2]])
 
 
 func _least(a: PackedFloat32Array) -> float:

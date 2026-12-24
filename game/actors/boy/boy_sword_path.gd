@@ -59,6 +59,14 @@ const WAYS := [
 	[Vector3(-0.05, 0.97, -0.20), Vector3(0.02, 0.26, 0.16), Vector3(-0.75, -0.20, 0.60)],
 	[Vector3(-0.32, 0.42, -0.85), Vector3(-0.24, 0.32, 0.06), Vector3(-0.35, -0.20, 0.90)]]
 const BACK_WAY := 3
+## ... or, where that spares him a good part of the turn (OVER_FOR), over his
+## head with the blade hanging behind him, and the sword goes on round as the
+## last cut sent it: seen from him upright, not from his chest (x left, y up,
+## z ahead). From the second cut into the third it had no other way than right
+## round in front of him, 300 degrees, its tip as fast as in the cut (30 m/s).
+const OVER := 4
+const OVER_WAY := [Vector3(0, 0.71, -0.71), Vector3(0.35, 0.62, 0.0), Vector3(-0.68, 0.46, 0.57)]
+const OVER_FOR := 0.6
 ## His elbow with the hand at the grip on his back: up and forward.
 const BACK_ELBOW := Vector3(-0.45, 0.60, 0.65)
 const DOWN_TIME := 0.24
@@ -107,13 +115,15 @@ var _psi := 0.0
 var _clip: Animation                        # what comes next, and where in it the change ends
 var _clip_at := 0.0
 var _straight := false
+var _strikes := false
 var _goal := Transform3D.IDENTITY           # ... and the sword and his elbow there (chest's frame)
 var _goal_e := Vector3.ZERO
 
 
 ## The clip has changed; the sword may take `seconds` to come over, and then
-## `clip` will be at `at` seconds.
-func change(seconds: float, clip: Animation = null, at: float = 0.0, straight: bool = false) -> void:
+## `clip` will be at `at` seconds. `strikes` = into a blow (it may go OVER).
+func change(seconds: float, clip: Animation = null, at: float = 0.0, straight: bool = false, strikes: bool = false) -> void:
+	_strikes = strikes
 	_clip = clip
 	_clip_at = at
 	_straight = straight and clip != null
@@ -429,6 +439,13 @@ func _begin(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 		if c < least:
 			least = c
 			best = k
+	var upright := (sk.global_basis.orthonormalized() * chest.basis).inverse() * sk.global_basis.orthonormalized()
+	if _strikes and _cost(_p0, d0, a + upright * (OVER_WAY[1] as Vector3), upright * (OVER_WAY[0] as Vector3), to.origin, d1, at, up, floor_) < least - OVER_FOR:
+		way = OVER
+		_dv = upright * (OVER_WAY[0] as Vector3)
+		_pv = upright * (OVER_WAY[1] as Vector3)
+		_ev = upright * (OVER_WAY[2] as Vector3)
+		return
 	_take_way(best)
 
 
@@ -521,8 +538,11 @@ func _carry(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 		to = _grip(sk, inv)
 		e1 = BACK_ELBOW.normalized()
 	elif _straight:
-		to = _goal
-		e1 = _goal_e
+		# (the recording is nearly there too by now; what is still between the two
+		# is taken up at the end of the way, or the blade starts with a jerk)
+		var near := smoothstep(0.75, 1.0, _t / _len)
+		to = _goal.interpolate_with(to, near)
+		e1 = _goal_e.lerp(e1, near)
 	var go := TAU_V * (1.0 - exp(-_t / TAU_V))
 	var d0 := (BoyInertia.from_scaled_axis(_w0 * go) * _q0 * Vector3.UP).normalized()
 	var p0 := _p0 + _v0 * go

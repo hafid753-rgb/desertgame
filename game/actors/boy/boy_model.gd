@@ -59,10 +59,10 @@ const BLOWS := {
 ## with 130 degrees of turning round in .12 s: the way there is left to
 ## BoyInertia, which has the whole wind-up for it.
 const BLOW_WAYS := {
-	"ual2/Cut_A": [8.6, 0.0, 0.1542, 0.1750, 0.1872, 0.1984, 0.2064, 0.2131, 0.2196, 0.2260, 0.2325, 0.2390, 0.2456, 0.2524, 0.2594, 0.2674, 0.2783, 0.2901, 0.3083],
-	"ual2/Cut_B": [10.2, 0.0, 0.1708, 0.1841, 0.1973, 0.2067, 0.2140, 0.2213, 0.2287, 0.2354, 0.2416, 0.2474, 0.2532, 0.2591, 0.2656, 0.2743, 0.2852, 0.2967, 0.3333],
-	"ual2/Sword_Dash_RM": [10.4, 0.125, 0.2333, 0.2454, 0.2570, 0.2682, 0.2767, 0.2845, 0.2924, 0.3000, 0.3067, 0.3131, 0.3193, 0.3255, 0.3322, 0.3409, 0.3512, 0.3621, 0.4000],
-	"HeavyRelease": [5.0, 0.0, 0.3875, 0.4048, 0.4158, 0.4268, 0.4346, 0.4401, 0.4449, 0.4496, 0.4543, 0.4591, 0.4641, 0.4696, 0.4756, 0.4819, 0.4882, 0.4948, 0.5083]}
+	"ual2/Cut_A": [8.3, 0.0, 0.1542, 0.1769, 0.1890, 0.1986, 0.2066, 0.2136, 0.2202, 0.2265, 0.2328, 0.2392, 0.2457, 0.2525, 0.2598, 0.2680, 0.2778, 0.2900, 0.3083],
+	"ual2/Cut_B": [10.1, 0.0, 0.1708, 0.1852, 0.1978, 0.2076, 0.2156, 0.2229, 0.2296, 0.2361, 0.2423, 0.2484, 0.2545, 0.2610, 0.2681, 0.2763, 0.2863, 0.2998, 0.3333],
+	"ual2/Sword_Dash_RM": [10.3, 0.125, 0.2333, 0.2463, 0.2583, 0.2695, 0.2787, 0.2867, 0.2941, 0.3011, 0.3078, 0.3143, 0.3207, 0.3274, 0.3347, 0.3430, 0.3527, 0.3658, 0.4000],
+	"HeavyRelease": [4.8, 0.0, 0.3875, 0.4030, 0.4145, 0.4238, 0.4313, 0.4377, 0.4433, 0.4485, 0.4535, 0.4585, 0.4637, 0.4690, 0.4746, 0.4807, 0.4873, 0.4954, 0.5083]}
 const HEAVY_CLIP := "HeavyRelease"
 ## A blow that lands on his guard: UAL2's block meets it and turns it aside
 ## (holding the guard keeps the souls-like stance, which sits close to the
@@ -342,6 +342,8 @@ static func _ual2_library() -> AnimationLibrary:
 		src.free()
 		_lib_ual2.add_animation("Cut_A", _join(_lib_ual2.get_animation("Sword_Regular_A"), _lib_ual2.get_animation("Sword_Regular_A_Rec")))
 		_lib_ual2.add_animation("Cut_B", _join(_lib_ual2.get_animation("Sword_Regular_B"), _lib_ual2.get_animation("Sword_Regular_B_Rec")))
+		for n in ATTACK_CLIPS:
+			_round_cut(_lib_ual2.get_animation(n.get_file()), n)
 	return _lib_ual2
 
 
@@ -372,7 +374,66 @@ static func _clean_library() -> AnimationLibrary:
 					a.remove_track(t)
 				elif a.track_get_type(t) == Animation.TYPE_ROTATION_3D:
 					_drop_lone_keys(a, t)
+		_round_cut(_lib_clean.get_animation(HEAVY_CLIP), HEAVY_CLIP)
 	return _lib_clean
+
+
+## The recordings have thirty pictures a second and go straight from one to the
+## next. In a cut the blade turns by 110 degrees between two of them: however
+## slowly it was played, it was off at full speed from one step of the game to
+## the next (its tip from 9 to 29 m/s). So in the cut they are rounded: every
+## moment is the mean of what lies about it (a bell curve, ROUND s wide), and
+## the blade gathers speed and runs out.
+const ROUND := 0.012
+
+
+static func _round_cut(a: Animation, clip: String) -> void:
+	var way: Array = BLOW_WAYS[clip]
+	var from: float = way[2] - 0.12
+	var to: float = way[-1] + 0.12
+	var step := 1.0 / 240.0
+	var reach := int(ceilf(3.0 * ROUND / step))
+	var n := int((to - from) / step)
+	for t in a.get_track_count():
+		var turns := a.track_get_type(t) == Animation.TYPE_ROTATION_3D
+		if a.track_get_key_count(t) < 3 or not (turns or a.track_get_type(t) == Animation.TYPE_POSITION_3D):
+			continue
+		var was: Array[Vector4] = []
+		var most := 0.0
+		for i in range(-reach, n + reach + 1):
+			var x := clampf(from + i * step, 0.0, a.length)
+			var v := Vector4.ZERO
+			if turns:
+				var q := a.rotation_track_interpolate(t, x)
+				v = Vector4(q.x, q.y, q.z, q.w)
+				if was.size() > 0 and v.dot(was[-1]) < 0.0:
+					v = -v
+			else:
+				var p := a.position_track_interpolate(t, x)
+				v = Vector4(p.x, p.y, p.z, 0.0)
+			was.append(v)
+			most = maxf(most, v.distance_to(was[0]))
+		if most < 0.01:
+			continue                              # (it hardly moves)
+		for k in range(a.track_get_key_count(t) - 1, -1, -1):
+			var at := a.track_get_key_time(t, k)
+			if at > from + 1e-4 and at < to - 1e-4:
+				a.track_remove_key(t, k)
+		for i in range(0, n + 1, 2):
+			# (towards both ends less and less, or it would jump there)
+			var wide := ROUND * smoothstep(0.0, 0.08, minf(i * step, (n - i) * step)) / step
+			var sum := was[i + reach]
+			for j in range(1, int(ceilf(3.0 * wide)) + 1):
+				sum += (was[i + reach - j] + was[i + reach + j]) * exp(-0.5 * j * j / (wide * wide))
+			if turns:
+				sum = sum.normalized()
+				a.rotation_track_insert_key(t, from + i * step, Quaternion(sum.x, sum.y, sum.z, sum.w))
+			else:
+				var weight := 1.0
+				for j in range(1, int(ceilf(3.0 * wide)) + 1):
+					weight += 2.0 * exp(-0.5 * j * j / (wide * wide))
+				sum /= weight
+				a.position_track_insert_key(t, from + i * step, Vector3(sum.x, sum.y, sum.z))
 
 
 ## How fast the clip of the roll runs, thirtieth by thirtieth of a second. Played
@@ -2383,7 +2444,7 @@ func _carry_sword(clip: String, at: float, rate: float) -> void:
 		# straight to where it hangs before the cut (the recordings whirl it round
 		# once more on the way there, as fast as the cut itself)
 		var way := way_of(clip)
-		sword_path.change(BoyBlow.thrown(_windup, cut_of(clip), way).x, anim.get_animation(clip), way[2], true)
+		sword_path.change(BoyBlow.thrown(_windup, cut_of(clip), way).x, anim.get_animation(clip), way[2], true, true)
 		return
 	elif clip in AT_REST:
 		t = 0.85                                 # (nothing presses him: he lets it down)
