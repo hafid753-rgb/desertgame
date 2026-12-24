@@ -81,6 +81,7 @@ func _ready() -> void:
 	ground = journey.get("terrain")
 	await _the_dunes()
 	await _the_face(journey)
+	await _the_fall(journey)
 	await _the_sky_from_a_face()
 	await _the_lanes()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
@@ -529,6 +530,51 @@ func _the_face(journey: Node3D) -> void:
 	foe = null
 	j.queue_free()
 	await _frames(5)
+
+
+## He fells one: the picture stays with the two until it lies there, and leans in
+## a little (it went to him alone in the moment of the blow).
+func _the_fall(journey: Node3D) -> void:
+	for locked: bool in [true, false]:
+		var at := Vector3(23, 0, 319)
+		at.y = ground.height(at.x, at.z) + 0.1
+		_put(at, 0.0)
+		player.stamina = player.max_stamina
+		rig.yaw = 0.0
+		rig.jump_to_him()
+		var j := Jinn.new()
+		j.ai_enabled = false
+		j.max_hp = 5.0
+		journey.add_child(j)
+		j.global_position = Vector3(at.x, ground.height(at.x, at.z - 1.7), at.z - 1.7)
+		j.rotation.y = PI
+		foe = j
+		if locked:
+			player._set_lock(j)
+		player.last_combat_time = player.now
+		await _frames(110)
+		var d0 := (rig.camera.global_position - rig.focus).length()
+		_watch()
+		_tap("attack")
+		var near := d0
+		var fell := -1
+		for i in 150:
+			await _frames(1)
+			if not is_instance_valid(j) or j.is_queued_for_deletion():
+				break
+			if j.is_dead():
+				fell = i if fell < 0 else fell
+				near = minf(near, (rig.camera.global_position - rig.focus).length())
+		watching = false
+		var both := _share(func(e: Dictionary) -> bool: return not e.has("foe") or absf(e.foe.x) < 0.97 and absf(e.foe.y) < 1.0 and e.foe.z > 0.3 and absf(e.mid.x) < 0.95 and e.feet.y > -1.05)
+		var jk := _jerk()
+		_check("he fells one%s: both stay in the picture until it is gone" % (" he is locked on to" if locked else ""), fell > 0 and both > 0.99, "falls after %d ticks, %.1f%% of %d pictures" % [fell, 100.0 * both, seen.size()])
+		_check("... it leans in a little, without a jerk", near < d0 * 0.96 and near > d0 * 0.75 and jk.worst < 14.0, "%.2f m, then %.2f; %.1f deg/s from one picture to the next" % [d0, near, jk.worst])
+		player._set_lock(null)
+		foe = null
+		if is_instance_valid(j):
+			j.queue_free()
+		await _frames(30)
 
 
 ## asked to look up while he still runs: he stops, and the lens tips up; as soon as he goes on it comes down again

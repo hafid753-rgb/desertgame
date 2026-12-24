@@ -14,6 +14,9 @@ signal health_changed(hp: float, max_hp: float)
 signal stamina_changed(stamina: float, max_stamina: float)
 signal announced(text: String, color: Color)
 signal died
+## His blade has gone into somebody: whom, how hard (0 a light cut, 1 the last of
+## a row, 2 a heavy one). The camera answers it (CameraRig).
+signal sank_in(j: Node3D, hard: int)
 ## Journey: "act" with nothing to interact with = stop and read the sky.
 signal read_sky
 
@@ -1498,6 +1501,7 @@ func _sinks_in(j: Node3D, seconds: float, stagger: int, at: Vector3) -> void:
 	var hard := clampi(stagger, 0, 2)
 	_bite_c = maxf(_bite_c, BITES.x if hard < 1 else BITES.y)
 	Juice.play(HIT_SOUNDS[hard], at)
+	sank_in.emit(j, hard)
 	if not Juice.enabled_hitstop:
 		return
 	_held = maxf(seconds, HELD[hard])

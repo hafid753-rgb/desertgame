@@ -105,6 +105,7 @@ var _theta := 0.5                   # in a fight: how far round from straight be
 var _foe_way := 0.0                 # (and which way the foe was from him)
 var _look_again := 0.0
 var _press := 0.0
+var _press_to := 0.0
 var _flick_armed := true
 var _swipe_acc := 0.0
 var _sky := 0.0                    # he reads the sky: the yaw where there is something to see, and how long still
@@ -227,18 +228,29 @@ func _look_at_him(dt: float) -> void:
 	if p and _heard != follow:
 		_heard = follow
 		p.announced.connect(_on_word)
+		p.sank_in.connect(_on_hit)
 
 
 func _on_word(word: String, _c: Color) -> void:
 	if word == "PARRY!":
 		_press = 1.0
+		_press_to = 1.0
+
+
+## A blow that throws somebody, or fells him: it leans in a little, and gives
+## way again.
+func _on_hit(j: Node3D, hard: int) -> void:
+	if hard > 0 or j.is_dead():
+		_press = maxf(_press, 0.55)
+		_press_to = maxf(_push.x, 0.6 if hard > 1 or j.is_dead() else 0.4)
 
 
 ## Those that matter to the picture, alive: [the node, its place, how big].
+## And the one he has just felled, until it is gone: one sees it fall.
 func _foes() -> Array:
 	var out := []
 	for j: Variant in (follow as Player).foes_about() if follow is Player else get_tree().get_nodes_in_group("jinn"):
-		if not is_instance_valid(j) or j.is_dead():
+		if not is_instance_valid(j) or j.is_queued_for_deletion() or j.is_dead() and j != _foe:
 			continue
 		var at: Vector3 = (j as Node3D).get_global_transform_interpolated().origin
 		if Combat.flat(at - _him).length() < ABOUT:
@@ -568,7 +580,7 @@ func _direct(dt: float) -> void:
 	_come = lerpf(_come, goal, 1.0 - exp(-dt / (0.12 if absf(goal) < absf(_come) else 0.40)))
 	yaw = wrapf(yaw + _come * dt, -PI, PI)
 	_press = maxf(_press - dt / 0.85, 0.0)
-	_push = draw(_push, 1.0 if _press > 0.0 else 0.0, 7.0 if _press > 0.0 else 2.4, dt)
+	_push = draw(_push, _press_to if _press > 0.0 else 0.0, 7.0 if _press > 0.0 else 2.4, dt)
 	var push := _push.x * (0.2 if shot == Shot.FINISH else 1.0)      # (the blow that follows needs the room)
 	d *= 1.0 - 0.22 * push
 	fov -= 3.0 * push
