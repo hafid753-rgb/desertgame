@@ -25,7 +25,7 @@ const SPRINT_MULT := 1.55
 const SPRINT_DELAY := 0.5
 const SPRINT_COST := 14.0
 ## Out of breath he runs until this much of it is back. (With the key held down
-## he sprinted for three ticks out of every thirty: a twitch twice a second.)
+## he sprinted for three ticks out of every 45: a twitch, again and again.)
 const BREATH_BACK := 0.9
 const BASE_STAMINA := 100.0
 const STAMINA_REGEN := 45.0        # DS3: 45 per second
