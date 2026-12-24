@@ -97,6 +97,7 @@ func build(mat: Callable, keep := 0.25) -> void:
 	for n: Array in [["daraa", "daraa"], ["hawli", "hawli"], ["serwal", "serwal"], ["body", "bodyskin"], ["skin_face", "skin_face"], ["skin_head", "skin_head"]]:
 		_part(_load(D + n[0] + ".mesh", open_ if n[0].begins_with("skin") else PackedFloat32Array(), int(man.parts.head.fine[0]), curve, shirt if n[0] == "body" else PackedFloat32Array(), int(man.parts.body.fine[0])), mat.call(n[1]), ["place0", "place1", "facing", "front", "back", "mask"] + (["glow", "see_f"] if n[0].begins_with("skin") else ["see_f", "see_b"]))
 	body_m = mat.call("bodyskin")
+	trousers_m = mat.call("serwal")
 	hair_m = mat.call("hair")
 	_part(_hair(keep), hair_m, ["lean0", "lean1", "hair_soft", "hair_lamp"])
 	hair_i = parts.back()
@@ -147,6 +148,7 @@ func build(mat: Callable, keep := 0.25) -> void:
 
 
 var body_m: ShaderMaterial
+var trousers_m: ShaderMaterial
 var dressed := false                 ## he wears an undershirt (when he plays; in the film the robe never opens so far)
 var blink := 0.0                     ## how far his lids are closed
 var lash_m: ShaderMaterial
@@ -156,6 +158,7 @@ var face: Node3D                     ## his eyes, lashes, brows and the stars un
 ## the undershirt, put on when nobody is looking
 func wear(yes: bool) -> void:
 	body_m.set_shader_parameter("u_shirt", 1.0 if yes and dressed else 0.0)
+	trousers_m.set_shader_parameter("u_least", 0.6 if yes and dressed else 0.0)
 
 
 ## each star: a small square that turns to the lens

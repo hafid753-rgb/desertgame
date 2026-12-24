@@ -109,6 +109,9 @@ func step(dt: float) -> void:
 	play.stick = Vector2.ZERO
 	play.spin = Vector2.ZERO
 	var him: Vector2 = play.him
+	if play.A.has("falls") and t > float(play.A.falls):                         # (falls=12: then he is beaten; does he wake where he should?)
+		play.A.erase("falls")
+		player._enter(Player.State.DEAD)
 	match part:
 		"stroll":
 			_stroll(dt, him)

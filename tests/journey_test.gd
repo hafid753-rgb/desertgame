@@ -401,8 +401,15 @@ func _wells() -> void:
 	GameInput.press("act")
 	await _frames(2)
 	GameInput.release("act")
-	await _frames(2)
-	await get_tree().create_timer(7.0).timeout
+	# up to the rim, and his hand goes into the bucket (which comes to his side)
+	var sk: Skeleton3D = (p.model as BoyModel).skel
+	var least := INF
+	for i in 424:
+		await get_tree().physics_frame
+		var hand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("LeftMiddleProximal")).origin
+		least = minf(least, hand.distance_to(working.bucket.global_position + Vector3(0, 0.15, 0)))
+	var off := Combat.flat(p.global_position - working.global_position).length()
+	_check("he steps up to the rim and takes his water out of the bucket", absf(off - Well.RIM) < 0.1 and least < 0.25, "%.2f m from the middle, hand %.2f m from the bucket's mouth" % [off, least])
 	_check("drinking restores health", p.hp == p.max_hp, "%.0f" % p.hp)
 	_check("resting at night skips to dawn", not j.day_night.is_night(), "time %.3f" % j.day_night.time)
 	var save := JourneySave.load_checkpoint()

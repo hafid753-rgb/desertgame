@@ -121,6 +121,39 @@ def main():
         gate = (srng.uniform(0, 1, ts.size // 44 + 1) > 0.45).repeat(44)[:ts.size]
         crunch = grains * gate * np.exp(-ts * (22 + 4 * k)) * np.minimum(1, ts * 400)
         save("step%d" % (k + 1), thump * 0.9 + crunch * 0.7, 0.45)
+
+    # Water. What one hears of it are bubbles: each rings at about
+    # 3.26 m/s divided by its radius (Minnaert), a little higher as it rises,
+    # and dies away in a few hundredths of a second; under many of them
+    # the water that is pushed aside rushes softly.
+    wrng = np.random.default_rng(23)
+
+    def bubbles(x, count, first, last, small, big, loud):
+        for _ in range(count):
+            at = int(wrng.uniform(first, last) * SR)
+            r = np.exp(wrng.uniform(np.log(small), np.log(big)))
+            f = 3.26 / r
+            fade = 0.13 / f + 0.0072 * f ** -0.5 * 1.8
+            tt2 = t(min(fade * 7, (x.size - at) / SR - 0.001))
+            tone = np.sin(2 * np.pi * f * (tt2 + 0.9 * tt2 * tt2 / max(fade * 14, 1e-3))) * np.exp(-tt2 / fade)
+            x[at:at + tt2.size] += tone * np.minimum(1, tt2 * 2500) * loud * (r / big) ** 0.7 * wrng.uniform(0.35, 1.0)
+        return x
+
+    def rush(sec, slow, up, down):
+        z = wrng.uniform(-1, 1, int(SR * sec))
+        z = lowpass(lowpass(z, slow), slow) - lowpass(z, 0.03)
+        tz = t(sec)
+        return z / np.max(np.abs(z)) * np.minimum(1, tz / up) * np.exp(-np.maximum(tz - up, 0) / down)
+
+    # wading: the leg pushes in, the water closes behind it
+    for k in range(3):
+        x = rush(0.75, 0.16 + 0.03 * k, 0.05, 0.13) * 0.55 + np.roll(rush(0.75, 0.10, 0.09, 0.10), int(0.17 * SR)) * 0.30
+        save("wade%d" % (k + 1), bubbles(x, 26, 0.02, 0.50, 0.0011, 0.0060, 0.34), 0.45)
+    # a handful out of the bucket, and what runs back through his fingers
+    x = rush(1.5, 0.22, 0.03, 0.06) * 0.35
+    bubbles(x, 16, 0.02, 0.26, 0.0012, 0.0050, 0.40)
+    bubbles(x, 11, 0.42, 1.30, 0.0010, 0.0022, 0.55)
+    save("dip", x, 0.45)
     print("wrote", len(os.listdir(OUT)), "files to", os.path.abspath(OUT))
 
 

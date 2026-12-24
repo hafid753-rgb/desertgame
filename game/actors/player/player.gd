@@ -146,6 +146,10 @@ var air_on_board := false
 ## plays busy_anim until busy_until.
 var busy_until := -1.0
 var busy_anim := ""
+var _busy_from := -1.0                  # until then he is on his way to where he does it (play_busy_at)
+var _busy_walk := Vector3.ZERO          # that way (m), over so many seconds, and how he turns
+var _busy_way := 0.0
+var busy_yaw := 0.0                     # the way he looks while he does it
 
 var species: Dictionary
 var max_hp: float = 100.0
@@ -525,6 +529,15 @@ func _physics_process(delta: float) -> void:
 	if now < busy_until:
 		GameInput.consume_events()
 		velocity = Vector3(0, minf(velocity.y, 0.0) - GRAVITY * delta, 0)
+		if now < _busy_from:
+			var u := clampf(1.0 - (_busy_from - now) / _busy_way, 0.0, 1.0)
+			var go := _busy_walk / _busy_way * 6.0 * u * (1.0 - u)
+			velocity += go
+			rotation.y = lerp_angle(rotation.y, busy_yaw, 1.0 - exp(-7.0 * delta))
+			move_and_slide()
+			_tick_stamina(delta)
+			_animate(delta, go)
+			return
 		move_and_slide()
 		_tick_stamina(delta)
 		model.animate(delta, {"state": busy_anim, "move": 0.0, "vel": Vector3.ZERO})
@@ -2443,10 +2456,23 @@ func _heavy_sword(atk: Dictionary) -> Dictionary:
 func play_busy(anim: String, seconds: float) -> void:
 	busy_anim = anim
 	busy_until = now + seconds
+	busy_yaw = rotation.y
 	velocity = Vector3.ZERO
 	ground_vel = Vector3.ZERO
 	if state != State.MOVE:
 		_enter(State.MOVE)
+
+
+## The same a few steps from here: he goes to `spot`, turning towards `yaw`, and
+## does it there. Returns the seconds he needs to get there.
+func play_busy_at(spot: Vector3, yaw: float, anim: String, seconds: float) -> float:
+	_busy_walk = Combat.flat(spot - global_position)
+	var far := _busy_walk.length()
+	_busy_way = maxf((0.35 + far / 1.25) if far > 0.06 else 0.0, absf(wrapf(yaw - rotation.y, -PI, PI)) * 0.28)
+	play_busy(anim, _busy_way + seconds)
+	busy_yaw = yaw
+	_busy_from = now + _busy_way
+	return _busy_way
 
 
 ## Put the body back into plain ground movement (tests, scripted moments).
@@ -2456,6 +2482,7 @@ func reset_motion() -> void:
 	velocity = Vector3.ZERO
 	ground_vel = Vector3.ZERO
 	busy_until = -1.0
+	_busy_from = -1.0
 	floor_snap_length = 0.3
 	_enter(State.MOVE)
 

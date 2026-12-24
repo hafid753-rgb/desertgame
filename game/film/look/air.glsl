@@ -31,11 +31,11 @@ void main() {
 		float sb = s0 * exp(lr * float(k + 1) / float(N)); vec3 pb = CAM + d * sb; float eb = pb.z - hgt(pb.xy); float s1 = sa; float e1 = ea; float ds = sb - sa; sa = sb; ea = eb; float up = max(e1, eb); if (up < 0.0 || min(e1, eb) > 1.0) { continue; }
 		float a0 = max(min(e1, eb), 0.0); float dh = abs(eb - e1); float low; float hi; float f = fract(j + float(k) * 0.618034);
 		if (dh < 0.003) { low = exp(-a0 / HL); hi = exp(-a0 / hh); } else { float x0 = exp(-a0 / HL); float x1 = exp(-up / HL); low = HL / dh * (x0 - x1); hi = hh / dh * (exp(-a0 / hh) - exp(-up / hh)); if (a0 < 0.12) { f = clamp((-HL * log(max(mix(x0, x1, f), 1e-20)) - e1) / (eb - e1), 0.0, 1.0); } }
-		vec3 p = CAM + d * (s1 + ds * f); float e = p.z - hgt(p.xy);
+		vec3 p = CAM + d * (s1 + ds * f); float g_ = hgt(p.xy); float e = p.z - g_; float dry = POND.w > 0.0 ? 1.0 - ss(-0.03, 0.05, POND.z - g_) * (1.0 - ss(POND.w, POND.w + 2.0, length(p.xy - POND.xy))) : 1.0;      /* (no sand runs over water) */
 		float u = dot(p.xy, WD); float v = dot(p.xy, WS); float eh = clamp(e, 0.0, 0.6); u = u - eh * 7.5 - 1.2 * sqrt(eh); v = v + 0.05 * sin(u * 1.9 - TIME * 2.0) + eh * (0.9 + 0.5 * sin(u * 2.3 + TIME));
 		float a = n0(vec2((u - a_) * 20.0, v * 120.0)); float b = n0(vec2((u - a_ * 1.25) * 46.0 + 311.0, v * 260.0 + 97.0)); float c = n1(vec2((u - a_ * 0.7) * 13.0 + 77.0, v * 26.0 + 500.0));
 		float st = ss(0.15, 1.9, a + 0.55 * b + 0.55 * c) * ss(-1.2, 0.9, c); float vl = 0.35 + 0.65 * ss(-1.0, 1.4, c + 0.35 * a);
-		float al = 1.0 - exp(-(3.0 * st * low + 0.060 * vl * hi) * ds * GUST * AIR * mix(0.22, 1.0, ss(-13.0, -4.0, p.z)) * (1.0 - ss(17.5, 19.8, max(abs(p.x - HIGH_AT.x - 20.48), abs(p.y - HIGH_AT.y - 20.48)))));      /* (down between the dunes the wind lifts little; past the map of the ground nothing is known) */  S += T * al; T *= 1.0 - al;
+		float al = 1.0 - exp(-(3.0 * st * low + 0.060 * vl * hi) * ds * GUST * AIR * dry * mix(0.22, 1.0, ss(-13.0, -4.0, p.z)) * (1.0 - ss(17.5, 19.8, max(abs(p.x - HIGH_AT.x - 20.48), abs(p.y - HIGH_AT.y - 20.48)))));      /* (down between the dunes the wind lifts little; past the map of the ground nothing is known) */  S += T * al; T *= 1.0 - al;
 	}
 	vec3 L = vec3(0.010, 0.014, 0.022); float mu = dot(d, U[7].xyz); L += (0.62 * hg(mu, 0.62) + 0.38 * hg(mu, -0.15)) * U[8].xyz;
 	for (int i = 0; i < NEV; i++) { if (EV(i, 3).w > 0.0) { mu = dot(d, EV(i, 3).xyz); L += (0.62 * hg(mu, 0.62) + 0.38 * hg(mu, -0.15)) * EV(i, 4).xyz; } }

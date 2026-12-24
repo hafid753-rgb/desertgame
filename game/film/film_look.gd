@@ -6,7 +6,7 @@ extends CompositorEffect
 
 const D := "res://game/film/data/"
 const N_STAR := 8
-const LOOK := ["keep", "blur", "lens", "air", "join", "disc", "sparks", "print", "grain", "freckle"]
+const LOOK := ["keep", "blur", "lens", "air", "pool", "join", "disc", "sparks", "print", "grain", "freckle"]
 
 const POWER := 1.02                 # the print of the close-up (tools/teaser/src/tone.py)
 const SAT := 1.12
@@ -134,7 +134,7 @@ func _prepare() -> void:
 	_numbers("mica", 8)
 	_numbers("pour", 12)
 	_numbers("chart", 8)
-	buf.know = rd.storage_buffer_create(16 * 80)
+	buf.know = rd.storage_buffer_create(16 * 84)
 	buf.dots = rd.storage_buffer_create(64 * 96)
 	buf.spray = rd.storage_buffer_create(48 * FilmSpray.GRAINS)
 	buf.puffs = rd.storage_buffer_create(16 + 48 * FilmSpray.PUFFS)
@@ -270,7 +270,7 @@ func widest(w: int) -> float:
 
 func _know(size: Vector2i, sd: RenderSceneData) -> float:
 	var U := PackedFloat32Array()
-	U.resize(320)
+	U.resize(336)
 	var put := func(i: int, a: float, b: float, c: float, d: float) -> void:
 		U[i * 4] = a
 		U[i * 4 + 1] = b
@@ -333,9 +333,19 @@ func _know(size: Vector2i, sd: RenderSceneData) -> float:
 		var w: Vector4 = rings[i]
 		var old := time - w.z
 		put.call(73 + i, w.x, w.y, old, w.w if old >= 0.0 and old < 6.0 else 0.0)
+	var here := [_f(xf.origin), foc, _f(xf.basis.x), _f(xf.basis.y)]
+	if _was.is_empty():
+		_was = here
+	v3.call(79, _was[0], _was[1])
+	v3.call(80, _was[2], 0.0)
+	v3.call(81, _was[3], 0.0)
+	_was = here
 	var by := U.to_byte_array()
 	rd.buffer_update(buf.know, 0, by.size(), by)
 	return r
+
+
+var _was := []                      # where the lens stood one picture ago, how long it was, which way were right and up
 
 
 var pond := Vector4.ZERO            # standing water: middle, how high it stands, how far from there it may reach (live/film_place.gd)
@@ -385,6 +395,15 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	var img := _made(b, "img", size)
 	var geo := colour
 	var vel := b.get_velocity_layer(0)
+	var glass := _made(b, "glass", size) if wet_ else _made(b, "glass0", Vector2i(8, 8))
+	if wet_ and stage != 2:
+		var pool := _made(b, "pool", size)
+		var way := _made(b, "way", size)
+		var by := looks_at - looked_at
+		_run("pool", [K, _t(1, colour, nearest), _t(2, depth, nearest), _t(3, vel, nearest), _t(4, tex.sky, turned), _i(5, pool), _t(6, tex.noise, wrap), _b(7, land.buf["horizon%d" % land_on] if land else buf.know), _i(8, glass), _i(9, way)],
+			size, PackedFloat32Array([looks_at.x, looks_at.y, by.x, by.y, turn_n, 0, 0, 0]))
+		geo = pool
+		vel = way
 	if stage != 2:                                    # the lens works on each single picture, in which every point has one distance; the averaging after it smooths edges and blur alike
 		var soft := _made(b, "soft", size)
 		_run("lens", [K, _t(1, geo, nearest), _t(2, depth, nearest), _t(3, air, nearest), _i(4, tile)], ts, PackedFloat32Array([0, 0, 0, 0]))
@@ -426,8 +445,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		_run("blur", [K, _t(1, geo, nearest), _t(2, reach, nearest), _t(4, vb, nearest), _i(5, bl)], size, push)
 		geo = bl
 	_run("air", [K, _t(1, depth, nearest), _t(2, high), _t(3, tex.noise, wrap), _i(4, air), _b(5, buf.puffs), _b(6, land.buf["horizon%d" % land_on] if land else buf.know)], h)
-	var glass := _made(b, "glass", size) if wet_ else _made(b, "glass0", Vector2i(8, 8))
-	_run("join", [K, _t(1, geo, nearest), _t(2, depth, nearest), _t(3, air), _t(4, tex.sky_face if close else tex.sky, far_ if close else turned), _i(5, img), _t(6, tex.noise, wrap), _b(7, land.buf["horizon%d" % land_on] if land else buf.know), _i(8, glass)], size)
+	_run("join", [K, _t(1, geo, nearest), _t(2, depth, nearest), _t(3, air), _t(4, tex.sky_face if close else tex.sky, far_ if close else turned), _i(5, img), _t(6, tex.noise, wrap), _b(7, land.buf["horizon%d" % land_on] if land else buf.know)], size)
 	_points(img, geo, air, depth, K, high, glass)
 	if stage == 1:
 		_run("print", _stack(K, img, [tile, tile, tile, tile, tile, tile, tile, tile, tile], colour), size, PackedFloat32Array([9, 0, 0, 0, size.x, size.y, 0, 0]))
@@ -463,7 +481,8 @@ func _points(img: RID, geo: RID, air: RID, depth: RID, K: RDUniform, high: RID, 
 				jobs.append(["sparks", 2, i, count.sparks * 90])
 	if wet_ and not close:                                       # and once more in the water
 		for j: Array in jobs.duplicate():
-			jobs.append(j + [1])
+			if j[1] == 0:                                        # (stars; what a meteor does there are its glints in the ripples, look/pool.glsl)
+				jobs.append(j + [1])
 	if blown > 0.0:
 		jobs.append(["mica", 3, 0, count.mica])
 	if not close and time - later > 18.95 and time - later < 22.2:

@@ -42,9 +42,11 @@ void fragment() {
 	vec3 vw = normalize(CAMERA_POSITION_WORLD - wp); vec3 n = normalize(leaf); if (dot(n, vw) < 0.0) { n = -n; } vec3 nf = to_film(n); vec3 vf = to_film(vw);
 	float open_in = u_crown.w > 0.0 ? 0.25 + 0.75 * ss(0.1, 1.0, length(wp - u_crown.xyz) / u_crown.w) : mix(0.35, 1.0, tone_.b);
 	vec3 got = reached(FRAGCOORD.xy, -VERTEX.z, 0.05); vec3 dif = (sky_light(nf) + 0.30 * sky_light(-nf) * (1.0 - wood)) * u_sky * open_in * c; float f0 = 0.035 * k; vec3 glo = sky_light(reflect(-vf, nf)) * u_sky * mirrored(max(dot(nf, vf), 0.0), 0.35, f0) * open_in;
+	// far off a pixel holds many leaves, each turned its own way: they gleam together, not one alone (that would be a loose dot, and it would flicker)
+	float al = mix(0.75, 0.24 + 0.4 * dry, clamp((u_crown.w > 0.0 ? 0.022 : 0.006) * PROJECTION_MATRIX[0][0] * VIEWPORT_SIZE.x / (2.0 * d), 0.0, 1.0));
 	for (int i = 0; i < 3; i++) {
 		if (u_lamp_c[i].x + u_lamp_c[i].z < 1e-6) { continue; } vec3 l; vec3 e = lamp_to(i, to_film(wp), l); float nl = dot(nf, l); e *= got[i] * thick_(from_film(l));
-		dif += e * c / PI * (max(nl, 0.0) + max(-nl, 0.0) * 0.55 * (1.0 - wood) * vec3(1.05, 1.15, 0.55)); if (nl > 0.0) { glo += e * ggx(nf, vf, l, 0.24 + 0.4 * dry, f0) * (1.0 - 0.8 * wood); }
+		dif += e * c / PI * (max(nl, 0.0) + max(-nl, 0.0) * 0.55 * (1.0 - wood) * vec3(1.05, 1.15, 0.55)); if (nl > 0.0) { glo += e * ggx(nf, vf, l, al, f0) * (1.0 - 0.8 * wood); }
 	}
 	float fr = exp(-max(d - 25.0, 0.0) / 720.0); ALBEDO = film_dbg == 0 ? (dif + glo) * fr + u_haze * (1.0 - fr) : film_dbg == 1 ? c : film_dbg == 5 ? nf * 0.5 + 0.5 : film_dbg == 6 ? got : dif;
 }

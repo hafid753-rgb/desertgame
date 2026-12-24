@@ -13,6 +13,7 @@ uniform float u_velvet_w = 0.26;
 uniform vec3 u_velvet_tint = vec3(1.0);
 uniform float u_through = 0.06;                   // light that comes through the cloth
 uniform float u_f0 = 0.0256;
+uniform float u_least = 0.0;                      // under the robe: where it opens and one sees it, the sky sees it too, so much at least
 uniform float u_short = 100.0;                    // close up the loose end of the scarf waits out of sight
 varying vec3 front_; varying vec3 back_; varying vec2 lamp_; varying vec3 see_f_; varying vec3 see_b_;
 
@@ -63,6 +64,7 @@ void fragment() {
 	float nv = max(dot(n, VIEW), 0.0); vec4 T = tab7(u_tab, nv); vec2 so = soft7(u_soft, nv);
 	vec3 f0_ = to_film((INV_VIEW_MATRIX * vec4(n0, 0.0)).xyz); vec3 f1_ = to_film((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	vec3 amb = (FRONT_FACING ? front_ : back_) * clamp(sky_light(f1_) / max(sky_light(f0_), vec3(1e-6)), vec3(0.6), vec3(1.6));
+	if (u_least > 0.0) { amb = max(amb, u_least * sky_light(f1_)); }
 	vec3 thr = (FRONT_FACING ? back_ : front_) * u_through * vec3(1.25, 1.18, 1.05) * c.rgb;
 	float solid = 1.0 - u_through; vec3 vv = u_velvet_w * u_velvet_tint * solid; vec3 vel = vv * T.y; float base = T.x * solid; float al = broad(rm.r * rm.r, n); if (thin(rim)) { al = rm.r * rm.r; }          // (there it is looked at in five places instead)
 	vec3 ld = (VIEW_MATRIX * vec4(from_film(film_lamp_dir), 0.0)).xyz; float nl = dot(n, ld); vec3 lb = normalize(ld + n * max(0.12 - nl, 0.0)); float w = FRONT_FACING ? lamp_.x : lamp_.y;

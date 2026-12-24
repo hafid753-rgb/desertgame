@@ -131,6 +131,11 @@ func wet(p: Vector2) -> bool:
 	return w.w > 0.0 and p.distance_to(Vector2(w.x, w.y)) < w.w and land.height(p) < w.z - 0.02
 
 
+## (asked by his steps, which sound there otherwise)
+func in_water(at_: Vector3) -> bool:
+	return wet(to_film(at_))
+
+
 ## rings go out over the water, and drops fly
 func _splash(p: Vector2, hard: float) -> void:
 	if spray == null or p.distance_to(_wet_at) < 0.12:

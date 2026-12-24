@@ -31,6 +31,10 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Know { vec4 U[]; }
 #define R_FAR U[70].y       // the same for things that were drawn (as the film's renderer reckons it: from the lens itself, not from one focal length before it)
 #define POND U[72]          // standing water: middle, how high it stands, how far from there it may reach (0: there is none)
 #define WAKE(i) U[73 + (i)] // rings on it: x, y, how long ago, how strong
+#define WAS_CAM U[79].xyz   // where the lens stood one picture ago, and how it was turned
+#define WAS_FOC U[79].w
+#define WAS_RIGHT U[80].xyz
+#define WAS_UP U[81].xyz
 #define NEV 7
 #define EV(i, j) U[9 + (i) * 7 + (j)]
 const float PI = 3.14159265;

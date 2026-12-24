@@ -849,7 +849,8 @@ func animate(delta: float, info: Dictionary) -> void:
 			"REST":
 				_play("InjuredIdle", 0.4)
 			"DRINK":
-				_play("UsePotion", 0.2, 0.7)
+				# (over the rim, a handful out of the bucket, up to his mouth)
+				_play("moves/Drink", 0.2)
 			"AIR", "GLIDE":
 				_fall_v = minf(_fall_v, vel.y)
 				if entered:
@@ -1820,8 +1821,11 @@ func _on_step(_side: int, at: Vector3, heading: Vector3, speed: float) -> void:
 			sfx.footprint(at, heading, clampf(0.7 + speed * 0.12, 0.7, 1.35))
 	if running:
 		puff(at, 2)
-	# a sand step: soft thump + crunch, louder and lower the harder he lands
-	Juice.play("step%d" % (1 + steps % 3), at, lerpf(1.08, 0.9, clampf(speed / 6.0, 0.0, 1.0)), lerpf(-20.0, -9.0, clampf(speed / 6.0, 0.0, 1.0)))
+	# a sand step: soft thump + crunch, louder and lower the harder he lands;
+	# in water it rushes and bubbles
+	var ground: Object = (body as Player).hover_ground if body is Player else null
+	var wades: bool = ground != null and ground.has_method("in_water") and ground.in_water(at)
+	Juice.play(("wade%d" if wades else "step%d") % (1 + steps % 3), at, lerpf(1.08, 0.9, clampf(speed / 6.0, 0.0, 1.0)), lerpf(-20.0, -9.0, clampf(speed / 6.0, 0.0, 1.0)))
 
 
 func _footsteps(running: bool) -> void:

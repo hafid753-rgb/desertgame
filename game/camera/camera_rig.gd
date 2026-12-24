@@ -439,7 +439,7 @@ func _direct(dt: float) -> void:
 			var off := wrapf(light - _view.x, -PI, PI) if is_finite(light) else 1.0
 			yaw += clampf(off * 0.5, -1.0, 1.0) * 0.14 * e * dt
 		Shot.DRINK:                                         # from the side, so that one sees him drink; rather against the light
-			var faces := Combat.yaw_for(p._forward())
+			var faces := p.busy_yaw
 			if was != Shot.DRINK:
 				var least := INF
 				for a: float in [1.2, -1.2]:

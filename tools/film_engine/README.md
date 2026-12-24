@@ -51,7 +51,7 @@ cards refuse), but nobody has started it on one yet, and how fast it runs on a r
 - `live/film_place.gd`: the journey's land and everything built on it, in the film's light: `film_mud`, `film_stone`, `film_rock`, `film_plain`, `film_bark`,
   `film_clay` (one body, `film_solid.gdshaderinc`), lit doors and flames (`film_lit`), leaves and twigs (`film_leaf`, `film_twig`), and which lamps count where
   he stands. `film_rock.gd` breaks the cliffs and stones, `film_green.gd` grows palms, rushes, grass and thorn. `film_north.gd`: the rules of the journey (wells,
-  waking, where jinn come up, the star that shows the way). `film_menu.gd`: the menu. The pond is made in `look/join.glsl`.
+  waking, where jinn come up, the star that shows the way). `film_menu.gd`: the menu. The pond is made in `look/pool.glsl`, before the lens sees the picture.
 - `live/film_foes.gd`, `film_jinn.gd`, `film_ink.gdshader`, `film_chalk.gdshader`: the jinn. `live/film_spray.gd`, `look/sparks.glsl`: sand that flies up
   from the sword he rides, from feet, rolls and blows. `live/film_bot.gd`: plays by itself for videos and tests.
 - `land/`: the dunes, drawn up from the film's height function out to the horizon; ripples and footprints in two fine sheets that follow him.

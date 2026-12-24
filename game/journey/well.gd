@@ -1,7 +1,8 @@
 class_name Well
 extends Interactable
 ## A ksar well: the demo's checkpoint (the role of a bonfire). A working well
-## is a ritual: lower the bucket, draw it up hand over hand, drink. That
+## is a ritual: he steps up to the rim, the bucket goes down and comes up full
+## on his side, he drinks a handful out of it. That
 ## restores health and stamina, saves progress (respawn point + time of day)
 ## and, at night, lets the boy rest by the lantern until dawn. A dry well
 ## only answers with the sound of the bucket hitting sand.
@@ -13,7 +14,12 @@ var lantern: OmniLight3D
 var bucket: Node3D
 var rope: MeshInstance3D
 var day_night: DayNight          # set by the journey scene
-var _draw_t := -1.0
+var _in_use := false
+var _draw_t := -1.0               ## the bucket's own clock (s), < 0: it hangs still
+const RIM := 1.5                 ## so far from the middle he stands (m)
+const DRINK := 3.55              ## the handful, from bowing down to standing again (s)
+var _dips := 0.0                 ## when his hand goes into the bucket
+var _side := Vector3.BACK        ## where he stands, seen from the well
 var _player: Player
 
 
@@ -24,7 +30,7 @@ func build(masonry: Material, wood: Material) -> void:
 		if not working:
 			return "Dry well"
 		return "Draw water & rest" if day_night and day_night.is_night() else "Draw water"
-	available = func() -> bool: return working and _draw_t < 0.0
+	available = func() -> bool: return working and not _in_use
 	action = func(p: Player) -> void: _use(p)
 	# stone ring (masonry shader; no sand bank on the curved ring)
 	var ring_mat := (masonry as ShaderMaterial).duplicate() as ShaderMaterial
@@ -97,7 +103,7 @@ func build(masonry: Material, wood: Material) -> void:
 	bmat.albedo_color = Color(0.3, 0.19, 0.12)
 	(bucket as MeshInstance3D).material_override = bmat
 	add_child(bucket)
-	_set_bucket(1.25)
+	_set_bucket(HANGS)
 	if working:
 		lantern = OmniLight3D.new()
 		lantern.light_color = Color(1.0, 0.7, 0.4)
@@ -139,24 +145,37 @@ func _stick(a: Vector3, b: Vector3, r: float, mat: Material, _c: Color) -> void:
 	mi.transform = Transform3D(Basis(side.normalized(), up, side.normalized().cross(up)).orthonormalized(), (a + b) * 0.5)
 
 
-func _set_bucket(depth_below_pulley: float) -> void:
+const HANGS := 1.25              ## the bucket under the pulley when nobody drinks (m)
+
+
+## `aside`: so far from the middle the bucket is (it hangs from the pulley all the same)
+func _set_bucket(depth_below_pulley: float, aside := Vector3.ZERO) -> void:
 	var top := Vector3(0, 2.18, 0)
-	var b := top - Vector3(0, depth_below_pulley, 0)
+	var b := top - Vector3(0, depth_below_pulley, 0) + aside
 	bucket.position = b - Vector3(0, 0.15, 0)
-	rope.position = (top + b) * 0.5
-	rope.scale = Vector3(1, maxf(depth_below_pulley, 0.05), 1)
+	var up := (top - b).normalized()
+	var x := Vector3.BACK.cross(up).normalized() if absf(up.z) < 0.9 else Vector3.RIGHT
+	rope.transform = Transform3D(Basis(x, up * maxf(top.distance_to(b), 0.05), x.cross(up)), (top + b) * 0.5)
 
 
 func _use(p: Player) -> void:
 	_player = p
+	_in_use = true
 	_draw_t = 0.0
 	var night := day_night != null and day_night.is_night()
-	p.play_busy("DRINK", 3.2)
-	# face the well
-	var to := global_position - p.global_position
-	p.rotation.y = Combat.yaw_for(Vector3(to.x, 0, to.z))
+	# up to the rim, not where one of the two posts is in his way
+	var from := to_local(p.global_position)
+	var a := atan2(from.x, from.z)
+	var post := absf(a) - PI * 0.5
+	if absf(post) < 0.55:
+		a = signf(a) * (PI * 0.5 + (0.55 if post > 0.0 else -0.55))
+	_side = Vector3(sin(a), 0, cos(a))
+	var walks := p.play_busy_at(to_global(_side * RIM), Combat.yaw_for(global_basis * -_side), "DRINK", DRINK)
+	_dips = walks + 0.92
 	Juice.play("grab", global_position, 0.7, -3.0)
-	await get_tree().create_timer(3.2).timeout
+	await get_tree().create_timer(_dips).timeout
+	Juice.play("dip", bucket.global_position, 1.0, -7.0)
+	await get_tree().create_timer(DRINK - 0.92).timeout
 	p.heal_full()
 	var wakes := global_position + Vector3(0, 0.2, 2.4)
 	if p.hover_ground:
@@ -168,9 +187,10 @@ func _use(p: Player) -> void:
 		await get_tree().create_timer(1.5).timeout
 		day_night.skip_to(DayNight.DAWN)
 		rested = true
-		await get_tree().create_timer(1.5).timeout
 	JourneySave.save_checkpoint(name, p.spawn_point, day_night.time if day_night else 0.3)
-	_draw_t = -1.0
+	if night:
+		await get_tree().create_timer(1.5).timeout
+	_in_use = false
 	used.emit(self, rested)
 
 
@@ -179,6 +199,15 @@ func _process(delta: float) -> void:
 		lantern.light_energy = lerpf(lantern.light_energy, 2.4 * day_night.night_amount(), 1.0 - exp(-2.0 * delta))
 	if _draw_t >= 0.0:
 		_draw_t += delta
-		# lower the bucket (0-1.2 s), haul it up hand over hand (1.2-2.6 s)
-		var d := 1.25 + 3.0 * (smoothstep(0.0, 1.2, _draw_t) - smoothstep(1.2, 2.6, _draw_t))
-		_set_bucket(d)
+		# down out of sight, up again full at the rim before his hand is there;
+		# when he has his handful it swings back to the middle, a pendulum
+		var up := _dips - 0.30
+		var deep := smoothstep(0.0, up * 0.45, _draw_t) - smoothstep(up * 0.45, up, _draw_t)
+		var aside := smoothstep(up * 0.2, up * 0.45, _draw_t) * 0.58
+		var free := _draw_t - _dips - 0.22
+		if free > 0.0:
+			aside *= exp(-free / 0.9) * cos(TAU * free / 2.2)
+		if free > 7.0:
+			aside = 0.0
+			_draw_t = -1.0
+		_set_bucket(HANGS + 1.1 * deep - 0.03 * minf(aside, 0.58) / 0.58, _side * aside)
