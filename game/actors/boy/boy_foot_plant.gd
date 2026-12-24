@@ -148,6 +148,18 @@ var locks := 0                      # heel strikes so far (tests)
 ## clip: BoyFootKeep lays the planted soles on the sand after the leg IK.
 var ground_n: Array[Vector3] = [Vector3.UP, Vector3.UP]
 var planted := [0.0, 0.0]
+## Further round than his hips are turned goes the way he walks (rad, + to his
+## right; set by BoyModel): the steps go round under him by that.
+var round_way := 0.0
+var _round := 0.0
+var _round_v := 0.0
+var _round_cut := true
+## He walks (set by BoyModel): whoever walks is never off the ground. When a
+## clip has both his feet over it (the side step hops as its feet cross; or he
+## goes over from one clip to another), all of him comes down by the lower one.
+var walks := false
+const SINK := 1.1                   # no quicker than this (m/s)
+var _sink := 0.0
 
 
 func _ready() -> void:
@@ -156,6 +168,10 @@ func _ready() -> void:
 		return
 	for k in ["LeftFoot", "RightFoot", "LeftLowerLeg", "RightLowerLeg", "LeftUpperLeg", "RightUpperLeg", "Hips"]:
 		_bones[k] = sk.find_bone(k)
+
+
+func round_cut() -> void:
+	_round_cut = true
 
 
 ## Forget the locks (teleports, respawns, leaving the ground).
@@ -201,6 +217,15 @@ func _process_modification_with_delta(delta: float) -> void:
 	# changed at once while the steps were still long, and the foot jumped 12 cm)
 	_s_now = _s_now.lerp(Vector3(stride_dir.x * stride_dir.x, stride_dir.x * stride_dir.z, stride_dir.z * stride_dir.z) * (stride - 1.0), 1.0 - exp(-delta / STRIDE_TIME))
 	_ease = move_toward(_ease, 1.0 if standing > 0.0 else 0.0, delta / EASE_TIME)
+	if _round_cut:
+		_round = round_way
+		_round_v = 0.0
+		_round_cut = false
+	else:
+		var rr := BoyInertia.decay(Vector3(angle_difference(round_way, _round), 0, 0), Vector3(_round_v, 0, 0), BoyOrientWarp.HALFLIFE, delta)
+		_round = wrapf(round_way + (rr[0] as Vector3).x, -PI, PI)
+		_round_v = (rr[1] as Vector3).x
+	var hips_turn := float(model.orient.turned) if model.get("orient") else 0.0
 	var place: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var own: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	for i in 2:
@@ -209,6 +234,9 @@ func _process_modification_with_delta(delta: float) -> void:
 		heights[i] = p.y - root_y - ANKLE_H
 		plant_w[i] = 1.0 - smoothstep(0.03, 0.16, heights[i])
 		planted[i] = plant_w[i]
+		if absf(_round) > 0.002:
+			var flat := Vector3(p.x - hips_w.x, 0.0, p.z - hips_w.z)
+			p += (flat.rotated(up, -_round) - flat) * g
 		if _s_now.length() > 0.005:
 			var out := p - hips_w
 			p += Vector3(_s_now.x * out.x + _s_now.y * out.z, 0.0, _s_now.y * out.x + _s_now.z * out.z) * g
@@ -230,9 +258,10 @@ func _process_modification_with_delta(delta: float) -> void:
 		place[i] = p
 		if on_ground:
 			_ground_under(i, p, float(heights[i]), root_y, space, delta)
+	_sink = move_toward(_sink, maxf(minf(heights[0], heights[1]), 0.0) if walks and on_ground else 0.0, SINK * delta)
 	# the pelvis drops by the deeper foot (never rises: the capsule holds it)
 	_pelvis = lerpf(_pelvis, minf(0.0, minf(_off[0] * plant_w[0], _off[1] * plant_w[1])), 1.0 - exp(-SMOOTH * delta))
-	sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + _sx.basis.inverse() * Vector3(0, _pelvis * g, 0))
+	sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + _sx.basis.inverse() * Vector3(0, (_pelvis - _sink) * g, 0))
 	for i in 2:
 		var p := place[i]
 		# the sole never goes below the sand: the clip's foot height counts
@@ -241,7 +270,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		# centimetres do not count: a runner's ankle comes no lower than 1.6 cm
 		# above a standing man's, and his flat sole hung that far over the sand
 		var stand_h := ANKLE_H / maxf(ground_n[i].y, 0.8)
-		var h := maxf(heights[i], 0.0)
+		var h := maxf(heights[i] - _sink, 0.0)
 		h *= smoothstep(0.0, 0.06, h)
 		var tgt := Vector3(p.x, lerpf(own[i].y, root_y + stand_h + h + float(_lift[i]) + float(_off[i]), g), p.z)
 		# a leg never swings out toward the horizontal: the foot stays in a
@@ -249,11 +278,13 @@ func _process_modification_with_delta(delta: float) -> void:
 		# locked foot outside it lets go and steps
 		var hip := _sx * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
 		var drop := maxf(hip.y + minf(_raise, 0.0) - 0.04 - tgt.y, 0.2)
-		var rel := _mx.basis.inverse() * Vector3(tgt.x - hip.x, 0.0, tgt.z - hip.z)
+		# (fore and aft is the way he walks, also when he circles)
+		var legs := _mx.basis.rotated(up, -hips_turn - _round * g)
+		var rel := legs.inverse() * Vector3(tgt.x - hip.x, 0.0, tgt.z - hip.z)
 		# (what the recording itself does is never too wide: in the lunge of a
 		# blow the cone let go of a foot that stood where the clip has it, six
 		# times a second)
-		var its := _mx.basis.inverse() * Vector3(own[i].x - hip.x, 0.0, own[i].z - hip.z)
+		var its := legs.inverse() * Vector3(own[i].x - hip.x, 0.0, own[i].z - hip.z)
 		var soft_x := maxf(drop * tan(LEG_SIDE), absf(its.x))
 		var soft_z := maxf(drop * tan(LEG_FWD if model.get("on_guard") else LEG_FWD_FREE), absf(its.z))
 		if on_ground:
@@ -274,7 +305,7 @@ func _process_modification_with_delta(delta: float) -> void:
 			var cx := clampf(rel.x, -lim_x, lim_x)
 			var cz := clampf(rel.z, -lim_z, lim_z)
 			if absf(cx - rel.x) > 1e-4 or absf(cz - rel.z) > 1e-4:
-				var w := _mx.basis * Vector3(cx, 0.0, cz)
+				var w := legs * Vector3(cx, 0.0, cz)
 				tgt = Vector3(hip.x + w.x, tgt.y, hip.z + w.z)
 				# where it is shown is where it goes on from
 				if lock_feet and _s_t[i] < 0.0:
@@ -302,7 +333,9 @@ func _process_modification_with_delta(delta: float) -> void:
 		shown[i] = tgt
 		if kb >= 0 and poles.size() == 2:
 			var knee := _sx * sk.get_bone_global_pose(kb).origin
-			poles[i].position = _mx.affine_inverse() * (knee + (_mx.basis * Vector3(0, 0, -0.6) + up * _pelvis) * g)
+			# (his knees go where his hips look)
+			var ahead := (_mx.basis * Vector3(0, 0, -0.6)).rotated(up, -hips_turn)
+			poles[i].position = _mx.affine_inverse() * (knee + (ahead + up * _pelvis) * g)
 	# Reach: a planted foot must stay within the leg's length of the hip.
 	# Stride warping and the lock leave the trailing foot behind; past full
 	# extension the IK fell short and the foot was dragged up to 7 cm. In

@@ -316,6 +316,37 @@ func _locomotion_test() -> void:
 		var r := await _move(1.3, c[1], 2.5, true, true)
 		_check("locomotion %s: planted feet hold (< 3 cm)" % c[0], r.get("slide", 0.0) < 0.03, "%.3f m" % r.get("slide", 0.0))
 		_check("locomotion %s: the swinging foot goes his way (< 30 deg)" % c[0], r["sw_mean"] < 30.0, "%.0f deg over %d frames" % [r["sw_mean"], r.get("sw_n", 0)])
+	# on guard he steps ahead, circles and changes his mind: one foot is always
+	# on the sand, and while it stands it does not slide (what the lock itself
+	# does not see: it had let go of a foot that still stood)
+	for c in [["ahead", 0.0, 0.0, 1.0, 0.10], ["to his right", 90.0, 90.0, 1.0, 0.18], ["to his left, back", -135.0, -135.0, 1.0, 0.15], ["to his left and ahead by turns", -90.0, -43.0, 0.28, 0.20], ["to his right and ahead by turns", 91.0, 43.0, 0.6, 0.32]]:
+		body.rotation.y = 0.0
+		boy.set_armed(true)
+		await _settle(40, {"state": "MOVE", "move": 0.0, "foe": 2.6})
+		var g := {"up": 0.0, "slid": 0.0, "way": 0.0}
+		_cb = func() -> void:
+			var now := [_gp("LeftFoot"), _gp("RightFoot"), _gp("LeftToes"), _gp("RightToes")]
+			var least := minf(now[2].y, now[3].y)
+			g["up"] = maxf(g["up"], least - body.global_position.y)
+			if g.has("was"):
+				var best := INF
+				for k in 2:
+					if now[k + 2].y < least + 0.01:
+						for f in [k, k + 2]:
+							best = minf(best, Combat.flat(now[f] - g["was"][f]).length())
+				g["slid"] += best
+			g["was"] = now
+		var dir := Vector3.ZERO
+		for i in 300:
+			var way := deg_to_rad(c[1] if fposmod(i / 60.0, c[3]) < c[3] * 0.5 else c[2])
+			dir = dir.move_toward(Vector3(sin(way), 0, -cos(way)) * 1.35, 8.0 / 60.0)
+			body.global_position += dir / 60.0
+			g["way"] += dir.length() / 60.0
+			boy.animate(1.0 / 60.0, {"state": "MOVE", "move": 0.2, "vel": dir, "foe": 2.6, "look_at": body.global_position + Vector3(0, 1.3, -5)})
+			await get_tree().physics_frame
+		_cb = Callable()
+		_check("on guard, %s: a foot is always on the ground (its toes < 5 cm)" % c[0], g["up"] < 0.05, "%.3f m" % g["up"])
+		_check("on guard, %s: the foot he stands on does not slide (< %.0f %% of the way)" % [c[0], c[4] * 100.0], g["slid"] < c[4] * g["way"], "%.2f m of %.2f" % [g["slid"], g["way"]])
 	# turning: a 180 while walking
 	body.rotation.y = 0.0
 	_lk = {}

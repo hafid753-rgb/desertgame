@@ -25,6 +25,10 @@ var _ids := {}
 var _now := 0.0
 var _rate := 0.0
 var _cut := true
+## How far his hips are turned now (rad).
+var turned: float:
+	get:
+		return _now
 
 
 ## The clip has changed: the residual with it.

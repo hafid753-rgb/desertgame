@@ -863,7 +863,10 @@ func animate(delta: float, info: Dictionary) -> void:
 	# the legs face ahead unless a directional gait warps them (_gait)
 	if orient:
 		orient.delta = 0.0
+		_dir_was = gait_dir
 		gait_dir = 0
+	if _plant:
+		_plant.round_way = 0.0
 	if clip_override != "":
 		# a clip played directly (reels, cutscenes): the body layers still run
 		_play(clip_override, 0.2, clip_speed_scale)
@@ -1028,6 +1031,7 @@ func animate(delta: float, info: Dictionary) -> void:
 			skids = false
 		_plant.lock_feet = state in LOCK_STATES and not skids
 		_plant.standing = _stand_t
+		_plant.walks = state in ["MOVE", "GUARD"] and _pace == 0 and _land_t <= 0.0
 		_plant.upright_knee = _upright_knee(state, Vector2(vel.x, vel.z).length())
 		# his legs reach for the blade while he is over it and have it when he
 		# lands (they jumped on to it by up to 43 cm in that tick), and as he
@@ -1758,6 +1762,7 @@ const STRIDE_POW := 0.55
 const STRIDE_WALK := 0.45
 const STRIDE_RANGE := Vector2(0.55, 1.36)
 const KEEP_STEP: Array[String] = ["moves/Walk", "moves/WalkSword", "moves/GuardWalk", "moves/Jog", "moves/JogSword", "moves/Run", "moves/RunSword", "moves/Sprint", "moves/SprintSword"]
+const SIDE_STEP: Array[String] = ["moves/GuardStrafeR", "moves/GuardStrafeL"]
 ## Where in the round he starts from standing: the first step goes out.
 const FIRST_STEP := 0.16
 ## Faster than this he leaps and lands running, and brakes when he lets go.
@@ -1935,6 +1940,13 @@ func clip_speed(clip: String) -> float:
 			var p := mx * skel.get_bone_global_pose(ids[f]).origin
 			at[f].append(p)
 			low[f] = minf(low[f], p.y)
+	var stand := [0.0, 0.0]
+	for f in 2:
+		var round_ := Vector2.ZERO
+		for i in n:
+			round_ += Vector2.from_angle(TAU * i / n) * (1.0 - smoothstep(0.01, 0.06, at[f][i].y - float(low[f])))
+		stand[f] = fposmod(round_.angle() / TAU, 1.0)
+	_stand_cache[clip] = Vector2(stand[0], stand[1])
 	for f in 2:
 		for i in n:
 			var p := at[f][i]
@@ -1950,12 +1962,40 @@ func clip_speed(clip: String) -> float:
 	return v
 
 
+## When in its round each foot of a clip stands, the middle of it: left, right
+## (read off together with its speed).
+var _stand_cache := {}
+
+
+## Where another clip has his feet as this one has them now: between the same
+## two stands, as far along. A side step used to begin anew each time he went
+## over to it: he changed his mind three times a second between forward and
+## sideways, and both feet hung ten centimetres over the sand.
+func _same_step(from: String, to: String, at: float) -> float:
+	clip_speed(from)
+	clip_speed(to)
+	if not (_stand_cache.has(from) and _stand_cache.has(to)):
+		return FIRST_STEP
+	var a: Vector2 = _stand_cache[from]
+	var b: Vector2 = _stand_cache[to]
+	var half := clampf(fposmod(a.y - a.x, 1.0), 0.05, 0.95)          # from the left foot's stand to the right one's
+	var q := fposmod(at - a.x, 1.0)
+	if q < half:
+		return fposmod(b.x + q / half * fposmod(b.y - b.x, 1.0), 1.0)
+	return fposmod(b.y + (q - half) / (1.0 - half) * fposmod(b.x - b.y, 1.0), 1.0)
+
+
 ## Directional gaits: the travel direction relative to where he faces picks
 ## the nearest clip direction (forward, side step right / left, the forward
 ## walk played backward); BoyOrientWarp turns the legs by what is left.
-## Quadrants switch with HYST of hysteresis so he does not dither.
-const DIR_HYST := deg_to_rad(10.0)
+## Quadrants switch with HYST of hysteresis, and only when he has gone that way
+## for DIR_WAIT s, so he does not dither.
+const DIR_HYST := deg_to_rad(12.0)
+const DIR_WAIT := 0.12
+var _dir_want := 0
+var _dir_since := 0.0
 var gait_dir := 0           # 0 fwd, 1 right, -1 left, 2 back
+var _dir_was := 0           # (which it was a step ago: without it the hysteresis forgot at once where he came from, and he dithered)
 var gait_delta := 0.0
 
 
@@ -1963,6 +2003,7 @@ func _gait_dir(theta: float) -> int:
 	var centres := {0: 0.0, 1: PI * 0.5, -1: -PI * 0.5, 2: PI}
 	var keep := absf(angle_difference(theta, centres[gait_dir])) <= PI * 0.25 + DIR_HYST
 	if keep:
+		_dir_want = gait_dir
 		return gait_dir
 	var best := 0
 	var bd := INF
@@ -1971,7 +2012,41 @@ func _gait_dir(theta: float) -> int:
 		if d < bd:
 			bd = d
 			best = k
-	return best
+	if best != _dir_want:
+		_dir_want = best
+		_dir_since = _t
+	return best if _t - _dir_since >= DIR_WAIT or not (anim_name in KEEP_STEP or anim_name in SIDE_STEP) else gait_dir
+
+
+## On guard, at a walk, he goes every way on the same recorded steps: his hips
+## turn toward the way as far as HIPS_MOST, his feet go the rest of the way
+## round under him (BoyFootPlant.round_way), his chest stays with his foe. So
+## people circle each other; the side steps of the clip set are a hop, and at
+## this pace a hop in slow motion. Behind him he walks backward; which of the
+## two it is changes only well past the side (CIRCLE_OVER).
+const CIRCLES_TO := 2.4                      # (m/s)
+const HIPS_MOST := deg_to_rad(50.0)
+const CIRCLE_OVER := deg_to_rad(112.0)
+
+
+func _circle_dir(theta: float) -> void:
+	var was := gait_dir
+	if gait_dir == 2:
+		if absf(angle_difference(theta, PI)) > CIRCLE_OVER:
+			gait_dir = 0
+	elif gait_dir == 0:
+		if absf(theta) > CIRCLE_OVER:
+			gait_dir = 2
+	else:
+		gait_dir = 2 if absf(theta) > PI * 0.6 else 0
+	if was != gait_dir and anim_name == "moves/GuardWalk" and absf(wrapf(theta, -PI, PI)) < PI * 0.9:
+		# his hips come round to the other side: carried over like a new clip
+		if orient:
+			orient.cut()
+		if _plant:
+			_plant.round_cut()
+		if inertia and use_inertia:
+			inertia.transition(0.18 * 0.6 * EASE)
 
 
 func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
@@ -1983,7 +2058,12 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 	var theta := 0.0
 	if flat.length() > 0.05:
 		theta = fwd.signed_angle_to(flat.normalized(), Vector3.DOWN)
-	gait_dir = 0 if sprinting else _gait_dir(theta)
+	gait_dir = _dir_was
+	var circles := on_guard and not sprinting and speed < CIRCLES_TO and anim.has_animation("moves/GuardWalk")
+	if circles:
+		_circle_dir(theta)
+	else:
+		gait_dir = 0 if sprinting else _gait_dir(theta)
 	# the pace: walk, jog, run by speed; on guard he steps, up to a jog
 	var jog_from := JOG_FROM + (0.9 if on_guard else 0.0)
 	if sprinting:
@@ -2015,7 +2095,9 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 		sign_ = -1.0
 	gait_delta = angle_difference({0: 0.0, 1: PI * 0.5, -1: -PI * 0.5, 2: PI}[gait_dir], theta)
 	if orient:
-		orient.delta = gait_delta
+		orient.delta = clampf(gait_delta, -HIPS_MOST, HIPS_MOST) if circles else gait_delta
+		if _plant:
+			_plant.round_way = gait_delta - orient.delta
 	var nat := clip_speed(clip)
 	var q := speed / maxf(nat, 0.05)
 	var r := clampf(pow(q, STRIDE_WALK) if _pace == 0 else STRIDE_LONG * pow(q, STRIDE_POW), STRIDE_RANGE.x, STRIDE_RANGE.y)
@@ -2025,7 +2107,7 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 	# in a fight (on guard, walking pace) the cadence stays slow and heavy:
 	# the rate is held down and the steps lengthen a little instead
 	if on_guard and _pace == 0 and gait_dir != 1 and gait_dir != -1:
-		gait_rate = minf(gait_rate, 1.25)
+		gait_rate = minf(gait_rate, 1.32)
 	_play(clip, 0.15 if _pace > 0 else 0.18, gait_rate * sign_)
 	r = speed / maxf(nat * gait_rate, 0.05)
 	if gait_dir == 1 or gait_dir == -1:
@@ -2136,7 +2218,9 @@ func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 	# from one pace to the next the step goes on; out of a leap or a stop it
 	# begins where that clip leaves him; from standing with the first step
 	var at := 0.0
-	if clip in KEEP_STEP:
+	if (clip in SIDE_STEP and (anim_name in SIDE_STEP or anim_name in KEEP_STEP)) or (clip in KEEP_STEP and anim_name in SIDE_STEP):
+		at = _same_step(anim_name, clip, fposmod(anim.current_animation_position / maxf(anim.get_animation(anim_name).length, 0.01), 1.0))
+	elif clip in KEEP_STEP:
 		var was := anim.get_animation(anim_name) if anim.has_animation(anim_name) else null
 		if anim_name in KEEP_STEP:
 			at = fposmod(anim.current_animation_position / maxf(was.length, 0.01), 1.0)

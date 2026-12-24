@@ -52,6 +52,7 @@ const JOURNEY_SPRINT := 1.38
 const JOURNEY_ACCEL := 14.0
 const JOURNEY_DECEL := 18.0
 const JOURNEY_SKID := 26.0
+const JOURNEY_GUARD_GRIP := 8.0        # on guard, step by step: a new way takes him a quarter of a second
 const JOURNEY_JUMP := 6.1
 const JOURNEY_GRAVITY := 17.2
 const JOURNEY_FACE := 0.65             # how quickly he comes round, of the Room's
@@ -978,6 +979,8 @@ func _tick_move(delta: float) -> Vector3:
 ## as hard as ever.
 func _grip(goes: bool, speed: float) -> float:
 	var full := GROUND_ACCEL if goes else GROUND_DECEL
+	if journey_mode and lock_target != null and speed < 2.5:
+		return JOURNEY_GUARD_GRIP
 	return full if not journey_mode else lerpf(JOURNEY_ACCEL if goes else JOURNEY_DECEL, full, smoothstep(6.0, 12.0, speed))
 
 
