@@ -16,6 +16,8 @@ void vertex() {
 	limb = UV2;
 }
 
+uniform float ao_least : hint_range(0.0, 1.0) = 0.42;    // the baked hollows never go to black: the picture lays its own shade (SSAO) over them
+
 void fragment() {
 	float left = cut_left(UV, 0.030);
 	if (left < 0.0) {
@@ -33,7 +35,7 @@ void fragment() {
 	ALBEDO = mix(ALBEDO, vec3(0.035, 0.006, 0.005), soaked * 0.92);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
-	AO = o.r;
+	AO = mix(ao_least, 1.0, o.r);
 	AO_LIGHT_AFFECT = 0.3;
 	ROUGHNESS = o.g;
 	SPECULAR = mix(0.20, 0.10, dry);              // dried blood is as dull as the cloth

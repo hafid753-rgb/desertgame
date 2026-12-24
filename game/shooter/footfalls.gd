@@ -10,7 +10,7 @@ const VOLUME := [0.6, 0.8, 1.0]                          # walking, running, spr
 const RANGE := [2.0, 6.0, 13.0]
 const LOUD := [[0.2, 0.7, 1.0], [0.02, 0.08, 0.25]]      # standing, crouched
 const HEARD := {"concrete": 0.6, "wood": 1.0, "sand": 0.0, "water": 0.0}
-const DB := {"concrete": -9.0, "wood": -4.0, "sand": 7.0, "water": -10.0}      # (the cues' own proportion is kept in the files; sand is raised here to be heard at all)
+const DB := {"concrete": -1.0, "wood": 3.0, "sand": 2.0, "water": -5.0}
 static var city: LastCity                                # the ruined town's ground, if there is one
 
 

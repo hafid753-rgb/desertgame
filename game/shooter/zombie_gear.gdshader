@@ -20,6 +20,8 @@ void vertex() {
 	limb = UV2;
 }
 
+uniform float ao_least : hint_range(0.0, 1.0) = 0.42;    // the baked hollows never go to black: the picture lays its own shade (SSAO) over them
+
 void fragment() {
 	if (cut_left(UV, 0.004) < 0.0) {
 		discard;
@@ -31,7 +33,7 @@ void fragment() {
 	n += (w.rg * 2.0 - 1.0) * canvas_depth * k;
 	NORMAL_MAP = vec3(clamp(n, -0.98, 0.98) * 0.5 + 0.5, 1.0);
 	ALBEDO = texture(colour, UV).rgb * mix(1.0, 1.0 + (w.b - 0.61) * 1.6, k * canvas_shade);
-	AO = o.r;
+	AO = mix(ao_least, 1.0, o.r);
 	AO_LIGHT_AFFECT = 0.3;
 	ROUGHNESS = o.g;
 	METALLIC = o.b;

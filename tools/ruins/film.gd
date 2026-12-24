@@ -180,10 +180,10 @@ func _eye() -> void:
 		var k := 0
 		while k < fly.size() - 2 and u > float(fly[k + 1][7]):
 			k += 1
-		var a: PackedFloat32Array = fly[maxi(k - 1, 0)]
-		var b: PackedFloat32Array = fly[k]
-		var c: PackedFloat32Array = fly[mini(k + 1, fly.size() - 1)]
-		var d: PackedFloat32Array = fly[mini(k + 2, fly.size() - 1)]
+		var a: PackedFloat64Array = fly[maxi(k - 1, 0)]
+		var b: PackedFloat64Array = fly[k]
+		var c: PackedFloat64Array = fly[mini(k + 1, fly.size() - 1)]
+		var d: PackedFloat64Array = fly[mini(k + 2, fly.size() - 1)]
 		var w := inverse_lerp(b[7], c[7], u) if c[7] > b[7] else 0.0
 		if fly.size() == 2:
 			w = smoothstep(0.0, 1.0, w)

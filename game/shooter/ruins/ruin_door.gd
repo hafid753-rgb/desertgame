@@ -103,7 +103,7 @@ func away(from: Vector3) -> float:
 func shove(from: Vector3) -> void:
 	if not gone and absf(opened) < 0.75 and absf(_want) < 0.9:
 		swing(away(from), 0.45)
-		creak(-2.0)
+		creak(-7.0)
 
 
 ## A leaf that hangs open goes aside before whoever walks into it at `at`
@@ -121,7 +121,7 @@ func lean(at: Vector3, v: Vector3, delta: float) -> void:
 		opened = 0.05 * signf(turn * _turn[0])
 	_want = opened
 	_place()
-	creak(-8.0)
+	creak(-13.0)
 
 
 var _creaked := -9000

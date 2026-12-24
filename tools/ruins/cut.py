@@ -59,8 +59,9 @@ def main():
             print('no sound for', q); continue
         a = read(wav)
         zero = (int(re.search(r'FILM starts at frame (\d+)', open(os.path.join(d, q + '.snd.log'), errors='replace').read()).group(1)) - 1) / FPS
-        for a0, m_, _ in all_[q]['pieces']:
-            b0 = int(round((zero + a0) * SR)) - soft
+        late = [float(v) for v in all_[q].get('hear', '').split('+') if v]                     # a piece's sound from so much later
+        for i, (a0, m_, _) in enumerate(all_[q]['pieces']):
+            b0 = int(round((zero + a0 + (late[i] if i < len(late) else 0.0)) * SR)) - soft
             m = int(round(m_ / FPS * SR)) + 2 * soft
             x = a[:, max(b0, 0):b0 + m].copy() * float(all_[q].get('loud', '1'))
             r = 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, 2 * soft)); x[:, :2 * soft] *= r; x[:, -2 * soft:] *= r[::-1][:x.shape[1]]

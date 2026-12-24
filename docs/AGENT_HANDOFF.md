@@ -27,6 +27,17 @@ the dead in it, `RoomLight` lights people indoors, `AglsStepUp` is UE's StepUp.
 - Steps, doors and the wind have AGLS's sounds now, and the dead hear steps on a floor (`Footfalls`). The sounds are
   local files (`tools/agls/sounds.py <AGLS>` makes them; the packed ones are replaced by their neighbours).
 
+- **The film of it** (51 s, sent to him on 24 December, 14:45; his verdict is open): `tools/ruins/reel.gd` holds the ten
+  shots, `film.tscn -- shot=<name> out=<folder>/<name>` draws one, the same with `sound=1` and `--write-movie` records its
+  sound, `cut.py <folder> <out.mp4>` joins them. About 3.3 s a picture without a graphics card. One such process takes 6 to
+  8 GB here: never two at once, not even the sound beside the pictures. Look at each shot's first picture as soon as it
+  is there. Rehearse a shot without drawing first (`--headless ... sound=1`): ten seconds, and it shows script errors.
+- **Light on people indoors** was tuned on wrong pictures before that day: Godot ignores a reflection probe until it has
+  been drawn once (`RoomLight._first_look`).
+- **Depth textures are empty here** (lavapipe): nothing that reads `hint_depth_texture` can be judged in this workspace.
+- Private zip for him: `Loot_and_sounds_for_the_game.zip` (the clips `agls_loot`, its curves, 80 sounds: steps, doors,
+  chests, wind); it unzips over the project folder.
+
 ## Branch `shooterrealismzombies` (23 December, 15:16, his words: "Push to github, shooterrealismzombies")
 `shooter-realism` plus the work for his request of 14:29: "Can zombies have dismemberment and wear mauritanian attire ?
 Can we do a trailer 4 peoples fighting a wave of zombies while one of them is fixing a car as soon as he finishes the

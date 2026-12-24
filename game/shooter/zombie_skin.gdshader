@@ -17,6 +17,8 @@ void vertex() {
 	limb = UV2;
 }
 
+uniform float ao_least : hint_range(0.0, 1.0) = 0.42;    // the baked hollows never go to black: the picture lays its own shade (SSAO) over them
+
 void fragment() {
 	float left = cut_left(UV, 0.012);
 	if (left < 0.0) {
@@ -34,7 +36,7 @@ void fragment() {
 	if (!FRONT_FACING) {
 		ALBEDO = vec3(0.045, 0.008, 0.006);
 	}
-	AO = o.r;
+	AO = mix(ao_least, 1.0, o.r);
 	AO_LIGHT_AFFECT = 0.35;
 	ROUGHNESS = clamp(o.g + (1.0 - p.b) * 0.16 * (1.0 - wet), 0.0, 1.0);
 	SPECULAR = mix(0.32, 0.5, wet);

@@ -10,11 +10,12 @@ extends Node3D
 ## sky or lies in the sun. The hero also has the window's light on him, from
 ## the side it comes from (rays again; one soft lamp only people see).
 const LAYER := 1 << 9
-const SKY := Color(0.60, 0.60, 0.61)   # the sky's light (0.47, 0.56, 0.69) with what the plaster and the sand throw back
-const GAIN := 2.4                      # a man stands free in the room; the measure was taken low, among the furniture
-const LEAST := 0.20
+const SKY := Color(0.55, 0.59, 0.66)   # the sky's light (0.47, 0.56, 0.69) with what the plaster and the sand throw back
+const LEAST := 0.46                    # the light on people in a dark room, and what the room's own measure (0..1) adds:
+const GAIN := 1.1                      # bright enough to be seen by an eye that is wide open, white cloth not yet blown out
 const ROOMS := 9                       # so many rooms round the camera have their light
-const OPEN := 2.5                      # the eye wide open
+const SEEN_BY := 1 << 18               # the layer on which the small camera of the start sees the probes
+const OPEN := 2.9                      # the eye wide open
 const SLOW := 1.3                      # seconds to open
 const QUICK := 0.45
 var city: LastCity
@@ -50,6 +51,33 @@ func setup(c: LastCity, e: Environment) -> void:
 			_rays.append([Vector3(cos(i * TAU / 5.0), 1.15, sin(i * TAU / 5.0)).normalized(), 0.09])
 		for i in 7:
 			_rays.append([Vector3(cos(i * TAU / 7.0 + 0.3), 0.30, sin(i * TAU / 7.0 + 0.3)).normalized(), 0.047])
+	for i in ROOMS:
+		_probes.append(_new())
+	_first_look()
+
+
+## Godot counts a probe only once it has been drawn a first time: one at a
+## time, eight pictures each, and only while some camera sees it. Whoever came
+## into a house before that stood in the dark. So all are made at the start,
+## and a very small camera, which sees nothing else, looks at them until they
+## are done.
+var _looker: SubViewport
+var _looks := 0
+
+func _first_look() -> void:
+	_looker = SubViewport.new()
+	_looker.size = Vector2i(16, 16)
+	_looker.positional_shadow_atlas_size = 0
+	_looker.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var c := Camera3D.new()
+	c.cull_mask = SEEN_BY
+	c.environment = Environment.new()
+	c.far = 9000.0
+	c.fov = 90.0
+	_looker.add_child(c)
+	add_child(_looker)
+	c.look_at_from_position(Vector3(0, 3000, 0), Vector3.ZERO, Vector3.FORWARD)
+	c.make_current()
 
 
 ## Everything in it takes the rooms' light.
@@ -64,6 +92,11 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or city == null:
 		return
+	if _looker:
+		_looks += 1
+		if _looks > (ROOMS + 1) * 10:
+			_looker.queue_free()
+			_looker = null
 	var p := cam.global_position
 	_t -= delta
 	if _t <= 0.0:
@@ -81,6 +114,9 @@ func _process(delta: float) -> void:
 
 const WINDOW := 0.9                   # its strength, all of the sky's half seen
 static var _dirs: PackedVector3Array
+var _found: Array = []
+var _turned := 0
+var _t3 := 0.0
 
 func _window(delta: float) -> void:
 	if who == null or not is_instance_valid(who):
@@ -99,14 +135,20 @@ func _window(delta: float) -> void:
 			var r := sqrt(1.0 - y * y)
 			_dirs.append(Vector3(cos(i * 2.39996) * r, y, sin(i * 2.39996) * r))
 	var at := who.global_position + Vector3.UP * 1.25
-	if Engine.get_process_frames() % 6 == 0:
+	_t3 -= delta
+	if _t3 <= 0.0:
+		# thirty rays, others every time, and the last eight times together: a window is small
+		_t3 = 0.08
+		_turned += 1
+		var other := Basis(Vector3.UP, _turned * 2.39996)
 		var space := get_world_3d().direct_space_state
 		var sum := Vector3.ZERO
 		var warm := 0.0
 		var all := 0.0
 		var roof := 0.0
 		var ups := 0.0
-		for d in _dirs:
+		for d0 in _dirs:
+			var d := other * d0
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + d * 16.0, 1))
 			var w := 0.0
 			if d.y > 0.55:
@@ -123,8 +165,20 @@ func _window(delta: float) -> void:
 					warm += w
 			sum += d * w
 			all += w
-		under = smoothstep(0.35, 0.85, roof / maxf(ups, 1.0))
-		_target = [sum.normalized() if sum.length() > 0.05 else _from, sum.length() / _dirs.size(), warm / maxf(all, 0.01)]
+		_found.append([sum, all, warm, roof / maxf(ups, 1.0)])
+		if _found.size() > 8:
+			_found.pop_front()
+		sum = Vector3.ZERO
+		all = 0.0
+		warm = 0.0
+		roof = 0.0
+		for f: Array in _found:
+			sum += f[0]
+			all += f[1]
+			warm += f[2]
+			roof += f[3]
+		under = smoothstep(0.35, 0.85, roof / _found.size())
+		_target = [sum.normalized() if sum.length() > 0.05 else _from, sum.length() / (_dirs.size() * _found.size()), warm / maxf(all, 0.01)]
 	var k := 1.0 - exp(-7.0 * delta)
 	if not _target.is_empty():
 		_from = _from.lerp(_target[0], k).normalized()
@@ -211,8 +265,10 @@ func _rooms(p: Vector3) -> void:
 			if b == null:
 				continue
 			for r: Dictionary in b.head.get("rooms", []):
+				# (as far as the room's nearest wall, or a long corridor would come last)
 				var at: Array = r["at"]
-				var d := Vector3(at[0] - p.x, (at[1] + 1.5 - p.y) * 1.6, at[2] - p.z).length()
+				var q := Vector3(p.x - at[0], 0, p.z - at[2]).rotated(Vector3.UP, -float(r["yaw"]))
+				var d := Vector3(maxf(absf(q.x) - float(r["size"][0]) * 0.5, 0.0), (at[1] + 1.5 - p.y) * 1.6, maxf(absf(q.z) - float(r["size"][1]) * 0.5, 0.0)).length()
 				if d < 34.0:
 					near.append([d, r])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
@@ -229,10 +285,12 @@ func _rooms(p: Vector3) -> void:
 		var r: Dictionary = n[1]
 		if _of.has(r):
 			continue
-		var q: ReflectionProbe = _probes.pop_back() if not _probes.is_empty() else _new()
+		var q: ReflectionProbe = _probes.pop_front() if not _probes.is_empty() else _new()
 		q.transform = Transform3D(Basis(Vector3.UP, float(r["yaw"])), Vector3(r["at"][0], float(r["at"][1]) + 1.55, r["at"][2]))
-		q.size = Vector3(float(r["size"][0]) + 0.16, 3.2, float(r["size"][1]) + 0.16)
-		q.ambient_color_energy = clampf(float(r["light"]) * GAIN, LEAST, 1.0)
+		# (past the walls' middle and the floor's by as much as it fades out, or a man has a band of daylight on him in every
+		# doorway and between two floors: of several probes Godot takes the strongest, it does not add them)
+		q.size = Vector3(float(r["size"][0]) + 0.4, 3.2 + 0.26, float(r["size"][1]) + 0.4)
+		q.ambient_color_energy = minf(LEAST + float(r["light"]) * GAIN, 1.0)
 		q.visible = true
 		_of[r] = q
 
@@ -247,5 +305,8 @@ func _new() -> ReflectionProbe:
 	q.blend_distance = 0.12
 	q.max_distance = 1.0
 	q.update_mode = ReflectionProbe.UPDATE_ONCE
+	q.layers |= SEEN_BY
+	q.size = Vector3.ONE * 0.2
+	q.position = Vector3(0, -300, 0)
 	add_child(q)
 	return q

@@ -197,12 +197,12 @@ func tick(delta: float) -> void:
 	if _what["kind"] == "item":
 		_alpha = clampf(AglsLibrary.curve_ci(PICK[1], "dlc_l_hand_alpha", _t * 30.0), 0.0, 1.0)
 		if _t >= 0.35 and _t - delta < 0.35:
-			ShooterFx.sound("loot", _what["at"], -7.0)
+			ShooterFx.sound("loot", _what["at"], -12.0)
 		if _held == null and _t >= ATTACH and _t - delta < ATTACH:
 			_held = store.lift(_what)
 		if _t >= SAVE and _t - delta < SAVE:
 			store.give(_what, hero)
-			ShooterFx.sound("loot_end", hero.global_position + Vector3.UP * 1.2, -7.0)
+			ShooterFx.sound("loot_end", hero.global_position + Vector3.UP * 1.2, -12.0)
 			if _held:
 				_held.queue_free()
 				_held = null
@@ -212,7 +212,7 @@ func tick(delta: float) -> void:
 		var o: Array = OPEN[_what["what"]]
 		if _t >= float(o[3]) and _t - delta < float(o[3]):
 			(_what["door"] as RuinDoor).swing((_what["door"] as RuinDoor).away(_spot), float(o[4]))
-			ShooterFx.sound(SOUND[_what["what"]], _what["at"] + Vector3.UP * 0.8, -3.0)
+			ShooterFx.sound(SOUND[_what["what"]], _what["at"] + Vector3.UP * 0.8, -9.0)
 		if _t >= float(o[3]) + float(o[4]) + 0.1 and hero._cam_basis_move().length() > 0.3:
 			hero._clip_end = minf(hero._clip_end, hero._clip_t + 0.2)
 	if hero._clip == "":

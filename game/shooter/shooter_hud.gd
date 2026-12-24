@@ -29,7 +29,7 @@ func _ready() -> void:
 			_marker = 0.22
 			_marker_kill = killed
 		if killed and mission == null:
-			announce("HEADSHOT" if head else "RAIDER DOWN", Color(1.0, 0.82, 0.55)))
+			announce("HEADSHOT" if head else "ENEMY DOWN", Color(1.0, 0.82, 0.55)))
 	hero.weapon_changed.connect(func(title: String, how: String) -> void: announce(title + ("  ·  " + how if how != "" else ""), Color(1.0, 0.95, 0.88), 1.4))
 	hero.hurt.connect(func(_a: float) -> void: _hurt = minf(1.0, _hurt + 0.35))
 	hero.no_room.connect(func() -> void: announce("NO ROOM TO GET OUT", Color(1, 0.85, 0.6), 1.2))

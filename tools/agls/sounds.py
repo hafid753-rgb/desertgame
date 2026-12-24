@@ -116,7 +116,7 @@ for out, n in ONE.items():
 
 # --- a house's sounds: steps, doors, chests, what is taken; the wind ---------------------------------------------------
 # steps: CUE_Footstep_<ground>, by its FootstepType (0 a single step, 2 walking and running, 4 a landing): the step, his
-# pack and his clothes. All at one scale, so that sand stays as quiet beside concrete as AGLS has it.
+# pack and his clothes. All at one scale; only sand, which AGLS has twenty decibels under concrete, is raised by twelve.
 STEPS = {}
 for ground in ('Sand', 'Concrete', 'Water', 'Wood'):
     for kind, n in (('step', 0), ('walk', 2), ('land', 4)):
@@ -125,6 +125,7 @@ for ground in ('Sand', 'Concrete', 'Water', 'Wood'):
                 STEPS['%s_%s_%d' % (kind, ground.lower(), k)] = cue('CUE_Footstep_' + ground, n, rng)
             except Exception as x:
                 print('  -- step', ground, kind, repr(x)[:90]); break
+STEPS = {k: x * (4.0 if '_sand_' in k else 1.0) for k, x in STEPS.items()}
 top = max(np.abs(x).max() for k, x in STEPS.items() if not k.startswith('land'))
 for k, x in STEPS.items():
     save(k, x / top * 0.95)
