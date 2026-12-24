@@ -56,6 +56,9 @@ the private repo's `godot-export` branch. It replaces the zip of 14:41, which ha
 `montages.json`, `schemas.json`, `curves.json` and four more: with old ones of those under new code the animation is wrong.
 **Compare with that branch (its large files are LFS pointers: compare the sha256), not with the last zip.**
 
+The first matcher's set, `agls_mm.glb` (100 MB, on no branch), is not in it: `AglsLibrary` loads it only where the newer data is missing.
+Tried in a clean clone with his branch's data, his scavenger and this zip over it: imports, runs, tests pass.
+
 **In play it costs** about 33 ms a tick on the two-core test machine with 15 of the dead and eight people; `Breakdown._spare()` poses
 those beyond 11 m every second tick and beyond 30 m every third (Unreal's Update Rate Optimisation), 22 % less than without. Not in films.
 

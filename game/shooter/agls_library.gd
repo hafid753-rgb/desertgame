@@ -42,13 +42,17 @@ static func library(set_name: String) -> AnimationLibrary:
 ## Adds every AGLS set to a BoyModel's player ("agls_cover/MM_Cover_...").
 static func attach(model: BoyModel) -> void:
 	for s in SETS:
+		# the first matcher's clips, a hundred megabytes: only where the data of the one that replaced it is missing
+		if s == "agls_mm" and AglsAnimCore.available() and not OS.get_cmdline_user_args().has("mm2=off"):
+			continue
 		if not model.anim.has_animation_library(s) and has_set(s):
 			model.anim.add_animation_library(s, library(s))
 
 
-## Whether a set has been built here (tools/agls/build.py).
+## Whether a set has been built here (tools/agls/build.py). Its .import may lie
+## there without it: that alone makes ResourceLoader say yes.
 static func has_set(set_name: String) -> bool:
-	return ResourceLoader.exists(SETS[set_name])
+	return ResourceLoader.exists(SETS[set_name]) and (FileAccess.file_exists(SETS[set_name]) or OS.has_feature("template"))
 
 
 static var _curves := {}
