@@ -785,6 +785,7 @@ func _build_surf_ik() -> void:
 		_ik.set_end_bone_name(i, s + "Foot")
 		_ik.set_target_node(i, _ik.get_path_to(sides[i][1]))
 		_ik.set_pole_node(i, _ik.get_path_to(sides[i][2]))
+	_ik.swivel = 14.0
 	_ik.active = false
 	# the feet get their own angle back after the leg IK (soles on the sand)
 	foot_keep = BoyFootKeep.new()
@@ -1181,10 +1182,10 @@ func animate(delta: float, info: Dictionary) -> void:
 		# (the lean of his run goes with him on to the sword and fades there, and
 		# off it he begins upright: switched off and on with what was left in it,
 		# his whole body tilted by 10 degrees in one step)
-		var leans := move_toward(weight.influence, 0.0 if surfing else 1.0, delta / 0.22)
-		if weight.influence == 0.0 and leans > 0.0:
+		var leans := move_toward(weight.share, 0.0 if surfing else 1.0, delta / 0.22)
+		if weight.share == 0.0 and leans > 0.0:
 			weight.rest()
-		weight.influence = leans
+		weight.share = leans
 		weight.active = leans > 0.0
 		var ws: float = WEIGHT_BY_STATE.get(state, 0.0)
 		weight.strength = lerpf(weight.strength, ws, 1.0 - exp(-6.0 * delta))
@@ -1220,9 +1221,10 @@ func animate(delta: float, info: Dictionary) -> void:
 		else:
 			_on_blade = move_toward(_on_blade, 0.0, delta / 0.16) if not _plant.active else 0.0
 		_ik.active = _on_blade > 0.0 or _plant.active
-		_ik.influence = 1.0 if _plant.active else smoothstep(0.0, 1.0, _on_blade)
+		_ik.share = 1.0 if _plant.active else smoothstep(0.0, 1.0, _on_blade)
+		_ik.soft = _plant.soft if _plant.active else BoyFootPlant.SOFT.y
 		foot_keep.active = _ik.active
-		foot_keep.influence = _ik.influence
+		foot_keep.share = _ik.share
 		foot_keep.on_board = _on_blade > 0.0
 	if surfing:
 		_surf_pose(delta, info)
@@ -1804,6 +1806,7 @@ var _yaw_was := 0.0
 var _yaw_v := 0.0                      # how fast he turns (rad/s, + = left)
 var _arms := 0.0
 var _swing := 0.0
+var _air_to := 0.0                     # how much of the jump's pose he is to have (eased twice: BoyRide's `air` follows it)
 var _look := Vector2.ZERO
 
 
@@ -1888,8 +1891,18 @@ func _surf_pose(delta: float, info: Dictionary) -> void:
 	ride.swing = _swing
 	# the jump: weight and phase from the flight itself
 	var up := smoothstep(0.12, 0.6, fly_h) if has_board else (1.0 if air else 0.0)
-	ride.air = lerpf(ride.air, up, 1.0 - exp(-12.0 * delta))
-	ride.air_u = clampf(0.755 - v.y * (0.022 if v.y > 0.0 else 0.032), 0.60, 1.0)
+	_air_to = lerpf(_air_to, up, 1.0 - exp(-14.0 * delta))
+	ride.air = lerpf(ride.air, _air_to, 1.0 - exp(-14.0 * delta))
+	# (touching down he stays as he came down while the jump goes out of him:
+	# his fall's speed is gone in one step, and the pose went back in time with
+	# it, his left hand by 10 cm)
+	var phase := clampf(0.755 - v.y * (0.022 if v.y > 0.0 else 0.032), 0.60, 1.0)
+	if ride.air < 0.05:
+		ride.air_u = phase
+	elif up < ride.air:
+		ride.air_u = maxf(ride.air_u, phase)
+	else:
+		ride.air_u = move_toward(ride.air_u, phase, 2.5 * delta)
 	# where he looks: into the turn, down the slope; a foe takes his eyes
 	var want := Vector2(clampf(_yaw_v * 0.42, -0.75, 0.75), clampf(-down * 0.45, -0.35, 0.2))
 	var foe: Vector3 = info.get("look_at", Vector3.INF)

@@ -1,5 +1,5 @@
 class_name BoyFootKeep
-extends SkeletonModifier3D
+extends BoyLayer
 ## A planted foot lies flat on the sand.
 ##
 ## Measured (CPU skinning of the sole vertices, idle): the soles stood 28-30
@@ -63,7 +63,11 @@ func _find_binds(sk: Skeleton3D) -> void:
 	_ready_binds = found >= 2
 
 
-func _process_modification_with_delta(_dt: float) -> void:
+func _moves(_sk: Skeleton3D) -> Array:
+	return _feet
+
+
+func _layer(_dt: float) -> void:
 	var sk := get_skeleton()
 	if sk == null or plant == null or model == null:
 		return

@@ -1,5 +1,5 @@
 class_name BoyWeight
-extends SkeletonModifier3D
+extends BoyLayer
 ## The body's weight on top of the clips, on foot (the sword-board has
 ## BoyBalance). The Team Ico games built their characters' presence from
 ## procedural layers over keyframes (Masanobu Tanaka, CEDEC 2017: ICO's feet
@@ -161,7 +161,11 @@ func _rot(sk: Skeleton3D, bone: int, axis_sk: Vector3, angle: float) -> void:
 	sk.set_bone_pose_rotation(bone, r * sk.get_bone_pose_rotation(bone))
 
 
-func _process_modification_with_delta(dt: float) -> void:
+func _moves(_sk: Skeleton3D) -> Array:
+	return _ids.values()
+
+
+func _layer(dt: float) -> void:
 	var sk := get_skeleton()
 	if sk == null or model == null or dt <= 1e-5 or _ids.is_empty():
 		return

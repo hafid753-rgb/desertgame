@@ -105,8 +105,28 @@ const REACH := 0.996
 ## of a turn it was thrown out by 16 cm from one step to the next.
 const REACH_GOING := 0.986
 var _reach := REACH
+## How softly his legs come to their full length (BoyLimbIK.soft): walking,
+## running; not while he stands.
+const SOFT := Vector2(0.03, 0.06)
+var soft := 0.0
 var _over := [false, false]
+## From this height on (m) a foot that comes down reaches for the sand with the
+## whole leg. (From 16 cm on it had two steps for it: where the sand lay lower
+## than he stood it went down by 15 cm in one of them.)
+const COMES_DOWN := 0.23
+var _falls: Array[float] = [0.0, 0.0]
+var _high: Array[float] = [0.0, 0.0]
+## The ground folds a leg no further than to this share of its length: rather his
+## hips stay up, as far as the other leg reaches. (They went down with the
+## deeper foot: in a lunge up the slope of a dune the leg before him had a third
+## of its length left, and its knee turned over by 76 cm in one step.)
+const FOLD := 0.62
+## His hips go down no further than this for the lower foot (m).
+const SINKS_MOST := 0.12
+var _tilt := Vector2.ZERO                  # how the sand rises to the east and south (m/m)
 var _raise := 0.0
+var _raise_v := 0.0
+const RAISE_HALF := Vector2(0.1, 0.07)     # up and down (s)
 ## Stride warping (BoyModel._gait): feet spread along stride_dir about the
 ## hips by this factor before they are pinned; 1 = the clip's own stride.
 var stride := 1.0
@@ -226,6 +246,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	_s_now = _s_now.lerp(Vector3(stride_dir.x * stride_dir.x, stride_dir.x * stride_dir.z, stride_dir.z * stride_dir.z) * (stride - 1.0), 1.0 - exp(-delta / STRIDE_TIME))
 	_ease = move_toward(_ease, 1.0 if standing > 0.0 else 0.0, delta / EASE_TIME)
 	_reach = lerpf(REACH_GOING, REACH, smoothstep(0.0, 1.0, _ease))
+	soft = lerpf(SOFT.x, SOFT.y, smoothstep(1.0, 3.0, speed)) * (1.0 - smoothstep(0.0, 1.0, _ease)) * g
 	# (it comes after the pose has been carried over from clip to clip, so it
 	# never jumps itself)
 	var rr := BoyInertia.decay(Vector3(_round - round_way, 0, 0), Vector3(_round_v, 0, 0), BoyOrientWarp.HALFLIFE, delta)
@@ -243,6 +264,8 @@ func _process_modification_with_delta(delta: float) -> void:
 		heights[i] = p.y - root_y - ANKLE_H
 		plant_w[i] = 1.0 - smoothstep(0.03, 0.16, heights[i])
 		planted[i] = plant_w[i]
+		_falls[i] = move_toward(_falls[i], 1.0 if heights[i] < _high[i] else 0.0, delta / 0.1)
+		_high[i] = heights[i]
 		if absf(_round) > 0.002:
 			var flat := Vector3(p.x - hips_w.x, 0.0, p.z - hips_w.z)
 			p += (flat.rotated(up, -_round) - flat) * g
@@ -253,6 +276,11 @@ func _process_modification_with_delta(delta: float) -> void:
 			var s := _mx.basis.inverse() * (p - hips_w)
 			var n := Vector2.ONE.lerp(stance, smoothstep(0.0, 1.0, _ease) * g)
 			p = hips_w + _mx.basis * Vector3(s.x * n.x, s.y, s.z * n.y)
+		if _tilt.length() > 0.02:
+			var ul := _sx * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin
+			var kn := _sx * sk.get_bone_global_pose(_bones[knees[i]]).origin
+			var full := (ul.distance_to(kn) + kn.distance_to(_sx * sk.get_bone_global_pose(_bones[feet[i]]).origin)) * _reach
+			p = p.lerp(_on_slope(p, ul, root, root_y, full, 1.0 - smoothstep(0.03, COMES_DOWN, heights[i])), g)
 		_lift[i] = 0.0
 		own[i] = p
 		if lock_feet and on_ground:
@@ -271,7 +299,10 @@ func _process_modification_with_delta(delta: float) -> void:
 			_ground_under(i, p, float(heights[i]), root_y, space, delta)
 	_sink = move_toward(_sink, maxf(minf(heights[0], heights[1]), 0.0) if walks and on_ground else 0.0, SINK * delta)
 	# the pelvis drops by the deeper foot (never rises: the capsule holds it)
-	_pelvis = lerpf(_pelvis, minf(0.0, minf(_off[0] * plant_w[0], _off[1] * plant_w[1])), 1.0 - exp(-SMOOTH * delta))
+	_pelvis = lerpf(_pelvis, clampf(minf(_off[0] * plant_w[0], _off[1] * plant_w[1]), -SINKS_MOST, 0.0), 1.0 - exp(-SMOOTH * delta))
+	if on_ground:
+		var n := (ground_n[0] + ground_n[1]).normalized()
+		_tilt = _tilt.lerp(Vector2(-n.x, -n.z) / maxf(n.y, 0.5), 1.0 - exp(-delta / 0.08))
 	sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + _sx.basis.inverse() * Vector3(0, (_pelvis - _sink) * g, 0))
 	for i in 2:
 		var p := place[i]
@@ -336,7 +367,7 @@ func _process_modification_with_delta(delta: float) -> void:
 			var kn := _sx * sk.get_bone_global_pose(kb).origin
 			var ft := _sx * sk.get_bone_global_pose(_bones[feet[i]]).origin
 			var whole := (hip.distance_to(kn) + kn.distance_to(ft)) * _reach
-			var most := lerpf(minf(hip.distance_to(ft), whole), whole, maxf(smoothstep(0.0, 1.0, float(_wide[i])), plant_w[i]))
+			var most := lerpf(minf(hip.distance_to(ft), whole), whole, maxf(smoothstep(0.0, 1.0, float(_wide[i])), lerpf(plant_w[i], 1.0 - smoothstep(0.03, COMES_DOWN, heights[i]), _falls[i])))
 			var r := tgt - hip
 			if r.length() > most:
 				tgt = hip + r * (most / r.length())
@@ -361,6 +392,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	# and a foot still out of reach after MAX_DROP lets go (heel-off).
 	var want_raise := 0.0
 	var reach_raise := INF
+	var unfolds := 0.0
 	var first := true
 	for i in 2:
 		_over[i] = _over[i] and _c_lock[i] and on_ground
@@ -381,6 +413,9 @@ func _process_modification_with_delta(delta: float) -> void:
 		if r_max < -MAX_DROP:
 			_over[i] = _over[i] or _c_lock[i]
 		reach_raise = minf(reach_raise, r_max)
+		var fold := minf((a + b) * FOLD, ul.distance_to(ft))
+		if hz < fold:
+			unfolds = maxf(unfolds, sqrt(fold * fold - hz * hz) - (ul.y - tgt.y))
 		# stand tall: the souls-like clips stand and move in a fighter's
 		# crouch (knees 30-40 deg at rest, 60-86 deg at a run). Out of a
 		# fight a child stands nearly straight, so the pelvis rises until the
@@ -394,13 +429,20 @@ func _process_modification_with_delta(delta: float) -> void:
 				want_raise = dv if first else minf(want_raise, dv)
 				first = false
 	if on_ground:
-		want_raise = clampf(minf(want_raise, reach_raise), -MAX_DROP, MAX_RAISE)
-		# drop fast where a leg cannot reach (that is a hard limit), else gently (as
-		# he set off he sank 5 cm in two steps, and his knees shot forward)
-		var rate := 8.0
-		if want_raise < _raise:
-			rate = 30.0 if reach_raise < _raise else 14.0
-		_raise = lerpf(_raise, want_raise, 1.0 - exp(-rate * delta))
+		want_raise = clampf(minf(maxf(want_raise, unfolds), reach_raise), -MAX_DROP, MAX_RAISE)
+		# his hips gather speed and lose it again (as he set off they sank 3 cm in
+		# the first step, and his knees shot forward by 8), only a leg that cannot
+		# reach the ground pulls them down at once
+		var was := _raise
+		var to := BoyInertia.decay(Vector3(0.0, _raise - want_raise, 0.0), Vector3(0.0, _raise_v, 0.0), RAISE_HALF.x if want_raise > _raise else RAISE_HALF.y, delta)
+		_raise = want_raise + (to[0] as Vector3).y
+		_raise_v = (to[1] as Vector3).y
+		var most := reach_raise if reach_raise >= was else lerpf(was, maxf(reach_raise, -MAX_DROP), 1.0 - exp(-30.0 * delta))
+		if _raise > most:
+			_raise = most
+			_raise_v = minf(_raise_v, (most - was) / delta)
+	else:
+		_raise_v = 0.0
 	if absf(_raise) > 1e-4:
 		sk.set_bone_pose_position(hb, sk.get_bone_pose_position(hb) + _sx.basis.inverse() * Vector3(0, _raise * g, 0))
 	debug = {"off_l": _off[0], "off_r": _off[1], "pelvis": _pelvis, "lock_l": _c_lock[0], "lock_r": _c_lock[1], "raise": _raise,
@@ -419,6 +461,32 @@ static func _bend(knee: Vector3, foot: Vector3, to: Vector3, ahead: Vector3) -> 
 	if n.length() < 1e-5:
 		return knee + ahead
 	return Quaternion(d, to.normalized()) * n.normalized() * 0.6 + to * 0.5
+
+
+## On a slope a step is as long as it is on the flat, measured along the sand,
+## and one downhill no longer than his leg reaches with his hips SINKS_MOST
+## lower. (The steps kept the length they have on the flat and his hips went
+## down to the lower foot: in the lunge of a cut across the steep side of a dune
+## he sat 10 cm above the sand with the other foot beside his hip.) With x the
+## way from under the hip joint to the foot, m the rise of the sand along it and
+## H the height of the joint over the ankle on the sand beneath it:
+##   x^2 + (H - m x)^2 = full^2
+## (`down` 0..1: how much the foot is on its way to the sand; in the air his
+## leg need not reach it.)
+func _on_slope(p: Vector3, hip: Vector3, root: Vector3, root_y: float, full: float, down: float) -> Vector3:
+	var way := Vector2(p.x - hip.x, p.z - hip.z)
+	var x := way.length()
+	if x < 0.02:
+		return p
+	var u := way / x
+	var m := _tilt.dot(u)
+	var goes := x / sqrt(1.0 + m * m)
+	var under := root_y + _tilt.dot(Vector2(hip.x - root.x, hip.z - root.z))
+	if m < 0.0:
+		var h := clampf(hip.y - under - ANKLE_H - SINKS_MOST, 0.05, full * 0.9)
+		var most := (h * m + sqrt(h * h * m * m + (1.0 + m * m) * (full * full - h * h))) / (1.0 + m * m)
+		goes = lerpf(goes, minf(goes, most), down)
+	return Vector3(hip.x + u.x * goes, p.y, hip.z + u.y * goes)
 
 
 ## How much higher or lower than his own place the sand is under foot i, where

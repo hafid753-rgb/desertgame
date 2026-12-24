@@ -73,6 +73,8 @@ func _left_shoulder(sk: Skeleton3D) -> Vector3:
 ## So near his right fist comes to his own right shoulder (m): his elbow folded.
 ## (Drawn in for the left hand, lifted out of the sand and drawn in once more
 ## it went through the shoulder, and his elbow flew over: 14 cm in one tick.)
+## A fist that is nearer already is not pushed out. (It was, for as long as the
+## left hand lacked a millimetre, and jumped back by 5 cm as soon as it did not.)
 const NEAR := 0.24
 
 
@@ -81,7 +83,7 @@ func _draw_in(sk: Skeleton3D, by: Vector3) -> void:
 	var ri: int = _ids["RightHand"]
 	var g := sk.get_bone_global_pose(ri)
 	var a := sk.get_bone_global_pose(_ids["RightUpperArm"]).origin
-	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], ri, BoyLimbIK.beside(a, g.origin, g.origin + sk.global_basis.inverse() * by, NEAR), Vector3.INF)
+	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], ri, BoyLimbIK.beside(a, g.origin, g.origin + sk.global_basis.inverse() * by, minf(NEAR, a.distance_to(g.origin))), Vector3.INF)
 	var pg := sk.get_bone_global_pose(_ids["RightLowerArm"]).basis.get_rotation_quaternion()
 	sk.set_bone_pose_rotation(ri, (pg.inverse() * g.basis.get_rotation_quaternion()).normalized())
 
@@ -94,14 +96,30 @@ func _rear_target(sk: Skeleton3D) -> Vector3:
 	return rear + (rh.origin - lead)
 
 
+## His collarbone comes forward and goes back no faster than this (rad/s), and
+## his right arm goes back to its own way no faster than that (m/s). (Where the
+## blade is quick the grip is in reach again from one step to the next: his
+## shoulder, his elbow and both hands jumped, by up to 21 cm.)
+const COLLAR := 6.0
+const GOES_BACK := 1.5
+var _collar := Vector3.ZERO              # its turn as his chest sees it
+var _drawn := 0.0
+
+
 ## Both hands to the grip where it is now: what the left arm lacks the right
-## arm gives. (Once more after BoyBladeGround has turned the blade in the sand.)
-func meet(sk: Skeleton3D) -> void:
+## arm gives. (Once more after BoyBladeGround has turned the blade in the sand:
+## without `dt`.)
+func meet(sk: Skeleton3D, dt := -1.0) -> void:
 	var tgt := _rear_target(sk)
 	var from := _left_shoulder(sk)
 	var lack := from.distance_to(tgt) - _arm_length(sk) * 0.97
-	if lack > 0.0:
-		_draw_in(sk, (from - tgt).normalized() * minf(lack, pull) * weight)
+	var gives := clampf(lack, 0.0, pull) * weight
+	if dt >= 0.0:
+		gives = maxf(gives, _drawn - GOES_BACK * dt)
+		if dt > 1e-5:                          # (see _bend_to)
+			_drawn = gives
+	if gives > 0.0:
+		_draw_in(sk, (from - tgt).normalized() * gives)
 		tgt = _rear_target(sk)
 	target.global_position = tgt if weight > 0.999 else _on_the_way(sk, tgt)
 
@@ -110,6 +128,8 @@ func meet(sk: Skeleton3D) -> void:
 func forget() -> void:
 	_side = Vector3.ZERO
 	lag = 0.0
+	_collar = Vector3.ZERO
+	_drawn = 0.0
 
 
 ## The elbow towards `to` (world), from where it is (`from`: the clip's, when
@@ -193,12 +213,14 @@ func _process_modification_with_delta(dt: float) -> void:
 			turn = clampf(a.angle_to(b) - (acos(c) if c < 1.0 else 0.0), 0.0, LIMIT)
 			axis = axis.normalized()
 		miss = maxf(0.0, (a.rotated(axis, turn) if turn > 0.0 else a).distance_to(b) - reach)
-		if turn * weight > 1e-4:
-			_rotate_global(sk, id, axis, turn * weight)
+		var chest := (sk.global_transform * sk.get_bone_global_pose(_ids["UpperChest"])).basis.orthonormalized()
+		_collar = _collar.move_toward(chest.inverse() * axis * turn * weight if turn > 0.0 else Vector3.ZERO, COLLAR * dt)
+		if _collar.length() > 1e-4:
+			_rotate_global(sk, id, chest * _collar.normalized(), _collar.length())
 		if weight <= 0.001 and lag <= 0.02:
 			forget()
 			return
-		meet(sk)
+		meet(sk, dt)
 		var elbow := sk.global_transform * sk.get_bone_global_pose(_ids["LeftLowerArm"]).origin
 		var down_out := (Vector3.DOWN + model.global_basis.x * -0.6).normalized()
 		_bend_to(sk, elbow, elbow + down_out * 0.4 * weight, dt)

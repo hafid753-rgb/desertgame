@@ -139,7 +139,7 @@ func _ground(sk: Skeleton3D, arm: bool = true, dt: float = 0.0) -> void:
 		var a := sk.get_bone_global_pose(_arm[0]).origin
 		var h := sk.get_bone_global_pose(_hand)
 		var bend := BoySwordPath._bend(a, sk.get_bone_global_pose(_arm[1]).origin, h.origin)
-		var up := BoyLimbIK.beside(a, h.origin, sk.global_transform.affine_inverse() * (grip + Vector3.UP * _lift), BoyOffHand.NEAR)
+		var up := BoyLimbIK.beside(a, h.origin, sk.global_transform.affine_inverse() * (grip + Vector3.UP * _lift), minf(BoyOffHand.NEAR, a.distance_to(h.origin)))
 		BoyLimbIK._solve(sk, _arm[0], _arm[1], _arm[2], up, a.lerp(up, 0.5) + bend)
 		sk.set_bone_pose_rotation(_hand, (sk.get_bone_global_pose(_arm[1]).basis.get_rotation_quaternion().inverse() * h.basis.get_rotation_quaternion()).normalized())
 	hx = sk.global_transform * sk.get_bone_global_pose(_hand)
