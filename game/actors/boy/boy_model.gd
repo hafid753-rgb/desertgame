@@ -245,7 +245,7 @@ func build(_data: Dictionary = {}) -> void:
 	var lib: AnimationLibrary = _clean_library()
 	anim.add_animation_library("", lib)
 	anim.add_animation_library("ual2", _ual2_library())
-	anim.add_animation_library("moves", load(MOVES_PATH) as AnimationLibrary)
+	anim.add_animation_library("moves", _moves_library())
 	# UAL2 clips carry a Root track: its travel is extracted, not posed (the
 	# controller moves the body; reels read get_root_motion_position)
 	anim.root_motion_track = NodePath("%GeneralSkeleton:Root")
@@ -375,7 +375,21 @@ static func _clean_library() -> AnimationLibrary:
 				elif a.track_get_type(t) == Animation.TYPE_ROTATION_3D:
 					_drop_lone_keys(a, t)
 		_round_cut(_lib_clean.get_animation(HEAVY_CLIP), HEAVY_CLIP)
+		for n in HARD_CLIPS:
+			_soften(_lib_clean.get_animation(n), 0.0, INF, ROUND_ALL)
 	return _lib_clean
+
+
+static var _lib_moves: AnimationLibrary = null
+
+
+## The moves made from recorded people. In one of them, throwing the sword under
+## his feet, the right hand was still flung round between two pictures.
+static func _moves_library() -> AnimationLibrary:
+	if _lib_moves == null:
+		_lib_moves = (load(MOVES_PATH) as AnimationLibrary).duplicate(true)
+		_soften(_lib_moves.get_animation("Mount"), 0.0, 0.3, ROUND_ALL)
+	return _lib_moves
 
 
 ## The recordings have thirty pictures a second and go straight from one to the
@@ -389,10 +403,21 @@ const ROUND := 0.012
 
 static func _round_cut(a: Animation, clip: String) -> void:
 	var way: Array = BLOW_WAYS[clip]
-	var from: float = way[2] - 0.12
-	var to: float = way[-1] + 0.12
+	_soften(a, way[2] - 0.12, way[-1] + 0.12, ROUND)
+
+
+## The same for the moves of the old set that stop and start as hard: a hand
+## changed its way by 17 to 36 cm from one step to the next (in the ones made
+## from recorded people by less than 5).
+const HARD_CLIPS: Array[String] = ["Roll", "GuardParry", "Parried", "Hurt1", "Hurt2", "Jump", "LandSoft", "LandHard"]
+const ROUND_ALL := 0.02
+
+
+static func _soften(a: Animation, from: float, to: float, width: float) -> void:
+	from = maxf(from, 0.0)
+	to = minf(to, a.length)
 	var step := 1.0 / 240.0
-	var reach := int(ceilf(3.0 * ROUND / step))
+	var reach := int(ceilf(3.0 * width / step))
 	var n := int((to - from) / step)
 	for t in a.get_track_count():
 		var turns := a.track_get_type(t) == Animation.TYPE_ROTATION_3D
@@ -421,7 +446,7 @@ static func _round_cut(a: Animation, clip: String) -> void:
 				a.track_remove_key(t, k)
 		for i in range(0, n + 1, 2):
 			# (towards both ends less and less, or it would jump there)
-			var wide := ROUND * smoothstep(0.0, 0.08, minf(i * step, (n - i) * step)) / step
+			var wide := width * smoothstep(0.0, 0.08, minf(i * step, (n - i) * step)) / step
 			var sum := was[i + reach]
 			for j in range(1, int(ceilf(3.0 * wide)) + 1):
 				sum += (was[i + reach - j] + was[i + reach + j]) * exp(-0.5 * j * j / (wide * wide))
@@ -444,8 +469,11 @@ const ROLL_RISES := 0.95
 
 
 func _roll_pace() -> float:
-	var at := anim.current_animation_position * 30.0 if anim_name == "Roll" else 0.0
-	return (ROLL_PACE[int(at)] if at < ROLL_PACE.size() else ROLL_RISES) / ROLL_TIME
+	var at := maxf(anim.current_animation_position * 30.0 - 0.5, 0.0) if anim_name == "Roll" else 0.0
+	var k := int(at)
+	var a := ROLL_PACE[k] if k < ROLL_PACE.size() else ROLL_RISES
+	var b := ROLL_PACE[k + 1] if k + 1 < ROLL_PACE.size() else ROLL_RISES
+	return lerpf(a, b, at - k) / ROLL_TIME
 
 
 ## A few clips have a joint thrown round for a single picture, 1/30 s, and back
@@ -482,6 +510,8 @@ const OFF_TAKES := 0.03
 const LONG_BLOWS: Array[String] = ["ual2/Cut_B", "ual2/Sword_Dash_RM"]
 var _off_on := true
 var _off_u := 0.0
+var _off_v := 0.0
+const OFF_TURNS := 0.05                   ## s in which it gets going or stops on its way
 var blade_ground: BoyBladeGround
 
 
@@ -1115,7 +1145,15 @@ func animate(delta: float, info: Dictionary) -> void:
 			ow = 0.0
 		# it takes the grip in a fifth of a second
 		# (a hand that came ever slower was beside the grip for half a second)
-		_off_u = move_toward(_off_u, ow, delta / (0.22 if ow > _off_u else (0.18 if landed else 0.26)))
+		# (called back half way it brakes first: it used to turn round within one
+		# step)
+		var span := 0.22 if ow > _off_u else (0.18 if landed else 0.26)
+		_off_v = move_toward(_off_v, signf(ow - _off_u) / span, delta / (span * OFF_TURNS))
+		if absf(ow - _off_u) <= maxf(_off_v * signf(ow - _off_u), 0.0) * delta or ow == _off_u:
+			_off_u = ow
+			_off_v = 0.0
+		else:
+			_off_u = clampf(_off_u + _off_v * delta, 0.0, 1.0)
 		_set_off_hand(smoothstep(0.0, 1.0, _off_u), wanted)
 	if blade_ground:
 		blade_ground.lifts = move_toward(blade_ground.lifts, 1.0 if state in ["ATTACK", "HEAVY"] else 0.0, delta / 0.1)

@@ -68,6 +68,7 @@ func _ready() -> void:
 	await _put_down_test()
 	await _gets_up_test()
 	await _swing_test()
+	await _smooth_test()
 	await _tied_test()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
@@ -780,6 +781,57 @@ func _swing_test() -> void:
 	_cb = Callable()
 	_check("into each cut he raises the sword, he does not whirl it (< 21 m/s)", _most(raised) < 21.0, "%.0f, %.0f and %.0f m/s" % [raised[0], raised[1], raised[2]])
 	_check("... and the cut gathers speed (< 11 m/s more from step to step)", _most(jerk) < 11.0 and _least(cuts) > 22.0, "%.0f, %.0f and %.0f; at its fastest %.0f, %.0f and %.0f m/s" % [jerk[0], jerk[1], jerk[2], cuts[0], cuts[1], cuts[2]])
+
+
+## No joint of his is thrown about from one step to the next: not in the moves
+## as they are recorded (in the roll a foot changed its way by 36 cm between
+## two steps, in the parry the sword hand by 25, getting on the sword by 27),
+## and not when his left hand is called back on its way to the grip.
+func _smooth_test() -> void:
+	var sk := boy.skel
+	var layers := {}
+	for c in sk.get_children():
+		if c is SkeletonModifier3D:
+			layers[c] = c.active
+			c.active = false
+	var worst := 0.0
+	var where := ""
+	for clip: String in ["Roll", "GuardParry", "Parried", "Hurt1", "Hurt2", "Jump", "LandSoft", "LandHard", "moves/Mount", "moves/Dismount", "moves/Leap", "moves/RunStopL", "moves/TurnBackL"]:
+		boy.anim.play(clip, 0.0)
+		var long := boy.anim.get_animation(clip).length
+		for b: String in ["Hips", "Head", "LeftHand", "RightHand", "LeftFoot", "RightFoot"]:
+			for shift: float in [0.0, 0.5]:
+				var p := PackedVector3Array()
+				for k in int(long * 60.0):
+					boy.anim.seek((k + shift) / 60.0, true)
+					p.append(sk.global_transform * sk.get_bone_global_pose(sk.find_bone(b)).origin)
+					var n := p.size() - 1
+					var jerk := (p[n] - 3.0 * p[n - 1] + 3.0 * p[n - 2] - p[n - 3]).length() if n > 2 else 0.0
+					if jerk > worst:
+						worst = jerk
+						where = "%s in %s at %.2f s" % [b, clip, k / 60.0]
+	_check("no move throws a joint about from one step to the next (< 11 cm)", worst < 0.11, "%.1f cm: %s" % [worst * 100.0, where])
+	for c: SkeletonModifier3D in layers:
+		c.active = layers[c]
+	# the guard is only touched: his left hand is on its way to the grip and goes back
+	var at := [Vector3.ZERO]
+	worst = 0.0
+	var was_armed := boy.armed
+	boy.set_armed(true, true)
+	for held: int in [16, 18, 20, 22, 24]:
+		_cb = Callable()
+		await _settle(60, {"state": "MOVE", "move": 0.0})
+		_cb = func() -> void: at[0] = _gp("LeftHand")
+		var p := PackedVector3Array()
+		for k in 40:
+			boy.animate(1.0 / 60.0, {"state": "GUARD" if k < held else "MOVE", "move": 0.6, "vel": Vector3(0, 0, -2.0)})
+			await get_tree().physics_frame
+			p.append(at[0])
+			if k > 3:
+				worst = maxf(worst, (p[k] - 3.0 * p[k - 1] + 3.0 * p[k - 2] - p[k - 3]).length())
+	_cb = Callable()
+	boy.set_armed(was_armed, true)
+	_check("... nor does his left hand, called back on its way to the grip (< 6 cm)", worst < 0.06, "%.1f cm" % (worst * 100.0))
 
 
 func _least(a: PackedFloat32Array) -> float:
