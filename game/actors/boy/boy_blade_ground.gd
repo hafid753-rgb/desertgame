@@ -56,6 +56,7 @@ func _process_modification_with_delta(dt: float) -> void:
 	_ground(sk, true, dt)
 	if dt > 1e-5:                              # (else a clip was only set: nothing to go by)
 		_evenly(sk, dt)
+		_swing_round(sk, dt)
 
 
 func _evenly(sk: Skeleton3D, dt: float) -> void:
@@ -79,6 +80,32 @@ func _evenly(sk: Skeleton3D, dt: float) -> void:
 func forget() -> void:
 	_shown = Vector3.ZERO
 	_lift = 0.0
+	_side = Vector3.ZERO
+
+
+## His right elbow swings round to its new side; it does not flip. (Last of all
+## that moves this arm. A stretched arm bends to whichever side it was a hair
+## off the straight line, and drawn in for the left hand it flew there: 15 cm
+## in one tick.)
+var _side := Vector3.ZERO                    # which way it is bent, as his chest sees it
+
+
+func _swing_round(sk: Skeleton3D, dt: float) -> void:
+	var chest := sk.get_bone_global_pose(sk.get_bone_parent(sk.get_bone_parent(_arm[0]))).basis.orthonormalized()
+	var a := sk.get_bone_global_pose(_arm[0]).origin
+	var h := sk.get_bone_global_pose(_hand)
+	var d := (h.origin - a).normalized()
+	var now := BoySwordPath._bend(a, sk.get_bone_global_pose(_arm[1]).origin, h.origin)
+	if _side != Vector3.ZERO and now.length() > 1e-3:
+		var was := chest * _side
+		was -= d * was.dot(d)
+		if was.length() > 0.05:
+			var by := was.signed_angle_to(now, d)
+			if absf(by) > BoySwordPath.SWIVEL * dt:
+				now = was.normalized().rotated(d, signf(by) * BoySwordPath.SWIVEL * dt)
+				BoyLimbIK._solve(sk, _arm[0], _arm[1], _arm[2], h.origin, a.lerp(h.origin, 0.5) + now)
+				sk.set_bone_pose_rotation(_hand, (sk.get_bone_global_pose(_arm[1]).basis.get_rotation_quaternion().inverse() * h.basis.get_rotation_quaternion()).normalized())
+	_side = chest.inverse() * now
 
 
 func _turn(sk: Skeleton3D, hx: Transform3D, turn: Quaternion) -> void:
@@ -112,7 +139,7 @@ func _ground(sk: Skeleton3D, arm: bool = true, dt: float = 0.0) -> void:
 		var a := sk.get_bone_global_pose(_arm[0]).origin
 		var h := sk.get_bone_global_pose(_hand)
 		var bend := BoySwordPath._bend(a, sk.get_bone_global_pose(_arm[1]).origin, h.origin)
-		var up := sk.global_transform.affine_inverse() * (grip + Vector3.UP * _lift)
+		var up := BoyLimbIK.beside(a, h.origin, sk.global_transform.affine_inverse() * (grip + Vector3.UP * _lift), BoyOffHand.NEAR)
 		BoyLimbIK._solve(sk, _arm[0], _arm[1], _arm[2], up, a.lerp(up, 0.5) + bend)
 		sk.set_bone_pose_rotation(_hand, (sk.get_bone_global_pose(_arm[1]).basis.get_rotation_quaternion().inverse() * h.basis.get_rotation_quaternion()).normalized())
 	hx = sk.global_transform * sk.get_bone_global_pose(_hand)

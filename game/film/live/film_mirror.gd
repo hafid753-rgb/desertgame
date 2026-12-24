@@ -252,7 +252,9 @@ func _sword(q: Dictionary) -> void:
 	q.curlR = fists.R
 	hold = Transform3D(turn, W - (r[0] as Vector3))
 	var w: float = float(model.get("off_weight"))
-	if w > 0.001:
+	if w <= 0.001:
+		_left = Basis()
+	else:
 		var A := rig.X[rig.ix["upperarm01.L"]]
 		var l: Array = rig.limb.armL
 		var behind := Transform3D(turn, hold.origin - d * 0.082)
@@ -262,6 +264,7 @@ func _sword(q: Dictionary) -> void:
 			t = rig.grip("L", behind, al)
 			var b := FilmRig.bend(A, t[0], l[0], l[1], q.elbowL)
 			al = ((b[1] as Vector3) - (b[0] as Vector3)).normalized()
+		_slip(behind, t)
 		# out of the left arm's reach: both hands come nearer, the right one leads
 		var far: float = (t[0] as Vector3).distance_to(A) - (float(l[0]) + float(l[1])) * 0.985
 		if far > 0.0:
@@ -277,3 +280,23 @@ func _sword(q: Dictionary) -> void:
 		for i in 16:
 			c.append(lerpf(q.curlL[i], fists.L[i], w))
 		q.curlL = c
+
+
+## a hand that holds a grip hardly turns on it. (Where his forearm came to lie along the blade it flew round to the other side: 83 degrees in one step)
+const SLIP := 5.0                      ## rad/s
+var _left := Basis()                   ## his left hand as the sword sees it; as it is made: not on the grip
+
+
+func _slip(sword: Transform3D, t: Array) -> void:
+	var now := sword.basis.transposed() * (t[1] as Basis)
+	if _left != Basis():
+		var a := _left.get_rotation_quaternion()
+		var b := now.get_rotation_quaternion()
+		var by := a.angle_to(b)
+		var most := SLIP * _round / ROUND
+		if by > most:
+			now = Basis(a.slerp(b, most / by))
+			var off := (t[1] as Basis).transposed() * (sword.origin - (t[0] as Vector3))
+			t[1] = sword.basis * now
+			t[0] = sword.origin - (t[1] as Basis) * off
+	_left = now

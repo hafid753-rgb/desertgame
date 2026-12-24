@@ -153,6 +153,10 @@ var planted := [0.0, 0.0]
 var round_way := 0.0
 var _round := 0.0
 var _round_v := 0.0
+## His knees go where his hips are turned; from one clip to the next that is cut
+## (BoyOrientWarp), so they follow it: they flew over with it, 11 cm in a tick.
+var _knees := 0.0
+var _knees_v := 0.0
 ## He walks (set by BoyModel): whoever walks is never off the ground. When a
 ## clip has both his feet over it (the side step hops as its feet cross; or he
 ## goes over from one clip to another), all of him comes down by the lower one.
@@ -217,7 +221,10 @@ func _process_modification_with_delta(delta: float) -> void:
 	var rr := BoyInertia.decay(Vector3(_round - round_way, 0, 0), Vector3(_round_v, 0, 0), BoyOrientWarp.HALFLIFE, delta)
 	_round = round_way + (rr[0] as Vector3).x
 	_round_v = (rr[1] as Vector3).x
-	var hips_turn := float(model.orient.turned) if model.get("orient") else 0.0
+	rr = BoyInertia.decay(Vector3(_knees - float(model.orient.turned if model.get("orient") else 0.0), 0, 0), Vector3(_knees_v, 0, 0), BoyOrientWarp.HALFLIFE, delta)
+	_knees = float(model.orient.turned if model.get("orient") else 0.0) + (rr[0] as Vector3).x
+	_knees_v = (rr[1] as Vector3).x
+	var hips_turn := _knees
 	var place: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var own: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	for i in 2:

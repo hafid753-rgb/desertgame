@@ -547,7 +547,7 @@ func _weapon_test() -> void:
 	body.global_position = Vector3.ZERO
 	boy.set_armed(true, true)          # in his hand at once (he takes a moment to draw it)
 	var blade: Node = boy.blade
-	var w := {"grip": 0.0, "off": 0.0, "off_n": 0, "pen": 0.0, "pen_at": "", "ground": 0.0, "ground_at": ""}
+	var w := {"grip": 0.0, "off": 0.0, "off_n": 0, "pen": 0.0, "pen_at": "", "ground": 0.0, "ground_at": "", "fist": INF, "fist_at": ""}
 	var label := [""]
 	_cb = func() -> void:
 		var sx: Transform3D = boy.sword.global_transform
@@ -566,6 +566,10 @@ func _weapon_test() -> void:
 			if pen > w["pen"]:
 				w["pen"] = pen
 				w["pen_at"] = "%s into %s" % [label[0], c[0]]
+		var near := _gp("RightHand").distance_to(_gp("RightUpperArm"))
+		if near < w["fist"] and (label[0].begins_with("attack") or label[0] == "heavy"):
+			w["fist"] = near
+			w["fist_at"] = label[0]
 		var under := body.global_position.y - tip.y
 		if under > w["ground"]:
 			w["ground"] = under
@@ -608,6 +612,20 @@ func _weapon_test() -> void:
 		for i in 60:
 			boy.animate(dt, {"state": "HEAVY" if k == 3 else "ATTACK", "combo": k, "t": float(i) / 59.0, "windup_frac": 0.3, "active_frac": 0.5})
 			await get_tree().physics_frame
+	# and the journey's own: from his guard, before a foe, at its pace
+	for k in 3:
+		label[0] = "guard"
+		for i in 40:
+			boy.animate(dt, {"state": "MOVE", "move": 0.0, "foe": 1.6})
+			await get_tree().physics_frame
+		label[0] = "attack %d (%s) from the guard" % [k, boy.ATTACK_CLIPS[k]]
+		var c: Dictionary = Player.COMBO[k]
+		var wind: float = c["windup"] * Player.ATTACK_SLOW["windup"]
+		var live: float = c["active"] * Player.ATTACK_SLOW["active"]
+		var whole: float = wind + live + c["recovery"] * Player.ATTACK_SLOW["recovery"] + Player.ATTACK_HOLD
+		for i in int(whole * 60.0):
+			boy.animate(dt, {"state": "ATTACK", "combo": k, "t": i / 60.0 / whole, "windup": wind, "windup_frac": wind / whole, "active_frac": (wind + live) / whole, "foe": 1.6})
+			await get_tree().physics_frame
 	_cb = Callable()
 	print("WEAPON off hand worst at ", w.get("off_at", ""))
 	print("WEAPON grip %.4f, off hand %.3f m over %d frames, blade into body %.3f m (%s), tip under ground %.3f m (%s)" % [w["grip"], w["off"], w["off_n"], w["pen"], w["pen_at"], w["ground"], w["ground_at"]])
@@ -615,6 +633,7 @@ func _weapon_test() -> void:
 	_check("weapon: two-handed, the left hand stays on the handle (< 4 cm)", w["off"] < 0.04 and w["off_n"] > 30, "%.3f m over %d frames" % [w["off"], w["off_n"]])
 	_check("weapon: the blade never passes through his own body (< 1 cm)", w["pen"] < 0.01, "%.3f m, %s" % [w["pen"], w["pen_at"]])
 	_check("weapon: the tip never goes deeper than its bite in the sand (< 4 cm)", w["ground"] < 0.04, "%.3f m, %s" % [w["ground"], w["ground_at"]])
+	_check("weapon: his fist goes round his own shoulder in a blow, not through it (> 16 cm from the joint)", w["fist"] > 0.16 and w["fist"] < 1.0, "%.3f m, %s" % [w["fist"], w["fist_at"]])
 
 
 # --- 6 tied to him -------------------------------------------------------------

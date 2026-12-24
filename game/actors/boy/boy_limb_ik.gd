@@ -101,6 +101,18 @@ static func _solve(sk: Skeleton3D, ri: int, mi: int, ei: int, t: Vector3, pole: 
 	_aim(sk, mi, e_now - m_now, e2 - m_now)
 
 
+## `to`, but no nearer to the joint `a` than `near`: on its way from `from` it
+## goes round it. An arm folds only so far.
+static func beside(a: Vector3, from: Vector3, to: Vector3, near: float) -> Vector3:
+	var off := to - a
+	var d := off.length() / near
+	if d >= 1.0:
+		return to
+	var side := (from - a).normalized()
+	var out := off / near + side * (1.0 - d)
+	return a + (out.normalized() if out.length() > 1e-3 else side) * near
+
+
 ## Turn bone i (in skeleton space) so that direction `from` points along `to`.
 static func _aim(sk: Skeleton3D, i: int, from: Vector3, to: Vector3) -> void:
 	if from.length() < 1e-6 or to.length() < 1e-6:

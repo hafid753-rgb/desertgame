@@ -70,11 +70,18 @@ func _left_shoulder(sk: Skeleton3D) -> Vector3:
 	return sk.global_transform * sk.get_bone_global_pose(_ids["LeftUpperArm"]).origin
 
 
+## So near his right fist comes to his own right shoulder (m): his elbow folded.
+## (Drawn in for the left hand, lifted out of the sand and drawn in once more
+## it went through the shoulder, and his elbow flew over: 14 cm in one tick.)
+const NEAR := 0.24
+
+
 ## The right hand by `by` (world, m); the blade keeps the way it points.
 func _draw_in(sk: Skeleton3D, by: Vector3) -> void:
 	var ri: int = _ids["RightHand"]
 	var g := sk.get_bone_global_pose(ri)
-	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], ri, g.origin + sk.global_basis.inverse() * by, Vector3.INF)
+	var a := sk.get_bone_global_pose(_ids["RightUpperArm"]).origin
+	BoyLimbIK._solve(sk, _ids["RightUpperArm"], _ids["RightLowerArm"], ri, BoyLimbIK.beside(a, g.origin, g.origin + sk.global_basis.inverse() * by, NEAR), Vector3.INF)
 	var pg := sk.get_bone_global_pose(_ids["RightLowerArm"]).basis.get_rotation_quaternion()
 	sk.set_bone_pose_rotation(ri, (pg.inverse() * g.basis.get_rotation_quaternion()).normalized())
 

@@ -385,6 +385,10 @@ var off_weight := 0.0
 ## (Charging, the blade lies behind his head: there it may not come in far.)
 const OFF_PULL := {"HEAVY": 0.24, "HEAVY_CHARGE": 0.07}
 const OFF_TAKES := 0.03
+## The second and the third cut go out as far as his right arm reaches: they
+## land with both hands, and then the left one lets go at once. (It had held on
+## till the grip ran away from it, his wrist bent back by 120 degrees.)
+const LONG_BLOWS: Array[String] = ["ual2/Cut_B", "ual2/Sword_Dash_RM"]
 var _off_on := true
 var _off_u := 0.0
 var blade_ground: BoyBladeGround
@@ -998,11 +1002,12 @@ func animate(delta: float, info: Dictionary) -> void:
 			_off_on = true
 		elif off_place.active and off_place.miss > off_place.pull - (0.0 if _off_on else OFF_TAKES) == _off_on:
 			_off_on = not _off_on
-		if not _off_on:
+		var landed := state == "ATTACK" and anim_name in LONG_BLOWS and _blow_t > _windup
+		if not _off_on or landed:
 			ow = 0.0
 		# it takes the grip in a fifth of a second
 		# (a hand that came ever slower was beside the grip for half a second)
-		_off_u = move_toward(_off_u, ow, delta / (0.22 if ow > _off_u else 0.26))
+		_off_u = move_toward(_off_u, ow, delta / (0.22 if ow > _off_u else (0.18 if landed else 0.26)))
 		_set_off_hand(smoothstep(0.0, 1.0, _off_u), wanted)
 	if blade_ground:
 		blade_ground.lifts = move_toward(blade_ground.lifts, 1.0 if state in ["ATTACK", "HEAVY"] else 0.0, delta / 0.1)

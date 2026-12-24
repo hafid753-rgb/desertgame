@@ -807,7 +807,7 @@ func _no_jolts() -> void:
 			if k > worst:
 				worst = k
 				where = "%s in step %d of %d" % [n, i, w.size()]
-	_check("no joint of his jumps from one step to the next", worst < 0.45 and way["LeftHand"].size() > 300 and Player.State.SURF in did and Player.State.ATTACK in did, "kink %.2f m (%s), states %s" % [worst, where, did])
+	_check("no joint of his jumps from one step to the next", worst < 0.25 and way["LeftHand"].size() > 300 and Player.State.SURF in did and Player.State.ATTACK in did, "kink %.2f m (%s), states %s" % [worst, where, did])
 	p.respawn()
 	p.global_position = keep_pos
 	p.rotation = keep_rot
