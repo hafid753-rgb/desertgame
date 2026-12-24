@@ -64,6 +64,7 @@ const JOURNEY_SKID := 26.0
 const JOURNEY_TAP_SLOWS := 8.0          # m/s in a second
 const JOURNEY_ROLL_PUSH := 45.0
 const JOURNEY_GUARD_GRIP := 8.0        # on guard, step by step: a new way takes him a quarter of a second
+const JOURNEY_DOWN := 3.8               # beaten he lies there so long
 const JOURNEY_JUMP := 5.35              # as high as before (1.1 m), but .82 s in the air, not .71:
 const JOURNEY_GRAVITY := 13.0          # nearer to a real leap (.94)
 const JOURNEY_AIR := 0.6               # how much he can steer or brake in the air, of the Room's: a body there keeps its way
@@ -638,7 +639,7 @@ func _physics_process(delta: float) -> void:
 			if state_time >= hitstun_time:
 				_enter(State.AIR if not is_on_floor() else State.MOVE)
 		State.DEAD:
-			if state_time > 2.5:
+			if state_time > (JOURNEY_DOWN if journey_mode else 2.5):
 				respawn()
 		State.AIR:
 			horizontal = _tick_air(delta)
@@ -2341,6 +2342,7 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 	model.animate(delta, {
 		"move": clampf(horizontal.length() / (move_speed * sprint_mult), 0.0, 1.0),
 		"state": anim_state,
+		"since": state_time,
 		"t": t,
 		"combo": combo_step,
 		"charge": charge_progress(),

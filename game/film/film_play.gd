@@ -634,8 +634,8 @@ func tick(dt: float) -> void:
 		_cost("scene", c)
 	scene.look.fade = ss(0.15, 2.2, seen)
 	if state == WALK and hero and hero.player.is_dead():                  # he falls: it grows dark, and he sits on the crest again
-		scene.look.fade *= 1.0 - ss(0.9, 2.1, hero.player.state_time)
-		if hero.player.state_time > 2.25 and not fell:
+		scene.look.fade *= 1.0 - ss(2.0, 3.4, hero.player.state_time)
+		if hero.player.state_time > 3.55 and not fell:
 			fell = true
 			again.call_deferred(false)
 	var g := scene.gust_ if state == WALK else FilmScene.lerp_table(film, FilmScene.GUST[0], FilmScene.GUST[1])

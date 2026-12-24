@@ -45,6 +45,8 @@ var correction := 0.0                       # last frame's wrist turn (rad), tes
 var off_hand: BoyOffHand
 ## How much the arm helps (the model: in a blow 1).
 var lifts := 0.0
+## 1: his hand has let it sink, it lies on the sand (he is beaten).
+var falls := 0.0
 var lifted := 0.0                            # last frame's lift of the hand (m), tests
 var _lift := 0.0
 var _lift_v := 0.0
@@ -180,6 +182,9 @@ func _ground(sk: Skeleton3D, arm: bool = true, dt: float = 0.0) -> void:
 	tip = (hx * hand_mount) * tip_local
 	grip = hx.origin
 	var to := _glides(tip.y, floor_y)
+	if falls > 0.0 and is_finite(floor_y):
+		_sinks(sk, hx, tip, floor_y)
+		return
 	if to <= tip.y + 1e-4:
 		if arm and _lift > 1e-4 and off_hand and off_hand.weight > 0.001:
 			off_hand.meet(sk)
@@ -196,3 +201,25 @@ func _ground(sk: Skeleton3D, arm: bool = true, dt: float = 0.0) -> void:
 	# the hands met on the uncorrected grip: once more
 	if off_hand and off_hand.weight > 0.001:
 		off_hand.meet(sk)
+
+
+## Out of a hand that has no hold on it any more the blade comes down until it
+## lies on the sand, along the hill if there is one.
+func _sinks(sk: Skeleton3D, hx: Transform3D, tip: Vector3, floor_y: float) -> void:
+	var grip := hx.origin
+	var r := tip - grip
+	var flat := Vector3(r.x, 0, r.z)
+	if flat.length() < 0.05:
+		return
+	var way := flat.normalized()
+	var from := grip + Vector3.UP * 0.8
+	var down := asin(clampf(r.y / r.length(), -1.0, 1.0))
+	var phi := asin(clampf((floor_y + BITE + 0.02 - grip.y) / r.length(), -1.0, 1.0))
+	for i in 2:
+		var y := _sand_under(sk.get_world_3d().direct_space_state, from, grip + (way * cos(phi) + Vector3.UP * sin(phi)) * r.length())
+		if is_finite(y):
+			phi = asin(clampf((y + 0.02 - grip.y) / r.length(), -1.0, 1.0))
+	phi = lerpf(maxf(down, phi), phi, falls)
+	var turn := Quaternion(r.normalized(), (way * cos(phi) + Vector3.UP * sin(phi)).normalized())
+	correction += turn.get_angle()
+	_turn(sk, hx, turn)

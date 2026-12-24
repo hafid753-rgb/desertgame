@@ -120,6 +120,8 @@ func step(dt: float) -> void:
 	play.stick = Vector2.ZERO
 	play.spin = Vector2.ZERO
 	var him: Vector2 = play.him
+	if play.A.has("weak") and t > float(play.A.weak):                           # (weak=5: the next blow fells him)
+		player.hp = minf(player.hp, 1.0)
 	if play.A.has("falls") and t > float(play.A.falls):                         # (falls=12: then he is beaten; does he wake where he should?)
 		play.A.erase("falls")
 		player._enter(Player.State.DEAD)
@@ -325,6 +327,9 @@ func _fight(_dt: float, _him: Vector2) -> void:
 				return
 			continue
 		var left: float = k.telegraph_time(k.current) - k.state_time
+		if play.A.has("weak") and t > float(play.A.weak):                          # (he is too tired to do anything about it)
+			play.stick = Vector2(_side * 0.35, 0.0)
+			return
 		if answers[(l.size() + (_answered if play.A.has("turns") else 0)) % answers.size()] == "parry" or float(k.visual_scale) > 0.9:       # (turns=1: one after the other, also with a single enemy)
 			if kd > 4.4 or player.state == Player.State.ATTACK:
 				continue

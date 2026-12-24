@@ -70,6 +70,7 @@ func _ready() -> void:
 	await _swing_test()
 	await _smooth_test()
 	await _tied_test()
+	await _beaten_test()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
 
@@ -879,3 +880,75 @@ func _tied_test() -> void:
 	_cb = Callable()
 	_check("tied to him: the scarf starts at his neck, sprinting (< 1 cm)", w["scarf"] < 0.01 and w["scarf_n"] > 60, "%.4f m over %d pictures" % [w["scarf"], w["scarf_n"]])
 	_check("tied to him: the light behind the blade starts at its tip (< 1 cm)", w["blade"] < 0.01 and w["blade_n"] > 6, "%.4f m over %d pictures" % [w["blade"], w["blade_n"]])
+
+
+## Beaten he falls once and stays down (the clip began anew when it was over:
+## he lay, and was on his knees again), along the hill he is on, and so does
+## his blade; and a stun longer than the move of it throws him once.
+func _beaten_test() -> void:
+	var joints := ["Hips", "UpperChest", "Head", "LeftHand", "RightHand", "LeftLowerArm", "RightLowerArm", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot"]
+	var dt := 1.0 / 60.0
+	for hill: float in [0.0, 20.0]:
+		var ramp := StaticBody3D.new()
+		ramp.collision_layer = Combat.LAYER_WORLD
+		var cs := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = Vector3(8, 0.2, 12)
+		cs.shape = bx
+		ramp.add_child(cs)
+		add_child(ramp)
+		var slope := deg_to_rad(hill)
+		var at := Vector3(60, 4, 0)
+		ramp.global_transform = Transform3D(Basis(Vector3.RIGHT, slope), at + Vector3(0, -0.1 / cos(slope), 0))
+		var n := Vector3(0, cos(slope), sin(slope))
+		await get_tree().physics_frame
+		for way: float in [0.0, 90.0, 180.0] if hill > 0.0 else [0.0]:
+			body.global_position = at
+			body.rotation.y = deg_to_rad(way)
+			boy.set_armed(true, true)
+			boy._plant.reset_contacts()
+			await _settle(40, {"state": "MOVE", "move": 0.0})
+			var w := {"low": 9.0, "high": -9.0, "tip": -9.0, "tip_low": 9.0, "up": 0.0, "was": 9.0, "t": 0.0}
+			_cb = func() -> void:
+				var head := (_gp("Head") - at).dot(n)
+				if w["t"] > 2.2:
+					w["up"] = maxf(w["up"], head - float(w["was"]))
+					for b: String in joints:
+						var h := (_gp(b) - at).dot(n)
+						w["low"] = minf(w["low"], h)
+						w["high"] = maxf(w["high"], h)
+					var tip := (boy.sword.global_transform * boy.blade.tip_local - at).dot(n)
+					w["tip"] = maxf(w["tip"], tip)
+					w["tip_low"] = minf(w["tip_low"], tip)
+				else:
+					w["was"] = head
+			for i in 230:
+				w["t"] = i * dt
+				boy.animate(dt, {"state": "DEAD", "move": 0.0})
+				await get_tree().physics_frame
+			_cb = Callable()
+			var where := "on the level" if hill == 0.0 else "on a hill of 20 deg, %s" % ["up it", "across it", "down it"][int(way / 90.0)]
+			_check("beaten %s: he stays down" % where, w["up"] < 0.03, "his head rises by %.3f m" % w["up"])
+			_check("... and lies along the sand", w["low"] > -0.10 and w["high"] < 0.30, "his joints are %.2f .. %.2f m over it" % [w["low"], w["high"]])
+			_check("... and so does his blade", w["tip"] < 0.12 and w["tip_low"] > -0.08, "its tip %.2f .. %.2f m" % [w["tip_low"], w["tip"]])
+			await _settle(20, {"state": "MOVE", "move": 0.0})
+		ramp.queue_free()
+	body.global_position = Vector3.ZERO
+	body.rotation.y = 0.0
+	boy._plant.reset_contacts()
+	await _settle(40, {"state": "MOVE", "move": 0.0, "foe": 2.0})
+	var v := {"late": 0.0, "head": Vector3.ZERO}
+	_cb = func() -> void:
+		v["head"] = _gp("Head")                      # (twice in the step a move begins in: the last one counts)
+	for k in 2:
+		for i in 54:
+			var was: Vector3 = v["head"]
+			boy.animate(dt, {"state": "HITSTUN", "move": 0.0, "foe": 2.0})
+			await get_tree().physics_frame
+			if i > 36:                                 # (the longer of the two moves is over)
+				v["late"] = maxf(v["late"], ((v["head"] as Vector3) - was).length() / dt)
+		await _settle(30, {"state": "MOVE", "move": 0.0, "foe": 2.0})
+	_cb = Callable()
+	_check("a stun longer than its move throws him once", v["late"] < 1.0, "his head goes at most %.2f m/s after it" % v["late"])
+	boy.set_armed(false)
+	await _settle(10, {"state": "MOVE", "move": 0.0})

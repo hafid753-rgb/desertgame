@@ -149,6 +149,7 @@ var look_target := Vector3.INF
 var use_inertia := true
 var _sword_hand: BoneAttachment3D
 var _anim_state := ""
+var _since := INF                    # how long he is in it (s), if the player says so
 var _hit_flip := false
 var _land_t := 0.0
 var _land_clip := "LandSoft"
@@ -1005,7 +1006,11 @@ func animate(delta: float, info: Dictionary) -> void:
 		_put_sword(sword_path.has_it())
 	_tick_guard(delta, info, vel)
 	_watch_reactions()
-	var entered := state != _anim_state
+	# (out of a roll straight into a roll, hit again while he reels: the same
+	# state, but it begins anew)
+	var since: float = info.get("since", INF)
+	var entered := state != _anim_state or since < _since
+	_since = since
 	var prev := _anim_state
 	_anim_state = state
 	var combo: int = info.get("combo", 0)
@@ -1040,6 +1045,8 @@ func animate(delta: float, info: Dictionary) -> void:
 				_blow_whole = _windup / w
 				_blow_live = (a - w) * _blow_whole
 				_blow_t = t * _blow_whole
+				if entered and anim_name == clip:     # (the same cut once more)
+					anim_name = ""
 				_scrub(clip, BoyBlow.at(_blow_t, _windup, _blow_whole, _blow, _blow_way), 0.11 if _blow_way.size() > 1 and _blow_way[1] > 0.0 else 0.07)
 				attack_trail(t > w * 0.6 and t < a + 0.1)
 				_bring_back(clip)
@@ -1072,7 +1079,11 @@ func animate(delta: float, info: Dictionary) -> void:
 				if entered:
 					_hit_flip = not _hit_flip
 					anim_name = ""
-				_play("Hurt1" if _hit_flip else "Hurt2", 0.09, 0.95)
+				if entered or anim_name in ["Hurt1", "Hurt2"] and anim.is_playing():
+					_play("Hurt1" if _hit_flip else "Hurt2", 0.09, 0.95)
+				else:                                 # (a long stun: he gathers himself)
+					_stand()
+					_stand_t = stood
 			"SIGN":
 				# the off hand goes back beside his shoulder and out again with the
 				# fire in it (a recorded throw, as long as the sign itself; in the
@@ -1080,7 +1091,7 @@ func animate(delta: float, info: Dictionary) -> void:
 				# .4 s after the fire)
 				_play("moves/Cast", 0.18)
 			"DEAD":
-				_play("Die1", 0.1)
+				_play("Die1", 0.1, FALLS_PACE)
 			"REST":
 				_play("InjuredIdle", 0.4, _with_breath("InjuredIdle"))
 			"DRINK":
@@ -1226,6 +1237,7 @@ func animate(delta: float, info: Dictionary) -> void:
 		foot_keep.active = _ik.active
 		foot_keep.share = _ik.share
 		foot_keep.on_board = _on_blade > 0.0
+	_goes_down(state == "DEAD" and not surfing)
 	if surfing:
 		_surf_pose(delta, info)
 	else:
@@ -1234,6 +1246,60 @@ func animate(delta: float, info: Dictionary) -> void:
 	for m in _mats:
 		m.set_shader_parameter("flash", _flash * 0.9)
 		m.set_shader_parameter("flash_color", _flash_color)
+
+
+## He is beaten: he sinks on to his knees and falls on his face, and stays down.
+## The recording is made on a level floor. On the side of a dune one hand went a
+## foot deep into the sand and his feet hung in the air: as he goes down he
+## comes to lie along it, half when he kneels, all of it when he has fallen; and
+## the blade comes down out of his hand. Times of the recording (s).
+const FALLS_PACE := 0.75
+const KNEELS := Vector2(0.12, 0.45)
+const LIES := Vector2(0.95, 1.30)
+const SINKS := Vector2(1.05, 1.42)           # the blade
+var _down := 0.0                             # 1: he lies along the sand
+
+
+func _goes_down(falls: bool) -> void:
+	if not falls:
+		if _down > 0.0:
+			_down = 0.0
+			rig.transform = RIG_HOME
+			if blade_ground:
+				blade_ground.falls = 0.0
+		return
+	var at := anim.current_animation_position if anim_name == "Die1" else 0.0
+	_down = 0.5 * smoothstep(KNEELS.x, KNEELS.y, at) + 0.5 * smoothstep(LIES.x, LIES.y, at)
+	if blade_ground:
+		blade_ground.falls = smoothstep(0.0, 1.0, inverse_lerp(SINKS.x, SINKS.y, at))
+	var sand := _sand_along()
+	if sand.is_empty():
+		return
+	var up: Vector3 = (global_basis.inverse() * (sand[0] as Vector3)).normalized()
+	rig.transform = Transform3D(Basis(Quaternion.IDENTITY.slerp(Quaternion(Vector3.UP, up), _down)) * RIG_HOME.basis, Vector3(0, float(sand[1]) * _down, 0))
+
+
+## The sand he comes to lie on, from his feet to his hand: [which way it faces,
+## how far (m) it is over his place]. As even as it is there: at the foot of a
+## steep side it rises before him.
+func _sand_along() -> Array:
+	var space := get_world_3d().direct_space_state
+	var o := global_position
+	var ahead := -global_basis.z
+	var right := global_basis.x
+	var mean := 0.0
+	var by := Vector2.ZERO
+	for u: float in [-1.0, 0.0, 1.0]:
+		for w: float in [-1.0, 0.0, 1.0]:
+			var at := o + ahead * (0.12 + 0.62 * u) + right * (0.08 + 0.42 * w)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3(0, 1.2, 0), at + Vector3(0, -1.6, 0), Combat.LAYER_WORLD))
+			if hit.is_empty():
+				return []
+			var y := (hit["position"] as Vector3).y - o.y
+			mean += y / 9.0
+			by += Vector2(u, w) * y / 6.0
+	by /= Vector2(0.62, 0.42)
+	return [Vector3.UP - ahead * by.x - right * by.y, mean - 0.12 * by.x - 0.08 * by.y]
 
 
 var _charge_t0 := 0.0
@@ -2495,7 +2561,9 @@ func _footsteps(running: bool) -> void:
 func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 	if anim == null or not anim.has_animation(clip):
 		return
-	if clip == anim_name and anim.is_playing():
+	# (one that is over stays over. Begun anew he was hit a second time at the
+	# end of a long stun, and beaten he was on his knees again after he lay)
+	if clip == anim_name and (anim.is_playing() or anim.get_animation(clip).loop_mode == Animation.LOOP_NONE):
 		anim.speed_scale = speed
 		return
 	# from one pace to the next the step goes on; out of a leap or a stop it

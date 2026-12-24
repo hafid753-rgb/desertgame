@@ -40,7 +40,7 @@ const HOP := 0.8                    ## so high (m) he jumps before it goes up wi
 const STANCE := Vector2(0.2, 0.5)   ## so far from where he stands are his feet, and in a blow
 const SOON := 0.8                   ## it gets ready for a fight so long before he is there, s
 
-enum Shot { FOOT, RIDE, DUEL, FINISH, AFTER, DRINK, SKY }
+enum Shot { FOOT, RIDE, DUEL, FINISH, AFTER, DRINK, SKY, DOWN }
 
 var follow: Node3D
 var lock_target: Node3D
@@ -72,6 +72,7 @@ var _pull := 1.0                    # drawn in by a wall
 var _behind := 0.0                  # since he is hidden by one
 var _all := Vector2(1, 0)           # 1: his feet belong in the picture too
 var _stance := Vector2(STANCE.x, 0)
+var _held := Vector2.ZERO           # as he fell: which way it looked, how far to the side he was
 var _below := Vector2.ZERO          # so far (m) the one he fights has slipped under the picture
 var _aside := Vector2.ZERO          # gone round him for want of room
 var _aside_to := 0.0
@@ -373,7 +374,9 @@ func _direct(dt: float) -> void:
 		_own = 1.0
 		_idle = 9.0
 	_drank = drinks
-	if is_instance_valid(struck):
+	if p and state == Player.State.DEAD:
+		shot = Shot.DOWN
+	elif is_instance_valid(struck):
 		shot = Shot.FINISH
 	elif riding:
 		shot = Shot.RIDE
@@ -505,6 +508,20 @@ func _direct(dt: float) -> void:
 			tip = 0.05
 			come = 0.0
 			eager = 1.7
+		Shot.DOWN:                                          # he is beaten: it stays where it was, sinks with him and comes a little nearer
+			if was != Shot.DOWN:
+				_held = Vector2(_view.x, _ox.x)
+			_held.x += 0.05 * signf(_held.y + 1e-4) * dt
+			var e := smoothstep(0.2, 2.8, p.state_time)
+			swing = wrapf(_held.x - yaw, -PI, PI)
+			big = fill * lerpf(1.0, 1.35, e)
+			fov = lens - 3.0 * e
+			ox = _held.y * lerpf(1.0, 0.8, e)
+			oy = lerpf(-0.10, -0.40, e)
+			high = lerpf(MID, 0.28, e)
+			tip = 0.03 + 0.3 * atan(hill)
+			come = 0.0
+			eager = 1.4
 		Shot.SKY:
 			yaw = lerp_angle(yaw, _sky, 1.0 - exp(-dt / 0.35))
 			big = fill * 0.74
