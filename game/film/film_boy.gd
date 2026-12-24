@@ -613,6 +613,7 @@ var near_lamp := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])      #
 const INK := 640                     ## capsules at most
 var ink := PackedFloat32Array()      ## the jinn's shadows, as boy/mask.glsl reads them
 var hold := Transform3D()            ## the sword while he moves by himself, in the film's axes
+var flung := false                   ## and it is swung so fast that it must not be smeared: its way is drawn instead (live/film_cut.gd)
 
 
 ## something built in the engine's axes, turned and placed in the film's
@@ -670,6 +671,9 @@ func at(t: float, dt: float) -> void:
 		p.transform.origin = Vector3(0.001 if parity == 1 else -0.001, 0, 0)       # tells the shaders which of the two pictures is now, and so how fast every thread moves
 	var own := live != null and live.share > 0.0
 	sword.transform = posed(hold) if own else rigid(swords, at_, w)
+	if own and flung:
+		for m: MeshInstance3D in sword.get_children():
+			RenderingServer.instance_teleport(m.get_instance())
 	var hx := posed(Transform3D(live.rig.D[live.rig.ix.head], live.rig.X[live.rig.ix.head])) * head_rest() if own else head_xf(at_, w)
 	hair_m.set_shader_parameter("u_head%d" % parity, Projection(hx))
 	hair_seen(from_film(eye).distance_to(hx.origin) * 2.0 / (zoom * maxf(screen.x, 1.0)))

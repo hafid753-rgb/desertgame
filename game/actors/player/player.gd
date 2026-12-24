@@ -112,8 +112,9 @@ const COMBO: Array[Dictionary] = [
 	{"windup": 0.30, "active": 0.10, "recovery": 0.45, "damage": 11.0, "range": 3.2, "arc": 50.0, "cost": 18.0, "thrust": true,
 		"root": 0.7, "combo_open": 0.45, "cancel_open": 0.5, "turn": [540.0, 200.0, 30.0, 120.0],
 		"mv": 1.15, "posture": 1.2, "hyper": [], "lunge": 0.0, "stagger": 0},
-	# spinning cut
-	{"windup": 0.32, "active": 0.16, "recovery": 0.50, "damage": 18.0, "range": 2.7, "arc": 360.0, "cost": 20.0,
+	# spinning cut (he has to turn half round before it: in .32 s his body and the
+	# sword whirled round once at the speed of the cut itself)
+	{"windup": 0.42, "active": 0.16, "recovery": 0.50, "damage": 18.0, "range": 2.7, "arc": 360.0, "cost": 20.0,
 		"root": 0.4, "combo_open": 0.5, "cancel_open": 0.55, "turn": [480.0, 180.0, 60.0, 100.0],
 		"mv": 1.2, "posture": 1.5, "hyper": [], "lunge": 0.0, "stagger": 1},
 ]
@@ -726,7 +727,7 @@ func _try_critical() -> bool:
 		if kind == "":
 			continue
 		critical_target = j
-		rotation.y = Combat.yaw_for(to)
+		_face(Combat.yaw_for(to))
 		current_attack = RIPOSTE if kind == "riposte" else BACKSTAB
 		is_heavy = true
 		attack_hit_done = false
@@ -1341,7 +1342,7 @@ func _start_dodge() -> void:
 	perfect_used = false
 	if journey_mode:
 		# the boy rolls the way he dodges (the roll clip is a forward roll)
-		rotation.y = Combat.yaw_for(dodge_dir)
+		_face(Combat.yaw_for(dodge_dir))
 	_enter(State.DODGE)
 	Juice.play("dodge", global_position)
 
@@ -2097,6 +2098,15 @@ func _threat() -> Node3D:
 	return best
 
 
+## From one step to the next he faces another way. For the game that is so at once;
+## his body turns into it (BoyModel.turns).
+func _face(yaw: float) -> void:
+	var by := angle_difference(rotation.y, yaw)
+	rotation.y = yaw
+	if model and model.has_method("turns"):
+		model.turns(by)
+
+
 ## Snap toward the lock target, or the nearest jinn in front within 3.5 m.
 func _soft_aim() -> void:
 	var target: Node3D = lock_target
@@ -2108,7 +2118,7 @@ func _soft_aim() -> void:
 				best_d = to.length()
 				target = j
 	if target:
-		rotation.y = Combat.yaw_for(Combat.flat(target.global_position - global_position))
+		_face(Combat.yaw_for(Combat.flat(target.global_position - global_position)))
 
 
 func _lock_candidates() -> Array:

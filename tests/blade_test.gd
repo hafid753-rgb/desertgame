@@ -137,6 +137,7 @@ func _ready() -> void:
 	_check("and never one behind him", back == 0, "%d contacts" % back)
 	await _grip_tests()
 	await _blow_tests()
+	await _slope_test()
 	await _two_hand_test()
 	_math_tests()
 	await _flinch_test()
@@ -323,20 +324,120 @@ func _blow_tests() -> void:
 		var g: Dictionary = q[0]
 		var c: String = q[1]
 		var cut := boy.cut_of(c)
+		var way := boy.way_of(c)
 		var wind: float = g["windup"]
 		var whole: float = wind + float(g["active"]) + float(g["recovery"])
-		lands = maxf(lands, absf(BoyBlow.at(wind, wind, whole, cut) - cut[1]))
-		var was := BoyBlow.at(0.0, wind, whole, cut)
+		lands = maxf(lands, absf(BoyBlow.at(wind, wind, whole, cut, way) - cut[1]))
+		var was := BoyBlow.at(0.0, wind, whole, cut, way)
 		for i in range(1, int(whole * 240.0) + 1):
-			var now := BoyBlow.at(i / 240.0, wind, whole, cut)
+			var now := BoyBlow.at(i / 240.0, wind, whole, cut, way)
 			runs = runs and now >= was - 1e-5
 			step = maxf(step, (now - was) * 240.0)
 			was = now
 		runs = runs and was < cut[3] + 0.05
 	_check("a blow runs through in one piece: never back, never at more than twice its recorded pace", runs and step < 2.1, "at most %.2f times its pace" % step)
 	_check("and the blade is at the hit when the game has the hit", lands < 0.002, "%.4f s off" % lands)
+	# how far the blade turns from tick to tick in the cut itself: the
+	# recordings start and stop at full speed (6 degrees, then 56)
+	var most := 0.0
+	var leap := 0.0
+	for q: Array in game:
+		var c: String = q[1]
+		var cut := boy.cut_of(c)
+		var way := boy.way_of(c)
+		var wind: float = float(q[0]["windup"]) * 1.025
+		var whole: float = wind + (float(q[0]["active"]) + float(q[0]["recovery"])) * 1.025 + 0.3
+		var go := BoyBlow.thrown(wind, cut, way)
+		boy.anim.play(c, 0.0)
+		var was := Vector3.ZERO
+		var turned := -1.0
+		var t := go.x - 0.034
+		while t < go.x + go.y + 0.05:
+			boy.anim.seek(BoyBlow.at(t, wind, whole, cut, way), true)
+			var h := mx * sk.get_bone_global_pose(hand) * boy.HAND_SWORD
+			var d: Vector3 = (h * boy.blade.tip_local - h * boy.blade.base_local).normalized()
+			if was != Vector3.ZERO:
+				var by := rad_to_deg(was.angle_to(d))
+				most = maxf(most, by)
+				if turned >= 0.0:
+					leap = maxf(leap, absf(by - turned))
+				turned = by
+			was = d
+			t += 1.0 / 60.0
+	_check("the blade gathers speed and runs out, it never snaps", most < 42.0 and leap < 24.0, "at most %.0f degrees a tick, %.0f more or less than in the tick before" % [most, leap])
+	# he faces another way at once in the game, his body turns into it
+	boy.turns(1.0)
+	var widest := 0.0
+	var yaw := -1.0
+	var ticks := 0
+	while ticks < 60 and (ticks == 0 or absf(boy.rotation.y) > 0.02):
+		boy.animate(1.0 / 60.0, {"state": "DODGE", "t": ticks / 60.0, "vel": Vector3.ZERO})
+		widest = maxf(widest, absf(angle_difference(yaw, boy.rotation.y)))
+		yaw = boy.rotation.y
+		ticks += 1
+	_check("he turns into a roll and does not snap round", widest < deg_to_rad(14.0) and ticks < 24, "57 degrees in %d ticks, at most %.0f in one" % [ticks, rad_to_deg(widest)])
 	boy.queue_free()
 	await get_tree().physics_frame
+
+
+var _on_hill: BoyModel
+var _hill_up := Vector3.UP
+var _hill_low := 9.0
+var _hill_turn := 0.0
+var _hill_way := Vector3.ZERO
+
+
+func _on_hill_updated() -> void:
+	var sk := _on_hill.skel
+	var h := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("RightHand"))
+	_hill_low = minf(_hill_low, _hill_up.dot(h.origin - _on_hill.global_position))
+	h = h * _on_hill.HAND_SWORD
+	_hill_way = (h * _on_hill.blade.tip_local - h * _on_hill.blade.base_local).normalized()
+
+
+## On the side of a dune the first cut, the lowest, neither puts his hand in the
+## sand nor is thrown off its way by it: the trunk tilts with the ground
+## (BoyWeight.along), the arm lifts the sword over it (BoyBladeGround).
+func _slope_test() -> void:
+	var hill := StaticBody3D.new()
+	hill.collision_layer = Combat.LAYER_WORLD
+	var c := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = Vector3(12, 1, 12)
+	c.shape = b
+	c.position = Vector3(0, -0.5, 0)
+	hill.add_child(c)
+	add_child(hill)
+	hill.global_position = Vector3(60, 0, 0)
+	hill.rotation.z = deg_to_rad(17.0)             # (it rises to his right)
+	_hill_up = hill.global_basis.y
+	var lows := []
+	for tilts: bool in [false, true]:
+		_on_hill = BoyModel.new()
+		add_child(_on_hill)
+		_on_hill.build()
+		_on_hill.set_armed(true, true)
+		_on_hill.global_position = Vector3(60, 0, 0)
+		_on_hill.weight.tilts = tilts
+		for i in 30:
+			_on_hill.animate(1.0 / 60.0, {"state": "MOVE", "move": 0.0, "vel": Vector3.ZERO})
+			await get_tree().physics_frame
+		_hill_low = 9.0
+		_hill_turn = 0.0
+		_on_hill.skel.skeleton_updated.connect(_on_hill_updated)
+		var was := Vector3.ZERO
+		for i in 30:
+			_on_hill.animate(1.0 / 60.0, {"state": "ATTACK", "t": i / 66.0, "combo": 0, "windup_frac": 0.26, "active_frac": 0.4, "windup": 0.287, "vel": Vector3.ZERO})
+			await get_tree().process_frame
+			await get_tree().physics_frame
+			if i > 8:
+				_hill_turn = maxf(_hill_turn, rad_to_deg(was.angle_to(_hill_way)))
+			was = _hill_way
+		lows.append([_hill_low, _hill_turn])
+		_on_hill.queue_free()
+		await get_tree().physics_frame
+	hill.queue_free()
+	_check("on a hillside the lowest cut stays over the sand and even", float(lows[1][0]) > 0.15 and float(lows[1][1]) < 48.0, "his hand %.2f m over it, at most %.0f degrees a tick (without the tilt %.2f m, %.0f)" % [lows[1][0], lows[1][1], lows[0][0], lows[0][1]])
 
 
 ## Mean angle between the blade and the swing plane (shoulder->hand and the

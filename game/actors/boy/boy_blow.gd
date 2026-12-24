@@ -22,6 +22,20 @@ extends RefCounted
 ##               D = r (S - K - B/2) + CUT K + B/2,   K = LOOSE (1 - e^(-S/LOOSE))
 ##             (S seconds to go after the cut, D of the recording to show).
 
+##
+## The boy's blows are drawn by hand, and in them the sword starts and stops at
+## full speed (measured: from 6 to 56 degrees a tick in one tick, its tip at
+## 120 m/s). So for him the cut goes by the way of the tip and not by the clock
+## of the recording: with `way` = the moments of the recording at equal shares of
+## that way (the blade's, his shoulders' or his hips', whichever is the hardest
+## pressed), from where the sword hangs before the cut to where it comes to rest, he has gone
+## the share
+##   S(x) = k (6x^2 - 8x^3 + 3x^4) + g (x - x^2 + x^3/3),   k = 1 - g/3
+## of it at x of the cut's time: the sword gets under way (g: as fast as the
+## wind-up leaves it), is at its fastest at a third and runs out, as a weight
+## does that an arm throws and then has to catch. It passes the enemy at the
+## same moment as before.
+
 const CUT := 0.78
 const TOP := 0.45
 const LOOSE := 0.075
@@ -29,16 +43,55 @@ const BACK := 0.30
 ## The wind-up is never less than this share of the time before the hit.
 const GATHER := 0.5
 const HURRY := 1.3
+## The cut of `way`: how fast it begins, of its mean, and the tip's mean speed (m/s).
+const GOING := 0.2
+const SPEED := 33.0
 
 
 ## How long before the hit the cut begins (s of the attack).
-static func lead_of(w: float, c: PackedFloat32Array) -> float:
+static func lead_of(w: float, c: PackedFloat32Array, way := PackedFloat32Array()) -> float:
+	if way.size() > 0:
+		return w - thrown(w, c, way).x
 	return minf((c[1] - c[0]) / CUT, w * (1.0 - GATHER))
+
+
+## The share of the way after the share x of the cut's time.
+static func gone(x: float) -> float:
+	return (1.0 - GOING / 3.0) * x * x * (6.0 - 8.0 * x + 3.0 * x * x) + GOING * x * (1.0 - x + x * x / 3.0)
+
+
+## `way` = [metres, the first moment of the recording that is shown, then the
+## moments at equal shares of the way]: when the cut of a blow begins and how
+## long it takes (s).
+static func thrown(w: float, c: PackedFloat32Array, way: PackedFloat32Array) -> Vector2:
+	var n := way.size() - 3
+	var hit := 1.0
+	for i in n:
+		if c[1] < way[i + 3]:
+			hit = (i + (c[1] - way[i + 2]) / (way[i + 3] - way[i + 2])) / n
+			break
+	var x := 0.5
+	for i in 12:
+		x += (hit - gone(x)) / maxf((gone(x + 0.01) - gone(x - 0.01)) / 0.02, 0.3)
+	var long := minf(clampf(way[0] / SPEED, 0.2, 0.32), w * GATHER / x)
+	return Vector2(w - x * long, long)
+
+
+## The moment of the recording at the share s of the way.
+static func along(way: PackedFloat32Array, s: float) -> float:
+	var n := way.size() - 3
+	var f := clampf(s, 0.0, 1.0) * n
+	var i := mini(int(f), n - 1)
+	var a := way[i + 2]
+	var b := way[i + 3]
+	return cubic_interpolate(a, b, way[i + 1] if i > 0 else a - (b - a), way[i + 4] if i < n - 1 else b + (b - a), f - i)
 
 
 ## Seconds into the recording at `t` seconds into the attack: `w` its wind-up,
 ## `whole` its whole length; `c` = [c0, ci, c1, end] (BoyModel.cut_of).
-static func at(t: float, w: float, whole: float, c: PackedFloat32Array) -> float:
+static func at(t: float, w: float, whole: float, c: PackedFloat32Array, way := PackedFloat32Array()) -> float:
+	if way.size() > 0:
+		return _thrown_at(t, w, whole, c, way)
 	var lead := lead_of(w, c)
 	var t1 := w - lead
 	if t < t1:
@@ -59,6 +112,25 @@ static func at(t: float, w: float, whole: float, c: PackedFloat32Array) -> float
 	return c[2] + r * q + (CUT - r) * LOOSE * (1.0 - exp(-q / LOOSE)) + (1.0 - r) * back * (y * y * y - 0.5 * y * y * y * y)
 
 
+static func _thrown_at(t: float, w: float, whole: float, c: PackedFloat32Array, way: PackedFloat32Array) -> float:
+	var cut := thrown(w, c, way)
+	if t < cut.x:
+		var x := clampf(t / maxf(cut.x, 1e-3), 0.0, 1.0)
+		var b := maxf(way[2] - HURRY * cut.x, way[1])
+		return b + (way[2] - b) * ((2.0 - TOP) * x - (1.0 - TOP) * x * x)
+	if t < cut.x + cut.y:
+		return along(way, gone((t - cut.x) / cut.y))
+	# he catches it: the recording gets going again slowly, and the last BACK
+	# seconds are the way back into the guard, as in `at`
+	var rest := way[way.size() - 1]
+	var s := maxf(whole - cut.x - cut.y, 0.05)
+	var q := clampf(t - cut.x - cut.y, 0.0, s)
+	var back := minf(BACK, s * 0.4)
+	var r := clampf((c[3] - rest - back * 0.5) / maxf(s - LOOSE * (1.0 - exp(-s / LOOSE)) - back * 0.5, 0.05), 0.03, 1.2)
+	var y := clampf((q - (s - back)) / back, 0.0, 1.0)
+	return rest + r * (q - LOOSE * (1.0 - exp(-q / LOOSE))) + (1.0 - r) * back * (y * y * y - 0.5 * y * y * y * y)
+
+
 ## How fast the recording runs at that moment (1 = as recorded).
-static func pace(t: float, w: float, whole: float, c: PackedFloat32Array) -> float:
-	return (at(t + 0.004, w, whole, c) - at(t - 0.004, w, whole, c)) / 0.008
+static func pace(t: float, w: float, whole: float, c: PackedFloat32Array, way := PackedFloat32Array()) -> float:
+	return (at(t + 0.004, w, whole, c, way) - at(t - 0.004, w, whole, c, way)) / 0.008

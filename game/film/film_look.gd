@@ -6,7 +6,7 @@ extends CompositorEffect
 
 const D := "res://game/film/data/"
 const N_STAR := 8
-const LOOK := ["keep", "blur", "lens", "air", "pool", "join", "disc", "sparks", "print", "grain", "freckle"]
+const LOOK := ["keep", "blur", "lens", "air", "pool", "join", "disc", "sparks", "print", "grain", "freckle", "cut"]
 
 const POWER := 1.02                 # the print of the close-up (tools/teaser/src/tone.py)
 const SAT := 1.12
@@ -120,7 +120,7 @@ func _prepare() -> void:
 		if not (sh[n] as RID).is_valid():
 			push_error("film look: %s did not compile" % n)
 			return
-		if n != "sparks" and n != "freckle":
+		if n not in ["sparks", "freckle", "cut"]:
 			pipe[n] = rd.compute_pipeline_create(sh[n])
 	linear = _samp(RenderingDevice.SAMPLER_FILTER_LINEAR, RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE, RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE)
 	nearest = _samp(RenderingDevice.SAMPLER_FILTER_NEAREST, RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE, RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE)
@@ -134,7 +134,7 @@ func _prepare() -> void:
 	_numbers("mica", 8)
 	_numbers("pour", 12)
 	_numbers("chart", 8)
-	for q: Array in [["know", 16 * 84], ["dots", 64 * 96], ["spray", 48 * FilmSpray.GRAINS], ["puffs", 16 + 48 * FilmSpray.PUFFS]]:
+	for q: Array in [["know", 16 * 84], ["dots", 64 * 96], ["spray", 48 * FilmSpray.GRAINS], ["puffs", 16 + 48 * FilmSpray.PUFFS], ["cut", 48 * CUTS]]:
 		buf[q[0]] = rd.storage_buffer_create(q[1])
 		rd.buffer_clear(buf[q[0]], 0, q[1])
 	tex.noise = _picture(D + "wind_n.tex")
@@ -241,6 +241,19 @@ func flies(parts: Array, most: int, puffs: PackedByteArray) -> void:
 		for q: Array in parts:
 			rd.buffer_update(buf.spray, q[0], (q[1] as PackedByteArray).size(), q[1])
 		rd.buffer_update(buf.puffs, 0, puffs.size(), puffs))
+
+
+const CUTS := 256
+var cut_ := 0                       # at how many moments the way of a swung blade is known (live/film_cut.gd)
+var cut_pipe: RID
+
+
+## the way of a swung blade: moment by moment, look/cut.glsl
+func cut(way: PackedByteArray, many: int) -> void:
+	cut_ = mini(many, CUTS)
+	RenderingServer.call_on_render_thread(func():
+		if buf.has("cut") and way.size() > 0:
+			rd.buffer_update(buf.cut, 0, mini(way.size(), 48 * CUTS), way))
 
 
 ## another meteor in place of one that is gone: how its colour and strength go (1024 moments, 240 a second)
@@ -500,6 +513,21 @@ func _points(img: RID, geo: RID, air: RID, depth: RID, K: RDUniform, high: RID, 
 		var pc := PackedFloat32Array([j[1], j[2], j[3], j[4] if j.size() > 4 else 0]).to_byte_array()
 		rd.draw_list_set_push_constant(dl, pc, pc.size())
 		rd.draw_list_draw(dl, false, j[3], 6)
+	if cut_ > 1 and not close:
+		if not cut_pipe.is_valid():
+			var a := RDPipelineColorBlendStateAttachment.new()
+			a.enable_blend = true
+			a.src_color_blend_factor = RenderingDevice.BLEND_FACTOR_ONE
+			a.dst_color_blend_factor = RenderingDevice.BLEND_FACTOR_ONE
+			a.src_alpha_blend_factor = RenderingDevice.BLEND_FACTOR_ZERO
+			a.dst_alpha_blend_factor = RenderingDevice.BLEND_FACTOR_ONE
+			var add := RDPipelineColorBlendState.new()
+			add.attachments = [a]
+			cut_pipe = rd.render_pipeline_create(sh.cut, rd.framebuffer_get_format(fb), RenderingDevice.INVALID_ID, RenderingDevice.RENDER_PRIMITIVE_TRIANGLES,
+				RDPipelineRasterizationState.new(), RDPipelineMultisampleState.new(), RDPipelineDepthStencilState.new(), add)
+		rd.draw_list_bind_render_pipeline(dl, cut_pipe)
+		rd.draw_list_bind_uniform_set(dl, UniformSetCacheRD.get_cache(sh.cut, 0, [K, _b(1, buf.cut), _t(4, depth, nearest), _t(7, air)]), 0)
+		rd.draw_list_draw(dl, false, cut_ - 1, 6)
 	rd.draw_list_end()
 
 

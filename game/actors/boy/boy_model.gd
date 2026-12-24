@@ -50,6 +50,19 @@ const BLOWS := {
 	"ual2/Cut_B": [0.200, 0.250, 0.312, 0.82, 0.0427],
 	"ual2/Sword_Dash_RM": [0.267, 0.310, 0.379, 1.12, 0.1253],
 	"HeavyRelease": [0.408, 0.473, 0.512, 1.26, 0.1253]}
+## The way of the cut in each: how long the tip's is (m), the first moment of the
+## recording that is shown, then its moments at equal shares of that way, from
+## the top of the wind-up to where the sword comes to rest (BoyBlow.thrown; read
+## off at 240 pictures a second as well). The way is counted by whichever is
+## the hardest pressed, the blade (30 degrees a tick), his shoulders (20) or his
+## hips (17), so none of them snaps round while the others wait. The spinning cut's recording begins
+## with 130 degrees of turning round in .12 s: the way there is left to
+## BoyInertia, which has the whole wind-up for it.
+const BLOW_WAYS := {
+	"ual2/Cut_A": [8.6, 0.0, 0.1542, 0.1750, 0.1872, 0.1984, 0.2064, 0.2131, 0.2196, 0.2260, 0.2325, 0.2390, 0.2456, 0.2524, 0.2594, 0.2674, 0.2783, 0.2901, 0.3083],
+	"ual2/Cut_B": [10.2, 0.0, 0.1708, 0.1841, 0.1973, 0.2067, 0.2140, 0.2213, 0.2287, 0.2354, 0.2416, 0.2474, 0.2532, 0.2591, 0.2656, 0.2743, 0.2852, 0.2967, 0.3333],
+	"ual2/Sword_Dash_RM": [10.4, 0.125, 0.2333, 0.2454, 0.2570, 0.2682, 0.2767, 0.2845, 0.2924, 0.3000, 0.3067, 0.3131, 0.3193, 0.3255, 0.3322, 0.3409, 0.3512, 0.3621, 0.4000],
+	"HeavyRelease": [5.0, 0.0, 0.3875, 0.4048, 0.4158, 0.4268, 0.4346, 0.4401, 0.4449, 0.4496, 0.4543, 0.4591, 0.4641, 0.4696, 0.4756, 0.4819, 0.4882, 0.4948, 0.5083]}
 const HEAVY_CLIP := "HeavyRelease"
 ## A blow that lands on his guard: UAL2's block meets it and turns it aside
 ## (holding the guard keeps the souls-like stance, which sits close to the
@@ -728,6 +741,10 @@ func impact_bearing(clip: String) -> float:
 static var _bearing_cache := {}
 
 
+func way_of(clip: String) -> PackedFloat32Array:
+	return PackedFloat32Array(BLOW_WAYS.get(clip, []))
+
+
 ## Which way the blade points as it passes the enemy: the middle of its way
 ## through the moment of the hit.
 func _measure_cut(clip: String) -> void:
@@ -756,16 +773,17 @@ func _measure_cut(clip: String) -> void:
 func blow_tempo() -> float:
 	if _blow.is_empty():
 		return 1.0
-	return clampf(_blow[4] / maxf(_blow_live, 0.02) / maxf(BoyBlow.pace(_blow_t, _windup, _blow_whole, _blow), 0.02), 0.05, 1.5)
+	return clampf(_blow[4] / maxf(_blow_live, 0.02) / maxf(BoyBlow.pace(_blow_t, _windup, _blow_whole, _blow, _blow_way), 0.02), 0.05, 2.5)
 
 
 ## How long before the wind-up is over the blade begins to cut (s): from then on
 ## it hurts whom it passes, or the ones beside him would be spared.
 func blow_lead() -> float:
-	return 0.02 if _blow.is_empty() else maxf(BoyBlow.lead_of(_windup, _blow), 0.02)
+	return 0.02 if _blow.is_empty() else maxf(BoyBlow.lead_of(_windup, _blow, _blow_way), 0.02)
 
 
 var _blow := PackedFloat32Array()        # the blow under way (cut_of), empty = none
+var _blow_way := PackedFloat32Array()
 var _blow_t := 0.0
 var _blow_live := 0.14
 var _blow_whole := 1.0
@@ -778,8 +796,33 @@ func attack_clip(heavy: bool, combo: int) -> String:
 
 # --- Animation --------------------------------------------------------------------
 
+## Whoever carries him faces another way all at once, by so much (rad): his body
+## keeps the way it faced and comes round in a tenth of a second (the same
+## spring as between two clips, BoyInertia).
+const TURN_HALF := 0.05
+var _round := Vector3.ZERO                # what is left of it, in x; how fast it goes
+var _round_v := Vector3.ZERO
+
+
+func turns(by: float) -> void:
+	_round.x = wrapf(_round.x - by, -PI, PI)
+
+
+func _come_round(delta: float) -> void:
+	if _round == Vector3.ZERO:
+		return
+	var d := BoyInertia.decay(_round, _round_v, TURN_HALF, delta)
+	_round = d[0]
+	_round_v = d[1]
+	if absf(_round.x) < 0.001 and absf(_round_v.x) < 0.01:
+		_round = Vector3.ZERO
+		_round_v = Vector3.ZERO
+	rotation.y = _round.x
+
+
 func animate(delta: float, info: Dictionary) -> void:
 	_t += delta
+	_come_round(delta)
 	var state: String = info.get("state", "MOVE")
 	var move: float = info.get("move", 0.0)
 	var t: float = info.get("t", 0.0)
@@ -820,10 +863,11 @@ func animate(delta: float, info: Dictionary) -> void:
 				var w: float = maxf(info.get("windup_frac", 0.25), 0.01)
 				var a: float = info.get("active_frac", 0.45)
 				_blow = cut_of(clip)
+				_blow_way = way_of(clip)
 				_blow_whole = _windup / w
 				_blow_live = (a - w) * _blow_whole
 				_blow_t = t * _blow_whole
-				_scrub(clip, BoyBlow.at(_blow_t, _windup, _blow_whole, _blow))
+				_scrub(clip, BoyBlow.at(_blow_t, _windup, _blow_whole, _blow, _blow_way), 0.11 if _blow_way.size() > 1 and _blow_way[1] > 0.0 else 0.07)
 				attack_trail(t > w * 0.6 and t < a + 0.1)
 			"HEAVY_CHARGE":
 				var cl := anim.get_animation(CHARGE_CLIP).length
@@ -933,6 +977,8 @@ func animate(delta: float, info: Dictionary) -> void:
 		# (a hand that came ever slower was beside the grip for half a second)
 		_off_u = move_toward(_off_u, ow, delta / (0.2 if ow > _off_u else 0.15))
 		_set_off_hand(smoothstep(0.0, 1.0, _off_u), wanted)
+	if blade_ground:
+		blade_ground.lifts = move_toward(blade_ground.lifts, 1.0 if state in ["ATTACK", "HEAVY"] else 0.0, delta / 0.1)
 	if weight:
 		weight.active = not surfing
 		var ws: float = WEIGHT_BY_STATE.get(state, 0.0)
@@ -940,6 +986,9 @@ func animate(delta: float, info: Dictionary) -> void:
 		weight.look_target = info.get("look_at", look_target)
 		weight.idle = state == "MOVE" and move < 0.06 and _land_t <= 0.0 and _stop_t <= 0.0 and not on_guard
 		weight.alert = on_guard
+		weight.along = 0.9 if state in ["ATTACK", "HEAVY", "HEAVY_CHARGE"] else 0.0
+		if _plant and _plant.active:
+			weight.ground_up = (_plant.ground_n[0] + _plant.ground_n[1]).normalized()
 	if _plant:
 		# a roll, the air, the board: the feet go over to the clip in LET_GO s
 		var going := not grounded and _plant.say > 0.0 and not (surfing and _mount_t < 0.0)
@@ -1915,9 +1964,14 @@ func _carry_sword(clip: String, at: float, rate: float) -> void:
 		return
 	var t := 0.34
 	if clip in ATTACK_CLIPS or clip == HEAVY_CLIP:
-		t = _windup * 0.82
-		rate = (BoyBlow.at(t, _windup, _blow_whole, cut_of(clip)) - at) / t
-	elif clip in ["Roll", "Hurt1", "Hurt2", "GuardParry", "Parried", BLOCKED_CLIP, "Guarding"]:
+		# straight to where it hangs before the cut (the recordings whirl it round
+		# once more on the way there, as fast as the cut itself)
+		var way := way_of(clip)
+		sword_path.change(BoyBlow.thrown(_windup, cut_of(clip), way).x, anim.get_animation(clip), way[2], true)
+		return
+	elif clip == "Roll":
+		t = 0.27                                 # (it is there when his shoulder comes to the ground)
+	elif clip in ["Hurt1", "Hurt2", "GuardParry", "Parried", BLOCKED_CLIP, "Guarding"]:
 		t = 0.16
 	elif clip in KEEP_STEP or clip.begins_with("moves/Leap"):
 		t = 0.30

@@ -27,6 +27,9 @@ var _tick := -1
 var _now := {}                         # ... and in the world, in this picture (between those two steps)
 var _middle := Vector3.ZERO            # of the game's blade, from the sword's own zero
 var _sw := Transform3D()
+var when := 0.0                        ## which moment of the game's clock this picture shows, in steps
+var held := false                      ## he has the sword in his hand
+var ticks := []                        ## the last steps: which, where the game's sword was, whether that is the cut itself (the way of a quick cut lies between two pictures)
 
 
 func _init(r: FilmRig, m: Node3D) -> void:
@@ -59,12 +62,22 @@ func _catch() -> void:
 		_was = _own.duplicate()
 	for b: String in _id:
 		_own[b] = skel.get_bone_global_pose(_id[b])
+	var s_: Node3D = model.get("sword")
+	if s_ != null and model.get("in_hand") and not model.get("loose"):
+		if ticks.size() > 0 and ticks[-1][0] == float(_tick):
+			ticks.pop_back()
+		ticks.append([float(_tick), skel.global_transform * (_own["RightHand"] as Transform3D) * s_.transform, 1.0 if model.get("_trail_on") else 0.0])
+		if ticks.size() > 24:
+			ticks.pop_front()
+	else:
+		ticks.clear()
 
 
 ## he stands somewhere else all of a sudden: nothing lies between this step and the last
 func jump_to_now() -> void:
 	_was = _own.duplicate()
 	_pole.clear()
+	ticks.clear()
 
 
 static func _curl(d: Dictionary) -> PackedFloat32Array:
@@ -117,6 +130,8 @@ func pose() -> Dictionary:
 	var w := Engine.get_physics_interpolation_fraction() if smooth else 1.0
 	for b: String in _id:
 		_now[b] = g * (_was[b] as Transform3D).interpolate_with(_own[b], w)
+	when = float(_tick) - 1.0 + w
+	held = model.get("in_hand") and not model.get("loose")
 	var s_: Node3D = model.get("sword")
 	if s_ != null:                                                             # (it is in his hand, on his back or under his feet)
 		_sw = (model.get_global_transform_interpolated() if model.get("loose") else _now["RightHand" if model.get("in_hand") else "UpperChest"] as Transform3D) * s_.transform
@@ -185,6 +200,18 @@ func _fingers(sd: String, s: String) -> PackedFloat32Array:
 	for i in 16:
 		c.append(lerpf(opens[sd][i], fists[sd][i], closed))
 	return c
+
+
+## the game's sword in the film: which way it points, and about where it is
+func film_sword(sw: Transform3D) -> Transform3D:
+	var d := FilmBoy.to_film(sw.basis * blade_axis).normalized()
+	var e := FilmBoy.to_film(sw.basis * edge_axis)
+	e = (e - d * e.dot(d)).normalized()
+	return Transform3D(Basis(e, d.cross(e), d), FilmBoy.to_film(sw * _middle) * K + shift - d * BLADE)
+
+
+func now_sword() -> Transform3D:
+	return film_sword(_sw)
 
 
 ## the sword is where the game's is: in his fist, blade and edge the same way, the left hand behind the right one when he takes it with both

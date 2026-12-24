@@ -19,6 +19,10 @@ extends SkeletonModifier3D
 ##    vestibulo-ocular reflex: heads stabilise while bodies bounce), and the
 ##    head turns toward what matters (look_target: the threat, an
 ##    interactable), clamped to a neck's range, lagging like a glance.
+##  * slope: a blow goes level with the sand he stands on and not with the
+##    horizon (a golfer's advice for a ball on a hillside: shoulders along the
+##    slope). Upright, the low wind-up went into the hill beside him, hand and
+##    all, and the sand threw the blade off its way: 64 degrees in one tick.
 ##  * breath: the chest rises and falls; exertion (time spent fast) raises
 ##    the rate and depth, then he slowly gets his breath back.
 ##
@@ -38,7 +42,14 @@ const LOOK_Z := 0.9
 const LOOK_YAW := 1.2                    # neck + head range (rad)
 const LOOK_PITCH := 0.45
 
+const SLOPE_MAX := 0.5                    # (rad)
+const SLOPE_HALF := 0.055                # he has it before the top of the wind-up (s)
+
 var model: Node3D
+## How much of the ground's tilt his trunk takes over, and which way up is there.
+var along := 0.0
+var ground_up := Vector3.UP
+var tilts := true                         # (tests)
 ## Standing still (set by the model each frame): the carriage settles and,
 ## with nothing to look at, he glances around.
 var idle := false
@@ -66,6 +77,8 @@ var _bob := 0.0
 var _bob_v := 0.0
 var _look := Vector2.ZERO          # yaw, pitch
 var _look_v := Vector2.ZERO
+var _slope := Vector3.ZERO         # turn of the trunk with the ground (world)
+var _slope_v := Vector3.ZERO
 var _breath_ph := 0.0
 var _head_avg := Vector2.ZERO
 var idle_t := 0.0
@@ -180,6 +193,25 @@ func _process_modification_with_delta(dt: float) -> void:
 	_rot(sk, _ids["Chest"], pitch_axis, -_lean.x * 0.3)
 	_rot(sk, hips, roll_axis, _lean.y * 0.5)
 	_rot(sk, _ids["Spine"], roll_axis, _lean.y * 0.5)
+	# along the slope: the trunk tilts with the ground, the hips go the other way
+	# under it, his head stays nearly level
+	var tilt := Vector3.UP.cross(ground_up)
+	if tilts and tilt.length() > 1e-3 and along > 0.0:
+		tilt = tilt.normalized() * minf(Vector3.UP.angle_to(ground_up), SLOPE_MAX) * along
+	else:
+		tilt = Vector3.ZERO
+	var eased := BoyInertia.decay(_slope - tilt, _slope_v, SLOPE_HALF, dt)
+	_slope = tilt + eased[0]
+	_slope_v = eased[1]
+	if _slope.length() > 1e-3:
+		var ax := (inv * _slope).normalized()
+		var by := _slope.length()
+		_rot(sk, hips, ax, by * 0.25)
+		_rot(sk, _ids["Spine"], ax, by * 0.35)
+		_rot(sk, _ids["Chest"], ax, by * 0.4)
+		_rot(sk, _ids["Neck"], ax, -by * 0.35)
+		_rot(sk, _ids["Head"], ax, -by * 0.35)
+		sk.set_bone_pose_position(hips, sk.get_bone_pose_position(hips) - inv * _slope.cross(Vector3.UP) * 0.15)
 	# heel-strike compression + breath (chest lifts on the in-breath)
 	if hips >= 0:
 		sk.set_bone_pose_position(hips, sk.get_bone_pose_position(hips) + inv * Vector3(0, _bob * strength, 0))

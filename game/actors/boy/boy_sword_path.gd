@@ -35,6 +35,10 @@ extends SkeletonModifier3D
 ## 68 degrees in one tick). The motion the sword had is kept and fades (tau
 ## .06 s), as in the inertializer. At u = 1 the pose is the clip's own.
 ##
+## To a blow (`straight`) it goes to the place where it hangs before the cut
+## and stays there until the recording is there too: the recordings swing it
+## round once more on the way, as fast as the cut itself.
+##
 ## Drawing: his hand goes up to the grip at his shoulder (REACH), closes on it
 ## and the blade comes out behind him and over the shoulder into whatever he
 ## is doing; putting it away is the same way back, then the hand comes down.
@@ -103,13 +107,17 @@ var _line := Vector3.ZERO
 var _psi := 0.0
 var _clip: Animation                        # what comes next, and where in it the change ends
 var _clip_at := 0.0
+var _straight := false
+var _goal := Transform3D.IDENTITY           # ... and the sword and his elbow there (chest's frame)
+var _goal_e := Vector3.ZERO
 
 
 ## The clip has changed; the sword may take `seconds` to come over, and then
 ## `clip` will be at `at` seconds.
-func change(seconds: float, clip: Animation = null, at: float = 0.0) -> void:
+func change(seconds: float, clip: Animation = null, at: float = 0.0, straight: bool = false) -> void:
 	_clip = clip
 	_clip_at = at
+	_straight = straight and clip != null
 	if phase == Phase.REACH:
 		if seconds < 0.27:                     # he strikes: no time to lose
 			_reach_len = minf(_reach_len, 0.07)
@@ -298,10 +306,13 @@ func _solve(sk: Skeleton3D, chest: Transform3D, a: Vector3, hand: Transform3D, e
 ## The sword as `clip` holds it at time `t`, in the chest's frame.
 func _ahead(sk: Skeleton3D, clip: Animation, t: float) -> Transform3D:
 	var x := Transform3D.IDENTITY
+	var joints: Array[Vector3] = []
 	for n in CHAIN:
 		var rest := sk.get_bone_rest(sk.find_bone(n))
 		var k := clip.find_track(NodePath("%GeneralSkeleton:" + n), Animation.TYPE_ROTATION_3D)
 		x = x * Transform3D(Basis(clip.rotation_track_interpolate(k, t)) if k >= 0 else rest.basis, rest.origin)
+		joints.append(x.origin)
+	_goal_e = _bend(joints[1], joints[2], joints[3])
 	return x.orthonormalized() * hand_mount
 
 
@@ -311,11 +322,15 @@ func _begin(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 	var a := inv * sk.get_bone_global_pose(_ids[0]).origin
 	var to := _grip(sk, inv) if phase == Phase.HOME else inv * sk.get_bone_global_pose(_ids[2]).orthonormalized() * hand_mount
 	var turn := (_shown.basis.y.normalized()).angle_to(to.basis.y.normalized())
-	if turn < FROM and phase != Phase.HOME and _force < 0 and _t < 0.0:
+	if phase == Phase.HOME:
+		_straight = false
+	elif _straight:
+		_goal = _ahead(sk, _clip, clampf(_clip_at, 0.0, _clip.length))
+	if turn < FROM and phase != Phase.HOME and _force < 0 and _t < 0.0 and not _straight:
 		for k in 3:                            # the inertializer does the small ones
 			sk.set_bone_pose_rotation(_ids[k], keep[k])
 		return
-	_len = maxf(_pend, 0.12)
+	_len = maxf(_pend, 0.08 if _straight else 0.12)
 	_drop_arm()
 	_p0 = _shown.origin
 	_q0 = _shown.basis.get_rotation_quaternion()
@@ -408,6 +423,9 @@ func _carry(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 	if phase == Phase.HOME:
 		to = _grip(sk, inv)
 		e1 = BACK_ELBOW.normalized()
+	elif _straight:
+		to = _goal
+		e1 = _goal_e
 	var go := TAU_V * (1.0 - exp(-_t / TAU_V))
 	var d0 := (BoyInertia.from_scaled_axis(_w0 * go) * _q0 * Vector3.UP).normalized()
 	var p0 := _p0 + _v0 * go

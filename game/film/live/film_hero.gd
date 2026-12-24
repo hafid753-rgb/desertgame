@@ -16,6 +16,7 @@ var calm := 1.0                                  ## 1: as in the film, 0: as in 
 var busy := -9.0                                 ## when he last did something that is not walking
 var most_steps := 8
 var foes: Node                                   ## film_foes.gd
+var cut: RefCounted                               ## film_cut.gd: the light a swung blade leaves on its way
 var _tail := Vector2.INF                         ## where the sword's tail was on the sand
 
 var up_to := 0.0                      ## he reads the sky: which way, until when
@@ -42,6 +43,7 @@ func _init(p: Control) -> void:
 	Juice.camera = eye
 	mirror = FilmMirror.new(play.scene.rig, player.model)
 	mirror.shift = Vector3(0, 0, -FilmGround.UP * K)
+	cut = load("res://game/film/live/film_cut.gd").new(play, mirror)
 	foes = load("res://game/film/live/film_foes.gd").new(play, self)
 	play.add_child(foes)
 	InputMap.action_erase_events("species")
@@ -69,6 +71,7 @@ func begin() -> void:
 	GameInput.consume_look()
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	mirror.jump_to_now()
+	cut.clear()
 
 
 func stop() -> void:
@@ -130,6 +133,12 @@ func step(dt: float) -> Array:
 			rig.limbs(w)
 	ground.still = calm > 0.5
 	play.scene.boy.hold = hold
+	if calm < 1.0:
+		cut.step(hold)
+	else:
+		cut.clear()
+	var b: FilmBoy = play.scene.boy
+	b.flung = cut.speed / 48.0 * b.zoom * 0.5 / maxf(b.eye.distance_to(hold.origin), 0.5) > 0.021 * play.scene.look.smear          # (its tip goes farther while the shutter is open than the lens can smear)
 	play.him = at
 	play.him_go = go
 	var up := p.y * K + mirror.shift.z + 0.98

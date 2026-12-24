@@ -228,6 +228,17 @@ func step(dt: float) -> void:
 				var q: Vector3 = ink.at(b) + (ink.at(b) - ink.at(b.replace("toes", "foot"))) * 0.5
 				tip = minf(tip, q.z - play.scene.land.height(Vector2(q.x, q.y)))
 			print("FEET %.2f %d %s %s %.3f" % [play.night, i, j.state_name(), j._gait, tip])
+			var was: Dictionary = ink.get_meta("was", {})                              # (... and does any of its joints jump? the farthest one goes against its hips from one picture to the next, size taken out)
+			var is_ := {}
+			var most := 0.0
+			var who := ""
+			for b: String in ink._j:
+				is_[b] = (ink.at(b) - ink.at("hips")) / float(ink.size)
+				if was.has(b) and ((is_[b] as Vector3) - (was[b] as Vector3)).length() > most:
+					most = ((is_[b] as Vector3) - (was[b] as Vector3)).length()
+					who = b
+			ink.set_meta("was", is_)
+			print("JUMP %.2f %d %s %s %s %.3f" % [play.night, i, j.state_name(), j._anim.current_animation, who, most])
 			var c: Vector3 = play.cam.global_transform.affine_inverse() * FilmBoy.from_film(ink.at("head") + Vector3(0, 0, 0.21 * ink.size))      # (... and is its head in the picture? up: 1 is the edge)
 			var t: float = 0.5 * play.cam.size / play.cam.near / 2.384
 			if c.z < -0.3:
