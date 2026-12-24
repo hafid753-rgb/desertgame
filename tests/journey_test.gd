@@ -35,6 +35,7 @@ func _ready() -> void:
 	_astronomy()
 	await _jinn()
 	await _jinn_limbs()
+	await _combo_follows()
 	await _guiding_wind()
 	await _climb_walker()
 	_pacing()
@@ -501,6 +502,50 @@ func _jinn_limbs() -> void:
 	await _frames(3)
 	_check("a jinn's swipe lands on the boy in front of it", results[0] >= 1, "%d hits" % results[0])
 	_check("and never on him out of its reach", results[1] == 0, "%d hits" % results[1])
+
+
+## A cut throws a jinn back by almost a metre. The second and the third go
+## after it and land too (they used to cut the air before it).
+func _combo_follows() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var c := Vector3(60, 0, -170)
+	p.respawn()
+	p.global_position = Vector3(c.x, t.height(c.x, c.z) + 0.05, c.z)
+	p.rotation.y = 0.0
+	p.combo_step = 0
+	var jn: Jinn = j.director._spawn("shade")
+	jn.ai_enabled = false
+	jn.max_hp = 500.0
+	jn.hp = 500.0
+	jn.global_position = Vector3(c.x, t.height(c.x, c.z - 1.7), c.z - 1.7)
+	jn.rotation.y = Combat.yaw_for(Vector3(0, 0, 1))
+	await _frames(20)
+	p.stamina = p.max_stamina
+	var landed := []
+	var hp := jn.hp
+	var thrown := 0.0
+	for f in 200:
+		if f % 12 == 0 and landed.size() < 3 and p.combo_step < 2:
+			GameInput.press("attack")
+		elif f % 12 == 2:
+			GameInput.release("attack")
+		await _frames(1)
+		if jn.hp < hp:
+			hp = jn.hp
+			landed.append(p.combo_step)
+			if landed.size() == 1:                     # (met at a run, and stepping back itself, it is so far off)
+				jn.knock_velocity = Combat.flat(jn.global_position - p.global_position).normalized() * 10.0
+		thrown = maxf(thrown, Combat.flat(jn.global_position - c).length() - 1.7)
+	_check("the second and the third cut go after whom the first threw back", landed == [0, 1, 2], "landed: %s, it was driven %.1f m" % [landed, thrown])
+	jn.queue_free()
+	await _frames(2)
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
 
 
 func _guiding_wind() -> void:

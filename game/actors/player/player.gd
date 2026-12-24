@@ -1089,6 +1089,8 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 	queued_attack = false
 	# no snap: the attack turns toward its target at a bounded rate (_tick_attack)
 	_aim_node = _aim_candidate()
+	if combo_step > 0 and not heavy:
+		current_attack = _go_after(atk)
 	_blade_hit_set.clear()
 	var tracker: BladeTracker = model.get("blade") if model else null
 	if tracker:
@@ -1097,6 +1099,32 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 	_enter(State.ATTACK)
 	Juice.play("swing", global_position, 0.8 if heavy else 1.0 + combo_step * 0.08)
 	PerfLogger.record_latency(last_input_usec)
+
+
+## A cut throws whom it meets back by almost a metre, more than the next one
+## steps in: the second and the third cut the air before him. So a blow that
+## follows another goes after him, up to FOLLOW metres farther than its own
+## step, until the blade reaches him.
+const FOLLOW := 0.95
+const FOLLOW_TO := 0.75                  # so far from its body (m)
+
+
+func _go_after(atk: Dictionary) -> Dictionary:
+	if _aim_node == null or not is_instance_valid(_aim_node):
+		return atk
+	var step: float = atk.get("root", 0.0)
+	var far := _gap_to(_aim_node) - FOLLOW_TO
+	if far <= step:
+		return atk
+	var a := atk.duplicate()
+	a["root"] = minf(far, step + FOLLOW)
+	a["after"] = true
+	return a
+
+
+## From him to its body (m).
+func _gap_to(j: Node3D) -> float:
+	return Combat.flat(j.global_position - global_position).length() - float(j.get("radius") if j.get("radius") != null else 0.5)
 
 
 func _tick_attack(delta: float) -> Vector3:
@@ -1130,10 +1158,12 @@ func _tick_attack(delta: float) -> Vector3:
 	if state_time < strike and root > 0.0:
 		var u := state_time / strike
 		var spd := root * 6.0 * u * (1.0 - u) / strike
+		h = _forward()
 		if _aim_node and is_instance_valid(_aim_node):
-			var gap := Combat.flat(_aim_node.global_position - global_position).length() - float(_aim_node.get("radius") if _aim_node.get("radius") != null else 0.5)
-			spd *= clampf((gap - 0.55) / 0.5, 0.0, 1.0)
-		h = _forward() * spd
+			spd *= clampf((_gap_to(_aim_node) - 0.55) / 0.5, 0.0, 1.0)
+			if current_attack.get("after", false):
+				h = Combat.flat(_aim_node.global_position - global_position).normalized()
+		h *= spd
 	var tracker: BladeTracker = model.get("blade") if model else null
 	if tracker:
 		# the sword's real swept path decides what is hit (BladeSweep), only
