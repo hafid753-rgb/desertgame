@@ -116,6 +116,7 @@ func _meet() -> void:
 		_id[b] = skel.find_bone(b)
 		_own[b] = skel.get_bone_global_pose(_id[b])
 	_was = _own.duplicate()
+	FilmMirror.by_steps(skel, who.get("_anim"))
 	for sd in ["l", "r"]:
 		_palm[sd] = skel.get_bone_global_rest(_id["hand." + sd]).basis.orthonormalized().transposed() * Vector3.DOWN
 	skel.skeleton_updated.connect(_catch)

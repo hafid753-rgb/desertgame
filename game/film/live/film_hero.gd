@@ -27,6 +27,7 @@ func _init(p: Control) -> void:
 	play.get_viewport().disable_3d = true                                       # (the game's own picture of him is not drawn)
 	most_steps = Engine.max_physics_steps_per_frame
 	Engine.max_physics_steps_per_frame = ceili(FilmLive.SLOWEST / FilmLive.RATE * Engine.physics_ticks_per_second)          # (when pictures come slowly everything slows down together)
+	play.child_entered_tree.connect(_smoothed)
 	ground = FilmGround.new(play.scene.land)
 	play.add_child(ground)
 	player = Player.new()
@@ -47,6 +48,13 @@ func _init(p: Control) -> void:
 	foes = load("res://game/film/live/film_foes.gd").new(play, self)
 	play.add_child(foes)
 	InputMap.action_erase_events("species")
+
+
+## The game moves in steps of a sixtieth of a second, and a picture shows a moment between two of them. The engine does that by itself, but not for what hangs under
+## something flat like this scene (a Control): there he went two steps in one picture and three in the next.
+static func _smoothed(n: Node) -> void:
+	if n is CharacterBody3D or n is InkCrawler or n is Fireball:
+		n.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_ON
 
 
 ## the film is over: from here he does what the game lets him do

@@ -53,7 +53,16 @@ func _init(r: FilmRig, m: Node3D) -> void:
 	for b: String in _id:
 		_own[b] = skel.get_bone_global_pose(_id[b])
 	_was = _own.duplicate()
+	by_steps(skel, m.get("anim"))
 	skel.skeleton_updated.connect(_catch)                                    # (only now are the feet on the sand, the hands on the grip; afterwards the engine puts the clip's pose back)
+
+
+## His body is worked out in the game's own steps, as his way over the sand is, not once a picture: so whatever a picture shows, body, sword and way belong to the same moment
+## between two steps, and he moves alike at 24, 45 or 120 pictures a second.
+static func by_steps(s: Skeleton3D, clips: AnimationMixer) -> void:
+	s.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS
+	if clips:
+		clips.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_PHYSICS
 
 
 func _catch() -> void:
@@ -134,7 +143,7 @@ func pose() -> Dictionary:
 	held = model.get("in_hand") and not model.get("loose")
 	var s_: Node3D = model.get("sword")
 	if s_ != null:                                                             # (it is in his hand, on his back or under his feet)
-		_sw = (model.get_global_transform_interpolated() if model.get("loose") else _now["RightHand" if model.get("in_hand") else "UpperChest"] as Transform3D) * s_.transform
+		_sw = s_.get_global_transform_interpolated() if model.get("loose") else (_now["RightHand" if model.get("in_hand") else "UpperChest"] as Transform3D) * s_.transform
 	var q := {}
 	for k: String in TRUNK:
 		q[k] = turned(TRUNK[k])

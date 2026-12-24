@@ -268,7 +268,7 @@ func _hand(dt: float) -> void:
 	if lock_target != null and is_instance_valid(lock_target):
 		# locked on: "ahead" is towards him; a flick of the stick or a swipe
 		# to the side picks the next enemy on that side of the screen
-		var to := Combat.flat(lock_target.global_position - _him)
+		var to := Combat.flat(lock_target.get_global_transform_interpolated().origin - _him)
 		if to.length() > 0.3:
 			yaw = lerp_angle(yaw, Combat.yaw_for(to), 1.0 - exp(-7.0 * dt))
 		pitch = lerpf(pitch, -0.10, 1.0 - exp(-3.0 * dt))

@@ -43,6 +43,7 @@ const LOOK_YAW := 1.2                    # neck + head range (rad)
 const LOOK_PITCH := 0.45
 
 const SLOPE_MAX := 0.5                    # (rad)
+const SLOPE_PITCH := 0.12
 const SLOPE_HALF := 0.055                # he has it before the top of the wind-up (s)
 
 var model: Node3D
@@ -198,6 +199,9 @@ func _process_modification_with_delta(dt: float) -> void:
 	var tilt := Vector3.UP.cross(ground_up)
 	if tilts and tilt.length() > 1e-3 and along > 0.0:
 		tilt = tilt.normalized() * minf(Vector3.UP.angle_to(ground_up), SLOPE_MAX) * along
+		# (to the side; up and down the hill he keeps himself over his feet: bent
+		# with the slope as well he lay flat on the sand in the long lunge)
+		tilt = fwd * tilt.dot(fwd) + right * tilt.dot(right) * SLOPE_PITCH
 	else:
 		tilt = Vector3.ZERO
 	var eased := BoyInertia.decay(_slope - tilt, _slope_v, SLOPE_HALF, dt)
