@@ -38,16 +38,34 @@ const DODGE_TIME := 0.42
 const DODGE_SPEED := 9.0
 const DODGE_COST := 18.0
 ## The boy's roll in the journey: slower and heavier than the Room's dodge
-## (owner: "dodge is too fast"). 0.8 s at 62 % of the burst covers the same
-## ~3 m (distance = v T 2/3) and lets the roll clip play at its own pace
-## (BoyModel.ROLL_TIME).
-const JOURNEY_ROLL_TIME := 0.8
-## Journey attacks: every phase this much longer, and the final pose held.
-const ATTACK_SLOW := 1.025
+## (owner: "dodge is too fast", "Kid animations are too fast"). A second at half
+## the burst's speed covers the same ~3 m (distance = v T 2/3; BoyModel.ROLL_TIME).
+const JOURNEY_ROLL_TIME := 1.0
+## The boy's tempo in the journey (owner: "Kid animations are too fast"). At a
+## sprint his legs made 4.9 steps a second, where the runner his steps were
+## recorded from makes 3.1, he had his full speed within three pictures, and
+## the tip of his blade went at 45 m/s. Now he runs at 3.9 m/s and sprints at 5.4,
+## a start, a stop and a turn take a body's time, and a leap as high as before
+## (1.08 m) hangs in the air a fifth longer.
+const JOURNEY_SPEED := 0.74
+const JOURNEY_SPRINT := 1.38
+const JOURNEY_ACCEL := 14.0
+const JOURNEY_DECEL := 18.0
+const JOURNEY_SKID := 26.0
+const JOURNEY_JUMP := 6.1
+const JOURNEY_GRAVITY := 17.2
+const JOURNEY_FACE := 0.65             # how quickly he comes round, of the Room's
+## Journey attacks: every phase this much longer, and the final pose held. (A
+## light cut comes once a second: a greatsword's pace, see COMBO.)
+const ATTACK_SLOW: Dictionary = {"windup": 1.45, "active": 1.65, "recovery": 1.4}
+## How much longer it was when the strength of the blows was balanced (_blade_hit).
+const ATTACK_SLOW_THEN := 1.025
+## ... and it does so much more, so that a fight is no longer than it was.
+const ATTACK_WEIGHT := 1.35
 ## Journey, locked on: his pace as a fraction of move_speed (a guarded walk).
 const FIGHT_PACE := 0.42
 const ATTACK_HOLD := 0.3
-const JOURNEY_ROLL_SPEED := 0.62
+const JOURNEY_ROLL_SPEED := 0.5
 const IFRAME_START := 0.03
 const IFRAME_END := 0.43            # DS3: a roll grants 12 i-frames = 0.4 s
 ## DS3 stamina: 1 point is enough to act; an action may drive it to -60, and
@@ -158,6 +176,9 @@ var hp: float = 100.0
 var max_stamina: float = BASE_STAMINA
 var stamina: float = BASE_STAMINA
 var move_speed: float = BASE_SPEED
+var sprint_mult := SPRINT_MULT
+var jump_velocity := JUMP_VELOCITY
+var gravity := GRAVITY                 # (on foot; the riding sword has its own)
 var climb_mult: float = 1.0
 var element: int = Combat.Element.WATER
 
@@ -202,7 +223,8 @@ const SKID_DECEL := 60.0
 ## way: that takes a body its time (it was over in 0.3 s, and the recorded
 ## runner had to be played two and a half times as fast as he is)
 const TURN_FROM := 2.6                 # m/s
-const TURN_TIME := Vector2(0.3, 0.042) # s, and s more for each m/s he had
+const TURN_TIME := Vector2(0.42, 0.062) # s, and s more for each m/s he had
+const TURN_MOST := 1.5
 const TURN_BRAKES := 0.42              # of that time he brakes, the rest he pushes off
 var _turn_to := Vector3.ZERO           # the way he is turning back to (zero: he is not)
 var _turn_rate := Vector2.ZERO         # how hard he brakes and pushes off (m/s2)
@@ -296,6 +318,11 @@ func set_species(id: String) -> void:
 	max_stamina = BASE_STAMINA * float(species["stamina"])
 	stamina = max_stamina
 	move_speed = BASE_SPEED * float(species["speed"])
+	if journey_mode:
+		move_speed *= JOURNEY_SPEED
+		sprint_mult = JOURNEY_SPRINT
+		jump_velocity = JOURNEY_JUMP
+		gravity = JOURNEY_GRAVITY
 	climb_mult = float(species["climb"])
 	if model:
 		model.queue_free()
@@ -537,7 +564,7 @@ func _physics_process(delta: float) -> void:
 	current_interactable = _find_interactable()
 	if now < busy_until:
 		GameInput.consume_events()
-		velocity = Vector3(0, minf(velocity.y, 0.0) - GRAVITY * delta, 0)
+		velocity = Vector3(0, minf(velocity.y, 0.0) - gravity * delta, 0)
 		if now < _busy_from:
 			var u := clampf(1.0 - (_busy_from - now) / _busy_way, 0.0, 1.0)
 			var go := _busy_walk / _busy_way * 6.0 * u * (1.0 - u)
@@ -609,7 +636,7 @@ func _physics_process(delta: float) -> void:
 			if air_on_board:
 				velocity.y = JUMP_VELOCITY * 0.75 + maxf(surf.vy, 0.0)
 			else:
-				velocity.y = JUMP_VELOCITY + (maxf(surf_vy, 0.0) if air_from_surf else 0.0)
+				velocity.y = jump_velocity + (maxf(surf_vy, 0.0) if air_from_surf else 0.0)
 			jump_requested = false
 		elif state == State.SURF and hovering():
 			velocity.y = _hover_vy
@@ -620,7 +647,7 @@ func _physics_process(delta: float) -> void:
 		elif is_on_floor() and velocity.y <= 0.0:
 			velocity.y = -0.5
 		else:
-			var g := SwordSurf.AIR_G if air_on_board else GRAVITY
+			var g := SwordSurf.AIR_G if air_on_board else gravity
 			# Celeste: holding jump, the top of the jump hangs at half gravity
 			if state == State.AIR and not air_on_board and absf(velocity.y) < APEX_BAND and GameInput.is_held("jump"):
 				g *= 0.5
@@ -903,7 +930,7 @@ func _tick_move(delta: float) -> Vector3:
 	else:
 		sprint_time = 0.0
 	sprinting = sprint_time > SPRINT_DELAY and stamina > 1.0
-	var spd := move_speed * (SPRINT_MULT if sprinting else 1.0) * (0.5 if is_charging() else 1.0)
+	var spd := move_speed * (sprint_mult if sprinting else 1.0) * (0.5 if is_charging() else 1.0)
 	# owner: in a fight the boy moves with weight: locked on (circling,
 	# stepping in and out) he walks at FIGHT_PACE of his speed, no sprint
 	if journey_mode and lock_target and is_instance_valid(lock_target):
@@ -914,13 +941,13 @@ func _tick_move(delta: float) -> Vector3:
 	if land_lag > 0.0:
 		spd *= 0.3
 	var want := dir * spd
-	var rate := GROUND_ACCEL if want.length() > 0.1 else GROUND_DECEL
+	var rate := _grip(want.length() > 0.1, ground_vel.length())
 	var skid := ground_vel.length() > move_speed * 0.6 and want.length() > 0.1 and ground_vel.normalized().dot(want.normalized()) < -0.25
 	_turns_to(want)
 	if _turn_to != Vector3.ZERO:
 		rate = _turn_rate.x if ground_vel.dot(_turn_to) < 0.0 else _turn_rate.y
 	elif skid:
-		rate = SKID_DECEL
+		rate = maxf(rate, JOURNEY_SKID) if journey_mode else SKID_DECEL
 	if skid:
 		if not _skid_puffed and model and model.has_method("puff"):
 			model.puff(global_position, 8)
@@ -930,7 +957,7 @@ func _tick_move(delta: float) -> Vector3:
 	ground_vel = ground_vel.move_toward(want, rate * delta)
 	var h := ground_vel
 	# steered: face the way he goes; standing: face the threat (if any)
-	_face_target_or(want, delta, 12.0)
+	_face_target_or(want, delta, 12.0 * (JOURNEY_FACE if journey_mode else 1.0))
 	_play_charge_ticks()
 	# Push into a wall for a moment to start climbing.
 	if dir.length() > 0.5 and not is_charging() and now >= regrab_at:
@@ -944,6 +971,14 @@ func _tick_move(delta: float) -> Vector3:
 	else:
 		wall_push_time = 0.0
 	return h
+
+
+## How hard he speeds up or slows down (m/s2). In the journey a body takes its
+## time for it; only what he brings along from the riding sword the sand brakes
+## as hard as ever.
+func _grip(goes: bool, speed: float) -> float:
+	var full := GROUND_ACCEL if goes else GROUND_DECEL
+	return full if not journey_mode else lerpf(JOURNEY_ACCEL if goes else JOURNEY_DECEL, full, smoothstep(6.0, 12.0, speed))
 
 
 ## Thrown back at a run he turns on a planted foot, from the stick's going over
@@ -962,7 +997,7 @@ func _turns_to(want: Vector3) -> void:
 
 
 static func turn_time(speed: float) -> float:
-	return TURN_TIME.x + TURN_TIME.y * speed
+	return minf(TURN_TIME.x + TURN_TIME.y * speed, TURN_MOST)
 
 
 # --- The Fire sign (like the Witcher's Igni; its own button) ------------------
@@ -1129,7 +1164,7 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 		tracker.armed = false
 		tracker.take_hits()
 	_enter(State.ATTACK)
-	Juice.play("swing", global_position, 0.8 if heavy else 1.0 + combo_step * 0.08)
+	Juice.play("swing", global_position, (0.8 if heavy else 1.0 + combo_step * 0.08) * (0.88 if journey_mode else 1.0))
 	PerfLogger.record_latency(last_input_usec)
 
 
@@ -1140,7 +1175,7 @@ var _runs := Vector3.ZERO
 
 
 func _run_out(delta: float) -> Vector3:
-	_runs = _runs.move_toward(Vector3.ZERO, GROUND_DECEL * delta)
+	_runs = _runs.move_toward(Vector3.ZERO, _grip(false, _runs.length()) * delta)
 	if _aim_node and is_instance_valid(_aim_node):
 		var to := Combat.flat(_aim_node.global_position - global_position).normalized()
 		var on := maxf(_runs.dot(to), 0.0)
@@ -1329,7 +1364,7 @@ func _blade_hit(hit: Dictionary, atk: Dictionary) -> void:
 	var bdir := (tracker.t1 - tracker.b1).normalized() if tracker else _forward()
 	var v_target: Vector3 = j.get("velocity") if j.get("velocity") is Vector3 else Vector3.ZERO
 	# the blade's speed as the blow was balanced on, whatever pace it is shown at
-	var tempo: float = model.blow_tempo() if model.has_method("blow_tempo") else 1.0
+	var tempo: float = model.blow_tempo() * float(ATTACK_SLOW["active"]) / ATTACK_SLOW_THEN if model.has_method("blow_tempo") else 1.0
 	var v_rel: Vector3 = velocity + ((hit["v"] as Vector3) - velocity) * tempo - v_target
 	var thrust: bool = atk.get("thrust", false)
 	var v_cut := CombatMath.cut_speed(v_rel, bdir, thrust)
@@ -1660,7 +1695,7 @@ func _tick_defense() -> Vector3:
 
 func _jump() -> void:
 	jump_requested = true
-	air_horizontal = _move_vector() * move_speed * (SPRINT_MULT if sprinting else 1.0)
+	air_horizontal = _move_vector() * move_speed * (sprint_mult if sprinting else 1.0)
 	last_floor_time = -10.0
 	_enter(State.AIR)
 	Juice.play("jump", global_position)
@@ -1682,7 +1717,7 @@ func _tick_air(delta: float) -> Vector3:
 	if air_horizontal.length() > target.length() and dir.dot(air_horizontal) > 0.0:
 		target = dir.normalized() * air_horizontal.length() if dir.length() > 0.1 else air_horizontal
 	air_horizontal = air_horizontal.lerp(target, 1.0 - exp(-AIR_CONTROL * 4.0 * delta))
-	_face_target_or(air_horizontal, delta, 8.0)
+	_face_target_or(air_horizontal, delta, 8.0 * (JOURNEY_FACE if journey_mode else 1.0))
 	# Grab a wall we are flying into.
 	if now >= regrab_at and dir.length() > 0.4 and stamina > 1.0:
 		var wall := _wall_ray(dir.normalized())
@@ -2241,7 +2276,7 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		bm.has_board = state == State.SURF and hovering()
 		bm.board_world = surf.board
 	model.animate(delta, {
-		"move": clampf(horizontal.length() / (move_speed * SPRINT_MULT), 0.0, 1.0),
+		"move": clampf(horizontal.length() / (move_speed * sprint_mult), 0.0, 1.0),
 		"state": anim_state,
 		"t": t,
 		"combo": combo_step,
@@ -2530,12 +2565,13 @@ func _heavy_sword(atk: Dictionary) -> Dictionary:
 	# the table's timings and costs are already the takouba's (COMBO doc);
 	# only its reach and bite are larger than the village sword's
 	var a := atk.duplicate()
-	a["damage"] = float(atk["damage"]) * 1.4
+	a["damage"] = float(atk["damage"]) * 1.4 * ATTACK_WEIGHT
+	a["posture"] = float(atk.get("posture", 1.0)) * ATTACK_WEIGHT
 	a["range"] = float(atk["range"]) * 1.2
-	# owner: attacks 2.5 % slower, and the follow-through held 0.3 s at the
+	# owner: slower (ATTACK_SLOW), and the follow-through held 0.3 s at the
 	# end of the swing (a chained attack still cuts in before the hold)
-	for k in ["windup", "active", "recovery"]:
-		a[k] = float(atk[k]) * ATTACK_SLOW
+	for k: String in ATTACK_SLOW:
+		a[k] = float(atk[k]) * float(ATTACK_SLOW[k])
 	a["recovery"] = float(a["recovery"]) + ATTACK_HOLD
 	a["hold"] = ATTACK_HOLD
 	return a

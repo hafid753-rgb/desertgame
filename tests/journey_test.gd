@@ -732,7 +732,7 @@ func _turns_round() -> void:
 			turned = turned or m.anim_name.begins_with("moves/TurnBack")
 		did += 1 if turned else 0
 		var v := Combat.flat(p.velocity)
-		slowest = minf(slowest, v.length())
+		slowest = minf(slowest, v.length() / (p.move_speed * minf(q.length(), 1.0)))         # (of the pace he is asked for)
 		off = maxf(off, rad_to_deg((-m.global_basis.z).angle_to(v.normalized())))
 	GameInput.touch_move = Vector2.ZERO
 	sk.skeleton_updated.disconnect(note)
@@ -745,7 +745,7 @@ func _turns_round() -> void:
 			if k > worst:
 				worst = k
 				where = "%s in step %d of %d" % [n, i, w.size()]
-	_check("turned back at a run he goes round on his foot and runs on", did == 3 and slowest > 3.5 and off < 15.0, "%d times, then %.1f m/s at least, %.0f degrees off his way at most" % [did, slowest, off])
+	_check("turned back at a run he goes round on his foot and runs on", did == 3 and slowest > 0.93 and off < 15.0, "%d times, then at %.2f of his pace at least, %.0f degrees off his way at most" % [did, slowest, off])
 	_check("... and no joint of his jumps on the way", worst < 0.30, "kink %.2f m (%s)" % [worst, where])
 	p.respawn()
 	p.global_position = keep_pos

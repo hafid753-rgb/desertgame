@@ -47,13 +47,15 @@ const BACK := 0.30
 ## he crouched there like a stone for .8 s.)
 const HOLD := 0.3
 const HOLD_SHARE := 0.45
-const BACK_PACE := 1.15
+const BACK_PACE := 1.05
 ## The wind-up is never less than this share of the time before the hit.
 const GATHER := 0.5
 const HURRY := 1.3
-## The cut of `way`: how fast it begins, of its mean, and the tip's mean speed (m/s).
+## The cut of `way`: how fast it begins, of its mean, the tip's mean speed (m/s;
+## it was 33: owner, "too fast"), and the shortest and longest it takes (s).
 const GOING := 0.2
-const SPEED := 33.0
+const SPEED := 17.5
+const LONG := Vector2(0.34, 0.56)
 
 
 ## How long before the hit the cut begins (s of the attack).
@@ -81,7 +83,7 @@ static func thrown(w: float, c: PackedFloat32Array, way: PackedFloat32Array) -> 
 	var x := 0.5
 	for i in 12:
 		x += (hit - gone(x)) / maxf((gone(x + 0.01) - gone(x - 0.01)) / 0.02, 0.3)
-	var long := minf(clampf(way[0] / SPEED, 0.2, 0.32), w * GATHER / x)
+	var long := minf(clampf(way[0] / SPEED, LONG.x, LONG.y), w * GATHER / x)
 	return Vector2(w - x * long, long)
 
 

@@ -328,8 +328,8 @@ func _blow_tests() -> void:
 		var c: String = q[1]
 		var cut := boy.cut_of(c)
 		var way := boy.way_of(c)
-		var wind: float = float(g["windup"]) * 1.025                   # (as Player._heavy_sword has them)
-		var whole: float = wind + (float(g["active"]) + float(g["recovery"])) * 1.025 + Player.ATTACK_HOLD
+		var wind := _slowed(g, "windup")
+		var whole := wind + _slowed(g, "active") + _slowed(g, "recovery") + Player.ATTACK_HOLD
 		lands = maxf(lands, absf(BoyBlow.at(wind, wind, whole, cut, way) - cut[1]))
 		var go := BoyBlow.thrown(wind, cut, way)
 		var was := BoyBlow.at(0.0, wind, whole, cut, way)
@@ -354,8 +354,8 @@ func _blow_tests() -> void:
 		var c: String = q[1]
 		var cut := boy.cut_of(c)
 		var way := boy.way_of(c)
-		var wind: float = float(q[0]["windup"]) * 1.025
-		var whole: float = wind + (float(q[0]["active"]) + float(q[0]["recovery"])) * 1.025 + 0.3
+		var wind := _slowed(q[0], "windup")
+		var whole := wind + _slowed(q[0], "active") + _slowed(q[0], "recovery") + Player.ATTACK_HOLD
 		var go := BoyBlow.thrown(wind, cut, way)
 		boy.anim.play(c, 0.0)
 		var was := Vector3.ZERO
@@ -418,9 +418,9 @@ func _eyes_test() -> void:
 	var up := 0.0
 	for k in 3:
 		var a: Dictionary = Player.COMBO[k]
-		var w: float = float(a["windup"]) * 1.025
-		var act: float = float(a["active"]) * 1.025
-		var whole: float = w + act + float(a["recovery"]) * 1.025 + Player.ATTACK_HOLD
+		var w := _slowed(a, "windup")
+		var act := _slowed(a, "active")
+		var whole := w + act + _slowed(a, "recovery") + Player.ATTACK_HOLD
 		var till: float = whole if k == 2 else w + act + (whole - w - act) * float(a["combo_open"])
 		var t := 0.0
 		while t < till:
@@ -451,6 +451,11 @@ func _on_hill_updated() -> void:
 	_hill_low = minf(_hill_low, _hill_up.dot(h.origin - _on_hill.global_position))
 	h = h * _on_hill.HAND_SWORD
 	_hill_way = (h * _on_hill.blade.tip_local - h * _on_hill.blade.base_local).normalized()
+
+
+## A phase of a blow as long as it takes in the journey (Player._heavy_sword).
+func _slowed(blow: Dictionary, phase: String) -> float:
+	return float(blow[phase]) * float(Player.ATTACK_SLOW[phase])
 
 
 ## On the side of a dune the first cut, the lowest, neither puts his hand in the

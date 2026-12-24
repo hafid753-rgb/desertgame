@@ -70,7 +70,7 @@ const HEAVY_CLIP := "HeavyRelease"
 ## and jumped the forearm 23-26 deg a frame).
 const BLOCKED_CLIP := "ual2/Sword_Block"
 ## The roll fills the journey dodge (Player.JOURNEY_ROLL_TIME).
-const ROLL_TIME := 0.8
+const ROLL_TIME := 1.0
 ## How long he ducks when the button goes down, before the blade comes up
 ## (Player.TAP_MAX: a shorter press is a roll).
 const DUCK_TIME := 0.12
@@ -872,7 +872,7 @@ func animate(delta: float, info: Dictionary) -> void:
 	elif _tick_dismount(delta, state, move, vel):
 		pass
 	elif _react_t > 0.0 and (state in ["GUARD", "MOVE"] or (state == "HITSTUN" and _react_clip == "Parried")):
-		_play(_react_clip, 0.06, 2.4 if _react_clip == "Parried" else 1.25)
+		_play(_react_clip, 0.10, 1.5 if _react_clip == "Parried" else 0.85)
 	else:
 		match state:
 			"ATTACK", "HEAVY":
@@ -904,18 +904,18 @@ func animate(delta: float, info: Dictionary) -> void:
 						anim_name = ""
 				_duck_t -= delta
 				if _duck_t > 0.0:
-					_play("Roll", 0.08, 0.6 * anim.get_animation("Roll").length * 0.95 / ROLL_TIME)
+					_play("Roll", 0.13, 0.6 * anim.get_animation("Roll").length * 0.95 / ROLL_TIME)
 				else:
-					_play("Guarding", 0.08)
+					_play("Guarding", 0.12)
 			"DODGE", "MOBILITY":
 				if entered and not (prev == "GUARD" and anim_name == "Roll" and _duck_t > 0.0):
 					anim_name = ""
-				_play("Roll", 0.05, anim.get_animation("Roll").length * 0.95 / ROLL_TIME)
+				_play("Roll", 0.08, anim.get_animation("Roll").length * 0.95 / ROLL_TIME)
 			"HITSTUN":
 				if entered:
 					_hit_flip = not _hit_flip
 					anim_name = ""
-				_play("Hurt1" if _hit_flip else "Hurt2", 0.04, 1.3)
+				_play("Hurt1" if _hit_flip else "Hurt2", 0.05, 1.05)
 			"SIGN":
 				# the off hand comes up and throws the sign forward
 				var sl := anim.get_animation("ThrowL").length
@@ -941,7 +941,7 @@ func animate(delta: float, info: Dictionary) -> void:
 					_scrub(lc, clampf((_leap_v - vel.y) / (2.0 * _leap_v), 0.0, 1.0) * anim.get_animation(lc).length, 0.05)
 				elif entered and prev in ["MOVE", "DODGE"] and info.get("rising", false):
 					anim_name = ""
-					_play("Jump", 0.05, 1.2)
+					_play("Jump", 0.05, 1.0)
 				elif anim_name != "Jump" or not anim.is_playing():
 					_play("HeavyFalling" if armed else "LightFalling", 0.2)
 			"CLIMB":
@@ -969,7 +969,7 @@ func animate(delta: float, info: Dictionary) -> void:
 					landing = false         # he stops where he lands
 					_land_t = 0.0
 				if landing:
-					_play(_land_clip, 0.04, LAND_RATE if _land_clip.begins_with("moves/") else 1.4)
+					_play(_land_clip, 0.04, LAND_RATE if _land_clip.begins_with("moves/") else 1.15)
 					_set_stride(1.0 if move < 0.5 else clampf(Vector2(vel.x, vel.z).length() / 4.0, 0.9, 1.35), vel)
 				elif _turns_back(delta, vel, info.get("want", Vector3.ZERO)):
 					pass
@@ -1071,7 +1071,7 @@ func _watch_reactions() -> void:
 		if _last_stats.has(key) and v > int(_last_stats[key]):
 			# a blade rebounding off a wall plays the being-deflected recoil
 			_react_clip = {"parries": "GuardParry", "blocks": BLOCKED_CLIP, "wall_bounces": "Parried"}[key]
-			_react_t = 0.45
+			_react_t = 0.6
 			anim_name = ""
 		_last_stats[key] = v
 
@@ -1354,6 +1354,7 @@ func _tick_glow(delta: float, speed: float) -> void:
 ## His feet meet the blade this long after the button (s); the sand, after he
 ## leaves it.
 const MOUNT_LAND := 0.40
+const MOUNT_RATE := 0.75               # the leap on to it, of the pace it was made at
 const OFF_LAND := 0.28
 ## Nobody comes down running faster than this (m/s): off the sword at speed he
 ## slides on over the sand on his own feet, low and side-on as he stood on the
@@ -1466,7 +1467,7 @@ func _tick_mount(delta: float) -> void:
 	if _mount_t < 0.0:
 		_play("moves/RideCruise", 0.1)          # (BoyRide lays its own pose over it)
 		return
-	_mount_t += delta
+	_mount_t += delta * MOUNT_RATE
 	var c := anim.get_animation("moves/Mount")
 	_scrub("moves/Mount", minf(_mount_t, c.length), 0.05)
 	if not loose and _mount_t >= (float(c.get_meta("throw", 0.12)) if in_hand else 0.03):
@@ -1708,10 +1709,10 @@ func _surf_pose(delta: float, info: Dictionary) -> void:
 		var low := -maxf(ride_h, 0.0) * (1.0 - smoothstep(0.03, 0.15, _mount_t))
 		rig.transform = Transform3D(tilt * RIG_HOME.basis, Vector3(0, low + hop + RIDE_FLOOR * smoothstep(0.1, 0.3, _mount_t), 0))
 		if loose:
-			sword.transform = _flown(board_x, MOUNT_LAND - 0.12 - 0.04 if _threw else MOUNT_LAND - 0.08, delta)
+			sword.transform = _flown(board_x, (MOUNT_LAND - 0.12 - 0.04 if _threw else MOUNT_LAND - 0.08) / MOUNT_RATE, delta)
 	else:
 		rig.transform = Transform3D(tilt * RIG_HOME.basis, Vector3(0, RIDE_FLOOR + _dip, 0))
-		sword.transform = _flown(board_x, 0.1, delta) if _fly_t >= 0.0 and _fly_t < MOUNT_LAND else board_x
+		sword.transform = _flown(board_x, 0.1, delta) if _fly_t >= 0.0 and _fly_t < MOUNT_LAND / MOUNT_RATE else board_x
 	_foot_l.position = centre + edge_b * Vector3(FOOT_X, FOOT_Y - BOARD_AT.y, -STANCE)
 	_foot_r.position = centre + edge_b * Vector3(FOOT_X, FOOT_Y - BOARD_AT.y, STANCE)
 	# the knees go the way the skater's do, a little apart
@@ -1735,7 +1736,7 @@ func _knee_at(bone: String) -> Vector3:
 # backward speed of a foot on the ground in model space). What is left over
 # is shared as a person shares it: with speed the steps grow longer AND
 # quicker. For a ratio q = v / v_clip,
-#   stride = q^STRIDE_POW (within STRIDE_RANGE),   rate = q / stride
+#   stride = STRIDE_LONG q^STRIDE_POW (within STRIDE_RANGE),   rate = q / stride
 # the longer steps by stride warping (UE5 Animation Warping): the feet are
 # spread along the velocity about the hips, and BoyFootPlant pins them where
 # they land.
@@ -1747,17 +1748,23 @@ const JOG_FROM := 1.6
 const RUN_FROM := 3.6
 const PACE_HYST := 0.2
 const RATE_WALK := Vector2(0.7, 1.7)
-const RATE_RUN := Vector2(0.6, 1.6)
-const STRIDE_POW := 0.45
-const STRIDE_RANGE := Vector2(0.55, 1.3)
+const RATE_RUN := Vector2(0.6, 1.25)
+## (owner: "Kid animations are too fast", "slower legs": long steps, and more of
+## a higher speed goes into them than into quicker legs)
+## ... and from one move into the next he takes so much longer.
+const EASE := 1.4
+const STRIDE_LONG := 1.05              # (at a run; a walk has its own steps)
+const STRIDE_POW := 0.55
+const STRIDE_WALK := 0.45
+const STRIDE_RANGE := Vector2(0.55, 1.36)
 const KEEP_STEP: Array[String] = ["moves/Walk", "moves/WalkSword", "moves/GuardWalk", "moves/Jog", "moves/JogSword", "moves/Run", "moves/RunSword", "moves/Sprint", "moves/SprintSword"]
 ## Where in the round he starts from standing: the first step goes out.
 const FIRST_STEP := 0.16
 ## Faster than this he leaps and lands running, and brakes when he lets go.
 const LEAP_FROM := 2.0
-const LAND_RATE := 1.12
+const LAND_RATE := 0.95
 const STOP_FROM := 2.6
-const BRAKES_FROM := 20.0              # m/s2
+const BRAKES_FROM := 10.0              # m/s2
 const STOP_AT := 0.16                  # s into the clip: the braking foot is out
 var _pace := 0                         # 0 walk, 1 jog, 2 run, 3 sprint
 var _air_t := 0.0
@@ -1901,7 +1908,12 @@ var gait_rate := 1.0
 var gait_stride := 1.0
 
 
-## Natural ground speed of a looping gait clip (m/s at play rate 1).
+## Natural ground speed of a looping gait clip (m/s at play rate 1): how fast a
+## foot goes back under him while it carries him. (A runner comes down on the
+## ball of his foot: for the jog no ankle was ever as low as a walker's, 1 m/s
+## was taken for it, and his legs went at 1.6 times their pace. And a walker's
+## ankle stands still while he rolls over heel and toes: the middle of the step
+## is what counts.)
 func clip_speed(clip: String) -> float:
 	if _speed_cache.has(clip):
 		return _speed_cache[clip]
@@ -1914,17 +1926,23 @@ func clip_speed(clip: String) -> float:
 	var ids := [skel.find_bone("LeftFoot"), skel.find_bone("RightFoot")]
 	var n := 96
 	var vs: Array[float] = []
-	var last := [Vector3.ZERO, Vector3.ZERO]
+	var at: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array()]
+	var low := [INF, INF]
 	anim.play(clip, 0.0)
 	for i in n + 1:
 		anim.seek(a.length * float(i) / n, true)
 		for f in 2:
 			var p := mx * skel.get_bone_global_pose(ids[f]).origin
-			if i > 0 and p.y - BoyFootPlant.ANKLE_H < 0.02 and last[f].y - BoyFootPlant.ANKLE_H < 0.02:
-				vs.append(Vector2(p.x - last[f].x, p.z - last[f].z).length() * n / a.length)
-			last[f] = p
+			at[f].append(p)
+			low[f] = minf(low[f], p.y)
+	for f in 2:
+		for i in n:
+			var p := at[f][i]
+			var q := at[f][i + 1]
+			if p.y < low[f] + 0.02 and q.y < low[f] + 0.02:
+				vs.append(Vector2(q.x - p.x, q.z - p.z).length() * n / a.length)
 	vs.sort()
-	var v := vs[vs.size() / 2] if vs.size() > 4 else 1.0
+	var v := vs[vs.size() * 13 / 20] if vs.size() > 4 else 1.0
 	_speed_cache[clip] = v
 	if prev_clip != "":
 		anim.play(prev_clip, 0.0)
@@ -2000,7 +2018,7 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 		orient.delta = gait_delta
 	var nat := clip_speed(clip)
 	var q := speed / maxf(nat, 0.05)
-	var r := clampf(pow(q, STRIDE_POW), STRIDE_RANGE.x, STRIDE_RANGE.y)
+	var r := clampf(pow(q, STRIDE_WALK) if _pace == 0 else STRIDE_LONG * pow(q, STRIDE_POW), STRIDE_RANGE.x, STRIDE_RANGE.y)
 	if gait_dir == 1 or gait_dir == -1:
 		r = minf(r, 1.0)
 	gait_rate = clampf(q / r, lim.x, lim.y)
@@ -2136,7 +2154,7 @@ func _play_at(clip: String, at: float, blend: float, speed: float = 1.0) -> void
 		orient.cut()
 	if inertia and use_inertia:
 		anim.play(clip, 0.0)
-		inertia.transition(blend * 0.6)
+		inertia.transition(blend * 0.6 * EASE)
 		_carry_sword(clip, at, speed)
 	else:
 		anim.play(clip, blend)
@@ -2162,7 +2180,7 @@ func _carry_sword(clip: String, at: float, rate: float) -> void:
 	elif clip == "Roll":
 		t = 0.27                                 # (it is there when his shoulder comes to the ground)
 	elif clip in ["Hurt1", "Hurt2", "GuardParry", "Parried", BLOCKED_CLIP, "Guarding"]:
-		t = 0.16
+		t = 0.22
 	elif clip in KEEP_STEP or clip.begins_with("moves/Leap"):
 		t = 0.30
 	sword_path.change(t, anim.get_animation(clip), at + t * rate)
@@ -2177,7 +2195,7 @@ func _scrub(clip: String, time: float, halflife: float = 0.07) -> void:
 		if orient:
 			orient.cut()
 		if inertia and use_inertia:
-			inertia.transition(halflife)
+			inertia.transition(halflife * EASE)
 			_carry_sword(clip, time, 1.0)
 	anim.speed_scale = 0.0
 	# (not updated at once: that ran the whole stack of modifiers a second time
