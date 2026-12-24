@@ -201,6 +201,14 @@ func _ready() -> void:
 	while not scene.land.ready_:                                        # the desert is drawn up a piece at a time
 		scene.land.follow(Vector2.ZERO)
 		await get_tree().process_frame
+	if _has_face():                                                     # what his face is made of and what lights it is new to the graphics card: it draws it while nobody sees it, or the shot would begin late
+		for t: float in [0.1, 3.0, 6.0, 9.0, 12.0]:
+			for k in 2:
+				scene.film_camera(t)
+				scene.at(t, 0.016)
+				await RenderingServer.frame_post_draw
+		scene.first = true
+		scene.film_camera(T0, true)
 	var hz := DisplayServer.screen_get_refresh_rate()
 	pace.screen = hz if hz > 0.0 else 60.0
 	pace.goal = maxf(1.0 / 60.0, 1.0 / pace.screen)
@@ -431,7 +439,6 @@ func _judge(dt: float) -> void:
 func _light_up() -> void:
 	if dark:
 		dark = false
-		box.modulate.a = 1.0
 		if state == SIT:
 			since = 0.0
 			seen = 0.0
@@ -562,6 +569,8 @@ func _process(delta: float) -> void:
 		return
 	if vp.size.x != wide_:
 		_level_to(level)
+	if not dark:                                                        # (one picture later: the one in which this was decided still shows him from behind)
+		box.modulate.a = 1.0
 	_hands(delta)
 	tick(minf(delta, 0.25 if state == FACE else LONGEST))
 	_judge(delta)
@@ -1058,6 +1067,8 @@ func _draw_signs() -> void:
 			for k in 8:
 				p.append(size / 2.0 + Vector2.from_angle(k * PI / 4.0) * (9.0 if k % 2 == 0 else 1.9) * u)
 			signs.draw_colored_polygon(p, Color.WHITE)
+			if dark:
+				signs.draw_string(ThemeDB.fallback_font, size / 2.0 + Vector2(-300.0, 46.0) * u, "getting the night ready; the first time this can take a minute or two", HORIZONTAL_ALIGNMENT_CENTER, 600.0 * u, maxi(8, roundi(12.0 * u)))
 		"bar":
 			if pad:
 				signs.draw_arc(mid, 15.0 * u, 0.0, TAU, 48, Color.WHITE, 1.4 * u, true)
