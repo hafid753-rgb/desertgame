@@ -100,12 +100,12 @@ func plough(a: Vector2, b: Vector2, v: Vector2, dig: float, dt: float) -> void:
 		return
 	var f := Vector3(v.x, v.y, 0.0) / s
 	var l := Vector3(-f.y, f.x, 0.0)
-	for i in mini(int(dt * s * dig * 300.0), 300):
+	for i in mini(int(dt * s * dig * 560.0), 520):
 		var w := dice.randf()
 		var sd := 1.0 if dice.randf() < 0.5 else -1.0
 		var fan := pow(dice.randf(), 1.4)
 		var p := a.lerp(b, w) + Vector2(l.x, l.y) * sd * dice.randf_range(0.0, 0.07) + Vector2(f.x, f.y) * 0.08
-		var q := f * s * dice.randf_range(0.25, 0.95) + l * sd * s * (0.02 + 0.24 * fan) + Vector3(0, 0, s * (0.03 + 0.17 * fan) * dice.randf_range(0.4, 1.2))
+		var q := f * s * dice.randf_range(0.25, 0.95) + l * sd * s * (0.02 + 0.24 * fan) + Vector3(0, 0, s * (0.04 + 0.21 * fan) * dice.randf_range(0.4, 1.2))
 		var fine := dice.randf()
 		grain(on_sand(p.x, p.y), q, lerpf(0.05, 0.40, fine * fine), dice.randf_range(0.8, 3.2), dice.randf_range(0.15, 1.0), dice.randf_range(0.4, 1.0), dt * (1.0 - w))
 	_due += dt * clampf(s / 0.30, 6.0, 30.0)

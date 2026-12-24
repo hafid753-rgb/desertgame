@@ -489,7 +489,7 @@ func _cost(p0: Vector3, d0: Vector3, pv: Vector3, dv: Vector3, p1: Vector3, d1: 
 	var was := d0
 	for k in range(1, 9):
 		var x := k / 8.0
-		var d := _dir(d0, dv, d1, x)
+		var d := _dir(d0, dv, d1, evenly(d0, dv, d1, x))
 		var step := was.angle_to(d)
 		far += step
 		sharp = maxf(sharp, step)
@@ -521,7 +521,9 @@ func _carry(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 	var d1 := to.basis.y.normalized()
 	var x := evenly(d0, _dv, d1, u)
 	var hb := Basis(along(_held, d0, _dv, d1, to.basis.get_rotation_quaternion(), x)) * hand_mount.basis.inverse()
-	var hand := _place(p0, a + _pv, to.origin, x) - hb * hand_mount.origin
+	# (the hand goes by the time itself: led by how far the blade has turned, it
+	# ran 24 cm in one tick wherever the blade hardly turns)
+	var hand := _place(p0, a + _pv, to.origin, u) - hb * hand_mount.origin
 	_solve(sk, chest, a, Transform3D(hb, hand), _elbow_at((hand - a).normalized(), e1))
 
 
