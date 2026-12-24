@@ -38,6 +38,27 @@ the dead in it, `RoomLight` lights people indoors, `AglsStepUp` is UE's StepUp.
 - Private zip for him: `Loot_and_sounds_for_the_game.zip` (the clips `agls_loot`, its curves, 80 sounds: steps, doors,
   chests, wind); it unzips over the project folder.
 
+### The tip-toe run (24 December, 14:59: "Arround 13 and 14th second of the video there is an awkward animation it's like a "tip toe" animation it shouldn't exist analyze it")
+- **What it was.** A bug of the port, in every gait and in the dead too, not a clip. `AglsMotionMatcher._continuing_raw` took
+  the playing pose's features half way between two rows of the database. The clips have 30 rows a second, the game takes
+  60 steps: every second step the playing clip missed its own query by up to 0.1, and another cycle of the same run, half a
+  frame out of step (its cycle is 21.5 frames), was "better". So he jumped 20 to 30 times a second for as long as he ran.
+  Each jump puts a player on the blend stack; with four at most, the one that carried nine tenths of the pose was thrown out
+  each time and the cut inertialized over 0.12 s, again and again: a low-pass filter on the legs. At 30 pictures a second his
+  feet travelled 22 cm instead of 77 (the tip-toe), at 60 up to 38 % too far.
+- **The rule.** Unreal reads the continuing pose's values by a database and *pose index* pair (5.8 API, `FSearchContext`): one
+  row. `EInputQueryPose` has no interpolated kind any more. Now he takes his own row and jumps 0 to 0.4 times a second.
+  Audit: `-- mmquery=lerp` brings the old way back. Epic's forum knows the same effect in GASP ("BlendStack will never blend
+  in an asset that is requested each frame").
+- **Check: `tests/stride_test.tscn`**, with `--fixed-fps 60` *and* `30`: nine ways to move and one of the dead; hardly a jump
+  while they go on, and the feet travel as far as the playing clip's own. All films here are made at 30 pictures a second, the
+  owner approved the run from films at 60: **look at movement at both.**
+- Slide of planted feet before and after (`loco_probe`): strafes 150 -> 124 cm, aimed 142 -> 109 cm, stops the same or less.
+- Not applied: where AGLS stores no `ContinuingPoseCostBias` / `LoopingCostBias`, `databases.json` has 0. The engine's class
+  defaults are probably -0.01 and -0.005 (in 271 databases neither 0 nor -0.01 is ever stored for the first); the docs give no
+  number, and the loops hold without them.
+- The restarted workspace has no swap until `swapon /swapfile`; without it drawing is killed for lack of memory.
+
 ## Branch `shooterrealismzombies` (23 December, 15:16, his words: "Push to github, shooterrealismzombies")
 `shooter-realism` plus the work for his request of 14:29: "Can zombies have dismemberment and wear mauritanian attire ?
 Can we do a trailer 4 peoples fighting a wave of zombies while one of them is fixing a car as soon as he finishes the
@@ -79,8 +100,8 @@ into separate runs (the fog blends with the frame before). 2 to 3 s a frame at 1
 **Local, never committed:** `game/art/people/`, `game/art/zombie/`, everything under `third_party/agls/`. Without them the scene
 opens the street and says so.
 
-**Checks:** `tests/breakdown_test.tscn` (24) beside the six older ones (climb 89, shooter 51, locomotion 24, zombies 36,
-pickup 18, tevragh), all passing on 12-23.
+**Checks:** `tests/breakdown_test.tscn` (24) beside the older ones (climb 89, shooter 51, locomotion 24, zombies 36,
+pickup 18, tevragh; since 12-24 ruins 41 and stride 19), all passing on 12-24.
 
 **What he has:** the trailer `Fasq_pickup_trailer.mp4` (54 s; frames and sound joined by `tools/breakdown/cut.py`) and the
 private `Breakdown_for_the_game.zip`: the people, all five of the dead, and every file under `third_party/agls/` that differs from

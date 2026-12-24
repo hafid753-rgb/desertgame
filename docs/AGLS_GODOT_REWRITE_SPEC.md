@@ -494,6 +494,8 @@ UE documentation semantics (Pose Search / Animation Warping API pages, UE 5.3+ P
 More engine behaviour confirmed in the docs and used by the port:
 - `EInputQueryPose::UseContinuingPose` is the default for pose channels: the query reuses the
   continuing pose's database features when its schema matches (AGLS doesn't override it).
+  They are the features of **one row** (`FSearchContext::ContinuingPoseValues`, by database and pose index), never a lerp of
+  two: with a lerp the playing clip loses against its own other cycles every second step (the tip-toe run, 2026-12-24).
 - NormalizationSet: channels are normalized together across the set's databases when
   `CanBeNormalizedWith` holds (same class and cardinality, same NormalizationGroup or settings).
 - Database `PoseSearchMode` isn't set in AGLS: engine default PCAKDTree.

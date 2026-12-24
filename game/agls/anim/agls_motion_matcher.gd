@@ -145,20 +145,32 @@ func update(dt: float, dbs: Array, interrupt_on_db_change: bool, ctx: Dictionary
 	return {"jump": jumped, "db": db, "clip": clip, "time": time, "rate": rate, "cost": cost}
 
 
-## Unscaled features of the continuing pose at the current time (lerp of
-## the two frames around it).
+## Unscaled features of the continuing pose: its own row, the pose nearest to
+## the current time, as UE has it (FSearchContext ContinuingPoseValues, read by
+## a database and pose index pair; UE 5.8 API). The lerp between the two rows
+## around it, which stood here before, asked for a pose no row has: at 60 steps
+## a second over 30 rows every second step fell half way, the playing clip
+## missed its own query there by up to 0.1, and any other cycle of the run half
+## a frame out of step was "better". So he jumped thirty times a second for as
+## long as he ran, and nothing in the blend stack ever blended in.
+## Audit: -- mmquery=lerp.
+static var _LERP := OS.get_cmdline_user_args().has("mmquery=lerp")
 func _continuing_raw() -> PackedFloat32Array:
 	var info := data.db_info(db)
 	var dims := int(info["dims"])
 	var c := data.clip(clip)
 	var n := int(c.get("frames", 1))
-	var f := time * 30.0
-	if bool(c.get("loop", false)) and n > 1:
-		f = fposmod(f, float(n - 1))
-	f = clampf(f, 0.0, n - 1.0)
-	var i := int(f)
-	var j := mini(i + 1, n - 1)
-	var w := f - i
+	var i := frame_of(clip, time)
+	var j := i
+	var w := 0.0
+	if _LERP:
+		var f := time * 30.0
+		if bool(c.get("loop", false)) and n > 1:
+			f = fposmod(f, float(n - 1))
+		f = clampf(f, 0.0, n - 1.0)
+		i = int(f)
+		j = mini(i + 1, n - 1)
+		w = f - i
 	var r0 := int(info["entries"][entry]["row"]) - int(info["row"])
 	var sc: PackedFloat32Array = data.db_scale[db]
 	var o0: int = data.db_row0[db] + (r0 + i) * dims
