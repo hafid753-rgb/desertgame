@@ -32,6 +32,8 @@ const ABOUT := 14.0                 ## foes further than this don't matter to it
 const ROUND := 1.5                  ## never faster round than this by itself (rad/s): an eye likes to follow
 const TALL := 1.45                  ## how tall he is with his hair, m, and the middle of him
 const MID := 0.76
+const LATE := 0.15                  ## it is never further than this, of its distance, from where it should be
+const SOON := 0.8                   ## it gets ready for a fight so long before he is there, s
 
 enum Shot { FOOT, RIDE, DUEL, FINISH, AFTER, DRINK, SKY }
 
@@ -78,6 +80,7 @@ var _turn := 0.0
 var _idle := 9.0                    # since the hand last moved the camera
 var _still := 0.0                   # since he last moved
 var _alone := 99.0                  # since a foe was near
+var _haste := 0.0                   # 1: the one he fights is about to leave the picture
 var _room := 0.0                         ## how much more room there is over his head because somebody near him needs it (0..1)
 var _cut := -1.0                         ## ... by how much its head was over the line a moment ago
 var _calm := 0.0                    # 1: he walks or stands, and has for a while
@@ -234,13 +237,21 @@ func _whom(foes: Array, locked: bool, dt: float) -> Node3D:
 		return _foe
 	_since_foe += dt
 	var p := follow as Player
-	if p == null or p.now - p.last_combat_time > 2.5:
+	if p == null:
 		return null
+	var fights := p.now - p.last_combat_time <= 2.5
+	var run := Vector3(_go.x, 0.0, _go.z)
 	var best: Node3D = null
 	var least := 7.0
 	for f: Array in foes:
-		var far := Combat.flat((f[1] as Vector3) - _him).length() - (2.5 if f[0] == _foe and _since_foe < 2.5 else 0.0)
-		if far < least:
+		var to := Combat.flat((f[1] as Vector3) - _him)
+		var far := to.length() - (2.5 if f[0] == _foe and _since_foe < 2.5 else 0.0)
+		# he runs straight at it and is there in a moment: it takes its place
+		# before the first blow, not after it
+		var there := run.length() > 4.0 and run.normalized().dot(to.normalized()) > 0.93 and to.length() - 1.4 < SOON * run.length()
+		if there:
+			far = minf(far, 6.9)
+		if (fights or there) and far < least:
 			least = far
 			best = f[0]
 	_foe = best
@@ -325,6 +336,13 @@ func _direct(dt: float) -> void:
 			near += 1
 	_alone = 0.0 if near > 0 or locked else _alone + dt
 	var struck: Variant = p.critical_target if p and state == Player.State.ATTACK else null          # (it may be gone already)
+	# he has thrown its blow aside and it stands open: the lens goes to their
+	# side now. Begun with the finishing blow itself it came too late, and his
+	# back hid the sword
+	if p and not is_instance_valid(struck) and p.counter_window > 0.0:
+		for f: Array in foes:
+			if f[0] is Jinn and (f[0] as Jinn).state == Jinn.S.STAGGER and Combat.flat((f[1] as Vector3) - _him).length() < 3.2:
+				struck = f[0]
 	var was := shot
 	var goes := GameInput.get_move().length() >= 0.2
 	_sky_since += dt                                         # (asked for at a run: the hand has half a second to let go)
@@ -426,13 +444,14 @@ func _direct(dt: float) -> void:
 			var to := Combat.flat(struck.get_global_transform_interpolated().origin - _him)
 			var tall := maxf(_size(struck), 1.0)
 			if was != Shot.FINISH:
-				_theta = 0.98 if wrapf(_view.x - Combat.yaw_for(to), -PI, PI) >= 0.0 else -0.98
+				_theta = 1.12 if wrapf(_view.x - Combat.yaw_for(to), -PI, PI) >= 0.0 else -1.12
 			fov = lens - 4.0
-			big = fill * clampf(1.36 - 0.40 * (tall - 1.0), 1.0, 1.36)
+			# its head and the way of his blade over it are in the picture, however close he is seen otherwise
+			big = minf(fill * clampf(1.36 - 0.40 * (tall - 1.0), 1.0, 1.36), TALL / clampf(1.42 * tall + 0.42, 2.3, 3.2))
 			var d := _far(big, fov)
 			swing = wrapf(Combat.yaw_for(to) - yaw, -PI, PI) + _theta
 			ox = clampf(_apart(to.length(), _theta, d) / (d * tan(deg_to_rad(fov) * 0.5) * _wide()), -0.5, 0.5)
-			oy = -0.04 - 0.10 * (tall - 1.0)
+			oy = -0.32 - 0.32 * minf(tall - 1.0, 1.0)
 			high = 0.56                                     # (he goes deep into it)
 			tip = 0.09
 			come = 0.0
@@ -511,8 +530,9 @@ func _direct(dt: float) -> void:
 	yaw = wrapf(yaw + _come * dt, -PI, PI)
 	_press = maxf(_press - dt / 0.85, 0.0)
 	_push = draw(_push, 1.0 if _press > 0.0 else 0.0, 7.0 if _press > 0.0 else 2.4, dt)
-	d *= 1.0 - 0.22 * _push.x
-	fov -= 3.0 * _push.x
+	var push := _push.x * (0.2 if shot == Shot.FINISH else 1.0)      # (the blow that follows needs the room)
+	d *= 1.0 - 0.22 * push
+	fov -= 3.0 * push
 	_swing = swing
 	if _own <= 0.0:
 		_goal = yaw
@@ -522,9 +542,15 @@ func _direct(dt: float) -> void:
 		_goal = lerp_angle(_goal, yaw + swing, 1.0 - exp(-dt / 0.25))
 		_view = draw(_view, _view.x + clampf(wrapf(_goal - _view.x, -PI, PI), -2.0 * ROUND / w, 2.0 * ROUND / w), w, dt)
 	_view.x = wrapf(_view.x, -PI, PI)
+	# the one he fights is thrown out of the picture: it makes haste
+	var out := 0.0
+	if shot == Shot.DUEL:
+		var c := camera.global_transform.affine_inverse() * (foe.get_global_transform_interpolated().origin + Vector3(0, 0.8 * _size(foe), 0))
+		out = absf(c.x) / maxf(-c.z * tan(deg_to_rad(_fov.x) * 0.5) * _wide(), 0.05)
+	_haste = lerpf(_haste, smoothstep(0.45, 0.95, out), 1.0 - exp(-dt / 0.08))
 	_tip = draw(_tip, tip, eager, dt)
-	_dist = draw(_dist, d, eager, dt)
-	_ox = draw(_ox, ox, eager * 0.9, dt)
+	_dist = draw(_dist, d, eager * (1.0 + 0.8 * _haste), dt)
+	_ox = draw(_ox, ox, eager * (0.9 + 1.3 * _haste), dt)
 	_oy = draw(_oy, oy, eager * 0.9, dt)
 	_fov = draw(_fov, fov, eager * 0.9, dt)
 	_high = draw(_high, high, eager, dt)
@@ -683,7 +709,13 @@ func _place(dt: float) -> void:
 	var view := Basis.from_euler(Vector3(look, _view.x + _aside.x, 0.0))
 	var off := view.z * d - view.x * (_ox.x * d * t * _wide()) - view.y * (_oy.x * d * t)
 	var him := _him + Vector3(0, _high.x, 0)
-	off += focus - him
+	# (he stops dead and it does not, for it is heavy: it comes up to him, but
+	# not on to him, nor past him)
+	var late := focus - him
+	var flat := Vector3(late.x, 0.0, late.z)
+	if flat.length() > 1e-4:
+		late += flat * (LATE * d * tanh(flat.length() / (LATE * d)) / flat.length() - 1.0)
+	off += late
 	_walls(him, off, dt)
 	if absf(_roll.x) > 1e-4:
 		view = view * Basis(Vector3(0, 0, 1), _roll.x)

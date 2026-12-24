@@ -48,5 +48,5 @@ void main() {
 	float tip = line.z < 0.5 ? 0.0 : exp(-line.x * line.x) * line.y * exp(-t / 0.070) * (0.55 + 0.75 * streaks(vec2(3.7, s * 2.3)));
 	float n = streaks(vec2(u * 34.0, s * 1.5)); float m = streaks(vec2(u * 96.0 + 9.0, s * 2.6 + 5.0));
 	float veil = line.z > 0.5 ? 0.0 : u * u * u * ss(1.0, 0.94, u) * ss(3.4 * t - 0.20, 3.4 * t + 0.35, u) * exp(-t / 0.045) * (0.30 + 0.75 * n * n + 0.60 * m * m * m);
-	col = vec4(light.rgb * (1.7 * tip + 0.40 * veil) * at.z * left * mix(0.45, 1.0, ss(0.0, 0.012, t)) * seen * textureLod(air_tex, gl_FragCoord.xy / SIZE, 0.0).a * FADE, 0.0);
+	col = vec4(light.rgb * (1.7 * tip * mix(0.45, 1.0, ss(0.0, 0.012, t)) + 0.40 * veil * ss(0.0, 0.021, t)) * at.z * left * seen * textureLod(air_tex, gl_FragCoord.xy / SIZE, 0.0).a * FADE, 0.0);
 }
