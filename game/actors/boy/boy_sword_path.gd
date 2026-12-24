@@ -187,7 +187,9 @@ func _process_modification_with_delta(dt: float) -> void:
 			_body.append(sk.find_bone(n))
 	if model.get("loose") or phase == Phase.AWAY:
 		forget(phase != Phase.AWAY)
+		_empty_arm(sk, dt)
 		return
+	_free = -1.0
 	var chest := sk.get_bone_global_pose(_chest).orthonormalized()
 	var inv := chest.affine_inverse()
 	if phase == Phase.REACH:
@@ -240,6 +242,29 @@ func _process_modification_with_delta(dt: float) -> void:
 	_shown = now
 	_elbow = _bend(inv * sk.get_bone_global_pose(_ids[0]).origin, inv * sk.get_bone_global_pose(_ids[1]).origin, hand.origin)
 	_has = true
+	for k in 3:
+		_arm[k] = sk.get_bone_pose_rotation(_ids[k])
+	_free = 0.0
+
+
+## He has let go of it: his arm goes over to where the clip has it in FREE s
+## (it was there in one tick, 25 cm from where his hand threw the sword).
+const FREE := 0.16
+var _free := -1.0                           # since he let go (s); -1 there is nothing to take over
+var _arm: Array[Quaternion] = [Quaternion.IDENTITY, Quaternion.IDENTITY, Quaternion.IDENTITY]
+
+
+func _empty_arm(sk: Skeleton3D, dt: float) -> void:
+	if _free < 0.0:
+		return
+	for k in 3:
+		var clip := sk.get_bone_pose_rotation(_ids[k])
+		if _free == 0.0:
+			_arm[k] = (_arm[k] * clip.inverse()).normalized()
+		sk.set_bone_pose_rotation(_ids[k], (Quaternion.IDENTITY.slerp(_arm[k], 1.0 - smoothstep(0.0, FREE, _free + dt)) * clip).normalized())
+	_free += dt
+	if _free >= FREE:
+		_free = -1.0
 
 
 ## Which way the elbow stands off the line from shoulder to hand.

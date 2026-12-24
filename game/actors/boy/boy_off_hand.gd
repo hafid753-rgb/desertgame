@@ -20,6 +20,9 @@ extends SkeletonModifier3D
 ##    but it threw the blade half a metre in one tick.)
 ##  * ALIGN (after the IK): the left hand turns (shortest arc) so its fingers
 ##    wrap the handle the same way as the right hand's.
+## On its way to the grip and away from it the hand goes round before him.
+## (The joints were blended straight from the one pose to the other, and his
+## fist went through his own belly.)
 ## `weight` (0..1) is eased by the model per state; `miss` tells it when the
 ## grip is out of the left hand's reach altogether: a long thrust is struck
 ## with one hand, and the other goes where the swordsman of the clip has it.
@@ -28,6 +31,8 @@ enum Phase { PLACE, ALIGN }
 
 ## A child's fist is ~7 cm across; a hand's width and a little apart.
 const GRIP_GAP := 0.10
+## How far to the front that way bends (1 = as far as his arm is long).
+const FRONT := 0.45
 
 var phase := Phase.PLACE
 var model: Node3D
@@ -42,13 +47,19 @@ var miss := 0.0
 ## the model).
 var pull := 0.15
 var _ids := {}
+## His elbow swings round to its new side; it does not flip (rad/s). (Where the
+## hand passed close by the shoulder it turned inside out in one tick, 27 cm.)
+const SWIVEL := 14.0
+var lag := 0.0                           # how far round it still has to go (rad)
+var _side := Vector3.ZERO                # the way it is bent, as his chest sees it
+var _began := -1                         # the frame it began in
 
 
 func _ready() -> void:
 	var sk := get_skeleton()
 	if sk == null:
 		return
-	for n in ["RightHand", "RightLowerArm", "RightUpperArm", "LeftHand", "LeftLowerArm", "LeftUpperArm", "LeftShoulder"]:
+	for n in ["RightHand", "RightLowerArm", "RightUpperArm", "LeftHand", "LeftLowerArm", "LeftUpperArm", "LeftShoulder", "UpperChest"]:
 		_ids[n] = sk.find_bone(n)
 
 
@@ -86,7 +97,57 @@ func meet(sk: Skeleton3D) -> void:
 	if lack > 0.0:
 		_draw_in(sk, (from - tgt).normalized() * minf(lack, pull) * weight)
 		tgt = _rear_target(sk)
-	target.global_position = tgt
+	target.global_position = tgt if weight > 0.999 else _on_the_way(sk, tgt)
+
+
+## The arm is the clip's own again.
+func forget() -> void:
+	_side = Vector3.ZERO
+	lag = 0.0
+
+
+## The elbow towards `to` (world), from where it is (`from`: the clip's, when
+## the arm has only now begun).
+func _bend_to(sk: Skeleton3D, from: Vector3, to: Vector3, dt: float) -> void:
+	var a := _left_shoulder(sk)
+	var d := (target.global_position - a).normalized()
+	var chest := (sk.global_transform * sk.get_bone_global_pose(_ids["UpperChest"])).basis.orthonormalized()
+	# (when a clip starts the pose is worked out twice in one frame, and only
+	# the second is shown)
+	if _side == Vector3.ZERO:
+		_began = Engine.get_process_frames()
+	var now := (from - a) if _began == Engine.get_process_frames() else chest * _side
+	now -= d * now.dot(d)
+	var want := to - a
+	want -= d * want.dot(d)
+	if want.length() < 1e-3:
+		want = now
+	if now.length() > 1e-3 and want.length() > 1e-3:
+		now = now.normalized()
+		var left := now.signed_angle_to(want.normalized(), d)
+		var by := clampf(left, -SWIVEL * dt, SWIVEL * dt)
+		lag = absf(left - by)
+		want = now.rotated(d, by)
+	else:
+		lag = 0.0
+	_side = chest.inverse() * want.normalized()
+	pole.global_position = a + want.normalized() * 0.4
+
+
+## Between where the clip has the hand and the grip, `weight` of the way: round
+## his shoulder, as an arm goes, and by the front. (Runs before the left arm's
+## IK: the hand is still the clip's.)
+func _on_the_way(sk: Skeleton3D, grip: Vector3) -> Vector3:
+	var a := _left_shoulder(sk)
+	var from := sk.global_transform * sk.get_bone_global_pose(_ids["LeftHand"]).origin - a
+	var to := grip - a
+	var w := clampf(weight, 0.0, 1.0)
+	var d0 := from.normalized()
+	var d1 := to.normalized()
+	var back := model.global_basis.z.normalized()
+	var by := (d0 + d1) * 0.5
+	by = (by - back * (maxf(by.dot(back), 0.0) + FRONT)).normalized()
+	return a + d0.slerp(by, w).slerp(by.slerp(d1, w), w) * lerpf(from.length(), to.length(), w)
 
 
 func _arm_length(sk: Skeleton3D) -> float:
@@ -104,7 +165,7 @@ func _rotate_global(sk: Skeleton3D, id: int, axis: Vector3, angle: float) -> voi
 	sk.set_bone_pose_rotation(id, (pg.inverse() * Quaternion(axis, angle) * g).normalized())
 
 
-func _process_modification_with_delta(_dt: float) -> void:
+func _process_modification_with_delta(dt: float) -> void:
 	var sk := get_skeleton()
 	if sk == null or _ids.is_empty():
 		return
@@ -129,12 +190,13 @@ func _process_modification_with_delta(_dt: float) -> void:
 		miss = maxf(0.0, (a.rotated(axis, turn) if turn > 0.0 else a).distance_to(b) - reach)
 		if turn * weight > 1e-4:
 			_rotate_global(sk, id, axis, turn * weight)
-		if weight <= 0.001:
+		if weight <= 0.001 and lag <= 0.02:
+			forget()
 			return
 		meet(sk)
 		var elbow := sk.global_transform * sk.get_bone_global_pose(_ids["LeftLowerArm"]).origin
 		var down_out := (Vector3.DOWN + model.global_basis.x * -0.6).normalized()
-		pole.global_position = elbow + down_out * 0.4
+		_bend_to(sk, elbow, elbow + down_out * 0.4 * weight, dt)
 		return
 	# ALIGN: fingers (bone +Y) of the left hand along the right hand's fingers
 	if weight <= 0.001:

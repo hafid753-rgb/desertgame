@@ -424,14 +424,16 @@ func _build_off_hand() -> void:
 
 func _set_off_hand(w: float, wanted := false) -> void:
 	off_weight = w
-	var on := w > 0.001
+	var on := w > 0.001 or off_place.lag > 0.02
 	blade_ground.active = in_hand and not surfing
 	off_place.weight = w
 	off_align.weight = w
 	off_place.active = on or wanted          # (it tells whether the hand could reach)
+	if not off_place.active:
+		off_place.forget()
 	off_align.active = on
 	off_ik.active = on
-	off_ik.influence = clampf(w, 0.0, 1.0)
+	# (how far it is on its way BoyOffHand's target says)
 
 
 ## How much the left hand holds the grip, by state: both hands through every
@@ -973,9 +975,9 @@ func animate(delta: float, info: Dictionary) -> void:
 			_off_on = not _off_on
 		if not _off_on:
 			ow = 0.0
-		# it takes the grip in a fifth of a second and lets go a touch faster
+		# it takes the grip in a fifth of a second
 		# (a hand that came ever slower was beside the grip for half a second)
-		_off_u = move_toward(_off_u, ow, delta / (0.2 if ow > _off_u else 0.15))
+		_off_u = move_toward(_off_u, ow, delta / (0.22 if ow > _off_u else 0.26))
 		_set_off_hand(smoothstep(0.0, 1.0, _off_u), wanted)
 	if blade_ground:
 		blade_ground.lifts = move_toward(blade_ground.lifts, 1.0 if state in ["ATTACK", "HEAVY"] else 0.0, delta / 0.1)
@@ -1000,9 +1002,18 @@ func animate(delta: float, info: Dictionary) -> void:
 		_plant.lock_feet = state in LOCK_STATES
 		_plant.standing = _stand_t
 		_plant.upright_knee = _upright_knee(state, Vector2(vel.x, vel.z).length())
-		_ik.active = (surfing and _mount_t < 0.0) or _plant.active
+		# his legs reach for the blade while he is over it and have it when he
+		# lands (they jumped on to it by up to 43 cm in that tick), and as he
+		# springs off it they come away from it
+		if surfing:
+			_on_blade = 1.0 if _mount_t < 0.0 else clampf((_mount_t - MOUNT_REACH) / (MOUNT_LAND - MOUNT_REACH), 0.0, 1.0)
+		else:
+			_on_blade = move_toward(_on_blade, 0.0, delta / 0.16) if not _plant.active else 0.0
+		_ik.active = _on_blade > 0.0 or _plant.active
+		_ik.influence = 1.0 if _plant.active else smoothstep(0.0, 1.0, _on_blade)
 		foot_keep.active = _ik.active
-		foot_keep.on_board = surfing
+		foot_keep.influence = _ik.influence
+		foot_keep.on_board = surfing or _on_blade > 0.0
 	if surfing:
 		_surf_pose(delta, info)
 	else:
@@ -1317,6 +1328,9 @@ func _tick_glow(delta: float, speed: float) -> void:
 ## leaves it.
 const MOUNT_LAND := 0.40
 const OFF_LAND := 0.28
+## From here on, after the button, his legs reach for the blade.
+const MOUNT_REACH := 0.16
+var _on_blade := 0.0                   # how much they have it
 var _mount_t := -1.0
 var _off_t := -1.0
 var _fly := Transform3D.IDENTITY       # where the sword was let go (model space)
@@ -1358,7 +1372,6 @@ func _set_surfing(on: bool) -> void:
 		_set_glow(false)
 		_mount_t = -1.0
 		ride.active = false
-		_ik.active = false
 		_rig_from = rig.transform
 		_off_t = 0.0
 		_want_armed = armed
@@ -1591,13 +1604,16 @@ func _surf_pose(delta: float, info: Dictionary) -> void:
 	var edge_b := rel * Basis(Vector3(0, 0, 1), -_bank * 0.7)
 	var centre := Vector3(0, BOARD_AT.y + _dip, 0)
 	var board_x := Transform3D(edge_b * Basis(Vector3.RIGHT, -_fa * 0.15) * Basis(Vector3.RIGHT, -PI / 2), centre + edge_b * Vector3(0, 0, BOARD_AT.z))
-	var tilt := Basis(Vector3(0, 0, 1), -_bank) * Basis(Vector3.RIGHT, -_fa * 0.6 - down * 0.3)
+	# (on his way up he leans with it by and by: all at once, as he landed, it
+	# threw his hips 11 cm forward)
+	var with := 1.0 if _mount_t < 0.0 else smoothstep(0.1, MOUNT_LAND, _mount_t)
+	var tilt := Basis(Vector3(0, 0, 1), -_bank * with) * Basis(Vector3.RIGHT, (-_fa * 0.6 - down * 0.3) * with)
 	if _mount_t >= 0.0:
 		# on the way up: the push-off foot is still on the sand, then he
 		# rises over the blade and comes down on it
 		var hop := 0.15 * sin(PI * clampf((_mount_t - 0.08) / (MOUNT_LAND - 0.08), 0.0, 1.0))
 		var low := -maxf(ride_h, 0.0) * (1.0 - smoothstep(0.03, 0.15, _mount_t))
-		rig.transform = Transform3D(RIG_HOME.basis, Vector3(0, low + hop + RIDE_FLOOR * smoothstep(0.1, 0.3, _mount_t), 0))
+		rig.transform = Transform3D(tilt * RIG_HOME.basis, Vector3(0, low + hop + RIDE_FLOOR * smoothstep(0.1, 0.3, _mount_t), 0))
 		if loose:
 			sword.transform = _flown(board_x, MOUNT_LAND - 0.12 - 0.04 if _threw else MOUNT_LAND - 0.08, delta)
 	else:

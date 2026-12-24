@@ -139,7 +139,9 @@ func pose() -> Dictionary:
 	var w := Engine.get_physics_interpolation_fraction() if smooth else 1.0
 	for b: String in _id:
 		_now[b] = g * (_was[b] as Transform3D).interpolate_with(_own[b], w)
+	var since := when
 	when = float(_tick) - 1.0 + w
+	_round = ROUND * clampf((when - since) / Engine.physics_ticks_per_second, 0.0, 0.1)
 	held = model.get("in_hand") and not model.get("loose")
 	var s_: Node3D = model.get("sword")
 	if s_ != null:                                                             # (it is in his hand, on his back or under his feet)
@@ -187,12 +189,22 @@ func pose() -> Dictionary:
 	return q
 
 
-## which way a limb bends: from the straight line to its middle joint; when it is nearly straight, the way it bent last
+## which way a limb bends: from the straight line to its middle joint; when it is nearly straight, the way it bent last. An elbow or a knee swings round to the other side at ROUND (rad/s), it does not flip
+const ROUND := 24.0
+var _round := 0.0
+
+
 func _bent(n: String, a: Vector3, m: Vector3, e: Vector3, else_: Vector3) -> Vector3:
 	var u := (e - a).normalized()
 	var o := (m - a) - u * (m - a).dot(u)
 	var old: Vector3 = _pole.get(n, else_)
 	var r := o.normalized().lerp((old - u * old.dot(u)).normalized(), clampf(1.0 - o.length() / 0.03, 0.0, 1.0)) if o.length() > 1e-5 else old
+	if _pole.has(n):
+		var b := old - u * old.dot(u)
+		if b.length() > 1e-3 and r.length() > 1e-3:
+			var by := b.signed_angle_to(r, u)
+			if absf(by) > _round:
+				r = b.normalized().rotated(u, signf(by) * _round) * r.length()
 	_pole[n] = r
 	return r
 
@@ -257,7 +269,9 @@ func _sword(q: Dictionary) -> void:
 			hold.origin += by
 			q.handR = W + by
 			t[0] = (t[0] as Vector3) + by
-		q.handL = (q.handL as Vector3).lerp(t[0], w)
+		# (the game's left hand comes to its own grip on its own way: only what this grip is off from that one is added)
+		var hand: Transform3D = _now["RightHand"]
+		q.handL = (q.handL as Vector3) + ((t[0] as Vector3) - (FilmBoy.to_film(hand.origin - (hand.basis * (model.get("sword") as Node3D).basis.y).normalized() * BoyOffHand.GRIP_GAP) * K + shift)) * w
 		q.handL_R = FilmRig.mix_(q.handL_R, t[1], w)
 		var c := PackedFloat32Array()
 		for i in 16:

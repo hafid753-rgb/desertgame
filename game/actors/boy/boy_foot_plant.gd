@@ -55,6 +55,8 @@ const STEP_TIME := 0.27
 const SETTLE_AFTER := 0.22
 const SETTLE_FROM := 0.07
 ## Contact from the clip's ankle height with hysteresis (m above standing).
+## Faster than this over the ground (m/s) it is on its way, not landing.
+const SWEEPS := 5.0
 const CONTACT_ON := 0.035
 const CONTACT_OFF := 0.075
 
@@ -81,6 +83,10 @@ const LEG_HARD := deg_to_rad(50.0)
 ## How long that cone takes to close round a foot that has let go (s).
 const WIDE_TIME := 0.16
 var _wide := [0.0, 0.0]
+## And whatever makes it narrower (the end of a lunge), it closes at no more
+## than this (m/s): his back foot jumped 12 cm after it.
+const CLOSING := 1.8
+var _lim := [Vector2.ZERO, Vector2.ZERO]
 ## Whether the ground has a say in where his feet are (set by BoyModel): he
 ## stands, walks or fights on it. When he leaves it (a roll, a jump, the
 ## sword) the feet go over to the clip in LET_GO s, and take the ground again
@@ -99,8 +105,7 @@ var stride_dir := Vector3.ZERO
 ## (followed within STRIDE_TIME: from one gait to the next the factor changes
 ## at once, and a foot half a metre out went 11 cm with it)
 const STRIDE_TIME := 0.06
-var _s_now := 1.0
-var _s_dir := Vector3.ZERO
+var _s_now := Vector3.ZERO             # how much is added: of x along x, of z along x (and x along z), of z along z
 var _bones := {}
 var _off := [0.0, 0.0]
 ## A break in the ground: this far from where its slope would lead (m).
@@ -192,9 +197,9 @@ func _process_modification_with_delta(delta: float) -> void:
 	_prev_root = root
 	var hb: int = _bones["Hips"]
 	var hips_w := _sx * sk.get_bone_global_pose(hb).origin
-	if stride_dir != Vector3.ZERO:
-		_s_dir = stride_dir
-	_s_now = lerpf(_s_now, stride if stride_dir != Vector3.ZERO else 1.0, 1.0 - exp(-delta / STRIDE_TIME))
+	# (how far and which way in one: when he turned to walk sideways the way
+	# changed at once while the steps were still long, and the foot jumped 12 cm)
+	_s_now = _s_now.lerp(Vector3(stride_dir.x * stride_dir.x, stride_dir.x * stride_dir.z, stride_dir.z * stride_dir.z) * (stride - 1.0), 1.0 - exp(-delta / STRIDE_TIME))
 	_ease = move_toward(_ease, 1.0 if standing > 0.0 else 0.0, delta / EASE_TIME)
 	var place: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var own: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -204,8 +209,9 @@ func _process_modification_with_delta(delta: float) -> void:
 		heights[i] = p.y - root_y - ANKLE_H
 		plant_w[i] = 1.0 - smoothstep(0.03, 0.16, heights[i])
 		planted[i] = plant_w[i]
-		if absf(_s_now - 1.0) > 0.01:
-			p += _s_dir * (p - hips_w).dot(_s_dir) * (_s_now - 1.0) * g
+		if _s_now.length() > 0.005:
+			var out := p - hips_w
+			p += Vector3(_s_now.x * out.x + _s_now.y * out.z, 0.0, _s_now.y * out.x + _s_now.z * out.z) * g
 		if _ease > 0.0 and stance != Vector2.ONE:
 			var s := _mx.basis.inverse() * (p - hips_w)
 			var n := Vector2.ONE.lerp(stance, smoothstep(0.0, 1.0, _ease) * g)
@@ -262,6 +268,9 @@ func _process_modification_with_delta(delta: float) -> void:
 			var open := smoothstep(0.0, 1.0, float(_wide[i]))
 			var lim_x := lerpf(soft_x, maxf(soft_x, drop * tan(LEG_HARD)), open)
 			var lim_z := lerpf(soft_z, maxf(soft_z, drop * tan(LEG_HARD)), open)
+			lim_x = maxf(lim_x, (_lim[i] as Vector2).x - CLOSING * delta)
+			lim_z = maxf(lim_z, (_lim[i] as Vector2).y - CLOSING * delta)
+			_lim[i] = Vector2(lim_x, lim_z)
 			var cx := clampf(rel.x, -lim_x, lim_x)
 			var cz := clampf(rel.z, -lim_z, lim_z)
 			if absf(cx - rel.x) > 1e-4 or absf(cz - rel.z) > 1e-4:
@@ -383,6 +392,10 @@ func _contact_update(i: int, input: Vector3, input_state: bool, dt: float, speed
 		_c_init = true
 	var input_vel := (input - _c_target[i]) / (dt + 1e-8)
 	_c_target[i] = input
+	# a foot that only sweeps low over the sand has not landed (it was held for
+	# one tick there as he braked, and hung back by 24 cm)
+	if input_state and not _c_state[i] and input_vel.length() > SWEEPS:
+		input_state = false
 	var yaw := _mx.basis.get_euler().y
 	var over := clampf(angle_difference(_c_yaw[i], yaw), -TURN_UNLOCK, TURN_UNLOCK) if _c_lock[i] else 0.0
 	turned_over[i] = over if _c_lock[i] else lerpf(turned_over[i], 0.0, 1.0 - exp(-dt / 0.06))

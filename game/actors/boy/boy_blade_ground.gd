@@ -26,6 +26,11 @@ const FASTEST := 36.0                        # rad/s
 ## round fast, and laid flat it whipped: 64 degrees in one tick.)
 const LIFT := 0.6
 const REACH := 0.26
+## He lifts it, and lets it down again, no faster than this (m/s): a tip that
+## goes into the sand at 30 m/s threw his fist up by 13 cm in one tick, and
+## dropped it as fast. What the arm lacks the wrist does.
+const LIFT_UP := 4.0
+const LIFT_DOWN := 2.4
 const ARM: Array[String] = ["RightUpperArm", "RightLowerArm", "RightHand"]
 
 var hand_mount := Transform3D.IDENTITY     # BoyModel.HAND_SWORD
@@ -37,6 +42,7 @@ var off_hand: BoyOffHand
 ## How much the arm helps (the model: in a blow 1).
 var lifts := 0.0
 var lifted := 0.0                            # last frame's lift of the hand (m), tests
+var _lift := 0.0
 var _hand := -1
 var _arm := PackedInt32Array()
 var _shown := Vector3.ZERO                   # where the blade pointed in the last tick (world)
@@ -47,7 +53,7 @@ func _process_modification_with_delta(dt: float) -> void:
 	var sk := get_skeleton()
 	if sk == null:
 		return
-	_ground(sk)
+	_ground(sk, true, dt)
 	_evenly(sk, dt)
 
 
@@ -71,6 +77,7 @@ func _evenly(sk: Skeleton3D, dt: float) -> void:
 ## The sword is not in his hand.
 func forget() -> void:
 	_shown = Vector3.ZERO
+	_lift = 0.0
 
 
 func _turn(sk: Skeleton3D, hx: Transform3D, turn: Quaternion) -> void:
@@ -78,7 +85,7 @@ func _turn(sk: Skeleton3D, hx: Transform3D, turn: Quaternion) -> void:
 	sk.set_bone_pose_rotation(_hand, (pg.inverse() * turn * hx.basis.get_rotation_quaternion()).normalized())
 
 
-func _ground(sk: Skeleton3D, arm: bool = true) -> void:
+func _ground(sk: Skeleton3D, arm: bool = true, dt: float = 0.0) -> void:
 	if _hand < 0:
 		_hand = sk.find_bone("RightHand")
 		for n in ARM:
@@ -89,28 +96,31 @@ func _ground(sk: Skeleton3D, arm: bool = true) -> void:
 	var hx := sk.global_transform * sk.get_bone_global_pose(_hand)
 	var tip := (hx * hand_mount) * tip_local
 	var grip := hx.origin
-	if tip.y > grip.y:
-		return
-	var space := sk.get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(tip + Vector3.UP * 1.2, tip + Vector3.DOWN * 1.5, Combat.LAYER_WORLD)
-	var hit := space.intersect_ray(q)
-	if hit.is_empty():
-		return
-	var floor_y: float = (hit["position"] as Vector3).y - BITE
-	if tip.y >= floor_y:
-		return
+	var floor_y := -INF
+	if tip.y < grip.y:
+		var space := sk.get_world_3d().direct_space_state
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(tip + Vector3.UP * 1.2, tip + Vector3.DOWN * 1.5, Combat.LAYER_WORLD))
+		if not hit.is_empty():
+			floor_y = (hit["position"] as Vector3).y - BITE
 	# the arm first (in a roll his legs are where it would lift the sword to)
-	var lift := minf((floor_y - tip.y) * LIFT, REACH) * lifts if arm else 0.0
-	lifted += lift
-	var a := sk.get_bone_global_pose(_arm[0]).origin
-	var h := sk.get_bone_global_pose(_hand)
-	var bend := BoySwordPath._bend(a, sk.get_bone_global_pose(_arm[1]).origin, h.origin)
-	var up := sk.global_transform.affine_inverse() * (grip + Vector3.UP * lift)
-	BoyLimbIK._solve(sk, _arm[0], _arm[1], _arm[2], up, a.lerp(up, 0.5) + bend)
-	sk.set_bone_pose_rotation(_hand, (sk.get_bone_global_pose(_arm[1]).basis.get_rotation_quaternion().inverse() * h.basis.get_rotation_quaternion()).normalized())
+	if arm:
+		var most := minf(maxf(floor_y - tip.y, 0.0) * LIFT, REACH) * lifts
+		_lift = move_toward(_lift, most, (LIFT_UP if most > _lift else LIFT_DOWN) * dt)
+		lifted = _lift
+	if arm and _lift > 1e-4:
+		var a := sk.get_bone_global_pose(_arm[0]).origin
+		var h := sk.get_bone_global_pose(_hand)
+		var bend := BoySwordPath._bend(a, sk.get_bone_global_pose(_arm[1]).origin, h.origin)
+		var up := sk.global_transform.affine_inverse() * (grip + Vector3.UP * _lift)
+		BoyLimbIK._solve(sk, _arm[0], _arm[1], _arm[2], up, a.lerp(up, 0.5) + bend)
+		sk.set_bone_pose_rotation(_hand, (sk.get_bone_global_pose(_arm[1]).basis.get_rotation_quaternion().inverse() * h.basis.get_rotation_quaternion()).normalized())
 	hx = sk.global_transform * sk.get_bone_global_pose(_hand)
 	tip = (hx * hand_mount) * tip_local
 	grip = hx.origin
+	if tip.y >= floor_y:
+		if arm and _lift > 1e-4 and off_hand and off_hand.weight > 0.001:
+			off_hand.meet(sk)
+		return
 	var r := tip - grip
 	var flat := Vector3(r.x, 0, r.z)
 	var horiz := flat.normalized() if flat.length() > 1e-4 else (-(sk.global_basis.z)).normalized()

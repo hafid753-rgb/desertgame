@@ -40,6 +40,7 @@ func _ready() -> void:
 	await _blow_from_run()
 	await _guiding_wind()
 	await _climb_walker()
+	await _no_jolts()
 	_pacing()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
@@ -622,6 +623,67 @@ func _blow_from_run() -> void:
 			await _frames(2)
 		else:
 			_check("a blow out of a run lets his speed run out", after > was * 0.75 and far > 0.6 and far < 2.2 and Combat.flat(p.velocity).length() < 0.3, "%.1f m/s, then %.1f; he goes %.2f m on" % [was, after, far])
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+
+
+## Run, leap on to the riding sword, ride, leave it with a blow, cut three
+## times, walk sideways: seen from his hips no hand, elbow, knee or ankle is
+## suddenly elsewhere. (Measured by the kink of its way: the third difference
+## of three steps. A fast swing has little of it, a jump has all of it.)
+func _no_jolts() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var c := Vector3(60, 0, -170)
+	p.respawn()
+	p.global_position = Vector3(c.x, t.height(c.x, c.z) + 0.05, c.z)
+	p.rotation.y = 0.0
+	p.combo_step = 0
+	await _frames(20)
+	p.stamina = p.max_stamina
+	var sk: Skeleton3D = (p.model as BoyModel).skel
+	var way := {}
+	for n in ["LeftHand", "RightHand", "LeftLowerArm", "RightLowerArm", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot"]:
+		way[n] = PackedVector3Array()
+	var hips := sk.find_bone("Hips")
+	var now := {}
+	var note := func() -> void:
+		for n: String in way:
+			now[n] = p.global_basis.inverse() * (sk.global_basis * (sk.get_bone_global_pose(sk.find_bone(n)).origin - sk.get_bone_global_pose(hips).origin))
+	sk.skeleton_updated.connect(note)
+	var did := []
+	var tap := func(action: String) -> void:
+		GameInput.press(action)
+		await _frames(2)
+		GameInput.release(action)
+	GameInput.touch_move = Vector2(0, -1)
+	for f in 360:
+		match f:
+			30, 110: tap.call("special")              # on to it, and off again
+			135, 165, 195: tap.call("attack")
+			136: GameInput.touch_move = Vector2.ZERO
+			290: GameInput.touch_move = Vector2(-1, 0)
+			345: GameInput.touch_move = Vector2.ZERO
+		await _frames(1)
+		for n: String in now:
+			way[n].append(now[n])
+		if did.is_empty() or did[-1] != p.state:
+			did.append(p.state)
+	sk.skeleton_updated.disconnect(note)
+	var worst := 0.0
+	var where := ""
+	for n: String in way:
+		var w: PackedVector3Array = way[n]
+		for i in range(3, w.size()):
+			var k := (w[i] - 3.0 * w[i - 1] + 3.0 * w[i - 2] - w[i - 3]).length()
+			if k > worst:
+				worst = k
+				where = "%s in step %d of %d" % [n, i, w.size()]
+	_check("no joint of his jumps from one step to the next", worst < 0.45 and way["LeftHand"].size() > 300 and Player.State.SURF in did and Player.State.ATTACK in did, "kink %.2f m (%s), states %s" % [worst, where, did])
 	p.respawn()
 	p.global_position = keep_pos
 	p.rotation = keep_rot
