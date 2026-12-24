@@ -154,6 +154,26 @@ def main():
     bubbles(x, 16, 0.02, 0.26, 0.0012, 0.0050, 0.40)
     bubbles(x, 11, 0.42, 1.30, 0.0010, 0.0022, 0.55)
     save("dip", x, 0.45)
+
+    # Sliding over sand on both feet: the hiss of grains that shear under
+    # them, deeper and thinner as he slows, on a soft push of the landing.
+    krng = np.random.default_rng(31)
+    sec = 1.05
+    ts = t(sec)
+    slows = np.clip(1 - ts / sec, 0, 1)
+    z = krng.uniform(-1, 1, ts.size)
+    acc1 = acc2 = 0.0
+    y = np.zeros(ts.size)
+    for i, v in enumerate(z):                      # (its colour falls with his speed)
+        a1 = 0.10 + 0.42 * slows[i]
+        acc1 += a1 * (v - acc1)
+        acc2 += 0.035 * (acc1 - acc2)
+        y[i] = acc1 - acc2
+    size = 30
+    gate = krng.uniform(0.45, 1.0, ts.size // size + 1).repeat(size)[:ts.size]
+    hiss = y * gate * np.minimum(1, ts / 0.012) * slows ** 1.5
+    push = np.sin(2 * np.pi * (74 * ts - 30 * ts ** 2)) * np.exp(-ts * 16)
+    save("skid", hiss + push * 0.5, 0.5)
     print("wrote", len(os.listdir(OUT)), "files to", os.path.abspath(OUT))
 
 

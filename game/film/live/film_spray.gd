@@ -93,6 +93,30 @@ func wake(a: Vector2, b: Vector2, v: Vector2, lean: float, dig: float, dt: float
 		puff(on_sand(p.x, p.y, 0.05), f * s * 0.22 + l * sd * s * 0.12 * (0.7 + turn) + Vector3(0, 0, s * dice.randf_range(0.04, 0.10) * (0.7 + turn)), dice.randf_range(0.065, 0.10), clampf(0.10 + 0.26 * dig, 0.1, 0.5) * dice.randf_range(0.45, 0.60), dice.randf_range(1.0, 1.7), f * clampf(s * 0.045, 0.1, 0.45))
 		_dust[-1][6] = 17.3
 
+## a foot that slides over the sand from `a` to `b`, at the speed `v`: it pushes a wave up before it, which falls away to both sides, and leaves dust behind
+func plough(a: Vector2, b: Vector2, v: Vector2, dig: float, dt: float) -> void:
+	var s := v.length()
+	if s < 1.0 or dt <= 0.0:
+		return
+	var f := Vector3(v.x, v.y, 0.0) / s
+	var l := Vector3(-f.y, f.x, 0.0)
+	for i in mini(int(dt * s * dig * 300.0), 300):
+		var w := dice.randf()
+		var sd := 1.0 if dice.randf() < 0.5 else -1.0
+		var fan := pow(dice.randf(), 1.4)
+		var p := a.lerp(b, w) + Vector2(l.x, l.y) * sd * dice.randf_range(0.0, 0.07) + Vector2(f.x, f.y) * 0.08
+		var q := f * s * dice.randf_range(0.25, 0.95) + l * sd * s * (0.02 + 0.24 * fan) + Vector3(0, 0, s * (0.03 + 0.17 * fan) * dice.randf_range(0.4, 1.2))
+		var fine := dice.randf()
+		grain(on_sand(p.x, p.y), q, lerpf(0.05, 0.40, fine * fine), dice.randf_range(0.8, 3.2), dice.randf_range(0.15, 1.0), dice.randf_range(0.4, 1.0), dt * (1.0 - w))
+	_due += dt * clampf(s / 0.30, 6.0, 30.0)
+	while _due >= 1.0:
+		_due -= 1.0
+		var p := a.lerp(b, dice.randf())
+		puff(on_sand(p.x, p.y, 0.05), f * s * 0.30 + l * dice.randf_range(-0.12, 0.12) * s + Vector3(0, 0, s * dice.randf_range(0.03, 0.08)), dice.randf_range(0.06, 0.10), clampf(0.30 * dig, 0.1, 0.4) * dice.randf_range(0.7, 1.2), dice.randf_range(0.8, 1.3), f * s * 0.05)
+		_dust[-1][6] = 17.3
+
+
+var _due := 0.0
 var _owed := 0.0
 var _lens := Vector3.INF
 

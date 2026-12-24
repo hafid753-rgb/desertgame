@@ -186,6 +186,20 @@ func groove(a: Vector3, b: Vector3, width := 0.22, depth := 0.8) -> void:
 		spray.kick(p, Vector3(v.x, v.y, 0.0) * 1.3 + Vector3(0, 0, 0.9), 34, width * 0.6, 0.13 if _rolls % 4 == 0 else 0.0)
 
 
+## a foot that slides: its furrow, and the sand it pushes up before it and out to both sides
+func plough(a: Vector3, b: Vector3) -> void:
+	var p := to_film(a)
+	var q := to_film(b)
+	if wet(q):
+		if q.distance_to(_wet_at) > 0.5:
+			_splash(q, 1.6)
+		return
+	var s := loose(b)
+	land.trail(p, q, 0.15 * K, 0.040 * K * s, 0.022 * K * s)
+	if spray and who:
+		spray.plough(p, q, to_film(Vector3(who.velocity.x, 0.0, who.velocity.z)), s, get_physics_process_delta_time())
+
+
 ## (what is blown or cut into the sand here is seen from close by, in a low light: deeper than the game has it, and heaped up beside)
 func carve(a: Vector3, b: Vector3, width: float, depth: float, berm: float, _side := 0.0) -> void:
 	if wet(to_film(b)):

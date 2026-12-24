@@ -867,7 +867,7 @@ func animate(delta: float, info: Dictionary) -> void:
 		_play(clip_override, 0.2, clip_speed_scale)
 	elif surfing:
 		_tick_mount(delta)
-	elif _tick_dismount(delta, state, move):
+	elif _tick_dismount(delta, state, move, vel):
 		pass
 	elif _react_t > 0.0 and (state in ["GUARD", "MOVE"] or (state == "HITSTUN" and _react_clip == "Parried")):
 		_play(_react_clip, 0.06, 2.4 if _react_clip == "Parried" else 1.25)
@@ -947,6 +947,11 @@ func animate(delta: float, info: Dictionary) -> void:
 			"MANTLE":
 				_play("LadderTop_dismount", 0.08, 1.5)
 			_:
+				if entered and prev in ["AIR", "GLIDE"] and Vector2(vel.x, vel.z).length() > SKID_FROM:
+					_off_clip = SKID_CLIP
+					_off_t = SKID_REACH
+					_rig_from = RIG_HOME
+					_want_armed = armed
 				if entered and prev in ["AIR", "GLIDE"]:
 					_land_t = 0.35
 					_land_clip = "LandHard" if _fall_v < -9.0 else "LandSoft"
@@ -1012,7 +1017,11 @@ func animate(delta: float, info: Dictionary) -> void:
 			_plant.reset_contacts()
 		_plant.on_ground = grounded
 		_plant.active = grounded or going
-		_plant.lock_feet = state in LOCK_STATES
+		if grounded and _slides(state, Vector2(vel.x, vel.z).length()):
+			_plough(Vector2(vel.x, vel.z).length())
+		else:
+			skids = false
+		_plant.lock_feet = state in LOCK_STATES and not skids
 		_plant.standing = _stand_t
 		_plant.upright_knee = _upright_knee(state, Vector2(vel.x, vel.z).length())
 		# his legs reach for the blade while he is over it and have it when he
@@ -1341,6 +1350,16 @@ func _tick_glow(delta: float, speed: float) -> void:
 ## leaves it.
 const MOUNT_LAND := 0.40
 const OFF_LAND := 0.28
+## Nobody comes down running faster than this (m/s): off the sword at speed he
+## slides on over the sand on his own feet, low and side-on as he stood on the
+## blade, until he has the pace he wants or stands.
+const SKID_FROM := 12.5
+const SKID_CLIP := "moves/DismountSkid"
+const SKID_REACH := 0.25               # s into it his feet are out for the ground
+const SKID_STOP := 0.34                # s into the hard stop (RunStop) he goes over to when he comes to stand
+var _off_clip := "moves/Dismount"
+var skids := false                     # he slides just now ...
+var furrow: Array[Vector3] = [Vector3.INF, Vector3.INF]      # ... and here his feet are in the sand
 ## From here on, after the button, his legs reach for the blade.
 const MOUNT_REACH := 0.16
 var _on_blade := 0.0                   # how much they have it
@@ -1461,11 +1480,19 @@ func _tick_mount(delta: float) -> void:
 
 
 ## True while the clip of coming off the sword is his.
-func _tick_dismount(delta: float, state: String, move: float) -> bool:
+func _tick_dismount(delta: float, state: String, move: float, vel: Vector3) -> bool:
 	if _off_t < 0.0:
 		return false
+	var speed := Vector2(vel.x, vel.z).length()
+	if _off_t == 0.0:
+		_off_clip = SKID_CLIP if speed > SKID_FROM else "moves/Dismount"
+		_air_t = 0.0
 	_off_t += delta
-	var c := anim.get_animation("moves/Dismount")
+	var skid := _off_clip == SKID_CLIP
+	if skid and state == "AIR" and _air_t < 0.9:
+		_air_t += delta
+		_off_t = minf(_off_t, SKID_REACH)       # (the sand is not there yet)
+	var c := anim.get_animation(_off_clip)
 	var up := float(c.get_meta("catch", 0.22))
 	rig.transform = _rig_from.interpolate_with(RIG_HOME, smoothstep(0.0, 0.16, _off_t))
 	if loose:
@@ -1474,16 +1501,64 @@ func _tick_dismount(delta: float, state: String, move: float) -> bool:
 		sword.transform = _flown(hand, up, delta)
 		if _fly_t >= up:
 			_hold(true)
-	var over := _off_t >= c.length or not state in ["MOVE", "AIR"] or (_off_t > OFF_LAND + 0.12 and move < 0.06)
+	var over := _off_t >= c.length or not state in ["MOVE", "AIR"]
+	if _off_t > OFF_LAND + 0.12:
+		over = over or (_slows < 8.0 or speed < 3.0 if skid else move < 0.06)
 	if over:
 		rig.transform = RIG_HOME
 		_off_t = -1.0
 		if loose:
 			_hold(true)
 		set_armed(_want_armed)
+		if skid and state == "MOVE" and move < 0.2:
+			# he comes to stand over the foot that is out before him
+			_stop_clip = "moves/RunStopL" + ("Sword" if armed else "")
+			_stop_t = anim.get_animation(_stop_clip).length - SKID_STOP
+			_play_at(_stop_clip, SKID_STOP, 0.22)
+			_set_stride(1.0, Vector3.ZERO)
+			return true
 		return false
-	_scrub("moves/Dismount", _off_t, 0.05)
+	_scrub(_off_clip, _off_t, 0.05)
+	if skid:
+		_set_stride(1.0, Vector3.ZERO)
 	return true
+
+
+## Whether his feet slide just now: in the skid, and when he strikes out of it
+## (pinned to the sand at 15 m/s, his foot was torn loose by half a metre).
+func _slides(state: String, speed: float) -> bool:
+	if state in ["ATTACK", "HEAVY"]:
+		return speed > SKID_FROM - 1.5 or (skids and speed > 3.5)
+	return state == "MOVE" and _off_t > OFF_LAND and _off_clip == SKID_CLIP
+
+
+## Each foot draws a furrow, and throws the sand up.
+func _plough(speed: float) -> void:
+	var body := get_parent()
+	if body == null or not body.is_in_group("player") or _plant == null or _plant.shown.size() < 2:
+		return
+	var first := not skids
+	skids = true
+	if first:
+		Juice.play("skid", global_position, 1.0, lerpf(-10.0, -2.0, clampf((speed - 8.0) / 16.0, 0.0, 1.0)))
+	var sfx := get_tree().get_first_node_in_group("sand_fx")
+	for i in 2:
+		var at: Vector3 = _plant.shown[i] - Vector3(0.0, BoyFootPlant.ANKLE_H, 0.0)
+		if not first and sfx and furrow[i].distance_to(at) < 2.0:
+			if sfx.has_method("plough"):
+				sfx.plough(furrow[i], at)
+			elif sfx.has_method("carve"):
+				sfx.carve(furrow[i], at, 0.15, 0.030, 0.014, 0.0)
+			else:
+				sfx.groove(furrow[i], at, 0.15, 0.9)
+		furrow[i] = at
+	_ploughed += speed * get_physics_process_delta_time()
+	if _ploughed > 0.8:
+		_ploughed = 0.0
+		puff(furrow[0], 8)
+
+
+var _ploughed := 0.0
 
 
 ## The sword is in his hand or on his back from now on.

@@ -38,6 +38,7 @@ func _ready() -> void:
 	await _jinn_limbs()
 	await _combo_follows()
 	await _blow_from_run()
+	await _skids_off()
 	await _guiding_wind()
 	await _climb_walker()
 	await _no_jolts()
@@ -623,6 +624,64 @@ func _blow_from_run() -> void:
 			await _frames(2)
 		else:
 			_check("a blow out of a run lets his speed run out", after > was * 0.75 and far > 0.6 and far < 2.2 and Combat.flat(p.velocity).length() < 0.3, "%.1f m/s, then %.1f; he goes %.2f m on" % [was, after, far])
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+
+
+## Off the riding sword faster than he can run, he does not glide upright over
+## the sand (he did): he slides on it, low, one foot out before him, until he
+## has his pace; and comes to stand if nobody pushes him on.
+func _skids_off() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var m := p.model as BoyModel
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var c := Vector3(60, 0, -170)
+	for on in [true, false]:
+		p.respawn()
+		p.global_position = Vector3(c.x, t.height(c.x, c.z) + 0.05, c.z)
+		p.rotation.y = 0.0
+		await _frames(20)
+		GameInput.touch_move = Vector2(0, -1)
+		GameInput.press("special")
+		await _frames(2)
+		GameInput.release("special")
+		await _frames(40)
+		GameInput.press("element")
+		await _frames(70)
+		GameInput.release("element")
+		var v := Combat.flat(p.velocity).length()
+		if not on:
+			GameInput.touch_move = Vector2.ZERO
+		GameInput.press("special")
+		await _frames(2)
+		GameInput.release("special")
+		var low := INF
+		var slid := 0
+		var ahead := 0.0
+		var hips := 0.0
+		var first := 0.0
+		var last := 0.0
+		for f in 100:
+			await _frames(1)
+			var sk := m.skel
+			var at := func(n: String) -> Vector3: return p.global_basis.inverse() * (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(n)).origin - p.global_position)
+			hips = (at.call("Hips") as Vector3).y
+			if m.skids:
+				slid += 1
+				if slid == 1:
+					first = Combat.flat(p.velocity).length()
+				last = Combat.flat(p.velocity).length()
+				low = minf(low, hips)
+				ahead = maxf(ahead, absf((at.call("LeftFoot") as Vector3).z - (at.call("RightFoot") as Vector3).z))
+		var end := Combat.flat(p.velocity).length()
+		var up := hips > low + 0.10 and not m.skids and (end > 4.0 if on else end < 0.2)
+		_check("off the sword at speed he slides low, then %s" % ("runs on" if on else "stands"), v > 16.0 and slid > 8 and low < 0.62 and ahead > 0.35 and up, "%.0f m/s: %d steps from %.1f to %.1f m/s, hips %.2f m high, feet %.2f m apart; then %.1f m/s, hips %.2f" % [v, slid, first, last, low, ahead, end, hips])
+	GameInput.touch_move = Vector2.ZERO
+	p.air_horizontal = Vector3.ZERO
 	p.respawn()
 	p.global_position = keep_pos
 	p.rotation = keep_rot
