@@ -13,8 +13,14 @@ extends SkeletonModifier3D
 ## sand strike (spray, gash). Runs after the off hand's chest turn (which
 ## moves the right arm) and before the left arm's IK, which then follows the
 ## corrected grip.
+##
+## And no blade turns faster than FASTEST, the peak of his own cuts. Laid flat
+## out of the sand a blade that hangs steeply goes round far faster than the
+## arm that swings it (49 degrees in one tick as the rising cut began on a
+## hillside, 27 in the next); what it lacks it makes up in the ticks after.
 
 const BITE := 0.03
+const FASTEST := 36.0                        # rad/s
 ## (The rising cut's recording goes half a metre into the sand. By the wrist
 ## alone that was a turn of 60 degrees; a blade that hangs so steeply goes
 ## round fast, and laid flat it whipped: 64 degrees in one tick.)
@@ -33,18 +39,53 @@ var lifts := 0.0
 var lifted := 0.0                            # last frame's lift of the hand (m), tests
 var _hand := -1
 var _arm := PackedInt32Array()
+var _shown := Vector3.ZERO                   # where the blade pointed in the last tick (world)
+var _stood := Transform3D.IDENTITY
 
 
-func _process_modification_with_delta(_dt: float) -> void:
+func _process_modification_with_delta(dt: float) -> void:
 	var sk := get_skeleton()
 	if sk == null:
 		return
+	_ground(sk)
+	_evenly(sk, dt)
+
+
+func _evenly(sk: Skeleton3D, dt: float) -> void:
+	var hx := sk.global_transform * sk.get_bone_global_pose(_hand)
+	var b := (hx.basis * hand_mount.basis).y.normalized()
+	var at := sk.global_transform.orthonormalized()
+	var same := at.origin.distance_to(_stood.origin) < 2.0 and at.basis.z.dot(_stood.basis.z) > 0.7   # (else he was put there)
+	_stood = at
+	var by := _shown.angle_to(b) if _shown != Vector3.ZERO and same else 0.0
+	if by > FASTEST * dt and dt > 1e-5 and by < 3.1:
+		b = _shown.rotated(_shown.cross(b).normalized(), FASTEST * dt)
+		_turn(sk, hx, Quaternion((hx.basis * hand_mount.basis).y.normalized(), b))
+		_ground(sk, false)                     # (between two ways over the sand it hangs a little lower)
+		b = ((sk.global_transform * sk.get_bone_global_pose(_hand)).basis * hand_mount.basis).y.normalized()
+		if off_hand and off_hand.weight > 0.001:
+			off_hand.meet(sk)
+	_shown = b
+
+
+## The sword is not in his hand.
+func forget() -> void:
+	_shown = Vector3.ZERO
+
+
+func _turn(sk: Skeleton3D, hx: Transform3D, turn: Quaternion) -> void:
+	var pg := (sk.global_transform * sk.get_bone_global_pose(sk.get_bone_parent(_hand))).basis.get_rotation_quaternion()
+	sk.set_bone_pose_rotation(_hand, (pg.inverse() * turn * hx.basis.get_rotation_quaternion()).normalized())
+
+
+func _ground(sk: Skeleton3D, arm: bool = true) -> void:
 	if _hand < 0:
 		_hand = sk.find_bone("RightHand")
 		for n in ARM:
 			_arm.append(sk.find_bone(n))
-	correction = 0.0
-	lifted = 0.0
+	if arm:
+		correction = 0.0
+		lifted = 0.0
 	var hx := sk.global_transform * sk.get_bone_global_pose(_hand)
 	var tip := (hx * hand_mount) * tip_local
 	var grip := hx.origin
@@ -59,11 +100,12 @@ func _process_modification_with_delta(_dt: float) -> void:
 	if tip.y >= floor_y:
 		return
 	# the arm first (in a roll his legs are where it would lift the sword to)
-	lifted = minf((floor_y - tip.y) * LIFT, REACH) * lifts
+	var lift := minf((floor_y - tip.y) * LIFT, REACH) * lifts if arm else 0.0
+	lifted += lift
 	var a := sk.get_bone_global_pose(_arm[0]).origin
 	var h := sk.get_bone_global_pose(_hand)
 	var bend := BoySwordPath._bend(a, sk.get_bone_global_pose(_arm[1]).origin, h.origin)
-	var up := sk.global_transform.affine_inverse() * (grip + Vector3.UP * lifted)
+	var up := sk.global_transform.affine_inverse() * (grip + Vector3.UP * lift)
 	BoyLimbIK._solve(sk, _arm[0], _arm[1], _arm[2], up, a.lerp(up, 0.5) + bend)
 	sk.set_bone_pose_rotation(_hand, (sk.get_bone_global_pose(_arm[1]).basis.get_rotation_quaternion().inverse() * h.basis.get_rotation_quaternion()).normalized())
 	hx = sk.global_transform * sk.get_bone_global_pose(_hand)
@@ -76,11 +118,8 @@ func _process_modification_with_delta(_dt: float) -> void:
 	var phi_new := asin(clampf((maxf(floor_y, tip.y) - grip.y) / len, -1.0, 1.0))
 	var want := (horiz * cos(phi_new) + Vector3.UP * sin(phi_new)).normalized()
 	var turn := Quaternion(r.normalized(), want)
-	correction = turn.get_angle()
-	var parent := sk.get_bone_parent(_hand)
-	var pg := (sk.global_transform * sk.get_bone_global_pose(parent)).basis.get_rotation_quaternion()
-	var g := hx.basis.get_rotation_quaternion()
-	sk.set_bone_pose_rotation(_hand, (pg.inverse() * turn * g).normalized())
+	correction += turn.get_angle()
+	_turn(sk, hx, turn)
 	# the hands met on the uncorrected grip: once more
 	if off_hand and off_hand.weight > 0.001:
 		off_hand.meet(sk)

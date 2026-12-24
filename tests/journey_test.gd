@@ -23,6 +23,7 @@ func _ready() -> void:
 	JourneySave.clear()
 	_surf_unit()
 	_hover_unit()
+	_flight_unit()
 	j = (load("res://game/journey/journey.tscn") as PackedScene).instantiate()
 	add_child(j)
 	await _stands()
@@ -36,6 +37,7 @@ func _ready() -> void:
 	await _jinn()
 	await _jinn_limbs()
 	await _combo_follows()
+	await _blow_from_run()
 	await _guiding_wind()
 	await _climb_walker()
 	_pacing()
@@ -54,6 +56,34 @@ func _stands() -> void:
 		off = maxf(off, absf(p.y - j.terrain.height(p.x, p.z)))
 		fell = fell or j.player.state != Player.State.MOVE
 	_check("he stands on the sand from the first moment", off < 0.03 and not fell, "%.1f cm off it at most%s" % [off * 100.0, ", in the air" if fell else ""])
+
+
+## The sword on its way from his hand under his feet, wherever his hand holds it
+## and while the slope under him changes: it never turns over in one tick.
+func _flight_unit() -> void:
+	var m := BoyModel.new()
+	var most := 0.0
+	var worst := ""
+	var low := INF
+	for way in range(-180, 60, 15):                    # (its bearing, - = to his right)
+		for up in [-30, 0, 30]:
+			for roll in [0, 90, 180, 270]:
+				var b := Vector3(0, 0, -1).rotated(Vector3.RIGHT, deg_to_rad(up)).rotated(Vector3.UP, deg_to_rad(way))
+				var q := BoySwordPath.toward(Quaternion(Vector3.UP, deg_to_rad(roll)), b)
+				m._send(Transform3D(Basis(q), Vector3(0.3, 0.75, 0.1)), Vector3(0.10, 0.18, -0.30))
+				var was := b
+				for i in 15:
+					var x := m._flown(Transform3D(Basis(Vector3.RIGHT, -PI * 0.5 - 0.035 * i), Vector3(0, 0.035, 0.8)), 0.24, 1.0 / 60.0)
+					var now := x.basis.y.normalized()
+					if rad_to_deg(was.angle_to(now)) > most:
+						most = rad_to_deg(was.angle_to(now))
+						worst = "held %d round, %d up, turned %d, tick %d" % [way, up, roll, i]
+					if way <= -60 and up == 0:
+						low = minf(low, now.y)
+					was = now
+	_check("the sword flies under his feet without a jump (< 36 degrees a tick)", most < 36.0, "%.0f degrees: %s" % [most, worst])
+	_check("... and never points into the sand on the way", low > -0.55, "%.2f" % low)
+	m.free()
 
 
 ## Hover takouba (SwordSurf.hover_step) on analytic ground: a plane of slope
@@ -542,6 +572,56 @@ func _combo_follows() -> void:
 	_check("the second and the third cut go after whom the first threw back", landed == [0, 1, 2], "landed: %s, it was driven %.1f m" % [landed, thrown])
 	jn.queue_free()
 	await _frames(2)
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+
+
+## Out of a run a blow does not nail him to the spot: his speed runs out under
+## it. And he never slides into the one he aims at.
+func _blow_from_run() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var c := Vector3(60, 0, -170)
+	for foe in [false, true]:
+		p.respawn()
+		p.global_position = Vector3(c.x, t.height(c.x, c.z) + 0.05, c.z)
+		p.rotation.y = 0.0
+		p.combo_step = 0
+		var jn: Jinn = null
+		await _frames(10)
+		p.stamina = p.max_stamina
+		var way := Vector3(0, 0, -1)
+		if foe:                                    # he comes flying, as off the riding sword
+			jn = j.director._spawn("shade")
+			jn.ai_enabled = false
+			jn.max_hp = 500.0
+			jn.hp = 500.0
+			jn.global_position = Vector3(c.x, t.height(c.x, c.z - 4.0), c.z - 4.0)
+			await _frames(5)
+		p.ground_vel = way * (28.0 if foe else p.move_speed * 1.5)
+		p.velocity = p.ground_vel
+		var was := p.ground_vel.length()
+		GameInput.press("attack")
+		await _frames(2)
+		GameInput.release("attack")
+		var after := Combat.flat(p.velocity).length()
+		var from := p.global_position
+		var near := INF
+		for f in 45:
+			await _frames(1)
+			if foe:
+				near = minf(near, Combat.flat(jn.global_position - p.global_position).length() - jn.radius)
+		var far := Combat.flat(p.global_position - from).length()
+		if foe:
+			_check("he does not slide into the one he strikes at", near > 0.3 and near < 1.6, "%.2f m from its body at the nearest" % near)
+			jn.queue_free()
+			await _frames(2)
+		else:
+			_check("a blow out of a run lets his speed run out", after > was * 0.75 and far > 0.6 and far < 2.2 and Combat.flat(p.velocity).length() < 0.3, "%.1f m/s, then %.1f; he goes %.2f m on" % [was, after, far])
 	p.respawn()
 	p.global_position = keep_pos
 	p.rotation = keep_rot

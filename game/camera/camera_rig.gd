@@ -494,7 +494,7 @@ func _direct(dt: float) -> void:
 	if shot in [Shot.FOOT, Shot.RIDE, Shot.AFTER]:
 		var half := deg_to_rad(fov) * 0.5
 		var lost := clampf(-(half - 0.05) - (pitch + tip), 0.0, maxf(-tip, 0.0))
-		lost = minf(lost, maxf(oy + 0.64, 0.0) * half)
+		lost = minf(lost, maxf(oy + (0.64 if shot != Shot.RIDE else 0.56), 0.0) * half)      # (the sword under his feet has to stay in it)
 		tip += lost
 		oy -= lost / half * _own
 	var d := _far(big, fov)
@@ -630,7 +630,12 @@ func _carry(dt: float) -> void:
 	var part := 0.86 if shot != Shot.RIDE else 0.97
 	_at.x = _after(0, w, part, dt)
 	_at.z = _after(2, w, part, dt)
-	_at.y = _after(1, lerpf(8.5, 3.4, _limp), 0.94 * (1.0 - 0.55 * _limp), dt)
+	# (a jump leaves it where it is; down the face of a dune on the sword it
+	# goes with him, or his feet and the sword fall out of the picture)
+	if shot == Shot.RIDE:
+		_at.y = _after(1, 8.5, 1.0, dt)
+	else:
+		_at.y = _after(1, lerpf(8.5, 3.4, _limp), 0.94 * (1.0 - 0.55 * _limp), dt)
 	# never so late that he leaves the picture
 	var room := _dist.x * tan(deg_to_rad(_fov.x) * 0.5)
 	_at.y = clampf(_at.y, _him.y - 0.62 * room, _him.y + 0.45 * room)

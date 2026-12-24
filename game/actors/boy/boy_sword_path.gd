@@ -97,8 +97,7 @@ var _q0 := Quaternion.IDENTITY
 var _e0 := Vector3.ZERO
 var _w0 := Vector3.ZERO
 var _v0 := Vector3.ZERO
-var _qa := Quaternion.IDENTITY
-var _rho := 0.0
+var _held := [Quaternion.IDENTITY, 0.0]     # (see along)
 var _dv := Vector3.UP                       # the third pose: blade, hand from the shoulder, elbow
 var _pv := Vector3.ZERO
 var _ev := Vector3.ZERO
@@ -337,8 +336,7 @@ func _begin(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 	_e0 = _elbow
 	_w0 = _w.limit_length(14.0)
 	_v0 = _v.limit_length(4.0)
-	_qa = _q0
-	_rho = 0.0
+	_held = [_q0, 0.0]
 	_line = Vector3.ZERO
 	_t = 0.0
 	if _force >= 0 or phase == Phase.HOME:
@@ -383,6 +381,42 @@ static func _dir(d0: Vector3, dv: Vector3, d1: Vector3, x: float) -> Vector3:
 	var y := 1.0 - x
 	var d := d0 * (y * y) + dv * (3.0 * x * y) + d1 * (x * x)
 	return d.normalized() if d.length() > 1e-3 else dv
+
+
+## Where on the way (0..1) the blade has done the share `share` of all its
+## turning. Between two ways of pointing that are nearly opposite the way
+## itself runs very fast in one place: 69 degrees in one tick.
+static func evenly(d0: Vector3, dv: Vector3, d1: Vector3, share: float) -> float:
+	var far := PackedFloat32Array([0.0])
+	var was := d0
+	for k in range(1, 17):
+		var d := _dir(d0, dv, d1, k / 16.0)
+		far.append(far[k - 1] + was.angle_to(d))
+		was = d
+	if far[16] < 0.01:
+		return share
+	for k in range(1, 17):
+		if far[k] >= far[16] * share:
+			return (k - 1 + (far[16] * share - far[k - 1]) / maxf(far[k] - far[k - 1], 1e-6)) / 16.0
+	return 1.0
+
+
+## The sword at `x` of the way from d0 by dv to d1, where it will be `to`.
+## `held` = [the rotation carried along the way without turning (parallel
+## transport), what is left to turn about the blade itself]. The second keeps
+## its side: nothing jumps when the rest passes half a turn.
+static func along(held: Array, d0: Vector3, dv: Vector3, d1: Vector3, to: Quaternion, x: float) -> Quaternion:
+	var d := _dir(d0, dv, d1, x)
+	var qa := toward(held[0], d)
+	var qb := to
+	for k in range(5, -1, -1):
+		qb = toward(qb, _dir(d0, dv, d1, x + (1.0 - x) * k / 6.0))
+	var rel := qb * qa.inverse()
+	var rho: float = held[1]
+	rho += wrapf(2.0 * atan2(Vector3(rel.x, rel.y, rel.z).dot(d), rel.w) - rho, -PI, PI)
+	held[0] = qa
+	held[1] = rho
+	return (Quaternion(d, rho * x * x * (3.0 - 2.0 * x)) * qa).normalized()
 
 
 static func _place(p0: Vector3, pv: Vector3, p1: Vector3, x: float) -> Vector3:
@@ -430,16 +464,9 @@ func _carry(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 	var d0 := (BoyInertia.from_scaled_axis(_w0 * go) * _q0 * Vector3.UP).normalized()
 	var p0 := _p0 + _v0 * go
 	var d1 := to.basis.y.normalized()
-	var d := _dir(d0, _dv, d1, u)
-	_qa = toward(_qa, d)
-	var qb := to.basis.get_rotation_quaternion()
-	for k in range(5, -1, -1):
-		qb = toward(qb, _dir(d0, _dv, d1, u + (1.0 - u) * k / 6.0))
-	var rel := qb * _qa.inverse()
-	_rho += wrapf(2.0 * atan2(Vector3(rel.x, rel.y, rel.z).dot(d), rel.w) - _rho, -PI, PI)
-	var q := (Quaternion(d, _rho * u * u * (3.0 - 2.0 * u)) * _qa).normalized()
-	var hb := Basis(q) * hand_mount.basis.inverse()
-	var hand := _place(p0, a + _pv, to.origin, u) - hb * hand_mount.origin
+	var x := evenly(d0, _dv, d1, u)
+	var hb := Basis(along(_held, d0, _dv, d1, to.basis.get_rotation_quaternion(), x)) * hand_mount.basis.inverse()
+	var hand := _place(p0, a + _pv, to.origin, x) - hb * hand_mount.origin
 	_solve(sk, chest, a, Transform3D(hb, hand), _elbow_at((hand - a).normalized(), e1))
 
 

@@ -1322,6 +1322,8 @@ var _off_t := -1.0
 var _fly := Transform3D.IDENTITY       # where the sword was let go (model space)
 var _fly_mid := Vector3.ZERO
 var _fly_t := -1.0
+var _fly_held := [Quaternion.IDENTITY, 0.0]
+const FLY_BY := Vector3(0.96, 0.10, -0.26)   # where its blade points half way: out to his right
 var _want_armed := false
 var _threw := false                    # it left his hand, not his back
 var _rig_from := Transform3D.IDENTITY
@@ -1391,12 +1393,22 @@ func _let_go() -> void:
 	in_hand = false
 
 
+## The sword on its way through the air, `seconds` long, to `to` (which moves
+## with him). It lies flat as it turns, and its blade goes round by his right
+## side. (It used to turn the shorter way; from behind him to ahead under his
+## feet is half a turn, so which was shorter changed on the way and the sword
+## jumped through 110 degrees in one tick.)
 func _flown(to: Transform3D, seconds: float, delta: float) -> Transform3D:
+	if _fly_t <= 0.0:
+		_fly_held = [_fly.basis.get_rotation_quaternion(), 0.0]
 	_fly_t += delta
 	var k := clampf(_fly_t / seconds, 0.0, 1.0)
 	var e := k * k * (3.0 - 2.0 * k)
 	var o := _fly.origin * ((1.0 - e) * (1.0 - e)) + _fly_mid * (2.0 * e * (1.0 - e)) + to.origin * (e * e)
-	var q := _fly.basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), e)
+	var d0 := _fly.basis.y.normalized()
+	var d1 := to.basis.y.normalized()
+	var by := FLY_BY if d0.dot(d1) < 0.3 else (d0 + d1).normalized()
+	var q := BoySwordPath.along(_fly_held, d0, by, d1, to.basis.get_rotation_quaternion(), BoySwordPath.evenly(d0, by, d1, e))
 	return Transform3D(Basis(q), o)
 
 
@@ -1458,6 +1470,8 @@ func _hold(on: bool, cut := false) -> void:
 
 
 func _put_sword(on: bool) -> void:
+	if blade_ground:
+		blade_ground.forget()
 	loose = false
 	in_hand = on
 	if sword.get_parent():

@@ -1091,6 +1091,7 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 	_aim_node = _aim_candidate()
 	if combo_step > 0 and not heavy:
 		current_attack = _go_after(atk)
+	_runs = Combat.flat(velocity)
 	_blade_hit_set.clear()
 	var tracker: BladeTracker = model.get("blade") if model else null
 	if tracker:
@@ -1099,6 +1100,21 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 	_enter(State.ATTACK)
 	Juice.play("swing", global_position, 0.8 if heavy else 1.0 + combo_step * 0.08)
 	PerfLogger.record_latency(last_input_usec)
+
+
+## A blow out of a run does not nail him to the spot (from the riding sword he
+## stood still within one tick, and the camera ran into his back): the speed he
+## has runs out under it as it does when he stops, short of whom he aims at.
+var _runs := Vector3.ZERO
+
+
+func _run_out(delta: float) -> Vector3:
+	_runs = _runs.move_toward(Vector3.ZERO, GROUND_DECEL * delta)
+	if _aim_node and is_instance_valid(_aim_node):
+		var to := Combat.flat(_aim_node.global_position - global_position).normalized()
+		var on := maxf(_runs.dot(to), 0.0)
+		return _runs - to * on * (1.0 - clampf((_gap_to(_aim_node) - 0.55) / 1.2, 0.0, 1.0))
+	return _runs
 
 
 ## A cut throws whom it meets back by almost a metre, more than the next one
@@ -1164,6 +1180,7 @@ func _tick_attack(delta: float) -> Vector3:
 			if current_attack.get("after", false):
 				h = Combat.flat(_aim_node.global_position - global_position).normalized()
 		h *= spd
+	h += _run_out(delta)
 	var tracker: BladeTracker = model.get("blade") if model else null
 	if tracker:
 		# the sword's real swept path decides what is hit (BladeSweep), only
