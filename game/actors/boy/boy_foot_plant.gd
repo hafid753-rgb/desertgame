@@ -287,8 +287,10 @@ func _process_modification_with_delta(delta: float) -> void:
 		# after every push-off the knee was locked for a tenth of a second and
 		# then came forward by 14 cm in one tick. Unreal's stride warping
 		# holds the leg to the clip's in the same way.) As the foot comes down
-		# to the sand the whole leg is his again
-		if on_ground and kb >= 0:
+		# to the sand the whole leg is his again. (Off the ground too, for as
+		# long as the steps are still drawn out: as he leapt the foot behind
+		# him went 13 cm further back in that tick, and home again)
+		if kb >= 0:
 			var kn := _sx * sk.get_bone_global_pose(kb).origin
 			var ft := _sx * sk.get_bone_global_pose(_bones[feet[i]]).origin
 			var whole := (hip.distance_to(kn) + kn.distance_to(ft)) * REACH

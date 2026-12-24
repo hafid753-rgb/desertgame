@@ -42,6 +42,9 @@ var _out_dt := 0.0           # the time between the two (0: there is only one)
 var _pending := false
 var _ready_out := false
 var _asleep := true          # nothing is carried any more: the clip is the pose
+var _fresh: PackedByteArray = []      # bones whose clip began a step ago: how fast it goes is known only now
+var _fresh_p := false
+var _clip_p := Vector3.ZERO
 var debug_offset := 0.0      # largest remaining offset angle (rad), for tests
 var _clip_q: Array[Quaternion] = []      # the clip's own pose, before the offsets (BoySwordPath)
 
@@ -59,6 +62,7 @@ func drop(ids: Array) -> void:
 		if k >= 0:
 			_off_r[k] = Vector3.ZERO
 			_off_w[k] = Vector3.ZERO
+			_fresh[k] = 0
 
 
 static func halflife_to_damping(h: float) -> float:
@@ -71,6 +75,20 @@ static func decay(x: Vector3, v: Vector3, h: float, dt: float) -> Array:
 	var j1 := v + x * y
 	var eydt := exp(-y * dt)
 	return [eydt * (x + j1 * dt), eydt * (v - j1 * y * dt)]
+
+
+## A difference may fade, or turn, as fast as it likes, but it grows by a fifth
+## at most (and by `free` more, so that one that begins at nothing can grow at
+## all): two moves that go against each other bent a knee past the thigh.
+const GROWS_R := 0.15        # rad
+const GROWS_P := 0.03        # m
+func held(x: Vector3, v: Vector3, free: float) -> Vector3:
+	var far := x.length()
+	if far < 1e-5:
+		return v.limit_length(free * halflife_to_damping(halflife) / 2.0)
+	var along := v.dot(x) / far
+	var most := (far + free) * halflife_to_damping(halflife) / 2.0
+	return v - x / far * (along - most) if along > most else v
 
 
 static func to_scaled_axis(q: Quaternion) -> Vector3:
@@ -104,6 +122,7 @@ func _ready() -> void:
 		_out_q.append(Quaternion.IDENTITY)
 		_was_q.append(Quaternion.IDENTITY)
 		_clip_q.append(Quaternion.IDENTITY)
+		_fresh.append(0)
 
 
 ## The clip just changed: carry the difference from here on.
@@ -118,14 +137,27 @@ func _process_modification_with_delta(dt: float) -> void:
 		return
 	var hips := _ids[0]
 	if _pending and _ready_out:
-		# inertialize_transition with the destination velocity taken as zero
-		# (the new clip's first frame): off = src_out * inv(dst_in)
+		# inertialize_transition: off = src_out * inv(dst_in). How fast the new
+		# clip goes shows only in the next step: taken off then
 		for k in _ids.size():
 			_off_r[k] = to_scaled_axis(_out_q[k] * sk.get_bone_pose_rotation(_ids[k]).inverse())
 			_off_w[k] = to_scaled_axis(_out_q[k] * _was_q[k].inverse()) / _out_dt if _out_dt > 0.0 else Vector3.ZERO
+			_fresh[k] = 1
 		_off_p = _out_p - sk.get_bone_pose_position(hips)
 		_off_v = (_out_p - _was_p) / _out_dt if _out_dt > 0.0 else Vector3.ZERO
+		_fresh_p = true
 		_asleep = false
+	elif _fresh_p:
+		# the difference goes as fast as he went less what the new clip does
+		# itself. (Taken for standing still, a clip that begins in full motion
+		# had that motion twice, and a foot was flung 40 cm in a step.)
+		for k in _ids.size():
+			if _fresh[k]:
+				var w := to_scaled_axis(sk.get_bone_pose_rotation(_ids[k]) * _clip_q[k].inverse()) / dt
+				_off_w[k] = held(_off_r[k], _off_w[k] - from_scaled_axis(_off_r[k]) * w, GROWS_R)
+				_fresh[k] = 0
+		_off_v = held(_off_p, _off_v - (sk.get_bone_pose_position(hips) - _clip_p) / dt, GROWS_P)
+		_fresh_p = false
 	_pending = false
 	var last := _was_q
 	_was_q = _out_q
@@ -139,6 +171,7 @@ func _process_modification_with_delta(dt: float) -> void:
 			_clip_q[k] = q
 			_out_q[k] = q
 		_out_p = sk.get_bone_pose_position(hips)
+		_clip_p = _out_p
 		return
 	var y := halflife_to_damping(halflife) / 2.0
 	var e := exp(-y * dt)
@@ -164,7 +197,8 @@ func _process_modification_with_delta(dt: float) -> void:
 	var jp := _off_v + _off_p * y
 	_off_p = (_off_p + jp * dt) * e
 	_off_v = (_off_v - jp * (y * dt)) * e
-	_out_p = sk.get_bone_pose_position(hips) + _off_p
+	_clip_p = sk.get_bone_pose_position(hips)
+	_out_p = _clip_p + _off_p
 	sk.set_bone_pose_position(hips, _out_p)
 	if worst < 0.0006 and fastest < 0.006 and _off_p.length() < 0.0002 and _off_v.length() < 0.002:
 		_asleep = true

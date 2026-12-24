@@ -839,6 +839,8 @@ func animate(delta: float, info: Dictionary) -> void:
 	_t += delta
 	var state: String = info.get("state", "MOVE")
 	_come_round(delta, state != "SURF")
+	if state != "MOVE":
+		_back_t = -1.0
 	var move: float = info.get("move", 0.0)
 	var t: float = info.get("t", 0.0)
 	var sprinting: bool = info.get("sprinting", false)
@@ -969,6 +971,8 @@ func animate(delta: float, info: Dictionary) -> void:
 				if landing:
 					_play(_land_clip, 0.04, LAND_RATE if _land_clip.begins_with("moves/") else 1.4)
 					_set_stride(1.0 if move < 0.5 else clampf(Vector2(vel.x, vel.z).length() / 4.0, 0.9, 1.35), vel)
+				elif _turns_back(delta, vel, info.get("want", Vector3.ZERO)):
+					pass
 				elif _brakes(delta, Vector2(vel.x, vel.z).length()):
 					pass
 				elif move < 0.06:
@@ -1529,7 +1533,7 @@ func _tick_dismount(delta: float, state: String, move: float, vel: Vector3) -> b
 func _slides(state: String, speed: float) -> bool:
 	if state in ["ATTACK", "HEAVY"]:
 		return speed > SKID_FROM - 1.5 or (skids and speed > 3.5)
-	return state == "MOVE" and _off_t > OFF_LAND and _off_clip == SKID_CLIP
+	return state == "MOVE" and ((_off_t > OFF_LAND and _off_clip == SKID_CLIP) or (_back_t >= 0.0 and _back_v > BACK_GRIPS))
 
 
 ## Each foot draws a furrow, and throws the sand up.
@@ -1803,6 +1807,75 @@ func _brakes(delta: float, speed: float) -> bool:
 		_play_at(_stop_clip, STOP_AT, 0.12)
 		return true
 	return false
+
+
+# --- he turns back at a run: a foot out ahead, he sinks over it, comes round
+# on it and pushes off the other way (a recorded runner). The clip has the turn
+# taken out; how far round he is at each moment is its meta "way", and the model
+# turns by that, not with the body, which is round in a tenth of a second.
+const BACK_FROM := 2.6                 # m/s
+const BACK_GRIPS := 2.5                # his feet slide until he is as slow as this, then they hold
+const BACK_TIME := 0.055               # s for each m/s he had, from the foot's coming down
+const BACK_RANGE := Vector2(0.34, 0.46)
+const BACK_LEAD := 0.2                 # s of the clip before that: the half stride that leads up to it
+const BACK_STEP := 0.46                # where in the run his right foot comes down (his left one half a round later)
+var _back_t := -1.0                    # how far into the clip he is (s; < 0: he does not turn back)
+var _back_rate := 2.0
+var _back_clip := ""
+var _back_yaw := 0.0                   # the way he faced
+var _back_by := 0.0                    # how far he goes round, + to his left
+var _back_old := Vector3.ZERO          # the way he went
+var _back_go := Vector3.ZERO           # the way he wants to go
+var _back_v := 0.0                     # how fast he still goes the old way
+
+
+func _turns_back(delta: float, vel: Vector3, want: Vector3) -> bool:
+	var v := Combat.flat(vel)
+	if _back_t < 0.0:
+		if v.length() < BACK_FROM or want.length() < 0.3 or v.normalized().dot(want.normalized()) > -0.5 or _pace < 1 or gait_dir != 0:
+			return false
+		if not (anim_name in KEEP_STEP or _stop_t > 0.0):
+			return false
+		# the foot that comes forward next takes it: on the right one he goes
+		# round to his left. Not the long way, if one way is much the shorter
+		var ph := fposmod(anim.current_animation_position / maxf(anim.current_animation_length, 0.01) - BACK_STEP, 1.0)
+		var right := ph >= 0.5
+		var lead := fposmod(ph, 0.5) * 2.0      # how much of that half stride is behind him
+		if _stop_t > 0.0:
+			right = _stop_clip.begins_with("moves/RunStopR")
+			lead = 1.0
+		_back_yaw = Combat.yaw_for(v)
+		var d := angle_difference(_back_yaw, Combat.yaw_for(want))
+		if absf(d) < deg_to_rad(150.0) and right != (d > 0.0):
+			right = d > 0.0
+			lead = 0.0
+		_back_by = fposmod(d, TAU) if right else -fposmod(-d, TAU)
+		_back_old = v.normalized()
+		_back_go = want.normalized()
+		_back_clip = "moves/TurnBack" + ("R" if right else "L") + ("Sword" if armed else "")
+		_back_t = BACK_LEAD * lead
+		_back_rate = (anim.get_animation(_back_clip).length - BACK_LEAD) / clampf(v.length() * BACK_TIME, BACK_RANGE.x, BACK_RANGE.y)
+		_stop_t = 0.0
+		_play_at(_back_clip, _back_t, 0.18, _back_rate)
+	elif want.length() < 0.3 or want.normalized().dot(_back_go) < 0.5:
+		_back_t = -1.0                      # he thought better of it
+		return false
+	_back_t += delta * _back_rate
+	_back_v = v.dot(_back_old)
+	var whole := anim.get_animation(_back_clip).length
+	if _back_t >= whole:
+		_back_t = -1.0
+		return false
+	var way: Array = anim.get_animation(_back_clip).get_meta("way")
+	var x := _back_t / whole * (way.size() - 1)
+	var i := mini(int(x), way.size() - 2)
+	var there := _back_yaw + _back_by * lerpf(way[i], way[i + 1], x - i)
+	_round.x = wrapf(there - _way, -PI, PI)
+	_round_v.x = _back_by * (float(way[i + 1]) - float(way[i])) * (way.size() - 1) / whole * _back_rate - _way_v
+	rotation.y = _round.x
+	_play(_back_clip, 0.12, _back_rate)
+	_set_stride(1.0, Vector3.ZERO)
+	return true
 
 
 var _stand_t := 0.0                    # how long he has stood (s)

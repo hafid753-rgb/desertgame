@@ -39,6 +39,7 @@ func _ready() -> void:
 	await _combo_follows()
 	await _blow_from_run()
 	await _skids_off()
+	await _turns_round()
 	await _guiding_wind()
 	await _climb_walker()
 	await _no_jolts()
@@ -682,6 +683,64 @@ func _skids_off() -> void:
 		_check("off the sword at speed he slides low, then %s" % ("runs on" if on else "stands"), v > 16.0 and slid > 8 and low < 0.62 and ahead > 0.35 and up, "%.0f m/s: %d steps from %.1f to %.1f m/s, hips %.2f m high, feet %.2f m apart; then %.1f m/s, hips %.2f" % [v, slid, first, last, low, ahead, end, hips])
 	GameInput.touch_move = Vector2.ZERO
 	p.air_horizontal = Vector3.ZERO
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+
+
+## The stick thrown back at a run: he plants the foot that comes forward, goes
+## round on it and runs off the other way. No joint is suddenly elsewhere, seen
+## in the world's axes (with his body spun round over a foot held out before
+## him, that foot went 30 cm in a step).
+func _turns_round() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var m := p.model as BoyModel
+	var sk := m.skel
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var hips := sk.find_bone("Hips")
+	var way := {}
+	for n in ["LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Head"]:
+		way[n] = PackedVector3Array()
+	var now := {}
+	var note := func() -> void:
+		for n: String in way:
+			now[n] = sk.global_basis * (sk.get_bone_global_pose(sk.find_bone(n)).origin - sk.get_bone_global_pose(hips).origin)
+	sk.skeleton_updated.connect(note)
+	p.respawn()
+	p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
+	p.rotation.y = 0.0
+	await _frames(20)
+	var did := 0
+	var off := 0.0
+	var slowest := INF
+	for q: Vector2 in [Vector2(0, -1), Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0), Vector2(0.5, -0.5)]:
+		GameInput.touch_move = q
+		var turned := false
+		for f in 42:
+			await _frames(1)
+			for n: String in now:
+				way[n].append(now[n])
+			turned = turned or m.anim_name.begins_with("moves/TurnBack")
+		did += 1 if turned else 0
+		var v := Combat.flat(p.velocity)
+		slowest = minf(slowest, v.length())
+		off = maxf(off, rad_to_deg((-m.global_basis.z).angle_to(v.normalized())))
+	GameInput.touch_move = Vector2.ZERO
+	sk.skeleton_updated.disconnect(note)
+	var worst := 0.0
+	var where := ""
+	for n: String in way:
+		var w: PackedVector3Array = way[n]
+		for i in range(3, w.size()):
+			var k := (w[i] - 3.0 * w[i - 1] + 3.0 * w[i - 2] - w[i - 3]).length()
+			if k > worst:
+				worst = k
+				where = "%s in step %d of %d" % [n, i, w.size()]
+	_check("turned back at a run he goes round on his foot and runs on", did == 3 and slowest > 3.5 and off < 15.0, "%d times, then %.1f m/s at least, %.0f degrees off his way at most" % [did, slowest, off])
+	_check("... and no joint of his jumps on the way", worst < 0.30, "kink %.2f m (%s)" % [worst, where])
 	p.respawn()
 	p.global_position = keep_pos
 	p.rotation = keep_rot

@@ -2218,6 +2218,7 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		"element_color": Combat.ELEMENT_COLORS[element],
 		"sprinting": sprinting and state == State.MOVE,
 		"vel": velocity,
+		"want": _move_vector() if state == State.MOVE else Vector3.ZERO,
 		"rising": velocity.y > 0.5,
 		"windup_frac": _phase_frac(0) if state == State.ATTACK else 0.25,
 		"active_frac": _phase_frac(1) if state == State.ATTACK else 0.45,
