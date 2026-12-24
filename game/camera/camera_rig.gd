@@ -372,15 +372,18 @@ func _direct(dt: float) -> void:
 	var eager := 2.6
 	var swing := 0.0
 	var hill := _slope(_him, ahead * 3.5)
-	tip += (0.62 if hill < 0.0 else 0.45) * atan(hill)
+	# where the sand falls away before him it looks down with him, but only as
+	# far as he goes there: who stands on a crest has the horizon and the sky
+	var down_there := smoothstep(0.5, 2.8, _go.dot(ahead))
+	tip += (0.62 * lerpf(0.12, 1.0, down_there) if hill < 0.0 else 0.45) * atan(hill)
 	if near >= 2:
 		big *= 0.78 if near >= 3 else 0.88
 	# he walks, and nobody is about: he sits lower in the picture, more sky
 	_calm = move_toward(_calm, 1.0 if shot in [Shot.FOOT, Shot.AFTER] and _alone > 1.5 and speed < 2.4 and _own > 0.5 else 0.0, dt / 2.2)
 	var calm := smoothstep(0.0, 1.0, _calm)
 	big *= lerpf(1.0, 0.86, calm)
-	oy -= 0.10 * calm
-	tip += 0.11 * calm
+	oy -= 0.17 * calm
+	tip += 0.13 * calm
 	var come := 0.42 * minf(speed, 3.6)
 	if shot == Shot.FOOT and is_finite(light):        # not dead behind him: a little round, so that the light catches one side of him
 		swing = 0.32 * quick * sin(light - yaw)
@@ -486,6 +489,14 @@ func _direct(dt: float) -> void:
 	_room = clampf(_room + clampf(soon, -0.4, 0.8) * 4.0 * dt, 0.0, 1.0)
 	oy -= 0.34 * _room * _own
 	big /= 1.0 + 0.24 * _room * _own
+	# down a steep face it would look so far down that there is only sand:
+	# rather than lose the horizon it lets him sit lower in the picture
+	if shot in [Shot.FOOT, Shot.RIDE, Shot.AFTER]:
+		var half := deg_to_rad(fov) * 0.5
+		var lost := clampf(-(half - 0.05) - (pitch + tip), 0.0, maxf(-tip, 0.0))
+		lost = minf(lost, maxf(oy + 0.64, 0.0) * half)
+		tip += lost
+		oy -= lost / half * _own
 	var d := _far(big, fov)
 	# what it does by itself it gives up while the hand has the camera
 	swing *= _own
