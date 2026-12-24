@@ -66,6 +66,17 @@ func step(hold: Transform3D) -> void:
 		var b: Array = _at[mini(i + 1, m - 1)]
 		var c: Array = _at[i]
 		_at[i][4] = (_arc(a, c) + _arc(c, b)) / ((b[0] - a[0]) * STEP)
+	# the light lies on the blade's way, but without its small shivers; only where the blade is now does it lie on the blade itself
+	var o_ := []
+	var q_ := []
+	for i in m:
+		var c: Array = _at[i]
+		if i > 0 and i < m - 2:
+			o_.append(((_at[i - 1][1] as Vector3) + (_at[i + 1][1] as Vector3)) * 0.25 + (c[1] as Vector3) * 0.5)
+			q_.append((_at[i - 1][2] as Quaternion).slerp(_at[i + 1][2], 0.5).slerp(c[2], 0.5))
+		else:
+			o_.append(c[1])
+			q_.append(c[2])
 	var v := PackedFloat32Array()
 	var n := 0
 	var far := 0.0
@@ -79,30 +90,40 @@ func step(hold: Transform3D) -> void:
 		var z: Array = _at[maxi(i - 1, 0)]
 		var c: Array = _at[mini(i + 2, m - 1)]
 		var till := minf((when - a[0]) / (b[0] - a[0]), 1.0)
-		var qa: Quaternion = a[2]
-		var qb: Quaternion = b[2]
+		var qa: Quaternion = q_[i]
+		var qb: Quaternion = q_[i + 1]
+		var iz := maxi(i - 1, 0)
+		var ic := mini(i + 2, m - 1)
 		var parts := clampi(ceili(qa.angle_to(qb) * till / FINE), 1, 32)
 		for k in range(0 if n == 0 else 1, parts + 1):
 			var f := till * k / parts
 			var tz: float = z[0] - a[0] if i > 0 else a[0] - b[0]
 			var tc: float = c[0] - a[0] if i < m - 2 else 2.0 * (b[0] - a[0])
-			var o := (a[1] as Vector3).cubic_interpolate_in_time(b[1], z[1], c[1], f, b[0] - a[0], tz, tc)
-			var turn := Basis(qa.spherical_cubic_interpolate_in_time(qb, z[2], c[2], f, b[0] - a[0], tz, tc).normalized())
+			var o := (o_[i] as Vector3).cubic_interpolate_in_time(o_[i + 1], o_[iz], o_[ic], f, b[0] - a[0], tz, tc)
+			var turn := Basis(qa.spherical_cubic_interpolate_in_time(qb, q_[iz], q_[ic], f, b[0] - a[0], tz, tc).normalized())
 			var t := o + turn.z * TO
 			if before != Vector3.INF:
 				far += before.distance_to(t)
 			before = t
 			var g := o + turn.z * FROM
-			v.append_array([g.x, g.y, g.z, (when - lerpf(a[0], b[0], f)) * STEP, t.x, t.y, t.z, smoothstep(9.0, 24.0, lerpf(a[4], b[4], f)) * lerpf(a[3], b[3], f), turn.y.x, turn.y.y, turn.y.z, far])
+			v.append_array([g.x, g.y, g.z, (when - lerpf(a[0], b[0], f)) * STEP, t.x, t.y, t.z, smoothstep(14.0, 32.0, lerpf(a[4], b[4], f)) * lerpf(a[3], b[3], f), turn.y.x, turn.y.y, turn.y.z, far, 0.0, 0.0, 0.0, 0.0])
 			n += 1
+	for i in n:                                                                    # which way the tip goes there
+		var a := maxi(i - 1, 0) * 16
+		var b := mini(i + 1, n - 1) * 16
+		var go := Vector3(v[b + 4], v[b + 5], v[b + 6]) - Vector3(v[a + 4], v[a + 5], v[a + 6])
+		go = go.normalized() if go.length() > 1e-5 else Vector3.RIGHT
+		v[i * 16 + 12] = go.x
+		v[i * 16 + 13] = go.y
+		v[i * 16 + 14] = go.z
 	if n > most:
-		v = v.slice((n - most) * 12)
+		v = v.slice((n - most) * 16)
 		n = most
 	_send(v, n if n > 1 else 0)
 	if play.A.has("cuts"):
 		var top := 0.0
 		for i in n:
-			top = maxf(top, v[i * 12 + 7])
+			top = maxf(top, v[i * 16 + 7])
 		print("CUT %.3f: %d places, %.2f strong, tip %.1f m/s, cut %s, now %.2f, %s" % [play.night - 12.67, n, top, speed, _at[-1][3], when, _at.map(func(q: Array) -> String: return "%d:%.0f:%d" % [q[0], q[4], q[3]])])
 
 

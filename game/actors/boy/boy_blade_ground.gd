@@ -54,7 +54,8 @@ func _process_modification_with_delta(dt: float) -> void:
 	if sk == null:
 		return
 	_ground(sk, true, dt)
-	_evenly(sk, dt)
+	if dt > 1e-5:                              # (else a clip was only set: nothing to go by)
+		_evenly(sk, dt)
 
 
 func _evenly(sk: Skeleton3D, dt: float) -> void:

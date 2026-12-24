@@ -52,7 +52,6 @@ var _ids := {}
 const SWIVEL := 14.0
 var lag := 0.0                           # how far round it still has to go (rad)
 var _side := Vector3.ZERO                # the way it is bent, as his chest sees it
-var _began := -1                         # the frame it began in
 
 
 func _ready() -> void:
@@ -107,16 +106,13 @@ func forget() -> void:
 
 
 ## The elbow towards `to` (world), from where it is (`from`: the clip's, when
-## the arm has only now begun).
+## the arm has only now begun). (When a clip starts the pose is worked out once
+## with no time gone by, before the one that is shown: nothing to go by.)
 func _bend_to(sk: Skeleton3D, from: Vector3, to: Vector3, dt: float) -> void:
 	var a := _left_shoulder(sk)
 	var d := (target.global_position - a).normalized()
 	var chest := (sk.global_transform * sk.get_bone_global_pose(_ids["UpperChest"])).basis.orthonormalized()
-	# (when a clip starts the pose is worked out twice in one frame, and only
-	# the second is shown)
-	if _side == Vector3.ZERO:
-		_began = Engine.get_process_frames()
-	var now := (from - a) if _began == Engine.get_process_frames() else chest * _side
+	var now := (from - a) if _side == Vector3.ZERO else chest * _side
 	now -= d * now.dot(d)
 	var want := to - a
 	want -= d * want.dot(d)
@@ -126,11 +122,13 @@ func _bend_to(sk: Skeleton3D, from: Vector3, to: Vector3, dt: float) -> void:
 		now = now.normalized()
 		var left := now.signed_angle_to(want.normalized(), d)
 		var by := clampf(left, -SWIVEL * dt, SWIVEL * dt)
-		lag = absf(left - by)
+		if dt > 1e-5:
+			lag = absf(left - by)
 		want = now.rotated(d, by)
-	else:
+	elif dt > 1e-5:
 		lag = 0.0
-	_side = chest.inverse() * want.normalized()
+	if dt > 1e-5:
+		_side = chest.inverse() * want.normalized()
 	pole.global_position = a + want.normalized() * 0.4
 
 

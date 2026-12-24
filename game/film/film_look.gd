@@ -134,7 +134,7 @@ func _prepare() -> void:
 	_numbers("mica", 8)
 	_numbers("pour", 12)
 	_numbers("chart", 8)
-	for q: Array in [["know", 16 * 84], ["dots", 64 * 96], ["spray", 48 * FilmSpray.GRAINS], ["puffs", 16 + 48 * FilmSpray.PUFFS], ["cut", 48 * CUTS]]:
+	for q: Array in [["know", 16 * 84], ["dots", 64 * 96], ["spray", 48 * FilmSpray.GRAINS], ["puffs", 16 + 48 * FilmSpray.PUFFS], ["cut", 64 * CUTS]]:
 		buf[q[0]] = rd.storage_buffer_create(q[1])
 		rd.buffer_clear(buf[q[0]], 0, q[1])
 	tex.noise = _picture(D + "wind_n.tex")
@@ -253,7 +253,7 @@ func cut(way: PackedByteArray, many: int) -> void:
 	cut_ = mini(many, CUTS)
 	RenderingServer.call_on_render_thread(func():
 		if buf.has("cut") and way.size() > 0:
-			rd.buffer_update(buf.cut, 0, mini(way.size(), 48 * CUTS), way))
+			rd.buffer_update(buf.cut, 0, mini(way.size(), 64 * CUTS), way))
 
 
 ## another meteor in place of one that is gone: how its colour and strength go (1024 moments, 240 a second)
@@ -527,7 +527,7 @@ func _points(img: RID, geo: RID, air: RID, depth: RID, K: RDUniform, high: RID, 
 				RDPipelineRasterizationState.new(), RDPipelineMultisampleState.new(), RDPipelineDepthStencilState.new(), add)
 		rd.draw_list_bind_render_pipeline(dl, cut_pipe)
 		rd.draw_list_bind_uniform_set(dl, UniformSetCacheRD.get_cache(sh.cut, 0, [K, _b(1, buf.cut), _t(4, depth, nearest), _t(7, air)]), 0)
-		rd.draw_list_draw(dl, false, cut_ - 1, 6)
+		rd.draw_list_draw(dl, false, cut_ - 1, 12)                                      # (the veil, and the tip's line)
 	rd.draw_list_end()
 
 

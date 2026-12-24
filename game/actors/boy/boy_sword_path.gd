@@ -188,6 +188,7 @@ func _process_modification_with_delta(dt: float) -> void:
 	if model.get("loose") or phase == Phase.AWAY:
 		forget(phase != Phase.AWAY)
 		_empty_arm(sk, dt)
+		_note_elbow(sk, sk.get_bone_global_pose(_chest).orthonormalized().affine_inverse())
 		return
 	_free = -1.0
 	var chest := sk.get_bone_global_pose(_chest).orthonormalized()
@@ -196,11 +197,10 @@ func _process_modification_with_delta(dt: float) -> void:
 		_k += dt / _reach_len
 		if _k < 1.0:
 			u = 0.0
-			_to_grip(sk, chest, inv, smoothstep(0.0, 1.0, _k))
+			_to_grip(sk, chest, inv, smoothstep(0.0, 1.0, _k), dt)
 			return
 		phase = Phase.HELD
 		_shown = _grip(sk, inv)
-		_elbow = BACK_ELBOW.normalized()
 		_v = Vector3.ZERO
 		_w = Vector3.ZERO
 		_has = true
@@ -210,7 +210,7 @@ func _process_modification_with_delta(dt: float) -> void:
 		if _k <= 0.0:
 			phase = Phase.AWAY
 			return
-		_to_grip(sk, chest, inv, smoothstep(0.0, 1.0, _k))
+		_to_grip(sk, chest, inv, smoothstep(0.0, 1.0, _k), dt)
 		return
 	if _pend > 0.0:
 		if _cut:                               # there is nowhere it comes from
@@ -230,21 +230,49 @@ func _process_modification_with_delta(dt: float) -> void:
 				phase = Phase.DOWN
 				_k = 1.0
 				u = 0.0
-				_to_grip(sk, chest, inv, 1.0)
+				_to_grip(sk, chest, inv, 1.0, dt)
 				return
 		else:
 			_carry(sk, chest, inv)
+	if _has:
+		_swing_round(sk, chest, inv, dt)
 	var hand := inv * sk.get_bone_global_pose(_ids[2]).orthonormalized()
 	var now := hand * hand_mount
 	if _has:
 		_v = (now.origin - _shown.origin) / dt
 		_w = BoyInertia.to_scaled_axis(now.basis.get_rotation_quaternion() * _shown.basis.get_rotation_quaternion().inverse()) / dt
 	_shown = now
-	_elbow = _bend(inv * sk.get_bone_global_pose(_ids[0]).origin, inv * sk.get_bone_global_pose(_ids[1]).origin, hand.origin)
+	_note_elbow(sk, inv)
 	_has = true
 	for k in 3:
 		_arm[k] = sk.get_bone_pose_rotation(_ids[k])
 	_free = 0.0
+
+
+## His elbow swings round to its new side, it does not flip (rad/s). (Where his
+## hand passes close by the shoulder it went round and back again, 24 cm in one
+## tick.)
+const SWIVEL := 15.0
+
+
+func _swing_round(sk: Skeleton3D, chest: Transform3D, inv: Transform3D, dt: float) -> void:
+	var a := inv * sk.get_bone_global_pose(_ids[0]).origin
+	var h := inv * sk.get_bone_global_pose(_ids[2]).origin
+	var d := (h - a).normalized()
+	var was := _elbow - d * _elbow.dot(d)
+	if was.length() < 0.05:
+		return
+	was = was.normalized()
+	var by := was.signed_angle_to(_bend(a, inv * sk.get_bone_global_pose(_ids[1]).origin, h), d)
+	if absf(by) <= SWIVEL * dt:
+		return
+	var turned := sk.get_bone_global_pose(_ids[2]).basis.get_rotation_quaternion()
+	BoyLimbIK._solve(sk, _ids[0], _ids[1], _ids[2], chest * h, chest * (a + was.rotated(d, signf(by) * SWIVEL * dt) * 0.4))
+	sk.set_bone_pose_rotation(_ids[2], (sk.get_bone_global_pose(_ids[1]).basis.get_rotation_quaternion().inverse() * turned).normalized())
+
+
+func _note_elbow(sk: Skeleton3D, inv: Transform3D) -> void:
+	_elbow = _bend(inv * sk.get_bone_global_pose(_ids[0]).origin, inv * sk.get_bone_global_pose(_ids[1]).origin, inv * sk.get_bone_global_pose(_ids[2]).origin)
 
 
 ## He has let go of it: his arm goes over to where the clip has it in FREE s
@@ -305,7 +333,7 @@ func _grip(sk: Skeleton3D, inv: Transform3D) -> Transform3D:
 
 
 ## The hand `k` of the way from where the clip has it to the grip on his back.
-func _to_grip(sk: Skeleton3D, chest: Transform3D, inv: Transform3D, k: float) -> void:
+func _to_grip(sk: Skeleton3D, chest: Transform3D, inv: Transform3D, k: float, dt: float) -> void:
 	var a := inv * sk.get_bone_global_pose(_ids[0]).origin
 	var hc := inv * sk.get_bone_global_pose(_ids[2]).orthonormalized()
 	var e1 := _bend(a, inv * sk.get_bone_global_pose(_ids[1]).origin, hc.origin)
@@ -313,6 +341,8 @@ func _to_grip(sk: Skeleton3D, chest: Transform3D, inv: Transform3D, k: float) ->
 	var p := hc.origin.lerp(g.origin, k) + Vector3(-0.17, 0.02, 0.06) * sin(PI * k)
 	var q := hc.basis.get_rotation_quaternion().slerp(g.basis.get_rotation_quaternion(), k)
 	_solve(sk, chest, a, Transform3D(Basis(q), p), e1.lerp(BACK_ELBOW, k))
+	_swing_round(sk, chest, inv, dt)
+	_note_elbow(sk, inv)
 
 
 func _solve(sk: Skeleton3D, chest: Transform3D, a: Vector3, hand: Transform3D, elbow: Vector3) -> void:

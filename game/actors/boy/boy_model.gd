@@ -801,17 +801,30 @@ func attack_clip(heavy: bool, combo: int) -> String:
 ## Whoever carries him faces another way all at once, by so much (rad): his body
 ## keeps the way it faced and comes round in a tenth of a second (the same
 ## spring as between two clips, BoyInertia).
+## A turn that begins or ends all at once goes the same way: with the stick
+## thrown back at a sprint his body was 33 degrees round in one tick.
 const TURN_HALF := 0.05
 var _round := Vector3.ZERO                # what is left of it, in x; how fast it goes
 var _round_v := Vector3.ZERO
+var _way := INF                           # which way he faced a tick ago, and how fast he turned (rad/s)
+var _way_v := 0.0
 
 
 func turns(by: float) -> void:
 	_round.x = wrapf(_round.x - by, -PI, PI)
+	_way += by
 
 
-func _come_round(delta: float) -> void:
-	if _round == Vector3.ZERO:
+func _come_round(delta: float, free: bool) -> void:
+	var way := (get_parent() as Node3D).global_rotation.y if get_parent() is Node3D else 0.0
+	var v := angle_difference(_way, way) / delta if _way != INF and delta > 1e-5 else 0.0
+	if absf(v) > 60.0:                      # (he was put there)
+		v = _way_v
+	if free:
+		_round_v.x -= v - _way_v
+	_way = way
+	_way_v = v
+	if _round == Vector3.ZERO and _round_v == Vector3.ZERO:
 		return
 	var d := BoyInertia.decay(_round, _round_v, TURN_HALF, delta)
 	_round = d[0]
@@ -824,8 +837,8 @@ func _come_round(delta: float) -> void:
 
 func animate(delta: float, info: Dictionary) -> void:
 	_t += delta
-	_come_round(delta)
 	var state: String = info.get("state", "MOVE")
+	_come_round(delta, state != "SURF")
 	var move: float = info.get("move", 0.0)
 	var t: float = info.get("t", 0.0)
 	var sprinting: bool = info.get("sprinting", false)
