@@ -52,6 +52,8 @@ func _args() -> Dictionary:
 
 
 func _ready() -> void:
+	if ShooterTouch.wanted():
+		with = PhoneLook.WITH.merged(with, true)
 	var args := _args()
 	var t0 := Time.get_ticks_msec()
 	realistic = not args.has("painted")
@@ -144,6 +146,13 @@ func _ready() -> void:
 	shud.hero = hero
 	shud.main = self
 	add_child(shud)
+	if ShooterTouch.wanted():
+		PhoneLook.apply(self, env, sun)
+		PhoneLook.thin(hero.model)
+		var pad := ShooterTouch.new()
+		pad.hero = hero
+		add_child(pad)
+		hero.touch = pad
 	if district and district.city:
 		_stock(district.city)
 
@@ -274,7 +283,9 @@ func _build_zeina() -> void:
 	district.ruined = not _args().has("old_district")
 	add_child(district)
 	district.call("build")
-	if district.city and get_tree().current_scene == self:
+	if district.city and ShooterTouch.wanted():
+		district.city.reach = PhoneLook.REACH
+	elif district.city and get_tree().current_scene == self:
 		district.city.finish()                    # (played: no block rises while one walks)
 	ksar_center = Vector3.ZERO
 

@@ -129,7 +129,32 @@ func _process(_delta: float) -> void:
 	if _waiting.is_empty():
 		set_process(false)
 		return
+	if reach > 0.0:
+		_raise_near()
+		return
 	_raise(_waiting.pop_front()[1])
+
+
+## A phone holds only the part of the town he has come near (metres; 0: all of
+## it): the nearest block still waiting rises once he is within reach.
+var reach := 0.0
+
+
+func _raise_near() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or Engine.get_process_frames() % 15 != 0:
+		return
+	var size := float(city["block"])
+	var best := -1
+	var near := reach
+	for i in _waiting.size():
+		var k: Vector2i = _waiting[i][1]
+		var d := Vector2((k.x + 0.5) * size - 512.0 - cam.global_position.x, (k.y + 0.5) * size - 512.0 - cam.global_position.z).length()
+		if d < near:
+			near = d
+			best = i
+	if best >= 0:
+		_raise(_waiting.pop_at(best)[1])
 
 
 func finish() -> void:
