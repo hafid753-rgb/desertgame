@@ -144,6 +144,15 @@ static func _thrown_at(t: float, w: float, whole: float, c: PackedFloat32Array, 
 	return _curve(c[3], mid, c[3] + back * (s - hold), back, s - hold, q - hold)
 
 
+## When he begins to come back into the guard (s into the attack).
+static func goes_back(w: float, whole: float, c: PackedFloat32Array, way: PackedFloat32Array) -> float:
+	if way.is_empty():
+		return INF
+	var cut := thrown(w, c, way)
+	var s := maxf(whole - cut.x - cut.y, 0.05)
+	return cut.x + cut.y + minf(HOLD, s * HOLD_SHARE)
+
+
 ## From `a` (at the pace va) to `b` (at the pace vb) in `long` seconds: where it is at q.
 static func _curve(a: float, va: float, b: float, vb: float, long: float, q: float) -> float:
 	var x := q / long

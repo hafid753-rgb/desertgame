@@ -666,6 +666,9 @@ func _skids_off() -> void:
 		GameInput.press("special")
 		await _frames(2)
 		GameInput.release("special")
+		var turned := 0.0
+		var caught := false
+		var blade := m.sword.global_basis.y.normalized()
 		var low := INF
 		var slid := 0
 		var ahead := 0.0
@@ -674,6 +677,10 @@ func _skids_off() -> void:
 		var last := 0.0
 		for f in 100:
 			await _frames(1)
+			if f < 30:
+				turned = maxf(turned, rad_to_deg(blade.angle_to(m.sword.global_basis.y.normalized())))
+				blade = m.sword.global_basis.y.normalized()
+				caught = caught or m.in_hand
 			var sk := m.skel
 			var at := func(n: String) -> Vector3: return p.global_basis.inverse() * (sk.global_transform * sk.get_bone_global_pose(sk.find_bone(n)).origin - p.global_position)
 			hips = (at.call("Hips") as Vector3).y
@@ -684,6 +691,7 @@ func _skids_off() -> void:
 				last = Combat.flat(p.velocity).length()
 				low = minf(low, hips)
 				ahead = maxf(ahead, absf((at.call("LeftFoot") as Vector3).z - (at.call("RightFoot") as Vector3).z))
+		_check("the sword comes up into his hand without a jump (< 18 degrees a tick)", turned > 3.0 and turned < 18.0 and caught, "%.0f degrees" % turned)
 		var end := Combat.flat(p.velocity).length()
 		var up := hips > low + 0.10 and not m.skids and (end > 4.0 if on else end < 0.2)
 		_check("off the sword at speed he slides low, then %s" % ("runs on" if on else "stands"), v > 16.0 and slid > 8 and low < 0.62 and ahead > 0.35 and up, "%.0f m/s: %d steps from %.1f to %.1f m/s, hips %.2f m high, feet %.2f m apart; then %.1f m/s, hips %.2f" % [v, slid, first, last, low, ahead, end, hips])

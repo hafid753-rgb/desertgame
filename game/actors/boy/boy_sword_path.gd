@@ -370,6 +370,14 @@ func _ahead(sk: Skeleton3D, clip: Animation, t: float) -> Transform3D:
 	return x.orthonormalized() * hand_mount
 
 
+## The same for others.
+func in_clip(sk: Skeleton3D, clip: Animation, t: float) -> Transform3D:
+	var e := _goal_e
+	var x := _ahead(sk, clip, t)
+	_goal_e = e
+	return x
+
+
 func _begin(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 	var keep := [sk.get_bone_pose_rotation(_ids[0]), sk.get_bone_pose_rotation(_ids[1]), sk.get_bone_pose_rotation(_ids[2])]
 	_clip_arm(sk)

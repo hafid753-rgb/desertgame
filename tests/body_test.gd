@@ -65,6 +65,7 @@ func _ready() -> void:
 	await _feet_test()
 	await _weapon_test()
 	await _standing_test()
+	await _put_down_test()
 	await _tied_test()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
@@ -667,6 +668,39 @@ func _standing_test() -> void:
 		_check("standing %s, the tip of his blade is quiet (at most 1.6 m/s, 0.3 on the whole)" % c[0], top < 1.6 and way < 0.3 and tip.size() > 1000, "at most %.2f m/s, on the whole %.2f" % [top, way])
 		if c[0] == "at ease":
 			_check("standing %s, he sways as he breathes (10 to 24 times a minute)" % c[0], sway >= 3 and sway <= 8, "%d times in 20 s" % sway)
+
+
+## A cut is fast, what comes after it is not: he brings the blade back and lets
+## it down. (It was whirled round once in the recording and once more into the
+## rest, its tip at 15 and 17 m/s.)
+func _put_down_test() -> void:
+	var dt := 1.0 / 60.0
+	for c: Array in [["the finishing blow", "HEAVY", 0, Player.FINISH_WINDUP, Player.RIPOSTE], ["the last cut", "ATTACK", 2, Player.COMBO[2]["windup"] * Player.ATTACK_SLOW["windup"], Player.COMBO[2]]]:
+		var wind: float = c[3]
+		var live: float = c[4]["active"] * Player.ATTACK_SLOW["active"]
+		var whole: float = wind + live + c[4]["recovery"] * Player.ATTACK_SLOW["recovery"] + Player.ATTACK_HOLD
+		var clip: String = boy.attack_clip(c[1] == "HEAVY", c[2])
+		var held := BoyBlow.goes_back(wind, whole, boy.cut_of(clip), boy.way_of(clip)) - 0.1      # (the swing has run out, he holds it)
+		var at := 0.0
+		await _settle(90, {"state": "MOVE", "move": 0.0})
+		var tip := [Vector3.ZERO, Vector3.INF]     # (as the step leaves it: where a clip begins, his modifiers run twice)
+		var cut := 0.0
+		var after := 0.0
+		_cb = func() -> void: tip[0] = boy.sword.global_transform * boy.blade.tip_local
+		for i in int((whole + 1.6) * 60.0):
+			var t := i * dt
+			boy.animate(dt, {"state": c[1], "combo": c[2], "t": t / whole, "windup": wind, "windup_frac": wind / whole, "active_frac": (wind + live) / whole} if t < whole else {"state": "MOVE", "move": 0.0})
+			await get_tree().physics_frame
+			if tip[1] != Vector3.INF:
+				var v := (tip[0] as Vector3).distance_to(tip[1]) * 60.0
+				if t < held:
+					cut = maxf(cut, v)
+				elif v > after:
+					after = v
+					at = t
+			tip[1] = tip[0]
+		_cb = Callable()
+		_check("after %s he lets the blade down, he does not whirl it (< 13.5 m/s)" % c[0], after < 13.5 and cut > 20.0, "%.1f m/s at %.2f s, after a cut of %.1f; he holds it from %.2f s, the blow lasts %.2f" % [after, at, cut, held, whole])
 
 
 func _least(a: PackedFloat32Array) -> float:

@@ -953,6 +953,13 @@ func _stagger(duration: float) -> void:
 	_eye_mat.albedo_color = Color(0.35, 0.3, 0.4)
 
 
+## The finishing blow is on its way: open as it stands, it stays so until that
+## has landed.
+func await_blow(seconds: float) -> void:
+	if state == S.STAGGER:
+		stagger_time = maxf(stagger_time, state_time + seconds)
+
+
 func _die() -> void:
 	_enter(S.DEAD)
 	if _climb_body:

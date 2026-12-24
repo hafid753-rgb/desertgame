@@ -59,6 +59,7 @@ const JOURNEY_FACE := 0.65             # how quickly he comes round, of the Room
 ## Journey attacks: every phase this much longer, and the final pose held. (A
 ## light cut comes once a second: a greatsword's pace, see COMBO.)
 const ATTACK_SLOW: Dictionary = {"windup": 1.45, "active": 1.65, "recovery": 1.4}
+const FINISH_WINDUP := 0.72            # (s; the finishing blow in the journey: he raises the sword over the open jinn)
 ## How much longer it was when the strength of the blows was balanced (_blade_hit).
 const ATTACK_SLOW_THEN := 1.025
 ## ... and its strength in the table is so much more. Measured from 35 places
@@ -769,6 +770,12 @@ func _try_critical() -> bool:
 		is_heavy = true
 		attack_hit_done = false
 		queued_attack = false
+		if journey_mode:
+			current_attack = _slowly(current_attack)
+			if kind == "riposte":
+				current_attack["windup"] = FINISH_WINDUP
+			if j.has_method("await_blow"):
+				j.await_blow(float(current_attack["windup"]) + float(current_attack["active"]) + 0.1)
 		_enter(State.ATTACK)
 		stats[kind + "s"] = int(stats.get(kind + "s", 0)) + 1
 		announced.emit("RIPOSTE" if kind == "riposte" else "BACKSTAB", Color(1.0, 0.85, 0.4))
@@ -1380,6 +1387,8 @@ func _blade_hit(hit: Dictionary, atk: Dictionary) -> void:
 	if critical_target == null and j.state == Jinn.S.ATTACK:
 		counter *= COUNTER_HIT
 	var where := hb.mult * (0.3 if s < 0.12 else 1.0)
+	if critical_target != null:
+		where = maxf(where, 1.0)        # (the finishing blow goes home, whatever the blade has touched on its way)
 	var d_raw: float = float(atk["damage"]) * k * a * where * counter
 	var hit_dmg := CombatMath.resisted(d_raw, float(j.get("resistance") if j.get("resistance") != null else 0.0))
 	var mass: float = float(j.get("mass")) if j.get("mass") != null else 60.0
@@ -2572,8 +2581,15 @@ func _heavy_sword(atk: Dictionary) -> Dictionary:
 	a["damage"] = float(atk["damage"]) * 1.4 * ATTACK_WEIGHT
 	a["posture"] = float(atk.get("posture", 1.0)) * ATTACK_WEIGHT
 	a["range"] = float(atk["range"]) * 1.2
-	# owner: slower (ATTACK_SLOW), and the follow-through held 0.3 s at the
-	# end of the swing (a chained attack still cuts in before the hold)
+	return _slowly(a)
+
+
+## Owner: slower (ATTACK_SLOW), and the follow-through held 0.3 s at the end of
+## the swing (a chained attack still cuts in before the hold). The finishing
+## blow and the stab in the back as well: they had been forgotten, and the
+## heaviest cut of all landed 0.28 s after the button.
+func _slowly(atk: Dictionary) -> Dictionary:
+	var a := atk.duplicate()
 	for k: String in ATTACK_SLOW:
 		a[k] = float(atk[k]) * float(ATTACK_SLOW[k])
 	a["recovery"] = float(a["recovery"]) + ATTACK_HOLD

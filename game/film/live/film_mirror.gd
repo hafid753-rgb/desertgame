@@ -244,6 +244,16 @@ func _sword(q: Dictionary) -> void:
 	var turn := Basis(e, d.cross(e), d)
 	if model.get("loose") or not model.get("in_hand"):
 		hold = Transform3D(turn, FilmBoy.to_film(_sw * _middle) * K + shift - d * BLADE)
+		# (this blade is the shorter one: under his feet it lies as its middle does, in his hand by its grip. On its way from the one to the other it goes over by and by: it skipped by 22 cm when he threw it and by 30 when he caught it)
+		var near: float = model.handed() if model.has_method("handed") else 0.0
+		if near > 0.0:
+			var there := (_now["RightHand"] as Transform3D) * (model.get("HAND_SWORD") as Transform3D)
+			var td := FilmBoy.to_film(there.basis * blade_axis).normalized()
+			var te := FilmBoy.to_film(there.basis * edge_axis)
+			te = (te - td * te.dot(td)).normalized()
+			var grip: Array = rig.grip("R", Transform3D(Basis(te, td.cross(te), td), Vector3.ZERO), (at("RightMiddleProximal") - at("RightHand")).normalized())
+			var his := (q.handR as Vector3) - (grip[0] as Vector3)
+			hold.origin = hold.origin.lerp(FilmBoy.to_film(_sw.origin) * K + shift + his - (FilmBoy.to_film(there.origin) * K + shift), near)
 		return
 	var W: Vector3 = q.handR
 	var fing := (at("RightMiddleProximal") - at("RightHand")).normalized()

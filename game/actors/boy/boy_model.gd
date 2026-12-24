@@ -788,6 +788,19 @@ func blow_lead() -> float:
 	return 0.02 if _blow.is_empty() else maxf(BoyBlow.lead_of(_windup, _blow, _blow_way), 0.02)
 
 
+## After the follow-through the sword comes back into the guard by the short way,
+## in all the time there is. (The recordings whirl it round once more: after
+## the finishing blow 140 degrees in .3 s, as if there were another to hit.)
+func _bring_back(clip: String) -> void:
+	if _blow_t < BoyBlow.goes_back(_windup, _blow_whole, _blow, _blow_way):
+		_brought = false
+	elif not _brought:
+		_brought = true
+		if sword_path and _blow_whole - _blow_t > 0.12:
+			sword_path.change(_blow_whole - _blow_t, anim.get_animation(clip), BoyBlow.at(_blow_whole, _windup, _blow_whole, _blow, _blow_way), true)
+
+
+var _brought := false                    # ... it is on its way
 var _blow := PackedFloat32Array()        # the blow under way (cut_of), empty = none
 var _blow_way := PackedFloat32Array()
 var _blow_t := 0.0
@@ -893,6 +906,7 @@ func animate(delta: float, info: Dictionary) -> void:
 				_blow_t = t * _blow_whole
 				_scrub(clip, BoyBlow.at(_blow_t, _windup, _blow_whole, _blow, _blow_way), 0.11 if _blow_way.size() > 1 and _blow_way[1] > 0.0 else 0.07)
 				attack_trail(t > w * 0.6 and t < a + 0.1)
+				_bring_back(clip)
 			"HEAVY_CHARGE":
 				var cl := anim.get_animation(CHARGE_CLIP).length
 				# he winds up and then ever slower: no pose that freezes, and none
@@ -1368,6 +1382,8 @@ func _tick_glow(delta: float, speed: float) -> void:
 const MOUNT_LAND := 0.40
 const MOUNT_RATE := 0.75               # the leap on to it, of the pace it was made at
 const OFF_LAND := 0.28
+const OFF_RATE := 0.76                 # the leap off it, of the pace it was made at, until his feet are down: he falls for .37 s
+const OFF_FLY := 0.38                  # s the sword is on its way up into his hand
 ## Nobody comes down running faster than this (m/s): off the sword at speed he
 ## slides on over the sand on his own feet, low and side-on as he stood on the
 ## blade, until he has the pace he wants or stands.
@@ -1470,9 +1486,24 @@ func _flown(to: Transform3D, seconds: float, delta: float) -> Transform3D:
 	var o := _fly.origin * ((1.0 - e) * (1.0 - e)) + _fly_mid * (2.0 * e * (1.0 - e)) + to.origin * (e * e)
 	var d0 := _fly.basis.y.normalized()
 	var d1 := to.basis.y.normalized()
-	var by := FLY_BY if d0.dot(d1) < 0.3 else (d0 + d1).normalized()
+	# (which way is the shorter changes while his hand moves: from the one to the
+	# other by and by, or the blade goes round by 50 degrees in one tick)
+	var by := FLY_BY.normalized().slerp((d0 + d1).normalized(), smoothstep(-0.1, 0.75, d0.dot(d1)))
 	var q := BoySwordPath.along(_fly_held, d0, by, d1, to.basis.get_rotation_quaternion(), BoySwordPath.evenly(d0, by, d1, e))
 	return Transform3D(Basis(q), o)
+
+
+## How much the sword belongs to his hand: 1 while he holds it, and on its way
+## through the air from one as he throws it to nothing under his feet, or up
+## again into his hand.
+func handed() -> float:
+	if not loose:
+		return 1.0 if in_hand else 0.0
+	if _fly_t < 0.0:
+		return 0.0
+	if _off_t >= 0.0:
+		return smoothstep(0.15, 1.0, _fly_t / OFF_FLY)
+	return 1.0 - smoothstep(0.0, 0.8, _fly_t * MOUNT_RATE / (MOUNT_LAND - 0.16)) if _threw else 0.0
 
 
 func _tick_mount(delta: float) -> void:
@@ -1505,19 +1536,23 @@ func _tick_dismount(delta: float, state: String, move: float, vel: Vector3) -> b
 	if _off_t == 0.0:
 		_off_clip = SKID_CLIP if speed > SKID_FROM else "moves/Dismount"
 		_air_t = 0.0
-	_off_t += delta
+	_off_t += delta * lerpf(OFF_RATE, 1.0, smoothstep(OFF_LAND - 0.02, OFF_LAND + 0.10, _off_t))
 	var skid := _off_clip == SKID_CLIP
 	if skid and state == "AIR" and _air_t < 0.9:
 		_air_t += delta
 		_off_t = minf(_off_t, SKID_REACH)       # (the sand is not there yet)
 	var c := anim.get_animation(_off_clip)
-	var up := float(c.get_meta("catch", 0.22))
 	rig.transform = _rig_from.interpolate_with(RIG_HOME, smoothstep(0.0, 0.16, _off_t))
 	if loose:
-		# it comes up behind him to where his hand will be
+		# it comes up behind him to where his hand will be (after his hand as it is
+		# just now it spun round in the last moment, 34 degrees in one tick)
 		var hand := global_transform.affine_inverse() * _sword_hand.global_transform * HAND_SWORD
-		sword.transform = _flown(hand, up, delta)
-		if _fly_t >= up:
+		if sword_path:
+			var there := _model_xform(skel) * skel.get_bone_global_pose(skel.find_bone("UpperChest")).orthonormalized() \
+				* sword_path.in_clip(skel, c, minf(OFF_FLY * OFF_RATE, SKID_REACH if skid else c.length))
+			hand = there.interpolate_with(hand, smoothstep(0.55, 1.0, (_fly_t + delta) / OFF_FLY))
+		sword.transform = _flown(hand, OFF_FLY, delta)
+		if _fly_t >= OFF_FLY:
 			_hold(true)
 	var over := _off_t >= c.length or not state in ["MOVE", "AIR"]
 	if _off_t > OFF_LAND + 0.12:
@@ -2288,6 +2323,8 @@ func _play_at(clip: String, at: float, blend: float, speed: float = 1.0) -> void
 	anim.speed_scale = speed
 
 
+## How he stands when no one is near.
+const AT_REST: Array[String] = ["moves/IdleSword", "LightIdle", "InjuredIdle", "moves/Drink"]
 ## The blade may take this long to come over into the new clip (BoySwordPath).
 var _windup := 0.28
 
@@ -2295,19 +2332,23 @@ var _windup := 0.28
 func _carry_sword(clip: String, at: float, rate: float) -> void:
 	if sword_path == null:
 		return
-	var t := 0.34
+	var t := 0.48
 	if clip in ATTACK_CLIPS or clip == HEAVY_CLIP:
 		# straight to where it hangs before the cut (the recordings whirl it round
 		# once more on the way there, as fast as the cut itself)
 		var way := way_of(clip)
 		sword_path.change(BoyBlow.thrown(_windup, cut_of(clip), way).x, anim.get_animation(clip), way[2], true)
 		return
+	elif clip in AT_REST:
+		t = 0.85                                 # (nothing presses him: he lets it down)
 	elif clip == "Roll":
-		t = 0.27                                 # (it is there when his shoulder comes to the ground)
-	elif clip in ["Hurt1", "Hurt2", "GuardParry", "Parried", BLOCKED_CLIP, "Guarding"]:
+		t = 0.32                                 # (it is there when his shoulder comes to the ground)
+	elif clip in ["GuardParry", "Parried", BLOCKED_CLIP, "Guarding"]:
 		t = 0.22
-	elif clip in KEEP_STEP or clip.begins_with("moves/Leap"):
-		t = 0.30
+	elif clip in ["Hurt1", "Hurt2"] or clip.begins_with("moves/Leap"):
+		t = 0.34
+	elif clip in KEEP_STEP:
+		t = 0.42
 	sword_path.change(t, anim.get_animation(clip), at + t * rate)
 
 
