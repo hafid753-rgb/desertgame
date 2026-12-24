@@ -641,6 +641,12 @@ func _skids_off() -> void:
 	var keep_pos := p.global_position
 	var keep_rot := p.rotation
 	var c := Vector3(60, 0, -170)
+	# (a sound that is not on Juice's list is silent, and nothing says so)
+	var dumb := []
+	for f in DirAccess.get_files_at("res://game/audio"):
+		if f.ends_with(".wav") and not Juice._streams.has(f.get_basename()):
+			dumb.append(f)
+	_check("every sound there is can be heard", dumb.is_empty() and Juice._streams.size() == Juice.SOUNDS.size(), "%d sounds, silent: %s" % [Juice._streams.size(), dumb])
 	for on in [true, false]:
 		p.respawn()
 		p.global_position = Vector3(c.x, t.height(c.x, c.z) + 0.05, c.z)
