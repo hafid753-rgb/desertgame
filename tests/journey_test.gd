@@ -719,7 +719,7 @@ func _turns_round() -> void:
 	for q: Vector2 in [Vector2(0, -1), Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0), Vector2(0.5, -0.5)]:
 		GameInput.touch_move = q
 		var turned := false
-		for f in 42:
+		for f in 60:
 			await _frames(1)
 			for n: String in now:
 				way[n].append(now[n])

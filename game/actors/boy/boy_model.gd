@@ -1812,11 +1812,9 @@ func _brakes(delta: float, speed: float) -> bool:
 # --- he turns back at a run: a foot out ahead, he sinks over it, comes round
 # on it and pushes off the other way (a recorded runner). The clip has the turn
 # taken out; how far round he is at each moment is its meta "way", and the model
-# turns by that, not with the body, which is round in a tenth of a second.
+# turns by that, not with the body's yaw, which is round in a tenth of a second.
 const BACK_FROM := 2.6                 # m/s
 const BACK_GRIPS := 2.5                # his feet slide until he is as slow as this, then they hold
-const BACK_TIME := 0.055               # s for each m/s he had, from the foot's coming down
-const BACK_RANGE := Vector2(0.34, 0.46)
 const BACK_LEAD := 0.2                 # s of the clip before that: the half stride that leads up to it
 const BACK_STEP := 0.46                # where in the run his right foot comes down (his left one half a round later)
 var _back_t := -1.0                    # how far into the clip he is (s; < 0: he does not turn back)
@@ -1854,7 +1852,7 @@ func _turns_back(delta: float, vel: Vector3, want: Vector3) -> bool:
 		_back_go = want.normalized()
 		_back_clip = "moves/TurnBack" + ("R" if right else "L") + ("Sword" if armed else "")
 		_back_t = BACK_LEAD * lead
-		_back_rate = (anim.get_animation(_back_clip).length - BACK_LEAD) / clampf(v.length() * BACK_TIME, BACK_RANGE.x, BACK_RANGE.y)
+		_back_rate = (anim.get_animation(_back_clip).length - BACK_LEAD) / Player.turn_time(v.length())
 		_stop_t = 0.0
 		_play_at(_back_clip, _back_t, 0.18, _back_rate)
 	elif want.length() < 0.3 or want.normalized().dot(_back_go) < 0.5:

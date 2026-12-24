@@ -198,6 +198,14 @@ var sprint_time: float = 0.0
 const GROUND_ACCEL := 30.0
 const GROUND_DECEL := 38.0
 const SKID_DECEL := 60.0
+## Thrown right back at a run he brakes on one foot and pushes off the other
+## way: that takes a body its time (it was over in 0.3 s, and the recorded
+## runner had to be played two and a half times as fast as he is)
+const TURN_FROM := 2.6                 # m/s
+const TURN_TIME := Vector2(0.3, 0.042) # s, and s more for each m/s he had
+const TURN_BRAKES := 0.42              # of that time he brakes, the rest he pushes off
+var _turn_to := Vector3.ZERO           # the way he is turning back to (zero: he is not)
+var _turn_rate := Vector2.ZERO         # how hard he brakes and pushes off (m/s2)
 const LAND_LAG := 0.14
 var ground_vel := Vector3.ZERO
 var land_lag := 0.0
@@ -908,8 +916,12 @@ func _tick_move(delta: float) -> Vector3:
 	var want := dir * spd
 	var rate := GROUND_ACCEL if want.length() > 0.1 else GROUND_DECEL
 	var skid := ground_vel.length() > move_speed * 0.6 and want.length() > 0.1 and ground_vel.normalized().dot(want.normalized()) < -0.25
-	if skid:
+	_turns_to(want)
+	if _turn_to != Vector3.ZERO:
+		rate = _turn_rate.x if ground_vel.dot(_turn_to) < 0.0 else _turn_rate.y
+	elif skid:
 		rate = SKID_DECEL
+	if skid:
 		if not _skid_puffed and model and model.has_method("puff"):
 			model.puff(global_position, 8)
 			_skid_puffed = true
@@ -932,6 +944,25 @@ func _tick_move(delta: float) -> Vector3:
 	else:
 		wall_push_time = 0.0
 	return h
+
+
+## Thrown back at a run he turns on a planted foot, from the stick's going over
+## until he runs the other way.
+func _turns_to(want: Vector3) -> void:
+	var way := want.normalized()
+	if want.length() < 0.1 or lock_target != null:
+		_turn_to = Vector3.ZERO
+	elif _turn_to != Vector3.ZERO:
+		if way.dot(_turn_to) < 0.5 or ground_vel.distance_to(want) < 0.05:
+			_turn_to = Vector3.ZERO
+	elif ground_vel.length() > TURN_FROM and ground_vel.normalized().dot(way) < -0.5:
+		_turn_to = way
+		var time := turn_time(ground_vel.length())
+		_turn_rate = Vector2(ground_vel.length() / TURN_BRAKES, want.length() / (1.0 - TURN_BRAKES)) / time
+
+
+static func turn_time(speed: float) -> float:
+	return TURN_TIME.x + TURN_TIME.y * speed
 
 
 # --- The Fire sign (like the Witcher's Igni; its own button) ------------------
