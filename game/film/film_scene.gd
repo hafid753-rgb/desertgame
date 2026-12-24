@@ -43,6 +43,7 @@ func on(k: String) -> float:
 
 
 var jinn: Array = []                 ## what else stands on the sand (live/film_jinn.gd)
+var stirs := PackedFloat32Array()    ## what goes through their smoke: his sword, and he himself (live/film_foes.gd)
 var place: RefCounted = null         ## another land than the film's (live/film_place.gd)
 
 
@@ -107,6 +108,7 @@ func _dark_ones() -> void:
 		caps.append_array(c)
 		n += 1
 	head[0] = n
+	head[1] = 1.0 if look and look.smoke else 0.0                              # (smoke has no edge, nor has its shadow)
 	if boy:
 		boy.ink = head + caps
 	if _m.has("sand"):
@@ -163,6 +165,9 @@ func build(camera: Camera3D, with_look := true) -> void:
 		look.keep = float(opt.get("keep", "14"))
 		look.shutter = float(opt.get("shutter", "0.5"))
 		look.lamps = on("fire")
+		if on("smoke") > 0.0:
+			look.smoke = FilmSmoke.new()
+			look.smoke.land = land
 		co.compositor_effects = ([shade, look] if shade else [look]) as Array[CompositorEffect]
 	cam.compositor = co
 
@@ -381,6 +386,12 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 		_dark_ones()
 		boy.at(t, dt)
 	var sh := soft(all)
+	if look and look.smoke:
+		var by := Vector4.ZERO
+		if lamp.has("near"):
+			var l: Vector3 = lamp.near[0]
+			by = Vector4(l.x, l.y, l.z, 1.0)
+		look.smoke.feed(jinn, dt, dirs2, [cols2[0], cols2[1], cols[2] if lamp.has("near") else cols2[2]], [0.03, 0.02, 0.02], by, sh, stirs)
 	for n: String in _m:
 		var s: ShaderMaterial = _m[n]
 		var land_ := n == "sand" or n.begins_with("solid")

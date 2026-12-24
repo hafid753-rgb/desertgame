@@ -159,6 +159,8 @@ func _build() -> void:
 	body.material_override = ink
 	body.custom_aabb = _far_box()
 	add_child(body)
+	smoky = scene.look != null and scene.look.smoke != null
+	body.visible = not smoky
 	mask = MeshInstance3D.new()
 	mask.mesh = _mask_mesh
 	mask.material_override = chalk
@@ -174,6 +176,7 @@ func _build() -> void:
 	for m: ShaderMaterial in [chalk] + hand_m.values():
 		m.set_shader_parameter("u_size", 1.0)
 		m.set_shader_parameter("u_seed", _rng.randf())
+		m.set_shader_parameter("u_smoke", 1.0 if smoky else 0.0)
 	ink.set_shader_parameter("u_size", size)
 	_rows.resize(6 * tubes * ROWS * 4)
 	_path.resize(POINTS * 4 * PATHS * 4)
@@ -493,7 +496,10 @@ func begin(dt: float) -> void:
 func strokes(dt: float) -> void:
 	_hang(dt)
 	_sweep(dt)
-	_fly(dt)
+	if smoky:
+		_smokes(dt)
+	else:
+		_fly(dt)
 	_dark = _shadows()
 
 
@@ -604,6 +610,7 @@ func _watch() -> void:
 ## a blade went through it: strokes jump off the limbs, ink flies
 func struck(way: Vector3, hard := 1.0) -> void:
 	shock = maxf(shock, 0.75 * hard)
+	_hit = way * hard + Vector3(0, 0, 0.35 * hard)
 	var from := at("chest").lerp(at("spine"), _rng.randf_range(0.0, 0.7)) - way * 0.10 * size
 	for i in int(9 + 6 * hard):
 		var side := way.cross(Vector3(0, 0, 1))
@@ -962,6 +969,95 @@ func _show() -> void:
 	chalk.set_shader_parameter("u_ember", ember)
 	for sd in hand_m:
 		hand_m[sd].set_shader_parameter("u_turn", float(_turn % 64))
+
+
+# ---------------------------------------------------------------- what its smoke comes from (film_smoke.gd)
+var smoky := false                    ## it is smoke; else ink, stroke by stroke (film_ink.gdshader)
+var _puffs := PackedFloat32Array()    # sixteen numbers each: one end, how thick | the other end, how thick | how fast the one goes, how dense | how fast the other goes, what it is
+var _puffed := PackedFloat32Array()   # one picture ago
+var _hit := Vector3.ZERO              # which way the last blow went, and how hard
+
+
+func smoke() -> PackedFloat32Array:
+	return _puffs
+
+
+## what burns behind its face
+func face_at() -> Vector3:
+	return FilmBoy.to_film(mask.global_transform.origin) - _look * 0.03 * size
+
+
+func _puff(a: Vector3, ra: float, b: Vector3, rb: float, much: float, what := 0.0) -> void:
+	_puffs.append_array([a.x, a.y, a.z, ra, b.x, b.y, b.z, rb, 0.0, 0.0, 0.0, much, 0.0, 0.0, 0.0, what])
+
+
+func _smokes(dt: float) -> void:
+	_puffed = _puffs
+	_puffs = PackedFloat32Array()
+	var left := 1.0 - smoothstep(0.0, 0.16, torn)
+	_bodied(left)
+	var o := 0 if _flip else POINTS * 2
+	for q in _hangs.size():
+		for i: int in [0, 3, 6]:
+			var w := _strand(q, o, i)
+			_puff(_strand_at(q, o, i), w.x * 0.80, _strand_at(q, o, i + 3), _strand(q, o, i + 3).x * 0.80, w.y * (0.72 - 0.075 * i) * left, 1.0)
+	for k in _sweeps.size():
+		var q := HANG + k
+		for i: int in [0, 3, 6, 9, 12, 15]:
+			var w := _strand(q, o, i + 1)
+			_puff(_strand_at(q, o, i), w.x * 0.75, _strand_at(q, o, i + 3), w.x * 0.70, w.y * 0.42 * left, 1.0)
+	if _puffed.size() == _puffs.size() and dt > 1e-4:
+		for i in range(0, _puffs.size(), 16):
+			for e: int in [0, 4]:
+				var v := Vector3(_puffs[i + e] - _puffed[i + e], _puffs[i + e + 1] - _puffed[i + e + 1], _puffs[i + e + 2] - _puffed[i + e + 2]) / dt
+				var l := v.length()
+				if l > 14.0:
+					v *= 14.0 / l
+				_puffs[i + 8 + e] = v.x
+				_puffs[i + 9 + e] = v.y
+				_puffs[i + 10 + e] = v.z
+
+
+## how much of a limb is there while it rises: from the feet up
+func _up_to(p: Vector3) -> float:
+	return 1.0 if formed >= 1.0 else smoothstep(0.0, 1.0, formed * 2.1 - 1.1 * clampf((p.z - _floor) / (1.75 * size), 0.0, 1.0))
+
+
+func _bodied(e: float) -> void:
+	for i: int in [0, 2, 4, 6]:                                              # the trunk: two side by side, so that it is wider than it is deep
+		var u: Array = _c[TORSO * ROWS + i]
+		var v: Array = _c[TORSO * ROWS + i + 2]
+		for sd: float in [-1.0, 1.0]:
+			_puff((u[0] as Vector3) + (u[1] as Vector3) * (sd * (float(u[3]) - float(u[4]))), float(u[4]), (v[0] as Vector3) + (v[1] as Vector3) * (sd * (float(v[3]) - float(v[4]))), float(v[4]), e * _up_to(u[0]))
+	for t: int in [ARM_L, ARM_R, LEG_L, LEG_R]:
+		for i: int in [0, 2, 4, 6]:
+			var u: Array = _c[t * ROWS + i]
+			var v: Array = _c[t * ROWS + i + 2]
+			_puff(u[0], float(u[3]) * 1.05, v[0], float(v[3]) * 1.05, e * _up_to(u[0]) * (1.0 if t < LEG_L or i < 4 else 0.85))
+	for sd in ["l", "r"]:                                                    # it hangs about its hands too
+		var w := at("wrist." + sd)
+		var h := at("hand." + sd)
+		_puff(w, 0.045 * size, h + (h - w).normalized() * 0.10 * size, 0.032 * size, 0.62 * e * _up_to(h))
+	_hooded(e)
+
+
+## its hood: the head behind the face, the brim round it, and clear air before it
+func _hooded(e: float) -> void:
+	var up := _up_to(_c[HEAD * ROWS + 4][0])
+	var s := HEADS * size
+	for i: int in [0, 4]:
+		var u: Array = _c[HEAD * ROWS + i]
+		var v: Array = _c[HEAD * ROWS + i + (4 if i == 0 else 3)]
+		_puff((u[0] as Vector3) - _look * 0.040 * s, float(u[3]) * 1.05, (v[0] as Vector3) - _look * 0.040 * s, float(v[3]) * 1.05, e * up)
+	var o := face_at()
+	for i in ROWS - 1:
+		var u: Array = _c[BRIM * ROWS + i]
+		var v: Array = _c[BRIM * ROWS + i + 1]
+		_puff(o + ((u[0] as Vector3) - o) * 1.24, float(u[3]) * 1.55, o + ((v[0] as Vector3) - o) * 1.24, float(v[3]) * 1.55, e * up)
+	var f := face_at() + _look * 0.125 * s
+	var m := up * (1.0 if not _dead else 0.0)
+	_puff(f - _up * 0.050 * s, 0.105 * s, f + _up * 0.055 * s, 0.105 * s, m, 4.0)
+	_puff(f + _look * 0.08 * s, 0.125 * s, f + _look * 0.42 * s, 0.22 * s, 0.85 * m, 4.0)
 
 
 # ---------------------------------------------------------------- what it takes away of the light

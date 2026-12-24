@@ -4,7 +4,7 @@ extends SceneTree
 func _init() -> void:
 	var o := OS.get_cmdline_user_args()[0]
 	DirAccess.make_dir_recursive_absolute(o)
-	for d: String in ["boy", "face", "look", "land", "live", "pack"]:
+	for d: String in ["boy", "face", "look", "land", "live", "pack", "smoke"]:
 		for f in DirAccess.get_files_at("res://game/film/" + d):
 			if not f.ends_with(".glsl"):
 				continue

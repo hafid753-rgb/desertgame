@@ -134,6 +134,19 @@ func _limbs() -> void:
 		_limb(LEGS[i], p, [0.0, 3.9, 7.0, 8.0], side, side, LEG_)
 
 
+func _bodied(e: float) -> void:
+	for i: int in [0, 1, 2, 3, 4, 5, 6, 7]:
+		var u: Array = _c[TORSO * ROWS + i]
+		var v: Array = _c[TORSO * ROWS + i + 1]
+		_puff(u[0], (float(u[3]) + float(u[4])) * 0.48, v[0], (float(v[3]) + float(v[4])) * 0.48, e * _up_to(u[0]))
+	for t: int in LEGS:
+		for i: int in [0, 2, 4, 6]:
+			var u: Array = _c[t * ROWS + i]
+			var v: Array = _c[t * ROWS + i + 2]
+			_puff(u[0], float(u[3]) * 1.55, v[0], float(v[3]) * 1.55, 1.25 * e * _up_to(u[0]))
+	_hooded(e)
+
+
 func _solid(e: float) -> void:
 	for i in [0, 2, 5]:
 		var u: Array = _c[TORSO * ROWS + i]

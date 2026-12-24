@@ -106,8 +106,8 @@ func rise(at: Vector2, size: float, strong := 1.0) -> Node3D:
 	j.visual_scale = 0.75 * size
 	j.max_hp = 55.0 * strong
 	j.radius = 0.4 * size
-	j.chase_speed = 4.4 / sqrt(size)
-	j.tempo = 1.25 / size
+	j.chase_speed = 3.7 / sqrt(size)                                              # (as much slower as he is: Player.JOURNEY_SPEED, ATTACK_SLOW)
+	j.tempo = 1.05 / size
 	j.climbable = false
 	j.attacks = Jinn.ATTACKS.duplicate(true)
 	for a: String in ["vanish", "ambush", "burst"]:                                # (they fight straight and throw fire; the ring the film has no picture of is left out)
@@ -115,6 +115,7 @@ func rise(at: Vector2, size: float, strong := 1.0) -> Node3D:
 	for a: String in j.attacks:
 		j.attacks[a]["damage"] = float(j.attacks[a]["damage"]) * 0.6
 		j.attacks[a]["range"] = float(j.attacks[a]["range"]) * lerpf(1.0, size, 0.7)
+		j.attacks[a]["recovery"] = float(j.attacks[a]["recovery"]) * 1.2
 	_put(j, at)
 	all.append([j, _inked(j, INK, at, size)])
 	return j
@@ -200,10 +201,45 @@ func _physics_process(dt: float) -> void:
 			j.global_position.y = lerpf(j.global_position.y, hero.ground.height(j.global_position.x, j.global_position.z), 1.0 - exp(-16.0 * dt))
 
 
+var _held := Transform3D()            ## the sword one picture ago
+
+
+## what goes through their smoke: the blade, all along its way since the last picture, and he himself
+func _stirs(dt: float) -> void:
+	var v := PackedFloat32Array()
+	var h: Transform3D = play.scene.boy.hold if play.scene.boy else Transform3D()
+	if hero.mirror.held and _held != Transform3D() and dt > 1e-4:
+		var a := _held.basis.get_rotation_quaternion()
+		var b := h.basis.get_rotation_quaternion()
+		var fast := (h * Vector3(0, 0, 0.9)).distance_to(_held * Vector3(0, 0, 0.9)) / dt
+		if fast > 4.0 and fast < 90.0:
+			var much := smoothstep(4.0, 11.0, fast)
+			var last := []
+			var n := clampi(ceili(fast * dt / 0.09), 1, 14)
+			for i in n + 1:
+				var q := Basis(a.slerp(b, i / float(n)))
+				var o := _held.origin.lerp(h.origin, i / float(n))
+				var p := [o + q.z * 0.14, o + q.z * 0.93]
+				if i > 0:
+					var g: Vector3 = ((p[0] as Vector3) - (last[0] as Vector3)) * (n / dt)
+					var t: Vector3 = ((p[1] as Vector3) - (last[1] as Vector3)) * (n / dt)
+					var m: Vector3 = (p[0] as Vector3).lerp(last[0], 0.5)
+					var e: Vector3 = (p[1] as Vector3).lerp(last[1], 0.5)
+					v.append_array([m.x, m.y, m.z, 0.055, e.x, e.y, e.z, 0.050, g.x, g.y, g.z, much, t.x, t.y, t.z, 2.0])
+				last = p
+	_held = h if hero.mirror.held else Transform3D()
+	var him := Vector3(play.him.x, play.him.y, play.him_up)
+	var go := Vector3(play.him_go.x, play.him_go.y, 0.0)
+	v.append_array([him.x, him.y, him.z - 0.70, 0.17, him.x, him.y, him.z + 0.25, 0.17, go.x, go.y, 0.0, 1.0, go.x, go.y, 0.0, 3.0])
+	play.scene.stirs = v
+
+
 func step(dt: float) -> void:
 	var here := _every()
 	if here.is_empty():
 		return
+	if play.scene.look and play.scene.look.smoke:
+		_stirs(dt)
 	var were := []
 	for q: Array in here:
 		var ink: Node3D = q[1]

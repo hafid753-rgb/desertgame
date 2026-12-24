@@ -106,7 +106,7 @@ func step(hold: Transform3D) -> void:
 				far += before.distance_to(t)
 			before = t
 			var g := o + turn.z * FROM
-			v.append_array([g.x, g.y, g.z, (when - lerpf(a[0], b[0], f)) * STEP, t.x, t.y, t.z, smoothstep(14.0, 32.0, lerpf(a[4], b[4], f)) * lerpf(a[3], b[3], f), turn.y.x, turn.y.y, turn.y.z, far, 0.0, 0.0, 0.0, 0.0])
+			v.append_array([g.x, g.y, g.z, (when - lerpf(a[0], b[0], f)) * STEP, t.x, t.y, t.z, smoothstep(9.0, 21.0, lerpf(a[4], b[4], f)) * lerpf(a[3], b[3], f), turn.y.x, turn.y.y, turn.y.z, far, 0.0, 0.0, 0.0, 0.0])
 			n += 1
 	for i in n:                                                                    # which way the tip goes there
 		var a := maxi(i - 1, 0) * 16

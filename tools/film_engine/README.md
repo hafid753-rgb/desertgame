@@ -31,10 +31,18 @@ himself as in the film. The program for a Mac (`mac.sh`) has all of it. Where th
 Shift quicker, R begins again.
 
 **They are the game's own jinn.** `live/film_foes.gd` puts the real `Jinn` on this sand (what it wants, its blows, how it is hurt: the game's), and
-`live/film_jinn.gd` draws the film's ink round its bones: a hood, a chalk mask with an ember behind the eye, pale hands, brush strokes that hug the limbs,
-a cloak of strands that hang and swing, a few long strokes that sweep round it. It draws itself up out of the sand, and falls apart into strokes; only its
-mask stays lying there for a while. The small one with eight legs that lives in the empty village (`InkCrawler`: how it walks, crouches and leaps is the game's)
-has the same ink (`live/film_crawler.gd`). They darken the light like everything else (`boy/mask.glsl`). The fire they throw, and his own, is a lamp that lights sand,
+`live/film_jinn.gd` says where round its bones the film's black smoke comes from: a hood, limbs, a cloak of strands that hang and swing, a few long strokes
+that sweep round it; in the hood is a chalk mask with an ember behind the eye, and pale hands melt into the smoke at the wrists. It draws itself up out of
+the sand, and blows away; only its mask stays lying there for a while.
+
+**The smoke is real smoke** (`film_smoke.gd`, `smoke/*.glsl`; owner: "Can we make the jinn smokey less sharp"). Each jinn stands in a box of small cells
+(96 x 96 x 80; coarser when the picture is) that goes with it. Every picture the smoke in it is carried along by the wind, by its own rising and by
+swirls (`move`), comes fresh out of the body, is thrown aside by the blade and by whoever walks through, and thins out. Moon, meteors, fires and sky are
+followed into it (`light`), the land's shadows too (`ground`), and the picture looks through it cell by cell and skips the empty ones (`most`, `draw`): it hides
+what is behind it as far as it is thick. `smoke=0` brings the ink of before back.
+
+The small one with eight legs that lives in the empty village (`InkCrawler`: how it walks, crouches and leaps is the game's)
+is of the same smoke (`live/film_crawler.gd`). They darken the light like everything else (`boy/mask.glsl`). The fire they throw, and his own, is a lamp that lights sand,
 walls, robe and masks and throws shadows, with sparks that cool from white to red (`live/film_fire.gd`). They do not vanish and come up behind him here.
 Once in a while the enormous one (`WatcherJinn`) stands on the dunes against the stars and watches him; it comes slowly once he is near, and falls apart when he
 has left it far behind or a well's light reaches it (`live/film_north.gd`, `_far_off`).
@@ -55,7 +63,7 @@ cards refuse), but nobody has started it on one yet, and how fast it runs on a r
   `film_clay` (one body, `film_solid.gdshaderinc`), lit doors and flames (`film_lit`), leaves and twigs (`film_leaf`, `film_twig`), and which lamps count where
   he stands. `film_rock.gd` breaks the cliffs and stones, `film_green.gd` grows palms, rushes, grass and thorn. `film_north.gd`: the rules of the journey (wells,
   waking, where jinn come up, the star that shows the way). `film_menu.gd`: the menu. The pond is made in `look/pool.glsl`, before the lens sees the picture.
-- `live/film_foes.gd`, `film_jinn.gd`, `film_crawler.gd`, `film_ink.gdshader`, `film_chalk.gdshader`: the jinn. `live/film_spray.gd`, `look/sparks.glsl`: sand that flies up
+- `live/film_foes.gd`, `film_jinn.gd`, `film_crawler.gd`, `film_ink.gdshader`, `film_chalk.gdshader`, `film_smoke.gd`, `smoke/`: the jinn. `live/film_spray.gd`, `look/sparks.glsl`: sand that flies up
   from the sword he rides, from feet, rolls and blows. `live/film_bot.gd`: plays by itself for videos and tests.
 - `land/`: the dunes, drawn up from the film's height function out to the horizon; ripples and footprints in two fine sheets that follow him.
 - `film_look.gd` + `look/*.glsl`: the film's lens, stars, meteors, sand in the air, glow and print.

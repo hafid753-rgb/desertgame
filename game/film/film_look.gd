@@ -46,6 +46,7 @@ var dust := 0.0                     # how thick the air behind him is, and its c
 var wall := [Vector3.ZERO, Vector3.ZERO]
 var up := 1.0                       # the picture comes up from black
 var dots := PackedFloat32Array()    # the lights under his skin: sixteen numbers each (look/freckle.glsl)
+var smoke: FilmSmoke                # the jinn (film_smoke.gd)
 var stage := 0                      # 0: the finished picture; 1: before the print; 2: before the lens (for measuring)
 
 var rd: RenderingDevice
@@ -204,9 +205,9 @@ func _run(n: String, us: Array, size: Vector2i, push := PackedFloat32Array()) ->
 	rd.compute_list_end()
 
 
-func _made(b: RenderSceneBuffersRD, n: String, size: Vector2i) -> RID:
+func _made(b: RenderSceneBuffersRD, n: String, size: Vector2i, format := RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT) -> RID:
 	if not b.has_texture("film", n):
-		b.create_texture("film", n, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT,
+		b.create_texture("film", n, format,
 			RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_COLOR_ATTACHMENT_BIT,
 			RenderingDevice.TEXTURE_SAMPLES_1, size, 1, 1, true, false)
 	return b.get_texture_slice("film", n, 0, 0, 1, 1)
@@ -417,6 +418,10 @@ func _render_callback(_type: int, data: RenderData) -> void:
 			size, PackedFloat32Array([looks_at.x, looks_at.y, by.x, by.y, turn_n, 0, 0, 0]))
 		geo = pool
 		vel = way
+	if smoke and not close and stage != 2:
+		var s := smoke.over(self, b, size, K, geo, depth, vel)
+		depth = s[0]
+		vel = s[1]
 	if stage != 2:                                    # the lens works on each single picture, in which every point has one distance; the averaging after it smooths edges and blur alike
 		var soft := _made(b, "soft", size)
 		_run("lens", [K, _t(1, geo, nearest), _t(2, depth, nearest), _t(3, air, nearest), _i(4, tile)], ts, PackedFloat32Array([0, 0, 0, 0]))

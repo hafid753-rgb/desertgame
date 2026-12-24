@@ -418,6 +418,8 @@ func _level_to(k: int) -> void:
 	scene.boy.rays = f[1]
 	scene.boy.edge = f[2]
 	scene.boy.every = f[3]
+	if scene.look and scene.look.smoke:
+		scene.look.smoke.fine = [1.0, 1.0, 1.0, 0.92, 0.84, 0.75, 0.67][level]
 	if scene.place:
 		for m in [scene.mat("sand")] + scene.solids_():
 			m.set_shader_parameter("u_steps", 12 if level < 2 else 7)

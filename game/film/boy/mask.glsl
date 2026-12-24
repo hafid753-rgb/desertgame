@@ -46,16 +46,16 @@ bool past_sword(vec3 p, vec3 d) {                                  // the sword 
 
 layout(set = 1, binding = 5, std430) restrict readonly buffer Ink { vec4 I[]; };                // the jinn: how many; for each where it is and how far it reaches | its first and last capsule; from 16 on the capsules: one end, half as thick | the other end, how dark
 
-// how much of a lamp the jinn leave to a spot: every limb, stroke and ribbon of theirs, its edge as ragged as a brush leaves it
+// how much of a lamp the jinn leave to a spot: every limb, stroke and ribbon of theirs, its edge as ragged as a brush leaves it, or (I[0].y) as soft as smoke is
 float past_ink(vec3 p, vec3 d) {
-	float s = 1.0; int n = int(I[0].x);
+	float s = 1.0; int n = int(I[0].x); float lo = mix(0.68, 0.05, I[0].y); float hi = mix(1.2, 2.0, I[0].y);
 	for (int k = 0; k < n; k++) {
 		vec4 b = I[1 + k * 2]; vec3 m = b.xyz - p; float a = dot(m, d); if (dot(m, m) - a * a > b.w * b.w || a < -b.w) { continue; } ivec2 r = ivec2(I[2 + k * 2].xy);
 		for (int i = r.x; i < r.y; i++) {
 			vec4 u = I[16 + i * 2]; vec4 v = I[17 + i * 2]; vec3 e = v.xyz - u.xyz; vec3 w = p - u.xyz; float ee = max(dot(e, e), 1e-9); float ed = dot(e, d); float ew = dot(e, w); float dw = dot(d, w);
 			float own = clamp(ew / ee, 0.0, 1.0); vec3 o = w - e * own; if (dot(o, o) < 1.9 * u.w * u.w) { continue; }                 // (on this very stroke: which way it faces says it already)
 			float q = ee - ed * ed; float t = q > 1e-9 ? clamp((ew - ed * dw) / q, 0.0, 1.0) : 0.0; float h = max(t * ed - dw, 0.0); t = clamp((ew + h * ed) / ee, 0.0, 1.0); vec3 g = w + d * h - e * t; float x = length(g) / u.w;
-			if (x < 1.2) { s *= 1.0 - v.w * (1.0 - smoothstep(0.68, 1.2, x)); if (s < 0.02) { return 0.0; } }
+			if (x < hi) { s *= 1.0 - v.w * (1.0 - smoothstep(lo, hi, x)); if (s < 0.02) { return 0.0; } }
 		}
 	}
 	return s;
