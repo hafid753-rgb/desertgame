@@ -6,6 +6,7 @@ uniform sampler2D u_place_h : filter_nearest, repeat_disable;
 uniform vec4 u_place = vec4(0.0, 0.0, 0.0, 1.0);
 uniform vec4 u_place_as = vec4(1.0, 1.0, 0.0, 0.0);          // heights along a side, half its size, its tilt, 1: he sits there
 uniform bool u_none = false;
+uniform float u_base = 0.0;                                   // heights are counted from here (half-precision numbers are fine only near 0)
 varying float high;
 varying vec2 spot;
 
@@ -27,4 +28,4 @@ float ground_(vec2 p) {
 	return u_place_as.w > 0.5 ? mix(crest_(p), z, smoothstep(6.0, 16.0, length(p))) : z;
 }
 
-void fragment() { ALBEDO = vec3(high, max(high, ground_(spot)), 0.0); }
+void fragment() { ALBEDO = vec3(high, max(high, ground_(spot)), 0.0) - u_base; }

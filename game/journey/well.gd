@@ -63,7 +63,7 @@ func build(masonry: Material, wood: Material) -> void:
 	# forked acacia-wood posts, cross beam, pulley
 	var wood_col := Color(0.36, 0.22, 0.13)
 	for sx in [-1.0, 1.0]:
-		_stick(Vector3(sx * 1.05, 0.0, 0), Vector3(sx * 0.95, 2.3, 0), 0.07, wood, wood_col)
+		_stick(Vector3(sx * 0.93, 0.0, 0), Vector3(sx * 0.95, 2.3, 0), 0.07, wood, wood_col)     # (they stand in the wall, which is narrower at the top)
 		_stick(Vector3(sx * 0.95, 2.0, 0), Vector3(sx * 1.15, 2.45, 0.05), 0.05, wood, wood_col)
 	_stick(Vector3(-1.25, 2.32, 0), Vector3(1.25, 2.32, 0), 0.06, wood, wood_col)
 	var pulley := MeshInstance3D.new()

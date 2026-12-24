@@ -19,7 +19,8 @@ vec3 facing(vec2 p, float h) { return normalize(vec3(land(p - vec2(h, 0.0)) - la
 
 float rises(vec3 o, vec2 d, float first, float last, int steps) {
 	float k = pow(last / first, 1.0 / float(steps - 1)); float s = first; float m = -0.035;
-	for (int i = 0; i < steps; i++) { vec2 q = o.xy + d * s; float h = land(q); if (s > 2.0 * solid_as.y) { h = max(h, solid(q)); } m = max(m, (h - o.z) / s); s *= k; }
+	float near = is_close(o.xy) ? 2.0 / (POINTS_ * close_win.z) : 2.0 * solid_as.y;
+	for (int i = 0; i < steps; i++) { vec2 q = o.xy + d * s; float h = land(q); if (s > near) { h = max(h, solid(q)); } m = max(m, (h - o.z) / s); s *= k; }
 	return atan(m);
 }
 

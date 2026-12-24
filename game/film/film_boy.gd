@@ -439,6 +439,7 @@ func _prepare() -> void:
 	for q: Array in [["know", 16 * 160], ["keys", int(man.coarse) * 32], ["coarse", int(man.coarse) * 16], ["place", int(man.fine) * 16], ["facing", int(man.fine) * 16], ["boxes_", (2 << int(man.depth)) * 32],
 			["got", np * 80], ["la", np * 16], ["lb", np * 16], ["guide", int(man.guides[0]) * int(man.guides[1]) * 32], ["hair_now", 16 * 23], ["shade", (PATCH * PATCH * 2 + 4096 * 3 + 64 * 3) * 16], ["lens", 16 * 20]]:
 		buf[q[0]] = rd.storage_buffer_create(q[1])
+		rd.buffer_clear(buf[q[0]], 0, q[1])                                        # (new memory holds whatever lay there before: he would take it for light, and glow for seconds)
 	for n in ["csr_start", "csr_i", "csr_w", "ring_start", "ring", "lift", "skin", "tris", "points", "near", "point_of", "head_i", "head_w", "hair_see"]:
 		var b := bytes(n)
 		if n == "skin":
@@ -482,6 +483,7 @@ func _prepare() -> void:
 			b.resize(ceili(b.size() / 4.0) * 4)
 			buf[n] = rd.storage_buffer_create(b.size(), b)
 		buf.lamps_now = rd.storage_buffer_create((3 * int(early.parts) + 3 * int(early.shares) + 36) * 4)
+		rd.buffer_clear(buf.lamps_now, 0, (3 * int(early.parts) + 3 * int(early.shares) + 36) * 4)
 		sets.play_1 = rd.uniform_set_create([_uni(B, 0, [buf.light]), _uni(B, 1, [buf.open]), _uni(B, 2, [buf.lamps_now])], sh.play, 1)
 	var vb := FilmData.bytes(D + "hair_vol.bin")
 	var f := RDTextureFormat.new()
@@ -568,6 +570,7 @@ func mask(data: RenderData) -> void:
 	var ib := (ink if ink.size() > 0 else PackedFloat32Array([0, 0, 0, 0])).to_byte_array()
 	if not buf.has("ink"):
 		buf.ink = rd.storage_buffer_create(16 * 16 + 32 * INK)
+		rd.buffer_clear(buf.ink, 0, 16 * 16 + 32 * INK)
 	rd.buffer_update(buf.ink, 0, mini(ib.size(), 16 * 16 + 32 * INK), ib)
 	var one := UniformSetCacheRD.get_cache(sh.mask, 1, [_uni(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, [near_, b.get_depth_layer(0)]), _uni(RenderingDevice.UNIFORM_TYPE_IMAGE, 1, [mask_]),
 		_uni(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, [edge_, vol]), _uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 3, [buf.lens]), _uni(RenderingDevice.UNIFORM_TYPE_IMAGE, 4, [glow_]), _uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 5, [buf.ink]), _uni(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 6, [edge_, lace])])

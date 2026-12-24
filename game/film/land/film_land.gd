@@ -362,6 +362,7 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 		_image("sky%d" % k, Vector2i(640, 480), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
 		_image("high%d" % k, HIGH, RenderingDevice.DATA_FORMAT_R32_SFLOAT)
 		buf["horizon%d" % k] = rd.storage_buffer_create(720 * 4 + 320 * 240 * 16)
+		rd.buffer_clear(buf["horizon%d" % k], 0, 720 * 4 + 320 * 240 * 16)
 	buf.tab = rd.storage_buffer_create(tab.size(), tab)
 	var by := sky.to_byte_array()
 	buf.sky = rd.storage_buffer_create(by.size(), by)
@@ -380,10 +381,13 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 	img.map = rd.texture_create(as_, RDTextureView.new(), [high])
 	sets.tab = rd.uniform_set_create([uni(B, 0, [buf.tab]), uni(B, 1, [buf.map]), uni(T, 2, [near_s, img.map])], sh.make, 0)
 	solid_s = _samp(true, false)
-	buf.wide = rd.storage_buffer_create(32 * WIDE + 32)
+	buf.wide = rd.storage_buffer_create(32 * WIDE + 48)
+	rd.buffer_clear(buf.wide, 0, 32 * WIDE + 48)
 	if place and place.solids():
 		img.solids = RenderingServer.texture_get_rd_texture(place.solids().get_rid())
+		img.close = RenderingServer.texture_get_rd_texture(place.close().get_rid())
 		rd.buffer_update(buf.wide, 32 * WIDE, 32, place.solid_window())
+		rd.buffer_update(buf.wide, 32 * WIDE + 32, 16, place.close_window())
 	else:
 		var one := RDTextureFormat.new()
 		one.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
@@ -391,9 +395,12 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 		var none := PackedByteArray()
 		none.resize(8)
 		img.solids = rd.texture_create(one, RDTextureView.new(), [none])
+		img.close = img.solids
 		rd.buffer_update(buf.wide, 32 * WIDE, 32, PackedFloat32Array([0, 0, 1, 0, 24, 1, 0, 0]).to_byte_array())
+		rd.buffer_update(buf.wide, 32 * WIDE + 32, 16, PackedFloat32Array([0, 0, 0, 0]).to_byte_array())
 	for k in 2:
 		buf["where%d" % k] = rd.storage_buffer_create(48 + RINGS * 4)
+		rd.buffer_clear(buf["where%d" % k], 0, 48 + RINGS * 4)
 		for l in 2 + WIDE:
 			sets["make%d%d" % [k, l]] = rd.uniform_set_create([uni(I, 0, [img.far_h]), uni(I, 1, [img.far_n]), uni(I, 2, [img["h%d%d" % [k, l]]]), uni(I, 3, [img["n%d%d" % [k, l]]]), uni(I, 4, [img.far_c])], sh.make, 1)
 		sets["land%d" % k] = bind(sh.around, 1, k)
@@ -408,7 +415,13 @@ var solid_s: RID
 func bind(shader: RID, at_: int, k: int) -> RID:
 	const T := RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 	return rd.uniform_set_create([uni(T, 0, [near_s, img["h%d0" % k]]), uni(T, 1, [near_s, img["h%d1" % k]]), uni(T, 2, [near_s, img.far_h]), uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 3, [buf["where%d" % k]]),
-		uni(T, 4, [near_s, img.wide_h]), uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 5, [buf.wide]), uni(T, 6, [solid_s, img.solids])], shader, at_)
+		uni(T, 4, [near_s, img.wide_h]), uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 5, [buf.wide]), uni(T, 6, [solid_s, img.solids]), uni(T, 7, [solid_s, img.close])], shader, at_)
+
+
+## the finer picture of what stands round him shows another piece of the land now
+func close_moved() -> void:
+	var by: PackedByteArray = place.close_window()
+	RenderingServer.call_on_render_thread(func() -> void: rd.buffer_update(buf.wide, 32 * WIDE + 32, 16, by))
 
 
 func _make(k: int, l: int, at_: Rect2i, what: int, m: Vector2, a := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0]), more := 0) -> void:

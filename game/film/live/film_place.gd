@@ -18,6 +18,13 @@ var bare: ImageTexture                             ## the same without the crest
 var seat := false                                  ## the film's own crest lies where he sits (land/film_land.gd)
 var pond := Vector4.ZERO                           ## standing water (film metres): its middle, how high it stands, how far from there it may reach (0: none)
 var _solid: ImageTexture
+const CLOSE := 2048                                ## points of a finer one round him, and how wide it is (land/where.glslinc knows the first: POINTS_)
+const CLOSE_WIDE := 40.96
+var _close: SubViewport
+var _close_cam: Camera3D
+var _close_mats: Array[ShaderMaterial] = []
+var _close_mid := Vector3.ZERO                     ## what it shows (its middle, film metres), and the height it counts from
+var _close_next := Vector3.INF                     ## ... and from the next picture on
 var _moon: SubViewport                             ## leaves and twigs as the moon sees them
 const DEEP := 700.0
 const MOON_WIDE := Vector2(400, 176)               ## how much of the land that picture shows, across and up
@@ -345,7 +352,7 @@ class Most extends JourneyWorld:
 			add_child(n)
 			return n
 		if f.begins_with("Stone") or f.begins_with("stone_"):
-			var s := (Vector3(2.2, 0.8, 2.1) if f.contains("01") else Vector3(1.3, 1.9, 1.0) if f.contains("03") else Vector3(1.5, 1.25, 1.4)) * scale_
+			var s := (Vector3(2.2, 0.8, 2.1) if f.contains("01") else (Vector3(1.3, 1.9, 1.0) if scale_ > 1.2 else Vector3(1.5, 0.9, 1.2)) if f.contains("03") else Vector3(1.5, 1.25, 1.4)) * scale_
 			var tilt := fposmod(where.x * 3.7, 1.0) - 0.5
 			Rock.block(self, "rock", Transform3D(Basis.from_euler(Vector3(tilt * 0.5, yaw, tilt * 0.35)), where + Vector3(0, s.y * 0.30, 0)), s, Color.WHITE, where.y, "rock" if collide else "")
 			var n := Node3D.new()
@@ -353,9 +360,10 @@ class Most extends JourneyWorld:
 			add_child(n)
 			return n
 		if kind == "":
-			var n := super(path, where, scale_, yaw, collide, sink)
+			var n := super(path, where, scale_, yaw, collide, sink + (0.20 if f.begins_with("Jar") else 0.0))              # (a jar stands in the sand, or it would fall)
 			if f.begins_with("Jar"):
 				for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+					mi.mesh = Pot.jar(1 if f.contains("02") else 0, int(absf(where.x * 7.0 + where.z * 13.0)))
 					clay.append(mi)
 			return n
 		where = _dry(where, 1.3 if kind == "palm" else 0.35)
@@ -410,7 +418,7 @@ func _wears(g: GeometryInstance3D) -> String:
 	return ""
 
 
-## seen from straight above, once: how high it all stands
+## seen from straight above: how high it all stands. Once for the whole land, and from then on finer round him
 func measure(game: Node) -> void:
 	var _vp := SubViewport.new()
 	_vp.size = Vector2i.ONE * POINTS
@@ -460,10 +468,37 @@ func measure(game: Node) -> void:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var im := _vp.get_texture().get_image()
-	_vp.queue_free()
 	im.convert(Image.FORMAT_RGH)
 	_solid = ImageTexture.create_from_image(im)
+	_close = _vp
+	_close_cam = cam
+	_close_mats = [m, m_none]
+	_close.size = Vector2i.ONE * CLOSE
+	cam.size = CLOSE_WIDE
+	_close_over(Vector2.ZERO)
+	_close_mid = _close_next
+	_close_next = Vector3.INF
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
 	print("place: %d things stand there" % n)
+
+
+## from the next picture on the finer one shows the land round this place (film metres)
+func _close_over(p: Vector2) -> void:
+	p = (p / (CLOSE_WIDE / CLOSE)).round() * (CLOSE_WIDE / CLOSE)                    # (its points keep their places in the world)
+	_close_next = Vector3(p.x, p.y, height(p))
+	_close_cam.position = Vector3(p.x, 300.0, -p.y)
+	for m in _close_mats:
+		m.set_shader_parameter("u_base", _close_next.z)
+	_close.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func close() -> Texture2D:
+	return _close.get_texture()
+
+
+func close_window() -> PackedByteArray:
+	return PackedFloat32Array([_close_mid.x - CLOSE_WIDE / 2.0, _close_mid.y - CLOSE_WIDE / 2.0, 1.0 / CLOSE_WIDE, _close_mid.z]).to_byte_array()
 
 
 ## film_boy.gd asks: the picture, and its axes: right, up, towards the moon, each with where the middle lies on it; how wide, how deep
@@ -562,8 +597,12 @@ func _copy(g: GeometryInstance3D) -> GeometryInstance3D:
 	return c
 
 
+var _scene: FilmScene
+
+
 ## the same things in the film's world, in the film's light. After this the journey's own are moved to where the game's player meets them
 func show_in(scene: FilmScene) -> void:
+	_scene = scene
 	var kinds := {"mud": 0, "masonry": 1, "rock": 2, "rock_warm": 2, "rock_small": 2, "rock_prop": 2, "wood": 3, "plain": 3, "bark": 4, "clay": 5, "twig": 9}
 	for g in _all():
 		var w := _wears(g)
@@ -810,6 +849,14 @@ func _far_light(l: Array, part: float) -> Array:
 
 ## what moves there: rope and bucket; and the moon's picture goes with him. (It is drawn after the picture he is seen in, so that one still has the old.)
 func step(him := Vector2.ZERO, go := Vector2.ZERO) -> void:
+	if _close_next != Vector3.INF:
+		_close_mid = _close_next
+		_close_next = Vector3.INF
+		_scene.land.close_moved()
+		for m in [_scene.mat("sand")] + _scene.solids_():
+			_tell_close(m)
+	elif (him + go.limit_length(20.0) * 0.5).distance_to(Vector2(_close_mid.x, _close_mid.y)) > 6.0 + go.length() * 0.25:
+		_close_over(him + go.limit_length(20.0) * 0.5)
 	if _moon_next != Vector3.INF:
 		moon_mid = _moon_next
 		_moon_next = Vector3.INF
@@ -829,6 +876,7 @@ func _oasis() -> Node3D:
 
 const Green := preload("res://game/film/live/film_green.gd")
 const Rock := preload("res://game/film/live/film_rock.gd")
+const Pot := preload("res://game/film/live/film_pot.gd")
 var _lacy := []                                    ## what throws a shadow full of holes: [a copy, is it a card of twigs]
 
 
@@ -944,7 +992,13 @@ func _shore_green(scene: FilmScene) -> void:
 			g.set_instance_shader_parameter("u_bend", Vector4(0, 0, {"rush": 0.11, "grass": 0.06, "turf": 0.022}[key[0]], 0))
 
 
+func _tell_close(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("u_fine_win", Vector4(_close_mid.x - CLOSE_WIDE / 2.0, _close_mid.y - CLOSE_WIDE / 2.0, 1.0 / CLOSE_WIDE, _close_mid.z))
+
+
 func tell(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("u_fine", close())
+	_tell_close(m)
 	m.set_shader_parameter("u_pond", pond)
 	m.set_shader_parameter("u_place_h", heights)
 	m.set_shader_parameter("u_solids", solids())

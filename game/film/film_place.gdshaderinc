@@ -5,6 +5,8 @@ uniform sampler2D u_solids : filter_linear, repeat_disable;        // how high h
 uniform vec4 u_place = vec4(0.0, 0.0, 0.0, 1.0);                     // which point of it lies where the film has its crest: x, z, how high; film metres in one of its own
 uniform vec3 u_place_as = vec3(1.0, 1.0, 0.0);                       // heights along a side, half its size, 1: there is such a land
 uniform vec4 u_solid_win = vec4(0.0);                                // corner x, y, 1 / size, 1: there are some
+uniform sampler2D u_fine : filter_linear, repeat_disable;          // the same round him, finer, counted from ...
+uniform vec4 u_fine_win = vec4(0.0);                                 // corner x, y, 1 / size (0: there is none), ... this height
 uniform vec3 u_sky_L[9];                                             // how bright the sky is, by direction
 uniform float u_turn = 0.0;
 uniform int u_steps = 12;                                              // so many looks in every direction
@@ -16,7 +18,8 @@ float solid_at(vec2 p) {
 	return textureLod(u_solids, vec2(q.x, 1.0 - q.y), 0.0).x;
 }
 
-float high_at(vec2 p) {
+float high_at(vec2 p, float s) {                                       // s: how far off that is
+	vec2 f = (p - u_fine_win.xy) * u_fine_win.z; if (s < 5.0 && u_fine_win.z > 0.0 && all(greaterThan(f, vec2(0.002))) && all(lessThan(f, vec2(0.998)))) { return textureLod(u_fine, vec2(f.x, 1.0 - f.y), 0.0).y + u_fine_win.w; }
 	vec2 q = (p - u_solid_win.xy) * u_solid_win.z; if (u_solid_win.w <= 0.0 || any(lessThan(q, vec2(0.001))) || any(greaterThan(q, vec2(0.999)))) { return ground_at(p); }
 	return textureLod(u_solids, vec2(q.x, 1.0 - q.y), 0.0).y;
 }
@@ -29,7 +32,7 @@ vec3 place_light(vec3 p, vec3 n, vec2 at) {
 	float g = fract(52.9829189 * fract(dot(at + 5.588238 * mod(u_turn, 64.0), vec2(0.06711056, 0.00583715)))); float g2 = fract(g * 7.13 + 0.618034 * u_turn);
 	for (int a = 0; a < D; a++) {
 		float w = 2.0 * PI * (float(a) + g) / float(D); vec2 d = vec2(cos(w), sin(w)); float low = atan(-dot(n.xy, d), max(n.z, 1e-3)); float m = tan(clamp(low, -1.52, 1.52)); float far = -1.0; float s = FIRST; float k = pow(LAST / FIRST, 1.0 / float(N - 1)); s *= pow(k, g2 - 0.5);
-		for (int i = 0; i < N; i++) { vec2 q = p.xy + d * s; float t = (high_at(q) - p.z) / s; if (t > m) { m = t; far = s; } s *= k; }
+		for (int i = 0; i < N; i++) { vec2 q = p.xy + d * s; float t = (high_at(q, s) - p.z) / s; if (t > m) { m = t; far = s; } s *= k; }
 		float el = atan(m); float da = (0.5 * PI - el) / 3.0;
 		for (int i = 0; i < 3; i++) { float e = el + (float(i) + 0.5) * da; vec3 o = vec3(d * cos(e), sin(e)); sky += sky_from(o) * (max(dot(n, o), 0.0) * cos(e) * da); }
 		if (far > 0.0 && el > low) {

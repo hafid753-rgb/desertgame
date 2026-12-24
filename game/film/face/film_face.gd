@@ -320,9 +320,9 @@ func _prepare() -> void:
 		if b.size() % 4 != 0:
 			b.resize((b.size() / 4 + 1) * 4)
 		buf[n] = rd.storage_buffer_create(b.size(), b)
-	buf.now = rd.storage_buffer_create((32 + int(info.parts) * 3 + MANY * int(info.shares)) * 4)
-	buf.P = rd.storage_buffer_create(int(info.all) * 16)
-	buf.E = rd.storage_buffer_create(int(info.lit) * 64)
+	for q: Array in [["now", (32 + int(info.parts) * 3 + MANY * int(info.shares)) * 4], ["P", int(info.all) * 16], ["E", int(info.lit) * 64]]:
+		buf[q[0]] = rd.storage_buffer_create(q[1])
+		rd.buffer_clear(buf[q[0]], 0, q[1])
 	for n in ["place0", "place1"]:
 		_image(n, RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
 	for n in ["facing", "light", "see0", "see1", "see2"]:

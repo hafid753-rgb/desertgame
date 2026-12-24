@@ -134,10 +134,9 @@ func _prepare() -> void:
 	_numbers("mica", 8)
 	_numbers("pour", 12)
 	_numbers("chart", 8)
-	buf.know = rd.storage_buffer_create(16 * 84)
-	buf.dots = rd.storage_buffer_create(64 * 96)
-	buf.spray = rd.storage_buffer_create(48 * FilmSpray.GRAINS)
-	buf.puffs = rd.storage_buffer_create(16 + 48 * FilmSpray.PUFFS)
+	for q: Array in [["know", 16 * 84], ["dots", 64 * 96], ["spray", 48 * FilmSpray.GRAINS], ["puffs", 16 + 48 * FilmSpray.PUFFS]]:
+		buf[q[0]] = rd.storage_buffer_create(q[1])
+		rd.buffer_clear(buf[q[0]], 0, q[1])
 	tex.noise = _picture(D + "wind_n.tex")
 	tex.grain = _picture(D + "grain.tex")
 	var s := FilmData.bytes(D + "sky.rgbe")
