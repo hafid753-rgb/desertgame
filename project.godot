@@ -47,6 +47,11 @@ renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/size.mobile=1024
+lights_and_shadows/directional_shadow/size.lite=256
+lights_and_shadows/positional_shadow/atlas_size.lite=256
+reflections/reflection_atlas/reflection_size.lite=64
+reflections/reflection_atlas/reflection_count.lite=10
+reflections/sky_reflections/ggx_samples.lite=8
 
 [shader_globals]
 

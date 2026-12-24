@@ -100,7 +100,7 @@ func _process(delta: float) -> void:
 	var p := cam.global_position
 	_t -= delta
 	if _t <= 0.0:
-		_t = 0.1
+		_t = 0.1 if not PhoneLite.on() else 0.3
 		_look(p)
 	_t2 -= delta
 	if _t2 <= 0.0:
@@ -138,7 +138,7 @@ func _window(delta: float) -> void:
 	_t3 -= delta
 	if _t3 <= 0.0:
 		# thirty rays, others every time, and the last eight times together: a window is small
-		_t3 = 0.08
+		_t3 = 0.08 if not PhoneLite.on() else 0.3
 		_turned += 1
 		var other := Basis(Vector3.UP, _turned * 2.39996)
 		var space := get_world_3d().direct_space_state

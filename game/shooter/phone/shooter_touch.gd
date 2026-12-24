@@ -140,7 +140,7 @@ func read(ctl: Dictionary) -> void:
 func _process(_dt: float) -> void:
 	_canvas.queue_redraw()
 	if Engine.get_process_frames() % 20 == 0:
-		_stats = "%d fps   %d MB + %d MB video" % [Engine.get_frames_per_second(), OS.get_static_memory_usage() >> 20, int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) >> 20]
+		_stats = "%d fps   %d MB free, %d MB video" % [Engine.get_frames_per_second(), int(OS.get_memory_info()["available"]) >> 20, int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) >> 20]
 		if OS.get_cmdline_user_args().has("stats"):
 			print("[phone] ", _stats, "  textures %d MB, buffers %d MB, %d triangles, %d draws, tick %.1f ms" % [int(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)) >> 20, int(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED)) >> 20, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)), int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)), Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
 

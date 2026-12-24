@@ -159,6 +159,7 @@ func build(_data: Dictionary = {}) -> void:
 		else:
 			_flash_mats.assign(preload("res://game/art/survivor/finish.gd").apply(rig))
 	else:
+		PhoneLite.slim(rig, "man_body")
 		_dress()
 		_build_head()
 	hand_r = _attach("RightHand")
@@ -1145,6 +1146,7 @@ func _build_head() -> void:
 	head_rig.transform = bind
 	var head := (load(HEAD) as PackedScene).instantiate()
 	head_rig.add_child(head)
+	PhoneLite.slim(head, "man_head")
 	var face := _skin_mat(true)
 	var mouth := ShaderMaterial.new()
 	mouth.shader = load(DIR + "mouth_interior.gdshader")
@@ -1165,6 +1167,9 @@ func _build_head() -> void:
 				"VitCaruncle": mat = _plain(Color(0.45, 0.24, 0.2), 0.4)
 				_: mat = _plain(Color(1, 1, 1, 0.0), 0.05, "", true)   # cornea, tearline, eyeshadow: clear
 			m.set_surface_override_material(s, mat)
+	if PhoneLite.on():
+		ride(att)
+		return
 	var hair := (load(HAIR) as PackedScene).instantiate()
 	head_rig.add_child(hair)
 	var hm := ShaderMaterial.new()

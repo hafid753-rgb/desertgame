@@ -18,6 +18,7 @@ static var _made := {}
 
 
 static func dress(rig: Node3D, skel: Skeleton3D, who: String) -> void:
+	PhoneLite.slim(rig, "man_body")
 	var w: Array = WEAR.get(who, WEAR["worker"])
 	_put(rig, who, {"VitShirt": _cloth(who + "s", w[0]), "VitPants": _cloth(who + "p", w[1]), "VitShoes": _plain("shoes", Color(0.07, 0.06, 0.05), 0.8)}, _skin(who, "body", w[2]))
 	# the head is a mesh of its own in the body's bind space (AglsMan._build_head)
@@ -32,6 +33,7 @@ static func dress(rig: Node3D, skel: Skeleton3D, who: String) -> void:
 	skel.add_child(at)
 	var head := (load(DIR + "man_head.glb") as PackedScene).instantiate() as Node3D
 	at.add_child(head)
+	PhoneLite.slim(head, "man_head")
 	head.transform = bind * head.transform
 	var clear := _plain("clear", Color(1, 1, 1, 0), 0.05)
 	clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

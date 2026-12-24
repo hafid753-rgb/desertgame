@@ -198,7 +198,7 @@ func _ground() -> void:
 	m.set_shader_parameter("half_", half)
 	# three sizes of the same grid, each within the next (visibility parents)
 	var grids := [_grid(32, 2.0), _grid(32, 4.0), _grid(32, 8.0)]
-	var reach := [0.0, 170.0, 400.0]
+	var reach := [0.0, 170.0, 400.0] if not PhoneLite.on() else [0.0, 60.0, 150.0]
 	var root := Node3D.new()
 	root.name = "Ground"
 	add_child(root)
