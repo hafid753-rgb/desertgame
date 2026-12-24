@@ -489,7 +489,6 @@ func _test_species_switch() -> void:
 
 
 func _test_jump() -> void:
-	jinn.ai_enabled = false          # (still hunting him from the test before: now and then it hit him as he landed)
 	await _reset(Vector3(0, 0, -40))
 	player.global_position = Vector3(6, 0.05, 4)
 	await _frames(10)
@@ -501,7 +500,6 @@ func _test_jump() -> void:
 		peak = maxf(peak, player.global_position.y)
 	_check("jump peaks ~1.1 m", peak - y0 > 0.9 and peak - y0 < 1.3, "%.2f m" % (peak - y0))
 	_check("lands back in MOVE", player.state == Player.State.MOVE, player.state_name())
-	jinn.ai_enabled = true
 
 
 func _test_climb_wall_and_mantle() -> void:
@@ -783,7 +781,10 @@ func _test_faces_threat() -> void:
 
 
 func _reset(jinn_offset: Vector3) -> void:
-	for j in get_tree().get_nodes_in_group("jinn"):
+	# (every jinn, not only those in the group: one that has vanished to come up
+	# behind him is in none until it does. It was left over from a test before,
+	# and now and then it struck him as he landed from his jump)
+	for j in get_tree().get_nodes_in_group("jinn") + main.find_children("*", "Jinn", true, false):
 		j.remove_from_group("jinn")
 		j.queue_free()
 	# (thrown in the test before and still on its way, it knocked him over in
