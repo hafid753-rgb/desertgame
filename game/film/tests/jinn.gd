@@ -1,6 +1,6 @@
 extends Node
 ## Test: one or more of the game's jinn on the film's dune, beside the boy as he stands at the film's end. Runs inside the game's project.
-## who="dx,dy,scale[,yaw];..." (film metres from him, yaw in degrees)  clip=Unarmed_Idle at=0.3   form=1 torn=0 shock=0 ember=0   night=20.0
+## who="dx,dy,scale[,yaw[,mode]];..." (film metres from him, yaw in degrees; scale under 0.5: the small one with eight legs, mode 0 stands 1 walks 2 crouches 3 leaps)  clip=Unarmed_Idle at=0.3   form=1 torn=0 shock=0 ember=0   night=20.0
 ## view=azimuth,height,metres,millimetres[,look up by]  aim=0 (the first jinn; -1 the boy)  settle=2.5  lead=10  out=PREFIX w=  run=SECONDS fps=24 (moving)
 const WIDE := 2.384
 const K := FilmMirror.K
@@ -44,7 +44,8 @@ func _ready() -> void:
 	scene.ends = false
 	vp.add_child(scene)
 	scene.build(cam)
-	scene.boy.hair_less = str(A.get("less", "1")) == "1"
+	if scene.boy:
+		scene.boy.hair_less = str(A.get("less", "1")) == "1"
 	if A.has("dbg"):
 		scene.show_only(int(A.dbg))
 	var t := float(A.get("f", "585")) / 24.0
@@ -70,6 +71,9 @@ func _ready() -> void:
 	var up := Vector3(0, 0, -FilmGround.UP * K)
 	for q: String in str(A.get("who", "0.4,-3.0,1.0")).split(";"):
 		var v := q.split(",")
+		if float(v[2]) < 0.5:
+			_spider(him, v, up)
+			continue
 		var j := Jinn.new()
 		j.visual_scale = float(v[2])
 		j.ai_enabled = false
@@ -97,6 +101,8 @@ func _ready() -> void:
 			a = b
 	var clip := str(A.get("clip", "Unarmed_Idle"))
 	for q in js:
+		if q[0] is InkCrawler:
+			continue
 		var an: AnimationPlayer = q[0]._anim
 		an.play(clip, 0.0)
 		an.speed_scale = 0.0
@@ -188,3 +194,40 @@ func _lens(him: Vector2) -> void:
 	scene.look.focus = at.distance_to(p)
 	scene.look.fstop = float(A.get("fstop", "2.8"))
 	scene.look.lens = float(v[3])
+
+
+func _spider(him: Vector2, v: PackedStringArray, up: Vector3) -> void:
+	var j: InkCrawler = load("res://game/film/live/film_foes.gd").Spider.new()
+	var ground := FilmGround.new(scene.land)
+	j.sand = ground
+	var x := him.x + float(v[0])
+	var y := him.y + float(v[1])
+	j.position = Vector3(x, 0, -y) / K
+	j.position.y = ground.height(j.position.x, j.position.z) + InkCrawler.BODY_H
+	var way := Vector2(him.x - x, him.y - y)                                     # it faces him
+	j.rotation.y = atan2(-way.x, way.y) + (deg_to_rad(float(v[3])) if v.size() > 3 else 0.0)
+	add_child(j)
+	j.set_physics_process(false)
+	j.place(j.global_position)
+	var mode := int(v[4]) if v.size() > 4 else 0
+	var go := -j.global_basis.z
+	for i in 60:
+		if mode == 1:
+			j._vel = go * 2.0
+			j.global_position += j._vel / 60.0
+		elif mode == 2:
+			j.mode = InkCrawler.C.CROUCH
+			j._crouch = 1.0
+		if mode == 3 and i > 40:
+			if i == 41:
+				j.mode = InkCrawler.C.LEAP
+			j.global_position += (go * 3.0 + Vector3.UP * 1.6) / 60.0
+		else:
+			j._settle_body(1.0 / 60.0)
+		j._legs(1.0 / 60.0)
+	j.reset_physics_interpolation()
+	var f: Node3D = load("res://game/film/live/film_crawler.gd").new(j, scene, up)
+	scene.add_child(f)
+	scene.jinn.append(f)
+	js.append([j, f])
+	tree_exiting.connect(ground.free)

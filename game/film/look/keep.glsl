@@ -51,5 +51,6 @@ void main() {
 	vec4 mid = 0.5 * (a + b); vec4 e = 0.5 * (b - a) + 1e-6; vec4 o = h - mid; vec4 s = abs(o / e); float k = max(max(s.x, s.y), max(s.z, s.w));
 	if (k > 1.0) { h = mid + o / k; }                                  // what it remembers has to be something that could be here now
 	float cnt = min(had.x + 1.0, p.most); if (k > 3.0) { cnt = min(cnt, 4.0); } cnt = min(cnt, mix(p.most, 6.0, clamp(length(mv) / 24.0, 0.0, 1.0)));
+	if (length(mv) > 20.0) { cnt = min(cnt, mix(6.0, 1.0, smoothstep(20.0, 44.0, length(mv)))); }          // a swung blade turns and flashes from one picture to the next: what it was before no longer counts
 	imageStore(result, q, out_(mix(h, c, 1.0 / cnt))); imageStore(counted, q, vec4(cnt, far_, 0.0, 0.0));
 }

@@ -1,6 +1,6 @@
 extends RefCounted
 ## The journey itself in the film's light: water at a well makes him whole, and there he wakes when he has fallen; no jinn follows him into its lantern's light; some wait
-## in the empty ksar; and when he stops and reads the sky a star falls where he has to go.
+## in the empty ksar, small ones with eight legs among them; an enormous one walks the dunes far off; and when he stops and reads the sky a star falls where he has to go.
 ## (No class_name: this is only loaded where the game is.)
 
 const K := FilmMirror.K
@@ -12,6 +12,7 @@ var lights: Array = []                           ## [where a well's light is (fi
 var nests: Array = []                            ## [where, who: [how tall, how strong] ..., they have come]
 var home := Vector3.INF                          ## where he wakes (film metres; z: which way he looks)
 var in_light := 0.0                              ## so long he has been in such a light
+var alone := 50.0                                ## so long yet until the enormous one is seen, seconds
 
 
 func _init(p: Control, h: RefCounted) -> void:
@@ -28,8 +29,9 @@ func _init(p: Control, h: RefCounted) -> void:
 	for k: Dictionary in place.terrain.layout["ksars"]:
 		if String(k["well"]) == "dry":
 			var c := FilmBoy.to_film(place.into_film * Vector3(float(k["center"][0]), 0, float(k["center"][1])))
-			nests.append([Vector2(c.x, c.y), [[0.85, 0.7], [1.0, 1.0], [0.85, 0.7]], false])
+			nests.append([Vector2(c.x, c.y), [[0.4, 1.0], [1.0, 1.0], [0.4, 1.0], [0.4, 1.0]], false])
 	h.player.read_sky.connect(_show_the_way)
+	alone = float(p.A.get("giant", "50.0"))
 	var was := JourneySave.load_checkpoint()
 	if was.has("at") and not p.A.has("auto"):
 		home = Vector3((place.at.x - float(was.at[0])) * K, (float(was.at[1]) - place.at.z) * K, float(was.at[2]))
@@ -54,6 +56,7 @@ func forget() -> void:
 	JourneySave.clear()
 	for n: Array in nests:
 		n[2] = false
+	alone = 50.0
 
 
 ## how far inside a well's light: 0 out in the dark
@@ -78,6 +81,8 @@ func step(dt: float) -> void:
 	var him: Vector2 = play.him
 	in_light = in_light + dt if safe(him) > 0.0 else 0.0
 	_ends(dt)
+	if not play.A.has("auto") or play.A.has("giant"):
+		_far_off(dt)
 	for n: Array in nests:
 		if not n[2] and him.distance_to(n[0]) < 13.0 and hero.foes.all.is_empty() and not hero.player.is_dead():
 			n[2] = true
@@ -86,6 +91,55 @@ func step(dt: float) -> void:
 				var w: float = a + PI + (i - 1) * 0.9
 				var at: Vector2 = n[0] + Vector2(cos(w), sin(w)) * (2.6 if i == 1 else 4.0)
 				hero.foes.rise(at, n[1][i][0], n[1][i][1])
+
+
+## Out in the dark the enormous one gets up some fifty metres away, where the land stands highest against the stars; it stays until he has left it far behind.
+func _far_off(dt: float) -> void:
+	var f: Node = hero.foes
+	var him: Vector2 = play.him
+	if not f.giant.is_empty():
+		var j: Variant = f.giant[0]
+		if is_instance_valid(j) and not j.is_dead() and to_film(j.global_position).distance_to(him) > 105.0:
+			j._die()
+		alone = 80.0
+		return
+	if in_light > 0.0 or hero.player.is_dead():
+		return
+	alone -= dt
+	if alone > 0.0:
+		return
+	var land: FilmLand = play.scene.land
+	var eyes := land.height(him) + 1.4
+	for i in 2:                                                                  # two places in every picture, twenty-four in all: then the best of them
+		_tried += 1
+		var a: float = play.dice.randf() * TAU
+		var far: float = play.dice.randf_range(42.0, 56.0)
+		var at := him + Vector2(sin(a), -cos(a)) * far
+		if safe(at) > 0.0 or not f._level(at, 14.0):
+			continue
+		var up := land.height(at) + 4.0 - eyes                                     # (its breast is to be seen over whatever lies between)
+		var good: float = up / far + 0.12 * cos(angle_difference(a, play._view_heading()))
+		if good > _best.z and _free(him, at, eyes, up):
+			_best = Vector3(at.x, at.y, good)
+	if _tried >= 24:
+		if _best.z > -1e8:
+			f.stand(Vector2(_best.x, _best.y))
+		alone = 1.0
+		_tried = 0
+		_best = Vector3(0, 0, -1e9)
+
+
+var _tried := 0
+var _best := Vector3(0, 0, -1e9)
+
+
+func _free(from: Vector2, to: Vector2, eyes: float, up: float) -> bool:
+	for k in range(1, 12):
+		if play.scene.land.height(from.lerp(to, k / 12.0)) > eyes + up * k / 12.0:
+			return false
+	var a := Vector3(from.x, eyes, -from.y) / K + Vector3(0, FilmGround.UP, 0)
+	var b := Vector3(to.x, eyes + up, -to.y) / K + Vector3(0, FilmGround.UP, 0)
+	return hero.player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b)).is_empty()
 
 
 ## F: he stops and looks up, and a star falls where he has to go: along the old road of the caravans to the well that has water, from there to the pond, and then home

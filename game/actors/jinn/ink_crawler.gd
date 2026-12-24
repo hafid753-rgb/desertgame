@@ -48,6 +48,7 @@ var riposte_open := false
 var home := Vector3.ZERO
 var mode: int = C.IDLE
 var hp := HP
+var damage := 12.0               # what a leap does that lands on him
 var _t := 0.0
 var _cool := 0.0
 var _wander := Vector3.ZERO
@@ -333,7 +334,7 @@ func _land() -> void:
 	Fx.ring(get_parent(), g + Vector3.UP * 0.05, Color(0.05, 0.04, 0.05, 0.5), 1.2, 0.3)
 	if _player and _player.has_method("receive_attack"):
 		if _player.global_position.distance_to(global_position) < 1.15:
-			_player.receive_attack({"damage": 12.0, "range": 1.2, "arc": 360.0, "telegraph": CROUCH_T,
+			_player.receive_attack({"damage": damage, "range": 1.2, "arc": 360.0, "telegraph": CROUCH_T,
 				"active": 0.15, "recovery": RECOVER_T, "stagger": 1, "posture": 18.0}, self)
 
 

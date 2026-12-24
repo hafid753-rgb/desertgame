@@ -3,12 +3,15 @@ extends Node
 ## (No class_name: this is only loaded where the game is.)
 
 const INK := "res://game/film/live/film_jinn.gd"
+const INK_SMALL := "res://game/film/live/film_crawler.gd"
 const K := FilmMirror.K
 var play: Control                     ## film_play.gd
 var hero: RefCounted                  ## film_hero.gd
 var north: RefCounted                 ## film_north.gd, on the journey
 var all := []                         ## [the game's jinn, its ink]
+var giant := []                       ## the enormous one, [the game's, its ink] too: it stands apart from the others and their turns
 var felled := 0
+var leapt := -9.0                     ## when a small one last crouched for a leap
 var _n := 0
 
 
@@ -17,10 +20,89 @@ func _init(p: Control, h: RefCounted) -> void:
 	hero = h
 
 
-## one draws itself up out of the sand here (film metres); size 1 is as tall as he is, 1.35 half as tall again
-func rise(at: Vector2, size: float, strong := 1.0) -> Node3D:
-	var j := Jinn.new()
+## The small one with eight legs (InkCrawler as it is), on this sand; it answers what the big ones are asked.
+class Spider extends InkCrawler:
+	var sand: FilmGround
+	var visual_scale := 0.6            ## (how large the lens takes it for)
+	var max_hp := HP
+	var aggro_radius := 60.0
+	var current := "leap"
+	var ai_enabled := false            ## not before it is there
+	var pack: Node                     ## the others: they leap one after the other
+	var state_time: float:
+		get:
+			return _t
+
+	func state_name() -> String:
+		return ["MOVE", "MOVE", "TELEGRAPH", "ATTACK", "STAGGER", "DEAD"][mode]
+
+	func telegraph_time(_what: String) -> float:
+		return CROUCH_T
+
+	func _ground(p: Vector3) -> Vector3:                                       # the sand, or what lies on it and is not too high to climb
+		var h := sand.height(p.x, p.z)
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 1.2, p - Vector3.UP * 3.0, Combat.LAYER_WORLD))
+		return Vector3(p.x, maxf(h, hit.position.y) if hit else h, p.z)
+
+	func _physics_process(dt: float) -> void:
+		if ai_enabled or mode == C.DEAD:
+			var was := global_position
+			var m := mode
+			if mode == C.STALK and pack.hero.player.now - pack.leapt < 1.9:
+				_cool = maxf(_cool, 0.05)
+			super(dt)
+			if mode == C.CROUCH and m != C.CROUCH:
+				pack.leapt = pack.hero.player.now
+			_not_through(was)
+		else:
+			_settle_body(dt)
+			_legs(dt)
+
+
+	func _not_through(was: Vector3) -> void:                                   # a wall stops it: it goes along it, or comes down before it
+		var go := Combat.flat(global_position - was)
+		if go.length() < 1e-4:
+			return
+		var up := Vector3.UP * 0.15
+		var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(was + up, was + up + go + go.normalized() * 0.35, Combat.LAYER_WORLD))
+		if not hit or absf(hit.normal.y) > 0.6:
+			return
+		var n := Combat.flat(hit.normal).normalized()
+		global_position -= n * minf(go.dot(n), 0.0)
+		if mode == C.LEAP:
+			_land()
+		else:
+			_vel -= n * minf(_vel.dot(n), 0.0)
+
+
+func _small(at: Vector2, strong: float) -> Node3D:
+	var j := Spider.new()
 	_n += 1
+	j.sand = hero.ground
+	j.pack = self
+	j.hp *= strong
+	j.max_hp = j.hp
+	j.damage *= 0.6
+	j._cool = 0.4 + 0.7 * (_n % 3)                                            # (they do not all leap at once)
+	var g := Vector3(at.x, 0, -at.y) / K
+	g.y = j.sand.height(g.x, g.z)
+	j.position = g + Vector3(0, InkCrawler.BODY_H, 0)
+	var to: Vector3 = hero.player.global_position - j.position
+	j.rotation.y = atan2(-to.x, -to.z)
+	play.add_child(j)
+	for i in 30:                                                              # (it stands on this slope from the first picture on)
+		j._settle_body(1.0 / 60.0)
+	j.place(j.global_position)
+	return j
+
+
+## one draws itself up out of the sand here (film metres); size 1 is as tall as he is, 1.35 half as tall again; less than 0.5: the small one with eight legs
+func rise(at: Vector2, size: float, strong := 1.0) -> Node3D:
+	if size < 0.5:
+		var s := _small(at, strong)
+		all.append([s, _inked(s, INK_SMALL, at, 0.55)])
+		return s
+	var j := Jinn.new()
 	j.visual_scale = 0.75 * size
 	j.max_hp = 55.0 * strong
 	j.radius = 0.4 * size
@@ -33,6 +115,29 @@ func rise(at: Vector2, size: float, strong := 1.0) -> Node3D:
 	for a: String in j.attacks:
 		j.attacks[a]["damage"] = float(j.attacks[a]["damage"]) * 0.6
 		j.attacks[a]["range"] = float(j.attacks[a]["range"]) * lerpf(1.0, size, 0.7)
+	_put(j, at)
+	all.append([j, _inked(j, INK, at, size)])
+	return j
+
+
+## The enormous one (WatcherJinn as it is, without the ring the film has no picture of): it stands on the dunes far off, and once it has seen him it comes after him, slowly.
+## Steel goes through it; he leaves it behind, or gets into a well's light.
+func stand(at: Vector2) -> void:
+	var j := WatcherJinn.new()
+	j.climbable = false
+	for a: String in ["vanish", "ambush", "burst"]:
+		j.attacks.erase(a)
+	for a: String in j.attacks:
+		j.attacks[a]["damage"] = float(j.attacks[a]["damage"]) * 0.6
+	_put(j, at)
+	j.aggro_radius = 46.0
+	giant = [j, _inked(j, INK, at, j.visual_scale / 0.75)]
+	giant[1].rises = 4.5
+	Juice.play("tel_burst", j.global_position, 0.5, -4.0)
+
+
+func _put(j: Jinn, at: Vector2) -> void:
+	_n += 1
 	j.ai_enabled = false
 	var g: FilmGround = hero.ground
 	var x := at.x / K
@@ -45,22 +150,28 @@ func rise(at: Vector2, size: float, strong := 1.0) -> Node3D:
 	j.aggro_radius = 60.0
 	j._rng.seed = int(play.A.get("luck", "40")) + _n
 	j.reset_physics_interpolation()
-	var ink: Node3D = load(INK).new(j, play.scene, Vector3(0, 0, -FilmGround.UP * K))
+
+
+func _inked(j: Node3D, how: String, at: Vector2, size: float) -> Node3D:
+	var ink: Node3D = load(how).new(j, play.scene, Vector3(0, 0, -FilmGround.UP * K))
 	play.scene.add_child(ink)
 	play.scene.jinn.append(ink)
-	all.append([j, ink])
 	if play.spray:
 		play.spray.ring(at, 0.30 * size, 1.5, 150, 0.22)
-	return j
+	return ink
 
 
-func living() -> Array:
-	return all.map(func(q: Array) -> Variant: return q[0]).filter(func(j: Variant) -> bool: return is_instance_valid(j) and not j.is_dead())
+func living(too := false) -> Array:                                              ## (too: with the enormous one)
+	return (_every() if too else all).map(func(q: Array) -> Variant: return q[0]).filter(func(j: Variant) -> bool: return is_instance_valid(j) and not j.is_dead())
+
+
+func _every() -> Array:
+	return all if giant.is_empty() else all + [giant]
 
 
 ## it never goes up or down by itself: this keeps it on the sand
 func _physics_process(dt: float) -> void:
-	for q: Array in all:
+	for q: Array in _every():
 		if is_instance_valid(q[0]) and not (q[0] as Node3D).is_queued_for_deletion():
 			var j: Node3D = q[0]
 			if north:                                                              # (none goes where a lantern burns)
@@ -68,31 +179,34 @@ func _physics_process(dt: float) -> void:
 				var out: Vector2 = north.out_of_it(p)
 				if out != Vector2.ZERO:
 					j.global_position += Vector3(out.x, 0, -out.y) * (5.0 * dt)
-				j.aggro_radius = 0.0 if north.in_light > 0.0 else 60.0
+				j.aggro_radius = 0.0 if north.in_light > 0.0 else 46.0 if j is WatcherJinn else 60.0
 				if north.in_light > 5.0 and not j.is_dead() and j.ai_enabled:
 					j._die()
+			if j is Spider:                                                         # (it goes on its own feet)
+				continue
 			j.global_position.y = lerpf(j.global_position.y, hero.ground.height(j.global_position.x, j.global_position.z), 1.0 - exp(-16.0 * dt))
 
 
 func step(dt: float) -> void:
-	if all.is_empty():
+	var here := _every()
+	if here.is_empty():
 		return
 	var were := []
-	for q: Array in all:
+	for q: Array in here:
 		var ink: Node3D = q[1]
 		ink.wind = FilmWind.WAY * (play.wind * FilmWind.sway(play.night))
 		ink.watched = Vector3(play.him.x, play.him.y, play.him_up + 0.25)
 		ink.thin = lerpf(ink.thin, _in_the_way(ink), 1.0 - exp(-dt / 0.10))
 		were.append(ink._dead)
 		ink.begin(dt)
-	if all.size() > 1:                                                             # (their strokes are the most work: each jinn's on a processor of its own)
-		var t := WorkerThreadPool.add_group_task(func(i: int) -> void: all[i][1].strokes(dt), all.size(), -1, true, "jinn")
+	if here.size() > 1:                                                            # (their strokes are the most work: each jinn's on a processor of its own)
+		var t := WorkerThreadPool.add_group_task(func(i: int) -> void: here[i][1].strokes(dt), here.size(), -1, true, "jinn")
 		WorkerThreadPool.wait_for_group_task_completion(t)
 	else:
-		all[0][1].strokes(dt)
-	for i in all.size():
-		var ink: Node3D = all[i][1]
-		var j: Variant = all[i][0] if is_instance_valid(all[i][0]) else null
+		here[0][1].strokes(dt)
+	for i in here.size():
+		var ink: Node3D = here[i][1]
+		var j: Variant = here[i][0] if is_instance_valid(here[i][0]) else null
 		var dead: bool = were[i]
 		ink.show_()
 		if j and not j.ai_enabled and ink.formed >= 0.97 and not j.is_dead():
@@ -100,14 +214,21 @@ func step(dt: float) -> void:
 		if ink.formed < 0.85 and play.spray:                                       # sand runs off it while it comes up
 			var a: float = play.dice.randf() * TAU
 			play.spray.kick(Vector2(ink._feet.x + cos(a) * 0.22 * ink.size, ink._feet.y + sin(a) * 0.22 * ink.size), Vector3(cos(a) * 0.5, sin(a) * 0.5, 1.4 * ink.formed + 0.6), 14, 0.08, 0.06)
+		if j is Spider and play.spray:                                              # it throws itself at him, and comes down hard
+			var up: bool = j.mode == InkCrawler.C.LEAP
+			if up != ink.aloft:
+				play.spray.ring(Vector2(ink._feet.x, ink._feet.y), 0.16, 0.9 if up else 1.3, 40 if up else 90, 0.10)
+			ink.aloft = up
 		if ink._dead and not dead:
-			felled += 1
+			felled += int(not j is WatcherJinn)
 			if play.spray:
 				play.spray.ring(Vector2(ink._feet.x, ink._feet.y), 0.28 * ink.size, 1.6, 90, 0.14)
 		if ink.done:
 			ink.leave()
 			play.scene.jinn.erase(ink)
 	all = all.filter(func(q: Array) -> bool: return not q[1].done)
+	if giant and giant[1].done:
+		giant = []
 
 
 ## does it stand between the lens and him? Then its ink grows thin
@@ -165,10 +286,10 @@ func come(dt: float) -> void:
 	wave += 1
 
 
-func _level(p: Vector2) -> bool:
+func _level(p: Vector2, most := 5.0) -> bool:
 	var land: FilmLand = play.scene.land
 	var s := Vector2(land.height(p + Vector2(0.8, 0)) - land.height(p - Vector2(0.8, 0)), land.height(p + Vector2(0, 0.8)) - land.height(p - Vector2(0, 0.8))) / 1.6
-	if s.length() >= 0.22 or absf(land.height(p) - land.height(play.him)) >= 5.0:
+	if s.length() >= 0.22 or absf(land.height(p) - land.height(play.him)) >= most:
 		return false
 	if land.place == null:
 		return true
@@ -183,9 +304,10 @@ func _level(p: Vector2) -> bool:
 
 
 func clear() -> void:
-	for q: Array in all:
+	for q: Array in _every():
 		if is_instance_valid(q[0]):
 			(q[0] as Node).queue_free()
 		q[1].leave()
 	all.clear()
+	giant = []
 	play.scene.jinn.clear()

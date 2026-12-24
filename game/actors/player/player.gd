@@ -956,7 +956,6 @@ func _start_sign() -> void:
 	_aim_node = _aim_candidate()
 	current_attack = SIGN
 	_enter(State.SIGN)
-	Juice.play("fire", global_position)
 
 
 func _tick_sign(delta: float) -> Vector3:
@@ -971,6 +970,7 @@ func _tick_sign(delta: float) -> Vector3:
 	var hand := global_position + Vector3.UP * 1.25 + _forward() * 0.45
 	if state_time >= w0 and state_time - delta < w0:
 		FireSignFx.spawn(fx_parent, hand, _forward())
+		Juice.play("fire", hand)             # (heard when it bursts, not when the arm goes back)
 	if state_time >= w0 and state_time <= w0 + act:
 		for t in sign_targets(hand, _forward()):
 			if _sign_hit.has(t):

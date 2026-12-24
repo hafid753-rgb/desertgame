@@ -35,9 +35,12 @@ var who: Node3D                       ## Jinn
 var skel: Skeleton3D
 var scene: FilmScene
 var shift := Vector3.ZERO             ## where the game's zero lies in the film, film axes
+var tubes: int = TUBES                ## so many limbs
+var low := false                      ## it goes on all its legs: its strands hang on to nothing but the sand
 var size := 1.0                       ## 1: a head and a half taller than his waist, 1.3 m
 var wind := Vector3.ZERO
 var watched := Vector3.ZERO           ## whom it looks at (film axes)
+var rises := RISES
 var formed := 0.0
 var shock := 0.0
 var torn := 0.0
@@ -94,11 +97,18 @@ func _init(jinn: Node3D, s: FilmScene, moved: Vector3) -> void:
 	scene = s
 	shift = moved
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	skel = jinn.get("_skel")
-	size = float(jinn.get("visual_scale")) / 0.75
 	_count += 1
 	_name = "jinn%d" % _count
 	_rng.seed = _count * 7919
+	_meet()
+	_hp = float(jinn.get("hp"))
+	_build()
+
+
+## its bones, and how tall it is
+func _meet() -> void:
+	skel = who.get("_skel")
+	size = float(who.get("visual_scale")) / 0.75
 	for b: String in JOINTS:
 		_id[b] = skel.find_bone(b)
 		_own[b] = skel.get_bone_global_pose(_id[b])
@@ -106,8 +116,10 @@ func _init(jinn: Node3D, s: FilmScene, moved: Vector3) -> void:
 	for sd in ["l", "r"]:
 		_palm[sd] = skel.get_bone_global_rest(_id["hand." + sd]).basis.orthonormalized().transposed() * Vector3.DOWN
 	skel.skeleton_updated.connect(_catch)
-	_hp = float(jinn.get("hp"))
-	_build()
+
+
+func _there() -> bool:                 ## the game still moves it
+	return is_instance_valid(who) and is_instance_valid(skel) and not who.is_queued_for_deletion()
 
 
 func _catch() -> void:
@@ -132,15 +144,14 @@ static func _far_box() -> AABB:
 
 
 func _build() -> void:
-	if _ink_mesh == null:
-		_ink_mesh = _strokes()
+	if _mask_mesh == null:
 		_mask_mesh = _mask_shape()
 		for sd in ["l", "r"]:
 			_hand_mesh[sd] = _hand_shape(-1.0 if sd == "l" else 1.0)
 	ink = scene.own(_name + "_ink", "film_ink")
 	chalk = scene.own(_name + "_mask", "film_chalk")
 	body = MeshInstance3D.new()
-	body.mesh = _ink_mesh
+	body.mesh = _inked()
 	body.material_override = ink
 	body.custom_aabb = _far_box()
 	add_child(body)
@@ -148,7 +159,7 @@ func _build() -> void:
 	mask.mesh = _mask_mesh
 	mask.material_override = chalk
 	add_child(mask)
-	for sd in ["l", "r"]:
+	for sd: String in (["l", "r"] if skel else []):
 		var h := MeshInstance3D.new()
 		h.mesh = _hand_mesh[sd]
 		hand_m[sd] = scene.own(_name + "_hand_" + sd, "film_chalk")
@@ -156,22 +167,27 @@ func _build() -> void:
 		hand_m[sd].set_shader_parameter("u_part", 1)
 		add_child(h)
 		hand[sd] = h
-	for m: ShaderMaterial in [chalk, hand_m.l, hand_m.r]:
+	for m: ShaderMaterial in [chalk] + hand_m.values():
 		m.set_shader_parameter("u_size", 1.0)
 		m.set_shader_parameter("u_seed", _rng.randf())
 	ink.set_shader_parameter("u_size", size)
-	_rows.resize(6 * TUBES * ROWS * 4)
+	_rows.resize(6 * tubes * ROWS * 4)
 	_path.resize(POINTS * 4 * PATHS * 4)
 	_laid.resize(FLY)
 	_laid.fill(2)
-	_rt = ImageTexture.create_from_image(Image.create_from_data(6, TUBES * ROWS, false, Image.FORMAT_RGBAF, _rows.to_byte_array()))
+	_rt = ImageTexture.create_from_image(Image.create_from_data(6, tubes * ROWS, false, Image.FORMAT_RGBAF, _rows.to_byte_array()))
 	_pt = ImageTexture.create_from_image(Image.create_from_data(POINTS * 4, PATHS, false, Image.FORMAT_RGBAF, _path.to_byte_array()))
 	ink.set_shader_parameter("u_tubes", _rt)
 	ink.set_shader_parameter("u_paths", _pt)
-	for i in TUBES * ROWS:
+	for i in tubes * ROWS:
 		_c.append([Vector3.ZERO, Vector3.RIGHT, Vector3.UP, 0.1, 0.1])
 	var r := RandomNumberGenerator.new()
 	r.seed = 11
+	_strands(r)
+
+
+## what hangs from it and what sweeps round it
+func _strands(r: RandomNumberGenerator) -> void:
 	# the cloak: from the shoulders round the back, and from the hips all round
 	for i in HANG:
 		var h := {"n": i}
@@ -196,94 +212,130 @@ func _build() -> void:
 			"r": [0.62, 0.52, 0.80, 0.70, 0.58][i], "z": [1.15, 0.62, 0.90, 0.36, 1.30][i], "go": [1.9, 1.5, 2.2, 1.6, 1.8][i], "w": [0.095, 0.075, 0.060, 0.085, 0.055][i], "id": r.randf(), "acc": 0.0, "p": PackedVector3Array(), "v": PackedVector3Array()})
 
 
-static func _strokes() -> ArrayMesh:
+func _inked() -> ArrayMesh:
+	if _ink_mesh == null:
+		_ink_mesh = _strokes()
+	return _ink_mesh
+
+
+## lays strokes on limbs, before there is a limb: each point knows which one it lies on, how far along and where round it (film_ink.gdshader puts it there)
+class Brush:
 	var r := RandomNumberGenerator.new()
-	r.seed = 4
-	var a := {"v": PackedVector3Array(), "uv": PackedVector2Array(), "uv2": PackedVector2Array(), "c0": PackedFloat32Array(), "c1": PackedFloat32Array(), "i": PackedInt32Array()}
-	var put := func(u: float, m: float, tube: float, t: float, ang: float, lift: float, id: float, v: float, hw: float, thick: float, late: float, kind: float) -> void:
-		a.v.append(Vector3.ZERO)
-		a.uv.append(Vector2(u, m))
-		a.uv2.append(Vector2(tube, t))
-		a.c0.append_array([ang, lift, id, v])
-		a.c1.append_array([hw, thick, late, kind])
-	var sheet := func(rows: int, cols: int) -> void:                           # joins the last rows x cols points
-		var s: int = a.v.size() - rows * cols
+	var long: Array                       ## about how long and how thick each limb is, at size 1
+	var thick: Array
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var c0 := PackedFloat32Array()
+	var c1 := PackedFloat32Array()
+	var ix := PackedInt32Array()
+
+	func _init(long_: Array, thick_: Array, from: int) -> void:
+		long = long_
+		thick = thick_
+		r.seed = from
+
+	func put(u: float, m: float, tube: float, t: float, ang: float, lift: float, id: float, along: float, hw: float, deep: float, late: float, kind: float) -> void:
+		v.append(Vector3.ZERO)
+		uv.append(Vector2(u, m))
+		uv2.append(Vector2(tube, t))
+		c0.append_array([ang, lift, id, along])
+		c1.append_array([hw, deep, late, kind])
+
+	func sheet(rows: int, cols: int) -> void:                                   # joins the last rows x cols points
+		var s: int = v.size() - rows * cols
 		for y in rows - 1:
 			for x in cols - 1:
 				var q: int = s + y * cols + x
-				a.i.append_array([q, q + 1, q + cols, q + 1, q + cols + 1, q + cols])
-	var stroke := func(tube: int, t0: float, t1: float, a0: float, a1: float, hw: float, lift: float, late: float) -> void:
-		var L: float = LONG[tube]
-		var R: float = THICK[tube]
+				ix.append_array([q, q + 1, q + cols, q + 1, q + cols + 1, q + cols])
+
+	func stroke(tube: int, t0: float, t1: float, a0: float, a1: float, hw: float, lift: float, late: float) -> void:
+		var L: float = long[tube]
+		var R: float = thick[tube]
 		var id := r.randf()
 		var n := 15
 		var dl := (t1 - t0) * L
 		var da := (a1 - a0) * R
 		var q := maxf(sqrt(dl * dl + da * da), 1e-4)
 		for y in n:
-			var v := y / float(n - 1)
-			var t := lerpf(t0, t1, v)
-			var g := lerpf(a0, a1, v) + 0.16 * sin(v * 5.0 + id * 40.0)
-			var w := hw * pow(minf(v / 0.12, 1.0), 0.5) * (1.0 - 0.62 * smoothstep(0.62, 1.0, v))
+			var f := y / float(n - 1)
+			var t := lerpf(t0, t1, f)
+			var g := lerpf(a0, a1, f) + 0.16 * sin(f * 5.0 + id * 40.0)
+			var w := hw * pow(minf(f / 0.12, 1.0), 0.5) * (1.0 - 0.62 * smoothstep(0.62, 1.0, f))
 			for x in 5:
 				var u := x * 0.5 - 1.0
-				put.call(u, v * q, tube, t - da / q * u * w / L, g + clampf(dl / q * u * w / R, -1.25, 1.25), lift, id, v, w, 0.010, late, 0.0)
-		sheet.call(n, 5)
-	# what is under the strokes, so that nothing is seen through between them
-	for k in TUBES:
+				put(u, f * q, tube, t - da / q * u * w / L, g + clampf(dl / q * u * w / R, -1.25, 1.25), lift, id, f, w, 0.010, late, 0.0)
+		sheet(n, 5)
+
+	## what is under the strokes, so that nothing is seen through between them
+	func under(tube: int) -> void:
 		for y in 19:
 			for x in 15:
-				put.call(x / 7.0 - 1.0, y / 18.0 * float(LONG[k]), k, y / 18.0, x / 14.0 * TAU, -0.15 * float(THICK[k]), 0.5, 0.0, THICK[k], 0.0, 0.3, 1.0)
-		sheet.call(19, 15)
+				put(x / 7.0 - 1.0, y / 18.0 * float(long[tube]), tube, y / 18.0, x / 14.0 * TAU, -0.15 * float(thick[tube]), 0.5, 0.0, thick[tube], 0.0, 0.3, 1.0)
+		sheet(19, 15)
+
+	## what hangs, sweeps and flies
+	func loose(i: int) -> void:
+		var n := 41 if i < HANG + SWEEP else 12
+		var id := r.randf()
+		for y in n:
+			for x in 5:
+				put(x * 0.5 - 1.0, y / float(n - 1) * (0.8 if i < HANG else 2.2 if i < HANG + SWEEP else 0.3), i, y / float(n - 1), 0.0, 0.0, id, y / float(n - 1), 0.05, 0.006 if i < HANG + SWEEP else 0.003, 0.0, 2.0)
+		sheet(n, 5)
+
+	func mesh() -> ArrayMesh:
+		var q := []
+		q.resize(Mesh.ARRAY_MAX)
+		q[Mesh.ARRAY_VERTEX] = v
+		var nn := PackedVector3Array()
+		nn.resize(v.size())
+		nn.fill(Vector3.UP)
+		q[Mesh.ARRAY_NORMAL] = nn
+		q[Mesh.ARRAY_TEX_UV] = uv
+		q[Mesh.ARRAY_TEX_UV2] = uv2
+		q[Mesh.ARRAY_CUSTOM0] = c0
+		q[Mesh.ARRAY_CUSTOM1] = c1
+		q[Mesh.ARRAY_INDEX] = ix
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q, [], {}, (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
+		m.custom_aabb = AABB(Vector3(-400, -200, -400), Vector3(800, 400, 800))
+		return m
+
+
+static func _strokes() -> ArrayMesh:
+	var b := Brush.new(LONG, THICK, 4)
+	var r := b.r
+	for k in TUBES:
+		b.under(k)
 	for i in 24:                                                              # breast and back, from the neck down
 		var g := i / 24.0 * TAU + r.randf_range(-0.1, 0.1)
-		stroke.call(TORSO, r.randf_range(0.86, 1.0) if i % 3 else r.randf_range(0.45, 0.6), r.randf_range(-0.06, 0.2), g, g + r.randf_range(-0.9, 0.9), r.randf_range(0.026, 0.044), r.randf_range(0.004, 0.018), r.randf())
+		b.stroke(TORSO, r.randf_range(0.86, 1.0) if i % 3 else r.randf_range(0.45, 0.6), r.randf_range(-0.06, 0.2), g, g + r.randf_range(-0.9, 0.9), r.randf_range(0.026, 0.044), r.randf_range(0.004, 0.018), r.randf())
 	for i in 7:                                                               # and some across the shoulders
 		var g := r.randf_range(0.0, PI)
-		stroke.call(TORSO, r.randf_range(0.70, 0.80), r.randf_range(0.55, 0.72), g - 1.1, g + 1.1, r.randf_range(0.024, 0.036), 0.016, r.randf())
+		b.stroke(TORSO, r.randf_range(0.70, 0.80), r.randf_range(0.55, 0.72), g - 1.1, g + 1.1, r.randf_range(0.024, 0.036), 0.016, r.randf())
 	for k: int in [ARM_L, ARM_R]:
 		for i in 10:
 			var g := r.randf() * TAU
 			var t0 := r.randf_range(-0.02, 0.12) if i < 6 else r.randf_range(0.38, 0.55)
-			stroke.call(k, t0, r.randf_range(0.86, 1.02) if i >= 3 else r.randf_range(0.5, 0.66), g, g + r.randf_range(1.2, 3.4) * (1.0 if r.randf() < 0.75 else -1.0), r.randf_range(0.015, 0.025), r.randf_range(0.002, 0.012), r.randf())
+			b.stroke(k, t0, r.randf_range(0.86, 1.02) if i >= 3 else r.randf_range(0.5, 0.66), g, g + r.randf_range(1.2, 3.4) * (1.0 if r.randf() < 0.75 else -1.0), r.randf_range(0.015, 0.025), r.randf_range(0.002, 0.012), r.randf())
 	for k: int in [LEG_L, LEG_R]:
 		for i in 10:
 			var g := r.randf() * TAU
 			var t0 := r.randf_range(-0.02, 0.10) if i < 6 else r.randf_range(0.35, 0.55)
-			stroke.call(k, t0, r.randf_range(0.88, 1.02) if i >= 3 else r.randf_range(0.5, 0.7), g, g + r.randf_range(0.6, 2.6) * (1.0 if r.randf() < 0.5 else -1.0), r.randf_range(0.013, 0.024), r.randf_range(0.002, 0.012), r.randf())
+			b.stroke(k, t0, r.randf_range(0.88, 1.02) if i >= 3 else r.randf_range(0.5, 0.7), g, g + r.randf_range(0.6, 2.6) * (1.0 if r.randf() < 0.5 else -1.0), r.randf_range(0.013, 0.024), r.randf_range(0.002, 0.012), r.randf())
 	for i in 18:                                                              # the hood: from its brim back over the head and down to the nape
 		var sd := 1.0 if i % 2 == 0 else -1.0
 		var f := (i / 2 + r.randf_range(0.2, 0.8)) / 9.0
 		var g0 := -PI / 2.0 + sd * 0.82
 		var t0 := lerpf(0.30, 1.0, f)
-		stroke.call(HEAD, t0, maxf(t0 - r.randf_range(0.25, 0.60), -0.05), g0, -PI / 2.0 + sd * r.randf_range(2.6, 3.5), r.randf_range(0.026, 0.040), r.randf_range(0.004, 0.012), r.randf())
+		b.stroke(HEAD, t0, maxf(t0 - r.randf_range(0.25, 0.60), -0.05), g0, -PI / 2.0 + sd * r.randf_range(2.6, 3.5), r.randf_range(0.026, 0.040), r.randf_range(0.004, 0.012), r.randf())
 	for i in 13:                                                              # its brim, twice round
 		var up := i % 2 == 0
 		var t0 := r.randf_range(0.34, 0.66)
-		stroke.call(BRIM, t0, r.randf_range(-0.03, 0.10) if up else r.randf_range(0.90, 1.03), r.randf() * TAU, r.randf() * TAU, r.randf_range(0.016, 0.026), r.randf_range(0.001, 0.007), r.randf())
+		b.stroke(BRIM, t0, r.randf_range(-0.03, 0.10) if up else r.randf_range(0.90, 1.03), r.randf() * TAU, r.randf() * TAU, r.randf_range(0.016, 0.026), r.randf_range(0.001, 0.007), r.randf())
 	for i in PATHS:                                                           # and what hangs, sweeps and flies
-		var n := 41 if i < HANG + SWEEP else 12
-		var id := r.randf()
-		for y in n:
-			for x in 5:
-				put.call(x * 0.5 - 1.0, y / float(n - 1) * (0.8 if i < HANG else 2.2 if i < HANG + SWEEP else 0.3), i, y / float(n - 1), 0.0, 0.0, id, y / float(n - 1), 0.05, 0.006 if i < HANG + SWEEP else 0.003, 0.0, 2.0)
-		sheet.call(n, 5)
-	var q := []
-	q.resize(Mesh.ARRAY_MAX)
-	q[Mesh.ARRAY_VERTEX] = a.v
-	var nn := PackedVector3Array()
-	nn.resize(a.v.size())
-	nn.fill(Vector3.UP)
-	q[Mesh.ARRAY_NORMAL] = nn
-	q[Mesh.ARRAY_TEX_UV] = a.uv
-	q[Mesh.ARRAY_TEX_UV2] = a.uv2
-	q[Mesh.ARRAY_CUSTOM0] = a.c0
-	q[Mesh.ARRAY_CUSTOM1] = a.c1
-	q[Mesh.ARRAY_INDEX] = a.i
-	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q, [], {}, (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
-	m.custom_aabb = _far_box()
-	return m
+		b.loose(i)
+	return b.mesh()
 
 
 static func _mesh_of(v: PackedVector3Array, uv: PackedVector2Array, ix: PackedInt32Array, more: PackedVector3Array = PackedVector3Array()) -> ArrayMesh:
@@ -416,10 +468,10 @@ func begin(dt: float) -> void:
 	clock += dt
 	_turn += 1
 	_flip = not _flip
-	if is_instance_valid(who) and is_instance_valid(skel) and not who.is_queued_for_deletion():
+	if _there():
 		_read()
 		_watch()
-	formed = minf(formed + dt / RISES, 1.0)
+	formed = minf(formed + dt / rises, 1.0)
 	shock *= exp(-dt / 0.13)
 	if _dead:
 		torn = minf(torn + dt / FALLS, 1.0)
@@ -619,7 +671,7 @@ func _head(dt: float) -> void:
 
 
 func _hands(_dt: float) -> void:
-	for sd: String in ["l", "r"]:
+	for sd: String in hand:
 		var t: Transform3D = _j["hand." + sd]
 		var w := at("wrist." + sd)
 		var y := (t.origin - w).normalized().lerp(t.basis.y, 0.5).normalized()
@@ -658,7 +710,7 @@ func _hang(dt: float) -> void:
 	var g := Vector3(0, 0, -5.5)
 	var e := smoothstep(0.0, 1.0, formed * 1.5 - 0.35)
 	var first := 0 if _dead else 2
-	var whole := torn < 0.2
+	var whole := torn < 0.2 and not low
 	var thick := size * lerpf(0.25, 1.0, e) * (1.0 - 0.9 * smoothstep(0.35, 1.0, torn))
 	var back := 0.88 / d
 	for h: Dictionary in _hangs:
@@ -736,7 +788,7 @@ var _slope := Vector2.ZERO             ## how the sand it stands on leans
 
 func _sweep(dt: float) -> void:
 	const EVERY := 1.0 / 13.0
-	for q in SWEEP:
+	for q in _sweeps.size():
 		var h: Dictionary = _sweeps[q]
 		var r := on(h.tube, h.t, h.a, 0.0)
 		var root: Vector3 = r[0]
@@ -820,7 +872,7 @@ func _lay(path: int, i: int, p: Vector3, w: float, n: Vector3, much: float) -> v
 
 
 func _show() -> void:
-	for i in TUBES * ROWS:
+	for i in tubes * ROWS:
 		var r: Array = _c[i]
 		var o := (i * 6 + (0 if _flip else 3)) * 4
 		for k in 3:
@@ -831,13 +883,13 @@ func _show() -> void:
 		_rows[o + 3] = r[3]
 		_rows[o + 11] = r[4]
 	if _turn == 1:                                                             # nothing lies before its first picture
-		for i in TUBES * ROWS:
+		for i in tubes * ROWS:
 			for k in 12:
 				_rows[(i * 6 + (3 if _flip else 0)) * 4 + k] = _rows[(i * 6 + (0 if _flip else 3)) * 4 + k]
 		for q in PATHS:
 			for k in POINTS * 8:
 				_path[(q * POINTS * 4 + (POINTS * 2 if _flip else 0)) * 4 + k] = _path[(q * POINTS * 4 + (0 if _flip else POINTS * 2)) * 4 + k]
-	_rt.update(Image.create_from_data(6, TUBES * ROWS, false, Image.FORMAT_RGBAF, _rows.to_byte_array()))
+	_rt.update(Image.create_from_data(6, tubes * ROWS, false, Image.FORMAT_RGBAF, _rows.to_byte_array()))
 	_pt.update(Image.create_from_data(POINTS * 4, PATHS, false, Image.FORMAT_RGBAF, _path.to_byte_array()))
 	body.position = Vector3(0.001 if _flip else -0.001, 0.0, 0.0)
 	var st := Vector4(formed, shock, torn, clock)
@@ -865,33 +917,49 @@ var _dark := PackedFloat32Array()
 
 
 func _shadows() -> PackedFloat32Array:
-	var c := PackedFloat32Array()
-	var add := func(a: Vector3, b: Vector3, r: float, dark: float) -> void:
-		if r > 0.002 and dark > 0.02:
-			c.append_array([a.x, a.y, a.z, r, b.x, b.y, b.z, dark])
+	_caps = PackedFloat32Array()
 	var e := smoothstep(0.55, 1.0, formed) * (1.0 - smoothstep(0.0, 0.32, torn))
 	if e > 0.0:
-		for t: int in [TORSO, ARM_L, ARM_R, LEG_L, LEG_R]:
-			for i in ([0, 3, 6] if t == TORSO else [0, 4]):
-				var u: Array = _c[t * ROWS + i]
-				var v: Array = _c[t * ROWS + mini(i + (3 if t == TORSO else 4), ROWS - 1)]
-				add.call(u[0], v[0], (float(u[3]) + float(v[3])) * 0.5 * (1.0 if t != TORSO else 0.95), e)
-		add.call(_c[HEAD * ROWS + 2][0], _c[HEAD * ROWS + 6][0], 0.128 * HEADS * size, e)
-	var at_ := func(path: int, i: int) -> Vector3:
-		var o := (path * POINTS * 4 + (0 if _flip else POINTS * 2) + i * 2) * 4
-		return Vector3(_path[o], _path[o + 1], _path[o + 2])
-	var wide := func(path: int, i: int) -> Vector2:
-		var o := (path * POINTS * 4 + (0 if _flip else POINTS * 2) + i * 2) * 4
-		return Vector2(_path[o + 3], _path[o + 7])
-	for q in HANG:
+		_solid(e)
+	var o := 0 if _flip else POINTS * 2
+	for q in _hangs.size():
 		for i in [0, 3, 6]:
-			var w: Vector2 = wide.call(q, i + 1)
-			add.call(at_.call(q, i), at_.call(q, i + 3), w.x * 0.80, w.y * 0.95)
-	for q in SWEEP:
+			var w := _strand(q, o, i + 1)
+			_cap(_strand_at(q, o, i), _strand_at(q, o, i + 3), w.x * 0.80, w.y * 0.95)
+	for k in _sweeps.size():
+		var q := HANG + k
 		for i in [0, 3, 6, 9, 12, 15]:
-			var w: Vector2 = wide.call(HANG + q, i + 2)
-			add.call(at_.call(HANG + q, i), at_.call(HANG + q, i + 3), w.x * 0.62, w.y * 0.72)
-	return c
+			var w := _strand(q, o, i + 2)
+			_cap(_strand_at(q, o, i), _strand_at(q, o, i + 3), w.x * 0.62, w.y * 0.72)
+	return _caps
+
+
+var _caps := PackedFloat32Array()
+
+
+func _cap(a: Vector3, b: Vector3, r: float, dark: float) -> void:
+	if r > 0.002 and dark > 0.02:
+		_caps.append_array([a.x, a.y, a.z, r, b.x, b.y, b.z, dark])
+
+
+func _strand_at(path: int, half: int, i: int) -> Vector3:
+	var o := (path * POINTS * 4 + half + i * 2) * 4
+	return Vector3(_path[o], _path[o + 1], _path[o + 2])
+
+
+func _strand(path: int, half: int, i: int) -> Vector2:      ## half as wide, how much ink
+	var o := (path * POINTS * 4 + half + i * 2) * 4
+	return Vector2(_path[o + 3], _path[o + 7])
+
+
+## its trunk, limbs and head
+func _solid(e: float) -> void:
+	for t: int in [TORSO, ARM_L, ARM_R, LEG_L, LEG_R]:
+		for i in ([0, 3, 6] if t == TORSO else [0, 4]):
+			var u: Array = _c[t * ROWS + i]
+			var v: Array = _c[t * ROWS + mini(i + (3 if t == TORSO else 4), ROWS - 1)]
+			_cap(u[0], v[0], (float(u[3]) + float(v[3])) * 0.5 * (1.0 if t != TORSO else 0.95), e)
+	_cap(_c[HEAD * ROWS + 2][0], _c[HEAD * ROWS + 6][0], 0.128 * HEADS * size, e)
 
 
 ## middle and half height, for the soft darkening of the sand it stands on

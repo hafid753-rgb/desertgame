@@ -70,7 +70,7 @@ func step(dt: float, n: float) -> Array:
 		if not is_instance_valid(j) or not _winds_up(j):
 			hands[j].queue_free()
 			hands.erase(j)
-	for j: Variant in hero.foes.living():
+	for j: Variant in hero.foes.living(true):
 		if not _winds_up(j):
 			continue
 		if not hands.has(j):
@@ -78,7 +78,7 @@ func step(dt: float, n: float) -> Array:
 		var part: float = clampf(float(j.state_time) / 0.85, 0.05, 1.0)
 		var s: float = float(j.visual_scale) / 0.75
 		var p := film(j.global_position + Vector3(0, 1.62 * s, 0) + j._forward() * 0.30 * s + j.global_basis.x * 0.32 * s)
-		_put(hands[j], p, Vector3.UP, 0.055 * part * breathes, 1.4)
+		_put(hands[j], p, Vector3.UP, 0.055 * part * breathes * (sqrt(s) if s > 2.0 else 1.0), 1.4)
 		for i in dice.randi_range(1, 3):
 			ember(p, Vector3(dice.randfn(0, 0.35), dice.randfn(0, 0.35), dice.randf_range(0.2, 1.1)), 1.6, dice.randf_range(0.2, 0.7), dice.randf_range(0.25, 0.6))
 		burning.append([p, 2.4 * part * part * breathes, 0.05])

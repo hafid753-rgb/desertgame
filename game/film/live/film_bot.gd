@@ -4,6 +4,7 @@ extends RefCounted
 ## way="x,y;x,y;..." the crest, ride="x,y;..." where he rides to, jumps="x,y;..." where he jumps on the way, boosts= where the sword is driven on, brake=metres before the end he brakes,
 ## foes="x,y,size[,hp[,after]];..." where they come up (film metres); with `after` that many must have fallen first: it rises behind the last of them,
 ## in the middle of the picture. Or, instead of all that, stroll="x,y,stick[,seconds[,button]];...": he goes from place to place, stands there, presses something there
+## (with meets=1 those of foes= come up from the start; with fights=1 he takes them on when he has got there)
 
 var play: Control
 var hero: RefCounted
@@ -27,6 +28,7 @@ var _side := 1.0
 var _cuts := 0
 var _breath := 0.0
 var _said := ""
+var _giant := ""
 var _seen := {}
 var answers := ["parry", "parry", "roll", "roll"]        ## what he does about a blow while so many of them stand (last one: parry)
 var _parried := -9.0
@@ -80,7 +82,13 @@ func _toward(d: Vector2, hard := 1.0) -> void:
 func _stroll(dt: float, him: Vector2) -> void:
 	if since < float(play.A.get("stand", "0.5")):
 		return
+	if play.A.has("fights") and foes.living().any(func(k: Node3D) -> bool: return k.state_name() in ["TELEGRAPH", "ATTACK"] and Combat.flat(k.global_position - player.global_position).length() < 6.5):
+		_next("fight")
+		return
 	if stroll.is_empty():
+		if play.A.has("fights") and not foes.living().is_empty():
+			_next("meet")
+			return
 		_stood += dt
 		over = _stood > float(play.A.get("rest", "1.0"))
 		return
@@ -196,6 +204,13 @@ func step(dt: float) -> void:
 			if j.hp != was[1] or s != was[0] and (s.begins_with("ATT") or s.begins_with("DEAD") or s.begins_with("STAG")):
 				print("      %.2f s: jinn %d (%.1f high) %s, hp %.0f, %.2f m from him; he: %s, hp %.0f, stamina %.0f" % [t, k, j.visual_scale / 0.75, s, j.hp, Combat.flat(j.global_position - player.global_position).length(), player.state_name(), player.hp, player.stamina])
 			_seen[j] = [s, j.hp]
+	if not foes.giant.is_empty() and is_instance_valid(foes.giant[0]):
+		var j: Node3D = foes.giant[0]
+		var g := Vector2(j.global_position.x, -j.global_position.z) * FilmMirror.K
+		var is_: String = "%s %s" % [j.state_name(), j.current if j.state_name() in ["TELEGRAPH", "ATTACK"] else ""]
+		if is_ != _giant and not (is_.begins_with("CIRCLE") or is_.begins_with("CHASE") and _giant.begins_with("CIRCLE")):
+			_giant = is_
+			print("      %.2f s: the giant at (%.1f, %.1f), %.1f m from him: %s; he has %.0f" % [t, g.x, g.y, g.distance_to(him), is_, player.hp])
 	if part != _said:
 		_said = part
 		print("%.2f s: %s, he is at (%.1f, %.1f)" % [t, part, him.x, him.y])
@@ -214,6 +229,34 @@ func _call() -> void:
 			var y: float = hero.eye.yaw + hero.eye._swing + PI
 			at = play.him + Vector2(sin(y), -cos(y)) * at.y + Vector2(-cos(y), -sin(y)) * at.x        # (then x, y are: so far to the right, so far ahead)
 		foes.rise(at, w[2], w[3] if w.size() > 3 else 1.0)
+
+
+## a small one crouches and throws itself at him: he stands and waits for it, and in the last moment he catches it on the blade or rolls out from under it
+func _leapt(k: InkCrawler, now_: String, kd: float) -> bool:
+	if kd > 5.6 or player.state == Player.State.ATTACK:
+		return false
+	if now_ == "TELEGRAPH" and k.state_time < 0.30 and foes.living().any(func(o: Node3D) -> bool: return o != k and o.state_name() == "STAGGER" and Combat.flat(o.global_position - player.global_position).length() < 2.6):
+		return false                                                              # (time enough for one more cut at the one that lies there)
+	player._set_lock(k)
+	play.stick = Vector2(_side * 0.35, 0.0)
+	if now_ == "TELEGRAPH":
+		return true
+	var left: float = k._leap_T - k._leap_t
+	if answers[foes.living().size() % answers.size()] == "parry":
+		if left < 0.10:
+			_tap("dodge", 0.34)
+			_roll_at = t
+			_parried = t
+			_tap_at = t + 0.50
+			_cuts = 0
+	elif left < 0.20:
+		_side = -_side
+		play.stick = Vector2(_side, 0.45).normalized()
+		_tap("dodge")
+		_roll_at = t
+		_tap_at = t + 0.44
+		_cuts = 0
+	return true
 
 
 ## how a good player fights them: he runs in and cuts, rolls past the small ones' blows, and catches the big one's on his blade
@@ -250,6 +293,10 @@ func _fight(_dt: float, _him: Vector2) -> void:
 		if not now_ in ["TELEGRAPH", "ATTACK"] or t - _roll_at < 0.8 or player.stamina < 20.0:
 			continue
 		var kd: float = far.call(k)
+		if k is InkCrawler:
+			if _leapt(k, now_, kd):
+				return
+			continue
 		var left: float = k.telegraph_time(k.current) - k.state_time
 		if answers[l.size() % answers.size()] == "parry" or float(k.visual_scale) > 0.9:
 			if kd > 4.4 or player.state == Player.State.ATTACK:
@@ -302,6 +349,8 @@ func _fight(_dt: float, _him: Vector2) -> void:
 		return
 	play.stick = Vector2(0.0, 0.4)
 	for k: Node3D in l:                                                          # somebody is about to strike: he begins no blow he can't finish
+		if k is InkCrawler and k != next and k.state_time < 0.30:
+			continue
 		if k.state_name() == "TELEGRAPH" and far.call(k) < (6.0 if k.current == "lunge" else 3.8) and not (k == next and k.hp < 10.0 and k.telegraph_time(k.current) - k.state_time > 0.36):
 			play.stick = Vector2(_side * 0.7, 0.1)
 			return
