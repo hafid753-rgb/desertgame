@@ -786,6 +786,10 @@ func _reset(jinn_offset: Vector3) -> void:
 	for j in get_tree().get_nodes_in_group("jinn"):
 		j.remove_from_group("jinn")
 		j.queue_free()
+	# (thrown in the test before and still on its way, it knocked him over in
+	# the middle of this one)
+	for f in get_tree().get_nodes_in_group("fireball"):
+		f.queue_free()
 	for a in GameInput.BUTTONS:
 		GameInput.release(a)
 	await _frames(2)
