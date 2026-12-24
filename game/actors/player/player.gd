@@ -61,7 +61,8 @@ const JOURNEY_FACE := 0.65             # how quickly he comes round, of the Room
 const ATTACK_SLOW: Dictionary = {"windup": 1.45, "active": 1.65, "recovery": 1.4}
 ## How much longer it was when the strength of the blows was balanced (_blade_hit).
 const ATTACK_SLOW_THEN := 1.025
-## ... and it does so much more, so that a fight is no longer than it was.
+## ... and its strength in the table is so much more. Measured from 35 places
+## round him a light cut takes a quarter more than it did: the blade is slower.
 const ATTACK_WEIGHT := 1.35
 ## Journey, locked on: his pace as a fraction of move_speed (a guarded walk).
 const FIGHT_PACE := 0.42
