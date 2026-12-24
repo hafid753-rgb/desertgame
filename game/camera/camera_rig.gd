@@ -93,6 +93,7 @@ var _swipe_acc := 0.0
 var _sky := 0.0                    # he reads the sky: the yaw where there is something to see, and how long still
 var _sky_for := 0.0
 var _sky_since := 0.0              # how long he has been at it
+var _close := Vector2.ZERO         # ... on the face of a dune: so far the lens has come close over his shoulder
 var _sand: Array[RID] = []
 var _ball := SphereShape3D.new()
 var _new := true
@@ -363,6 +364,7 @@ func _direct(dt: float) -> void:
 	var ox := -0.24 * clampf(_go.dot(right) / 5.0, -1.0, 1.0)
 	var oy := -0.10
 	var high := MID
+	var steep := 0.0
 	var roll := 0.0
 	var tip := 0.05 * quick
 	var eager := 2.6
@@ -466,8 +468,13 @@ func _direct(dt: float) -> void:
 			ox = 0.0
 			oy = -0.44
 			tip = 0.26 - pitch
+			# on the face of a dune the sand rises behind him: close up, over his shoulder
+			steep = clampf((_slope(_him, Vector3(sin(yaw), 0.0, cos(yaw)) * 2.0) - 0.10) / 0.30, 0.0, 1.0)
+			big = lerpf(big, 1.18, steep)
+			oy = lerpf(oy, -0.74, steep)
+			high = lerpf(high, 1.16, steep)
 			come = 0.0
-			eager = 2.0
+			eager = lerpf(2.0, 2.8, steep)
 	var d := _far(big, fov)
 	# what it does by itself it gives up while the hand has the camera
 	swing *= _own
@@ -499,6 +506,7 @@ func _direct(dt: float) -> void:
 	_oy = draw(_oy, oy, eager * 0.9, dt)
 	_fov = draw(_fov, fov, eager * 0.9, dt)
 	_high = draw(_high, high, eager, dt)
+	_close = draw(_close, steep, eager, dt)
 	_roll = draw(_roll, roll, 2.4, dt)
 
 
@@ -612,19 +620,22 @@ func _place(dt: float) -> void:
 	if _ground():
 		var up := _oy.x * t
 		var v := Vector3(_go.x, 0, _go.z)
-		var seen := _over(_at, d, _view.x) + up
+		var seen := lerpf(_over(_at, d, _view.x), _clear(_at, d, _view.x), _close.x) + up
 		var soon := _at + v * (0.75 if v.length() < 1.6 else 1.2 / v.length())
 		soon.y += _slope(_at, soon - _at) * Vector2(soon.x - _at.x, soon.z - _at.z).length()
-		var goal := maxf(seen, _over(soon, d, _view.x) + up)
+		var goal := maxf(seen, lerpf(_over(soon, d, _view.x), _clear(soon, d, _view.x), _close.x) + up)
 		for ahead: float in [0.25, 0.5]:
 			goal = maxf(goal, _clear(_at + v * ahead, d, _view.x + _view.y * ahead) + up)
 		if _lift.x < -1.0:
 			_lift = Vector2(goal, 0)
-		_lift = draw(_lift, goal, 3.4, dt)
+		_lift = draw(_lift, goal, lerpf(3.4, 4.6, _close.x), dt)
 		if _lift.x < seen:
 			_lift = Vector2(minf(seen, _lift.x + 1.3 * dt), maxf(_lift.y, 0.0))
 		_lift.x = maxf(_lift.x, _clear(_at, d, _view.x) + up)
-		look = minf(look, -_lift.x)
+		# (the lower of the two; when he looks up gently from the one to the other)
+		var soft := 0.10 * _close.x + 1e-5
+		var h := clampf(0.5 + 0.5 * (-_lift.x - look) / soft, 0.0, 1.0)
+		look = lerpf(-_lift.x, look, h) - soft * h * (1.0 - h)
 	var view := Basis.from_euler(Vector3(look, _view.x + _aside.x, 0.0))
 	var off := view.z * d - view.x * (_ox.x * d * t * _wide()) - view.y * (_oy.x * d * t)
 	var him := _him + Vector3(0, _high.x, 0)

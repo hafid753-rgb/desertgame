@@ -115,9 +115,9 @@ func _show_the_way() -> void:
 	var to := on - him
 	var way := atan2(to.x, -to.y)
 	play.fall_there(way)
-	hero.eye.look_up(way - PI, 3.8)
+	hero.eye.look_up(way - PI, 4.3)
 	hero.up_to = way
-	hero.up_until = hero.player.now + 3.2
+	hero.up_until = hero.player.now + 3.7
 
 
 func _at(x: float, z: float) -> Vector2:         ## the journey's metres -> the film's

@@ -544,7 +544,7 @@ func fall_there(way: float) -> void:
 	var w := rad_to_deg(way)
 	var side := -1.0 if dice.randf() < 0.5 else 1.0
 	slot = (slot + 1) % 6
-	FilmNight.EV[slot] = {"t": night + 0.9, "d": 1.9, "a": Vector2(-w + side * 13.0, 34.0), "b": Vector2(-w, 4.5), "c": FilmNight.GOLD, "p": 4.2, "soft": 0.045, "mine": true}
+	FilmNight.EV[slot] = {"t": night + 1.3, "d": 2.0, "a": Vector2(-w + side * 13.0, 34.0), "b": Vector2(-w, 4.5), "c": FilmNight.GOLD, "p": 4.2, "soft": 0.045, "mine": true}
 	scene.look.learn(slot)
 	_play("star_%d" % (dice.randi() % 3), -3.0)
 	next_fire = maxf(next_fire, night + 6.0)

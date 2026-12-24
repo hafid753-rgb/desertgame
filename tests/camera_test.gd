@@ -80,6 +80,7 @@ func _ready() -> void:
 	rig.wide = 16.0 / 9.0
 	ground = journey.get("terrain")
 	await _the_dunes()
+	await _the_sky_from_a_face()
 	await _the_lanes()
 	print("RESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
@@ -475,3 +476,27 @@ func _the_sky() -> void:
 	GameInput.touch_move = Vector2.ZERO
 	_check("he goes on: it looks ahead again", absf(on - level) < 4.0, "%.0f degrees" % on)
 	await _frames(30)
+
+
+## on the face of a dune the sand rises behind him: the lens comes close, over his shoulder, and sees the sky all the same
+func _the_sky_from_a_face() -> void:
+	var b := _brow(Vector2(-60, 400), 90.0)
+	var down: Vector3 = b[1]
+	var at: Vector3 = b[0] + down * 5.0
+	at.y = ground.height(at.x, at.z) + 0.2
+	_put(at, Combat.yaw_for(down))
+	rig.yaw = Combat.yaw_for(down)
+	rig.jump_to_him()
+	await _frames(60)
+	_watch()
+	rig.look_up(rig.yaw, 4.0)
+	await _frames(150)
+	watching = false
+	var least := 99.0
+	for e: Dictionary in seen:
+		least = minf(least, e.over)
+	var top := rad_to_deg(rig.camera.global_rotation.x) + rig.camera.fov * 0.5
+	var head: Vector3 = seen[-1].head
+	var jk := _jerk()
+	_check("on the face of a dune too: the sky is in the picture, and his head", top > 14.0 and head.y > -0.9 and head.y < 0.4 and absf(head.x) < 0.7, "it sees %.0f degrees up; his head at %.2f" % [top, head.y])
+	_check("... and the lens stays over the sand, without a jerk", least > 0.12 and jk.worst < 14.0, "lowest %.2f m; %.1f deg/s from one picture to the next" % [least, jk.worst])
