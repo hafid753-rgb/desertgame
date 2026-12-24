@@ -38,6 +38,7 @@ const BOB_Z := 0.45
 const BOB_K := 0.012                     # pelvis kick per m/s of speed (m/s)
 const BOB_MAX := 0.06
 const LOOK_W := 6.0
+const GLANCE_W := 3.2                    # nothing calls him: he looks round slowly
 const LOOK_Z := 0.9
 const LOOK_YAW := 1.2                    # neck + head range (rad)
 const LOOK_PITCH := 0.45
@@ -107,6 +108,14 @@ func _ready() -> void:
 		return
 	for n in ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder", "RightShoulder"]:
 		_ids[n] = sk.find_bone(n)
+
+
+## How often he breathes (times a second): at rest, and out of breath.
+const BREATH := Vector2(0.28, 0.75)
+
+
+func breaths() -> float:
+	return lerpf(BREATH.x, BREATH.y, exertion)
 
 
 ## A heel strike: the pelvis takes the body's weight (dv = -k v).
@@ -190,7 +199,7 @@ func _process_modification_with_delta(dt: float) -> void:
 		_bob_v = b.y
 	# exertion: builds while running fast, recovers slowly
 	exertion = clampf(exertion + dt * (0.12 if speed > 3.5 else -0.05), 0.0, 1.0)
-	_breath_ph += dt * TAU * lerpf(0.28, 0.75, exertion)
+	_breath_ph += dt * TAU * breaths()
 	# --- apply (skeleton space; the rig faces +Z inside the model) --------
 	var inv := sk.global_basis.inverse()
 	var right_sk := (inv * right).normalized()
@@ -250,10 +259,10 @@ func _process_modification_with_delta(dt: float) -> void:
 		if _glance_t <= 0.0:
 			if _glance == Vector2.ZERO:
 				_glance = Vector2(_rng.randf_range(-0.9, 0.9), _rng.randf_range(-0.3, 0.08))
-				_glance_t = _rng.randf_range(1.2, 2.4)
+				_glance_t = _rng.randf_range(1.8, 3.2)
 			else:
 				_glance = Vector2.ZERO
-				_glance_t = _rng.randf_range(2.5, 5.0)
+				_glance_t = _rng.randf_range(3.5, 7.0)
 	else:
 		_glance = Vector2.ZERO
 		_glance_t = 1.0
@@ -270,9 +279,10 @@ func _process_modification_with_delta(dt: float) -> void:
 			if flat.length() > 0.2:
 				var ang := atan2(fwd.cross(flat.normalized()).y, fwd.dot(flat.normalized()))
 				lv = Vector2(clampf(ang, -LOOK_YAW, LOOK_YAW), clampf(atan2(to.y, flat.length()), -LOOK_PITCH, LOOK_PITCH))
+		var w := LOOK_W if look_target != Vector3.INF else GLANCE_W
 		for i in n:
-			var ly := spring(_look.x, _look_v.x, lv.x * strength, LOOK_W, LOOK_Z, h)
-			var lp := spring(_look.y, _look_v.y, lv.y * strength, LOOK_W, LOOK_Z, h)
+			var ly := spring(_look.x, _look_v.x, lv.x * strength, w, LOOK_Z, h)
+			var lp := spring(_look.y, _look_v.y, lv.y * strength, w, LOOK_Z, h)
 			_look = Vector2(ly.x, lp.x)
 			_look_v = Vector2(ly.y, lp.y)
 		# VOR: cancel the FAST part of the head's pitch and roll (the stride's

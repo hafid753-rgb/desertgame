@@ -64,6 +64,7 @@ func _ready() -> void:
 	await _upper_body_test()
 	await _feet_test()
 	await _weapon_test()
+	await _standing_test()
 	await _tied_test()
 	print("\nRESULT: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(1 if failed > 0 else 0)
@@ -634,6 +635,52 @@ func _weapon_test() -> void:
 	_check("weapon: the blade never passes through his own body (< 1 cm)", w["pen"] < 0.01, "%.3f m, %s" % [w["pen"], w["pen_at"]])
 	_check("weapon: the tip never goes deeper than its bite in the sand (< 4 cm)", w["ground"] < 0.04, "%.3f m, %s" % [w["ground"], w["ground_at"]])
 	_check("weapon: his fist goes round his own shoulder in a blow, not through it (> 16 cm from the joint)", w["fist"] > 0.16 and w["fist"] < 1.0, "%.3f m, %s" % [w["fist"], w["fist_at"]])
+
+
+# --- standing still -----------------------------------------------------------
+
+## He stands as one who waits: a sway with every breath, not a boxer's bounce;
+## on guard the blade is quiet and now and then goes over, slowly. (His guard
+## was a loop of a swordsman's feint: 80 cm across and back in 0.9 s, every
+## 2.5 s, at 3.2 m/s.)
+func _standing_test() -> void:
+	for c in [["at ease", {"state": "MOVE", "move": 0.0}], ["on guard", {"state": "MOVE", "move": 0.0, "foe": 2.4}]]:
+		await _settle(300, c[1])
+		var tip := PackedVector3Array()
+		var hips := PackedFloat32Array()
+		_cb = func() -> void:
+			tip.append(boy.sword.global_transform * boy.blade.tip_local)
+			hips.append(_gp("Hips").y)
+		await _settle(1200, c[1])
+		_cb = Callable()
+		var top := 0.0
+		var way := 0.0
+		for i in range(1, tip.size()):
+			var v := (tip[i] - tip[i - 1]).length() * 60.0
+			top = maxf(top, v)
+			way += v / tip.size()
+		var sway := 0
+		var mid := (_least(hips) + _most(hips)) * 0.5
+		for i in range(1, hips.size()):
+			if hips[i - 1] <= mid and hips[i] > mid:
+				sway += 1
+		_check("standing %s, the tip of his blade is quiet (at most 1.6 m/s, 0.3 on the whole)" % c[0], top < 1.6 and way < 0.3 and tip.size() > 1000, "at most %.2f m/s, on the whole %.2f" % [top, way])
+		if c[0] == "at ease":
+			_check("standing %s, he sways as he breathes (10 to 24 times a minute)" % c[0], sway >= 3 and sway <= 8, "%d times in 20 s" % sway)
+
+
+func _least(a: PackedFloat32Array) -> float:
+	var m := INF
+	for x in a:
+		m = minf(m, x)
+	return m
+
+
+func _most(a: PackedFloat32Array) -> float:
+	var m := -INF
+	for x in a:
+		m = maxf(m, x)
+	return m
 
 
 # --- 6 tied to him -------------------------------------------------------------

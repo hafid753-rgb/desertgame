@@ -913,7 +913,7 @@ func animate(delta: float, info: Dictionary) -> void:
 				if _duck_t > 0.0:
 					_play("Roll", 0.13, 0.6 * anim.get_animation("Roll").length * 0.95 / ROLL_TIME)
 				else:
-					_play("Guarding", 0.12)
+					_play("Guarding", 0.12, _with_breath("Guarding"))
 			"DODGE", "MOBILITY":
 				if entered and not (prev == "GUARD" and anim_name == "Roll" and _duck_t > 0.0):
 					anim_name = ""
@@ -930,7 +930,7 @@ func animate(delta: float, info: Dictionary) -> void:
 			"DEAD":
 				_play("Die1", 0.1)
 			"REST":
-				_play("InjuredIdle", 0.4)
+				_play("InjuredIdle", 0.4, _with_breath("InjuredIdle"))
 			"DRINK":
 				# (over the rim, a handful out of the bucket, up to his mouth)
 				_play("moves/Drink", 0.2)
@@ -1909,11 +1909,46 @@ func _stand() -> void:
 	if _plant:
 		_plant.stance = Vector2.ONE if on_guard else AT_EASE
 	if on_guard:
-		_play("moves/Guard", 0.2)
+		_keep_guard()
 	elif armed:
-		_play("moves/IdleSword", 0.25)
+		_play("moves/IdleSword", 0.25, _with_breath("moves/IdleSword"))
 	else:
-		_play("LightIdle", 0.25)
+		_play("LightIdle", 0.25, _with_breath("LightIdle"))
+
+
+## Standing he sways once with each breath: quick after a run, then calmer. (At
+## the clips' own pace he bobbed 42 times a minute, a boxer before the bell.)
+func _with_breath(clip: String) -> float:
+	return (weight.breaths() if weight else BoyWeight.BREATH.x) * anim.get_animation(clip).length
+
+
+## The recording of the guard holds still for one breath, then takes the blade
+## across and back within a second: in a loop, every 2.5 s, that was a twitch.
+## He keeps to the still part (he stands the same at both its ends), and every
+## few breaths he shifts his guard, slowly.
+const STILL := Vector2(0.53, 2.003)
+const STILL_PACE := Vector2(0.41, 0.8)    # rested, out of breath
+const SHIFT_PACE := Vector2(0.4, 0.55)
+const SHIFT_AFTER := 3
+var _breaths := 0
+
+func _keep_guard() -> void:
+	var out: float = weight.exertion if weight else 0.0
+	var clip := "moves/Guard"
+	if anim_name != clip or not anim.is_playing():
+		_breaths = 0
+		_play_at(clip, STILL.x, 0.2, lerpf(STILL_PACE.x, STILL_PACE.y, out))
+		return
+	var at := anim.current_animation_position
+	if at > STILL.y and _breaths < SHIFT_AFTER:
+		_breaths += 1
+		at -= STILL.y - STILL.x
+		anim.seek(at)
+	elif at < STILL.x:
+		_breaths = 0
+	var still := at >= STILL.x and at <= STILL.y
+	var pace := STILL_PACE if still else SHIFT_PACE
+	anim.speed_scale = lerpf(pace.x, pace.y, out)
 
 
 static var _speed_cache := {}
