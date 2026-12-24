@@ -352,7 +352,7 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 	if lamp.has("near"):
 		var fl: Vector3 = place.FLAME
 		dirs2 = [dirs[0], dirs[1], lamp.to]
-		cols2 = [cols[0], cols[1], fl * minf(float(lamp.here), 4.0)]              # (his eye, and the film, would close a little for a fire right before him)
+		cols2 = [cols[0], cols[1], fl * minf(float(lamp.here), 1.2)]              # (his eye, and the film, would close a little for a fire right before him; and his blue would go white)
 		cols[2] = fl * float(lamp.strong)
 		up += cols2[2] * maxf((lamp.to as Vector3).z, 0.0) / PI
 		if boy:
@@ -417,6 +417,8 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 				s.set_shader_parameter("u_patch", boy.patch)
 			continue
 		s.set_shader_parameter("film_sh", sh)
+		if _cloth.has(n):
+			s.set_shader_parameter("u_hot", 1.0 if lamp.has("near") else 0.0)
 		if n in ["steel", "brass", "leather"]:
 			s.set_shader_parameter("u_run", _run(t * 24.0))
 		elif n == "freckle":

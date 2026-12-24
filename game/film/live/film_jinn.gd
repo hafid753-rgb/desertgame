@@ -203,6 +203,9 @@ func _strands(r: RandomNumberGenerator) -> void:
 			h.a = f * TAU + 0.3
 			h.long = r.randf_range(0.40, 0.62) + 0.30 * (float(h.t) - 0.14)
 			h.w = r.randf_range(0.044, 0.070)
+		if size > 2.0:                                                             # (the enormous one's cloak trails on the sand)
+			h.long *= 1.15 if i < 12 else 1.9
+			h.w *= 1.0 if i < 12 else 1.5
 		h.id = r.randf()
 		h.p = PackedVector3Array()
 		h.q = PackedVector3Array()

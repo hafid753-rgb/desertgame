@@ -6,7 +6,7 @@ extends RefCounted
 const K := FilmMirror.K
 var play: Control                    ## film_play.gd
 var hero: RefCounted                 ## film_hero.gd
-var balls := {}                      ## the game's fireball -> [its heart, where it was, how old, seconds a spark is owed]
+var balls := {}                      ## the game's fireball -> [its heart, where it was, how old, how much larger than one of the small ones']
 var hands := {}                      ## a jinn that is about to throw -> the heart in its hand
 var bursts: Array = []               ## [where, how old, how strong, how long]
 var _heart: Mesh
@@ -30,13 +30,13 @@ static func film(p: Vector3) -> Vector3:         ## the game's place -> the film
 	return FilmBoy.to_film(p) * K - Vector3(0, 0, FilmGround.UP * K)
 
 
-func _flame(bright: float) -> MeshInstance3D:
+func _flame(bright: float, great := false) -> MeshInstance3D:
 	var g := MeshInstance3D.new()
 	g.mesh = _heart
 	g.material_override = play.scene.solid(7)
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	play.scene.add_child(g)
-	g.set_instance_shader_parameter("u_flame", Vector4(bright, 0, 0, 0))
+	g.set_instance_shader_parameter("u_flame", Vector4(bright, float(great), 0, 0))
 	return g
 
 
@@ -74,11 +74,11 @@ func step(dt: float, n: float) -> Array:
 		if not _winds_up(j):
 			continue
 		if not hands.has(j):
-			hands[j] = _flame(22.0)
+			hands[j] = _flame(10.0 if float(j.visual_scale) > 1.5 else 22.0, float(j.visual_scale) > 1.5)
 		var part: float = clampf(float(j.state_time) / 0.85, 0.05, 1.0)
 		var s: float = float(j.visual_scale) / 0.75
 		var p := film(j.global_position + Vector3(0, 1.62 * s, 0) + j._forward() * 0.30 * s + j.global_basis.x * 0.32 * s)
-		_put(hands[j], p, Vector3.UP, 0.055 * part * breathes * (sqrt(s) if s > 2.0 else 1.0), 1.4)
+		_put(hands[j], p, Vector3.DOWN if s > 2.0 else Vector3.UP, 0.055 * part * breathes * (1.5 * sqrt(s) if s > 2.0 else 1.0), 1.4)
 		for i in dice.randi_range(1, 3):
 			ember(p, Vector3(dice.randfn(0, 0.35), dice.randfn(0, 0.35), dice.randf_range(0.2, 1.1)), 1.6, dice.randf_range(0.2, 0.7), dice.randf_range(0.25, 0.6))
 		burning.append([p, 2.4 * part * part * breathes, 0.05])
@@ -87,25 +87,31 @@ func step(dt: float, n: float) -> Array:
 	for f: Node3D in play.get_tree().get_nodes_in_group("fireball"):
 		if f._done:
 			continue
-		there[f] = true
 		var p := film(f.get_global_transform_interpolated().origin)
+		if balls.has(f) and p.z < play.scene.land.height(Vector2(p.x, p.y)) + 0.06:      # (this sand is no wall of the game's: without this it would fly on beneath it)
+			f._explode()
+			continue
+		there[f] = true
 		if not balls.has(f):
-			balls[f] = [_flame(40.0), p, 0.0]
+			balls[f] = [_flame(12.0 if f.scale.x > 2.0 else 40.0, f.scale.x > 2.0), p, 0.0, sqrt(f.scale.x) if f.scale.x > 2.0 else 1.0]
+			if f.scale.x > 2.0:
+				Juice.play("fire", f.global_position, 0.5, 5.0)
 		var b: Array = balls[f]
+		var big: float = b[3]
 		var v: Vector3 = (p - (b[1] as Vector3)) / maxf(dt, 1e-4) if b[2] > 0.0 else FilmBoy.to_film(f.dir) * Fireball.SPEED * K
-		_put(b[0], p, v, 0.075 * breathes, 1.9)
-		var many := int(dt * 520.0) + 1
+		_put(b[0], p, v, 0.075 * breathes * (1.5 * big if big > 1.0 else 1.0), 1.9 if big <= 1.0 else 1.3)
+		var many := int(dt * 520.0 * big) + 1
 		for i in many:
 			var back := dice.randf()
 			var side := Vector3(dice.randfn(0, 1), dice.randfn(0, 1), dice.randfn(0, 1))
-			ember(p.lerp(b[1], back) + side * 0.030, v * dice.randf_range(0.05, 0.55) + side * 0.45 + Vector3(0, 0, 0.5), dice.randf_range(1.2, 3.4), dice.randf_range(0.2, 1.0), dice.randf_range(0.22, 0.80), dt * back)
+			ember(p.lerp(b[1], back) + side * 0.030 * big, v * dice.randf_range(0.05, 0.55) + side * 0.45 * big + Vector3(0, 0, 0.5), dice.randf_range(1.2, 3.4), dice.randf_range(0.2, 1.0) * big, dice.randf_range(0.22, 0.80) * big, dt * back)
 		b[1] = p
 		b[2] += dt
-		burning.append([_outside(p), 5.0 * breathes, 0.075])
+		burning.append([_outside(p), _not_blinding(p, 5.0 * breathes * big * big), 0.075 * big])
 	for f: Variant in balls.keys():
 		if there.has(f):
 			continue
-		_burst(balls[f][1])
+		_burst(balls[f][1], balls[f][3])
 		balls[f][0].queue_free()
 		balls.erase(f)
 	# his own sign: a cone out of the open hand
@@ -128,7 +134,7 @@ func step(dt: float, n: float) -> Array:
 	bursts = bursts.filter(func(b: Array) -> bool: return b[1] < b[3])
 	for b: Array in bursts:
 		var t: float = b[1] / b[3]
-		burning.append([_outside(b[0]), float(b[2]) * (1.0 - t) * (1.0 - t), 0.12])
+		burning.append([_outside(b[0]), (_not_blinding(b[0], float(b[2])) if b[2] > 9.0 else float(b[2])) * (1.0 - t) * (1.0 - t), 0.12])
 	return burning
 
 
@@ -145,16 +151,24 @@ func _outside(p: Vector3) -> Vector3:
 	return c + v / r * 0.95
 
 
+## ... and when a great one passes close over him, no stronger than one of the small ones would be: else his blue goes white
+func _not_blinding(p: Vector3, strong: float) -> float:
+	var r := (p - film(hero.player.get_global_transform_interpolated().origin) - Vector3(0, 0, 0.72)).length()
+	return minf(strong, 2.4 * maxf(r, 0.95) * maxf(r, 0.95))
+
+
 func _winds_up(j: Variant) -> bool:
 	return j.state == Jinn.S.TELEGRAPH and j.current == "fireball" and not j.is_dead()
 
 
 ## it ends on him, on a wall, in the sand
-func _burst(p: Vector3) -> void:
-	for i in 300:
+func _burst(p: Vector3, big := 1.0) -> void:
+	for i in int(300 * big):
 		var d := Vector3(dice.randfn(0, 1), dice.randfn(0, 1), absf(dice.randfn(0, 1)) * 0.9 - 0.2).normalized()
-		ember(p + d * 0.06, d * dice.randf_range(1.0, 7.5), dice.randf_range(1.0, 4.0), dice.randf_range(0.2, 1.0), dice.randf_range(0.25, 0.95))
-	bursts.append([p, 0.0, 8.0, 0.55])
+		ember(p + d * 0.06 * big, d * dice.randf_range(1.0, 7.5) * big, dice.randf_range(1.0, 4.0), dice.randf_range(0.2, 1.0) * big, dice.randf_range(0.25, 0.95) * big)
+	bursts.append([p, 0.0, 8.0 * big * big, 0.55 * sqrt(big)])
+	if big > 1.0:
+		Juice.play("fire", FilmBoy.from_film(p + Vector3(0, 0, FilmGround.UP * K)) / K, 0.42, 6.0)
 	var over: float = p.z - play.scene.land.height(Vector2(p.x, p.y))
-	if over < 0.9:
-		play.spray.ring(Vector2(p.x, p.y), 0.22, 2.4, 160, 0.25)
+	if over < 0.9 * big:
+		play.spray.ring(Vector2(p.x, p.y), 0.22 * big, 2.4 * big, int(160 * big * big), 0.25 * big)

@@ -14,6 +14,7 @@ uniform vec3 u_velvet_tint = vec3(1.0);
 uniform float u_through = 0.06;                   // light that comes through the cloth
 uniform float u_f0 = 0.0256;
 uniform float u_least = 0.0;                      // under the robe: where it opens and one sees it, the sky sees it too, so much at least
+uniform float u_hot = 0.0;                        // 1: the third lamp is a fire near by. His robe is as light a blue as the moon needs; orange light would make grey of it. There it is the deep dye that answers, and gold only runs along its edges
 uniform float u_short = 100.0;                    // close up the loose end of the scarf waits out of sight
 varying vec3 front_; varying vec3 back_; varying vec2 lamp_; varying vec3 see_f_; varying vec3 see_b_;
 
@@ -74,11 +75,11 @@ void fragment() {
 	vec2 qx = dFdx(q); vec2 qy = dFdy(q); vec3 px = dFdx(VERTEX); vec3 py = dFdy(VERTEX); vec2 ux = dFdx(UV); vec2 uy = dFdy(UV); if (rm.g > 0.01) { glo += threads(n0, VIEW, UV, q, qx, qy, px, py, ux, uy, open_, w, VIEW_MATRIX); }
 	int many = thin(rim) ? 5 : 1; float part = 1.0 / float(many);                          // near an outline light can fall on less than a pixel: look at five places across it
 	for (int i = 0; i < 3; i++) {
-		vec3 irr = u_lamp_c[i]; if (irr.x + irr.z < 1e-6) { continue; }
+		vec3 irr = u_lamp_c[i]; if (irr.x + irr.z < 1e-6) { continue; } vec3 dye = i == 2 && u_hot > 0.0 ? c.rgb * pow(c.rgb / max(max(c.r, max(c.g, c.b)), 1e-4), vec3(1.4 * u_hot)) : c.rgb;
 		vec3 l = (VIEW_MATRIX * vec4(from_film(u_lamp_d[i]), 0.0)).xyz; vec3 lt = i > 0 ? (VIEW_MATRIX * vec4(from_film(u_tail_d[i - 1]), 0.0)).xyz : l; vec3 back = vec3((1.0 - u_through) * (1.0 - rm.g) * open_[i] * part);
 		for (int k = 0; k < many; k++) {
 			vec3 m = many > 1 ? lean_(n, VIEW, rim, k) : n; vec3 m0 = many > 1 ? normalize(n0 + m - n) : n0;
-			if (dot(m, l) > 0.0) { float g = gate(m0, m, l); dif += irr * (g * open_[i] * part) * shine(m, VIEW, l, c.rgb, base, vel, T.zw); if (dot(m0, l) > 0.0) { glo += irr * back * ggx(m, VIEW, l, al, u_f0); } }      // (a relief dims what is dull where light grazes it, not what shines)
+			if (dot(m, l) > 0.0) { float g = gate(m0, m, l); dif += irr * (g * open_[i] * part) * shine(m, VIEW, l, dye, base, vel, T.zw); if (dot(m0, l) > 0.0) { glo += irr * back * ggx(m, VIEW, l, al, u_f0); } }      // (a relief dims what is dull where light grazes it, not what shines)
 			if (i > 0 && dot(m, lt) > 0.0 && dot(m0, lt) > 0.0) { glo += u_tail_c[i - 1] * back * ggx(m, VIEW, lt, al, u_f0); }
 		}
 		if (dot(n0, l) < 0.0) { dif += irr * past_[i] * c.rgb * u_through * vec3(1.25, 1.18, 1.05) * max(-dot(n, l), 0.0) / PI; }

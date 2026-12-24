@@ -34,6 +34,7 @@ layout(set = 0, binding = 0, std430) restrict readonly buffer Know { vec4 U[]; }
 #define WAS_CAM U[79].xyz   // where the lens stood one picture ago, and how it was turned
 #define WAS_FOC U[79].w
 #define WAS_RIGHT U[80].xyz
+#define PER_STEP U[80].w    // 1 / the seconds between the two (0: it was somewhere else altogether)
 #define WAS_UP U[81].xyz
 #define NEV 7
 #define EV(i, j) U[9 + (i) * 7 + (j)]

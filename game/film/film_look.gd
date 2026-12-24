@@ -332,11 +332,12 @@ func _know(size: Vector2i, sd: RenderSceneData) -> float:
 		var w: Vector4 = rings[i]
 		var old := time - w.z
 		put.call(73 + i, w.x, w.y, old, w.w if old >= 0.0 and old < 6.0 else 0.0)
-	var here := [_f(xf.origin), foc, _f(xf.basis.x), _f(xf.basis.y)]
+	var here := [_f(xf.origin), foc, _f(xf.basis.x), _f(xf.basis.y), time]
 	if _was.is_empty():
 		_was = here
+	var step_: float = time - _was[4]
 	v3.call(79, _was[0], _was[1])
-	v3.call(80, _was[2], 0.0)
+	v3.call(80, _was[2], 1.0 / step_ if step_ > 1e-3 and step_ < 0.12 and (here[0] as Vector3).distance_to(_was[0]) < 6.0 else 0.0)
 	v3.call(81, _was[3], 0.0)
 	_was = here
 	var by := U.to_byte_array()

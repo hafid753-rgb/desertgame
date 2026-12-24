@@ -182,6 +182,11 @@ func _physics_process(dt: float) -> void:
 				j.aggro_radius = 0.0 if north.in_light > 0.0 else 46.0 if j is WatcherJinn else 60.0
 				if north.in_light > 5.0 and not j.is_dead() and j.ai_enabled:
 					j._die()
+			if j is WatcherJinn and j.state == Jinn.S.CHASE and j.state_time > 0.5 and j._range_cd <= 0.0:      # (from up there it throws farther than they do)
+				var d := Combat.flat(hero.player.global_position - j.global_position).length()
+				if d > 13.0 and d < 34.0 and j._take_token():
+					j._range_cd = 3.5
+					j._begin_telegraph("fireball")
 			if j is Spider:                                                         # (it goes on its own feet)
 				continue
 			j.global_position.y = lerpf(j.global_position.y, hero.ground.height(j.global_position.x, j.global_position.z), 1.0 - exp(-16.0 * dt))

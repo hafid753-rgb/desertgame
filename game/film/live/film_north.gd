@@ -31,7 +31,7 @@ func _init(p: Control, h: RefCounted) -> void:
 			var c := FilmBoy.to_film(place.into_film * Vector3(float(k["center"][0]), 0, float(k["center"][1])))
 			nests.append([Vector2(c.x, c.y), [[0.4, 1.0], [1.0, 1.0], [0.4, 1.0], [0.4, 1.0]], false])
 	h.player.read_sky.connect(_show_the_way)
-	alone = float(p.A.get("giant", "50.0"))
+	alone = float(str(p.A.get("giant", "50.0")).get_slice(",", 0))
 	var was := JourneySave.load_checkpoint()
 	if was.has("at") and not p.A.has("auto"):
 		home = Vector3((place.at.x - float(was.at[0])) * K, (float(was.at[1]) - place.at.z) * K, float(was.at[2]))
@@ -107,6 +107,10 @@ func _far_off(dt: float) -> void:
 		return
 	alone -= dt
 	if alone > 0.0:
+		return
+	var said: PackedStringArray = str(play.A.get("giant", "")).split(",")           # (giant=seconds,x,y: a story that says where)
+	if said.size() > 2:
+		f.stand(Vector2(float(said[1]), float(said[2])))
 		return
 	var land: FilmLand = play.scene.land
 	var eyes := land.height(him) + 1.4

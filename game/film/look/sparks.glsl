@@ -14,6 +14,7 @@ layout(push_constant, std430) uniform P { float kind; float ev; float count; flo
 layout(location = 0) out vec2 at;
 layout(location = 1) flat out vec4 light;      // rgb per pixel at the middle, a: 1 / (2 sigma^2), or the row of the star table when negative
 layout(location = 2) flat out int kind;
+layout(location = 3) flat out float half_;     // a grain that flies is a streak: half as long as it gets in its share of the exposure, pixels
 
 float cube(int row, float x) {                 // smooth one-dimensional noise, about -2..2
 	int i = int(floor(x)); float f = x - float(i); float g = 1.0 - f; int o = row * 4096;
@@ -38,9 +39,21 @@ float hgt(vec2 p) {
 vec3 seen_at(vec3 d) { return onto(p.cols > 0.5 ? mirrored_(normalize(d)) : d); }                    // cols: 1: what the water shows of it
 vec3 v3(int o) { return vec3(V[o], V[o + 1], V[o + 2]); }
 
+// where a grain is, so long after it left
+vec3 grain(int o, float s) {
+	float td = V[o + 7]; float g = 1.15 * GUST; vec3 vt = vec3(0.830455 * g, 0.557013 * g, -9.81 * td); vec3 X = v3(o) + vt * s + (v3(o + 4) - vt) * td * (1.0 - exp(-s / td)); float f = V[o + 9]; float y0 = 5.1 * TIME; float wv = 0.055 * pow(s, 1.3) * (1.6 - clamp(td / 0.085, 0.0, 1.2));
+	return X + wv * vec3(sin(17.0 * X.z + f + y0), sin(13.0 * X.z + 1.7 * f - y0), 0.6 * sin(19.0 * X.x + f + 1.3 * y0));
+}
+
+// a place as the lens has it so many seconds before or after the middle of the exposure: it moves on too
+vec3 onto_then(vec3 X, float e) {
+	float k = e * PER_STEP; vec3 r = RIGHT + (RIGHT - WAS_RIGHT) * k; vec3 u = UP + (UP - WAS_UP) * k; vec3 d = X - CAM - (CAM - WAS_CAM) * k; float z = -dot(d, cross(r, u)); float m = FOC / max(z, 1e-3);
+	return vec3(dot(d, r) * m + SIZE.x * 0.5, -dot(d, u) * m + SIZE.y * 0.5, z);
+}
+
 void main() {
 	int i = gl_InstanceIndex; vec2 corner = vec2(float(int[6](0, 1, 0, 1, 1, 0)[gl_VertexIndex]), float(int[6](0, 0, 1, 0, 1, 1)[gl_VertexIndex])) * 2.0 - 1.0; kind = int(p.kind + 0.5);
-	vec3 xyz = vec3(-1e5); vec3 w = vec3(0.0); float sg = 1.0; float reach = 0.0; gl_Position = vec4(2.0, 2.0, 0.5, 1.0); at = vec2(0.0); light = vec4(0.0);
+	vec3 xyz = vec3(-1e5); vec3 w = vec3(0.0); float sg = 1.0; float reach = 0.0; gl_Position = vec4(2.0, 2.0, 0.5, 1.0); at = vec2(0.0); light = vec4(0.0); half_ = 0.0;
 	if (kind == 0) {                                                                                        // stars: direction, phase, light, size (negative: too faint to twinkle)
 		int o = i * 8; vec3 d = v3(o); if (p.cols > 0.5 && d.z < 0.03) { return; } xyz = seen_at(d); if (xyz.z < 0.05) { return; }
 		float ph = V[o + 3]; float tw = V[o + 7] > 0.0 ? 1.0 + (0.10 + 0.22 * exp(-max(d.z, 0.0) / 0.20)) * sin(ph + TIME * (9.0 + 5.0 * sin(ph * 7.0))) : 1.0;
@@ -72,18 +85,22 @@ void main() {
 		float zb = metres(texelFetch(depth_tex, ivec2(xyz.xy), 0).r); if (abs(zb - xyz.z) > 0.02 * xyz.z + 0.012) { return; }
 		sg = 0.42 * K + 0.12; sg = max(sg, 0.45); reach = 3.3 * sg; light = vec4(w / (2.0 * PI * sg * sg), 0.5 / (sg * sg));
 	} else if (kind == 4) {                                                                                 // sand off the blade: heavy grains drop, dust goes with the wind
-		int o = (i / 6) * 12; float s = TIME + (float(i % 6) - 2.5) * 0.00348 - V[o + 3]; bool mine = p.ev > 0.5; if (s <= 0.0 || s > (mine ? V[o + 11] : 1.31)) { return; }
-		float td = V[o + 7]; float g = 1.15 * GUST; vec3 vt = vec3(0.830455 * g, 0.557013 * g, -9.81 * td); vec3 X = v3(o) + vt * s + (v3(o + 4) - vt) * td * (1.0 - exp(-s / td)); float f = V[o + 9]; float y0 = 5.1 * TIME; float wv = 0.055 * pow(s, 1.3) * (1.6 - clamp(td / 0.085, 0.0, 1.2));
-		X += wv * vec3(sin(17.0 * X.z + f + y0), sin(13.0 * X.z + 1.7 * f - y0), 0.6 * sin(19.0 * X.x + f + 1.3 * y0)); if (X.z <= hgt(X.xy)) { return; }
+		int o = (i / 6) * 12; float e_ = (float(i % 6) - 2.5) * 0.00348; float s = TIME + e_ - V[o + 3]; bool mine = p.ev > 0.5; if (s <= 0.0 || s > (mine ? V[o + 11] : 1.31)) { return; }
+		vec3 X = grain(o, s); if (X.z <= hgt(X.xy)) { return; }
 		vec3 d = X - CAM; xyz = onto(d); if (xyz.z < 0.2 || xyz.x < 1.0 || xyz.y < 1.0 || xyz.x > SIZE.x - 2.0 || xyz.y > SIZE.y - 2.0) { return; }
 		if (xyz.z >= metres(texelFetch(depth_tex, ivec2(xyz.xy), 0).r) * 1.01) { return; }
+		vec3 a_ = onto_then(grain(o, max(s - 0.00174, 0.0)), e_ - 0.00174); vec3 b_ = onto_then(grain(o, s + 0.00174), e_ + 0.00174); vec2 run = vec2(1.0, 0.0);
+		if (min(a_.z, b_.z) > 0.12) { run = b_.xy - a_.xy; half_ = min(0.5 * length(run), 160.0); run = half_ > 0.05 ? normalize(run) : vec2(1.0, 0.0); xyz.xy = 0.5 * (a_.xy + b_.xy); }
 		d = normalize(d); float mu = dot(d, U[7].xyz); vec3 L = (0.70 * hg(mu, 0.55) + 0.30 * hg(mu, -0.1)) * U[8].xyz * (mine ? clear_of(X.xy, U[7].xyz) : 1.0); for (int j = 0; j < NEV; j++) { if (EV(j, 3).w > 0.0) { mu = dot(d, EV(j, 3).xyz); L += (0.70 * hg(mu, 0.55) + 0.30 * hg(mu, -0.1)) * EV(j, 4).xyz * (mine ? clear_of(X.xy, EV(j, 3).xyz) : 1.0); } }
 		if (mine) { L += vec3(0.010, 0.014, 0.022); s *= 0.55 / V[o + 11]; }
 		if (V[o + 8] < 0.0) {                                                                                // a spark: it cools from white to a dull red and is gone
 			float t = clamp((TIME - V[o + 3]) / V[o + 11], 0.0, 1.0); vec3 c = mix(mix(vec3(1.0, 0.74, 0.42), vec3(1.0, 0.36, 0.085), ss(0.0, 0.35, t)), vec3(0.62, 0.075, 0.010), ss(0.3, 1.0, t));
-			sg = max(K * (0.34 + 0.55 * V[o + 10]), 0.45); w = c * (-V[o + 8] * 1.5 * pow(1.0 - t, 2.0) * (0.75 + 0.25 * sin(TIME * 60.0 + V[o + 9]))) * K * K * pow(3.0 / xyz.z, 1.3); reach = 3.3 * sg; light = vec4(w / (2.0 * PI * sg * sg), 0.5 / (sg * sg)); at = corner * (reach + 0.7); vec2 e = (xyz.xy + at) / SIZE * 2.0 - 1.0; gl_Position = vec4(e, 0.5, 1.0); return;
+			sg = max(K * (0.34 + 0.55 * V[o + 10]), 0.45); w = c * (-V[o + 8] * 1.5 * pow(1.0 - t, 2.0) * (0.75 + 0.25 * sin(TIME * 60.0 + V[o + 9]))) * K * K * pow(3.0 / xyz.z, 1.3); 
+		} else {
+			float so = V[o + 10]; w = L * vec3(0.9, 0.74, 0.55) * V[o + 8] * exp(-s / (0.34 + 0.5 * (1.0 - so))) * 0.0095 * K * K * pow(3.0 / xyz.z, 1.3); sg = max(K * (0.40 + so + 2.6 * so * clamp(s, 0.0, 1.0)) + 0.08, 0.45);
 		}
-		float so = V[o + 10]; w = L * vec3(0.9, 0.74, 0.55) * V[o + 8] * exp(-s / (0.34 + 0.5 * (1.0 - so))) * 0.0095 * K * K * pow(3.0 / xyz.z, 1.3); sg = max(K * (0.40 + so + 2.6 * so * clamp(s, 0.0, 1.0)) + 0.08, 0.45); reach = 3.3 * sg; light = vec4(w / (2.0 * PI * sg * sg), 0.5 / (sg * sg));
+		reach = 3.3 * sg; light = vec4(w / (2.0 * PI * sg * sg), 0.5 / (sg * sg)); at = corner * (vec2(half_, 0.0) + reach + 0.7);
+		vec2 e = (xyz.xy + run * at.x + vec2(-run.y, run.x) * at.y) / SIZE * 2.0 - 1.0; gl_Position = vec4(e, 0.5, 1.0); return;
 	} else {                                                                                                // the three figures he wears, waking star by star
 		int o = i * 8; xyz = onto(v3(o)); if (xyz.z <= 0.0) { return; }
 		float a = V[o + 3]; float A = V[o + 4]; float x = (TIME - a - 0.22) / 0.12; float g = ss(a, a + 0.30, TIME) * (1.0 + 1.5 * exp(-x * x)) * (1.0 + 0.07 * sin(TIME * 9.0 + V[o + 5])); sg = K * (0.72 + 0.30 * A); w = vec3(1.0, 0.86, 0.68) * g * A * 9.5 * K * K; reach = 3.3 * sg; light = vec4(w / (2.0 * PI * sg * sg), 0.5 / (sg * sg));
@@ -102,10 +119,15 @@ layout(push_constant, std430) uniform P { float kind; float ev; float count; flo
 layout(location = 0) in vec2 at;
 layout(location = 1) flat in vec4 light;
 layout(location = 2) flat in int kind;
+layout(location = 3) flat in float half_;
 layout(location = 0) out vec4 col;
 
+float up_to(float x) { return 0.5 + 0.5 * tanh(clamp(0.8 * x, -9.0, 9.0)); }
+
 void main() {
-	float g; if (light.a < 0.0) { float row = -light.a - 1.0; g = textureLod(lut_tex, vec2(min(length(at) / (R_INF + 4.2 * (0.50 + 0.10 * row)) * 255.0, 255.0) + 0.5, row + 0.5) / vec2(256.0, 16.0), 0.0).r; } else { g = exp(-dot(at, at) * light.a); }
+	float g; if (light.a < 0.0) { float row = -light.a - 1.0; g = textureLod(lut_tex, vec2(min(length(at) / (R_INF + 4.2 * (0.50 + 0.10 * row)) * 255.0, 255.0) + 0.5, row + 0.5) / vec2(256.0, 16.0), 0.0).r; }
+	else if (half_ > 0.15) { float s = sqrt(0.5 / light.a); g = exp(-at.y * at.y * light.a) * 2.5066283 * s / (2.0 * half_) * (up_to((at.x + half_) / s) - up_to((at.x - half_) / s)); }      // (end to end the six pieces make one line, without beads)
+	else { g = exp(-dot(at, at) * light.a); }
 	float k = 1.0; if (p.cols > 0.5) { k = texelFetch(glass_tex, ivec2(gl_FragCoord.xy), 0).r; } else if (kind <= 2 || kind == 5) { k = clamp(1.0 - texelFetch(geo_tex, ivec2(gl_FragCoord.xy), 0).a, 0.0, 1.0); }
 	if (kind <= 3) { k *= textureLod(air_tex, gl_FragCoord.xy / SIZE, 0.0).a * FADE; } else { k *= kind == 4 ? FADE : LAST; }
 	col = vec4(max(light.rgb, vec3(0.0)) * g * k, 0.0);
