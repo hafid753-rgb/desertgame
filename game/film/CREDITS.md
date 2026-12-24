@@ -8,6 +8,7 @@ following. The same sources made the teaser film (`tools/teaser`).
 | The shape of the boy's head | [ICT-FaceKit](https://github.com/ICT-VGL/ICT-FaceKit), solved into a face of our own | MIT, text below |
 | The shape of his body, its bones and skin weights | MakeHuman's base body, through [MPFB2](https://github.com/makehumancommunity/mpfb2) | CC0 1.0 |
 | How he sits, stands up and stands; how he walks | CMU Graphics Lab Motion Capture Database, clips 140_08, 111_06 and 07_04 | free for all uses, credit asked |
+| How the ink jinn stand, walk, rush, circle, strike, throw, reel and fall | CMU Graphics Lab Motion Capture Database, clips 137_15, 91_14, 17_09, 09_01, 16_55, 139_28, 54_02, 79_46, 124_01, 76_11 and 90_18 | free for all uses, credit asked |
 | Where the stars stand | [d3-celestial](https://github.com/ofrohn/d3-celestial) 0.7.35 | BSD 3-Clause, text below |
 | The Milky Way | Deep Star Maps 2020, NASA/Goddard Space Flight Center Scientific Visualization Studio. Gaia DR2: ESA/Gaia/DPAC | public domain, credit asked |
 | Light under the skin and across the cloth: two pieces of arithmetic | [Blender Cycles](https://projects.blender.org/blender/cycles) followed, written anew | Apache-2.0, (c) Blender Foundation |

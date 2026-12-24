@@ -165,6 +165,14 @@ func living(too := false) -> Array:                                             
 	return (_every() if too else all).map(func(q: Array) -> Variant: return q[0]).filter(func(j: Variant) -> bool: return is_instance_valid(j) and not j.is_dead())
 
 
+## the ink of one of the game's jinn
+func ink_of(j: Variant) -> Node3D:
+	for q: Array in _every():
+		if q[0] == j:
+			return q[1]
+	return null
+
+
 func _every() -> Array:
 	return all if giant.is_empty() else all + [giant]
 
@@ -214,6 +222,16 @@ func step(dt: float) -> void:
 		var j: Variant = here[i][0] if is_instance_valid(here[i][0]) else null
 		var dead: bool = were[i]
 		ink.show_()
+		if play.A.has("feet") and j and not j is Spider:                          # (a test: how high over the sand is what it stands on?)
+			var tip := 9.0
+			for b: String in ["toes.l", "toes.r"]:
+				var q: Vector3 = ink.at(b) + (ink.at(b) - ink.at(b.replace("toes", "foot"))) * 0.5
+				tip = minf(tip, q.z - play.scene.land.height(Vector2(q.x, q.y)))
+			print("FEET %.2f %d %s %s %.3f" % [play.night, i, j.state_name(), j._gait, tip])
+			var c: Vector3 = play.cam.global_transform.affine_inverse() * FilmBoy.from_film(ink.at("head") + Vector3(0, 0, 0.21 * ink.size))      # (... and is its head in the picture? up: 1 is the edge)
+			var t: float = 0.5 * play.cam.size / play.cam.near / 2.384
+			if c.z < -0.3:
+				print("HEAD %.2f %d %.2f %.2f %.2f" % [play.night, i, (j.global_position - hero.player.global_position).length(), c.x / -c.z / t / 2.384, c.y / -c.z / t])
 		if j and not j.ai_enabled and ink.formed >= 0.97 and not j.is_dead():
 			j.ai_enabled = true
 		if ink.formed < 0.85 and play.spray:                                       # sand runs off it while it comes up

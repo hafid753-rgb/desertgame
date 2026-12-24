@@ -11,6 +11,9 @@ extends RefCounted
 ## "inertia"}.
 
 const PATH := "res://game/art/rig/shadow.glb"
+## Its own moves, out of recordings of people (CMU): the sad walk, the run, the
+## blow of a man being a bear, a pitcher's throw. "ink/..." in the player.
+const MOVES := "res://game/art/jinn/moves.res"
 const LOOPS: Array[String] = ["Unarmed_Idle", "Idle", "Walking_A", "Walking_B", "Walking_C", "Running_A",
 	"Running_Strafe_Left", "Running_Strafe_Right", "Sit_Floor_Idle", "Spellcasting", "Blocking"]
 const BONES: Array[String] = ["hips", "spine", "chest", "head",
@@ -64,6 +67,7 @@ static func build(parent: Node3D, scale: float, ring_count: int, ring_color: Col
 	var skel: Skeleton3D = rig.find_children("*", "Skeleton3D", true, false)[0]
 	var anim: AnimationPlayer = rig.find_children("*", "AnimationPlayer", true, false)[0]
 	skel.reset_bone_poses()
+	anim.add_animation_library("ink", load(MOVES))
 	for n in LOOPS:
 		if anim.has_animation(n):
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
@@ -88,7 +92,7 @@ static func build(parent: Node3D, scale: float, ring_count: int, ring_color: Col
 	skel.add_child(prop)
 	var exag := Exaggerate.new()
 	skel.add_child(exag)
-	exag.setup(anim, "Unarmed_Idle")
+	exag.setup(anim, "ink/InkStand")
 
 	# Eyes: deep in the hood, pure white with a soft halo.
 	var head_att := _attach(skel, "head")

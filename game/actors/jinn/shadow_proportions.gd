@@ -6,7 +6,8 @@ extends SkeletonModifier3D
 ## joints (no non-uniform scale is inherited), limbs thin by local scale.
 
 @export var arm_length := 1.75
-@export var leg_length := 1.9
+## (1.9 pushed its feet a hand's breadth into the sand; its height comes out the same)
+@export var leg_length := 1.65
 @export var torso_stretch := 1.45
 @export var neck_stretch := 1.6
 @export var head_scale := 0.5

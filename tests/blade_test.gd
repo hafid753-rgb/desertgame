@@ -129,6 +129,10 @@ func _ready() -> void:
 	add_child(floor_body)
 	var front := await _swing_at(Vector3(0, 0, -1.25))
 	_check("the boy's real swing hits a jinn in front of him", front > 0, "%d contacts" % front)
+	# how fast it is there: as in a fight, the jinn facing him, as far off as he
+	# strikes from (he stops 0.55 m before its body, player._tick_attack)
+	swing_speeds.clear()
+	await _swing_at(Vector3(0, 0, -1.5), true)
 	var back := await _swing_at(Vector3(0, 0, 2.0))
 	_check("and never one behind him", back == 0, "%d contacts" % back)
 	await _grip_tests()
@@ -202,11 +206,13 @@ func _flinch_test() -> void:
 	f.free()
 
 
-func _swing_at(jinn_at: Vector3) -> int:
+func _swing_at(jinn_at: Vector3, facing := false) -> int:
 	var j := Jinn.new()
 	j.ai_enabled = false
 	add_child(j)
 	j.global_position = jinn_at
+	if facing:
+		j.rotation.y = PI
 	var boy := BoyModel.new()
 	add_child(boy)
 	boy.build()

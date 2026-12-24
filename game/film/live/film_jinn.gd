@@ -15,10 +15,11 @@ const PATHS := HANG + SWEEP + FLY
 enum {TORSO, ARM_L, ARM_R, LEG_L, LEG_R, HEAD, BRIM, TUBES}
 const HEADS := 0.80                   ## how big its head is against the rest
 const LONG := [0.60, 0.66, 0.66, 0.62, 0.62, 0.30, 0.62]       # about how long and how thick each limb is, at size 1
-const THICK := [0.115, 0.044, 0.044, 0.040, 0.040, 0.105, 0.033]
+const THICK := [0.115, 0.044, 0.044, 0.046, 0.046, 0.105, 0.033]
 const TORSO_R := [[0.105, 0.085], [0.098, 0.080], [0.086, 0.072], [0.088, 0.074], [0.110, 0.088], [0.145, 0.100], [0.165, 0.100], [0.120, 0.082], [0.055, 0.052]]
 const ARM_R_ := [0.056, 0.050, 0.043, 0.039, 0.041, 0.040, 0.033, 0.027, 0.021]
-const LEG_R_ := [0.060, 0.052, 0.044, 0.037, 0.034, 0.030, 0.025, 0.021, 0.010]
+const SOLE := 0.045                    ## so far over the ground the skeleton's toes stand (for a jinn of size one): the ink has no soles, its tips go into the sand
+const LEG_R_ := [0.066, 0.060, 0.053, 0.046, 0.044, 0.042, 0.034, 0.029, 0.012]
 const HEAD_R := [[0.085, 0.080], [0.088, 0.092], [0.110, 0.118], [0.127, 0.139], [0.131, 0.146], [0.124, 0.138], [0.104, 0.116], [0.071, 0.080], [0.014, 0.016]]
 const HEAD_Z := [-0.180, -0.135, -0.085, -0.030, 0.025, 0.080, 0.130, 0.172, 0.200]
 const HEAD_B := [0.030, 0.022, 0.012, 0.004, 0.0, 0.004, 0.014, 0.030, 0.046]      # its crown leans back a little
@@ -74,6 +75,8 @@ var _look := Vector3(0, -1, 0)
 var _up := Vector3(0, 0, 1)
 var _roll := 0.0
 var _floor := 0.0
+var _bent := 0.0                       ## how far the enormous one bends down to him (0..1)
+var _sinks := 9.0                      ## how much lower its body is for the slope
 var _feet := Vector3.ZERO
 var _go := Vector3.ZERO
 var _mid := Vector3.ZERO
@@ -201,7 +204,7 @@ func _strands(r: RandomNumberGenerator) -> void:
 			var f := (i - 12 + 0.5) / 14.0
 			h.t = r.randf_range(0.14, 0.40)
 			h.a = f * TAU + 0.3
-			h.long = r.randf_range(0.40, 0.62) + 0.30 * (float(h.t) - 0.14)
+			h.long = (r.randf_range(0.42, 0.62) + 0.30 * (float(h.t) - 0.14)) * (1.03 + 0.20 * sin(float(h.a)))      # (longer behind than before: its legs are seen to go)
 			h.w = r.randf_range(0.044, 0.070)
 		if size > 2.0:                                                             # (the enormous one's cloak trails on the sand)
 			h.long *= 1.15 if i < 12 else 1.9
@@ -472,7 +475,7 @@ func begin(dt: float) -> void:
 	_turn += 1
 	_flip = not _flip
 	if _there():
-		_read()
+		_read(dt)
 		_watch()
 	formed = minf(formed + dt / rises, 1.0)
 	shock *= exp(-dt / 0.13)
@@ -499,7 +502,7 @@ func show_() -> void:
 		done = true
 
 
-func _read() -> void:
+func _read(dt: float) -> void:
 	var smooth := skel.is_physics_interpolated_and_enabled()
 	var rel := who.global_transform.affine_inverse() * skel.global_transform          # (how it hovers up and down goes by the computer's clock, not by the game's: left out)
 	rel.origin.y -= (who.get("_visual") as Node3D).position.y
@@ -513,7 +516,57 @@ func _read() -> void:
 	_feet = Vector3(p.x, p.y, _floor)
 	if scene.land:
 		_slope = Vector2(scene.land.height(Vector2(p.x + 0.4, p.y)) - _floor, scene.land.height(Vector2(p.x, p.y + 0.4)) - _floor) / 0.4
+		_stand_on(p.z - _floor)
+	if size > 2.0 and not _dead:
+		_loom(dt)
 	_mid = at("hips")
+
+
+## The enormous one bends down to him when he comes near.
+func _loom(dt: float) -> void:
+	var to := watched - at("hips")
+	var far := Vector2(to.x, to.y).length() / size
+	var want := (1.0 - smoothstep(1.2, 4.5, far)) if watched != Vector3.ZERO else 0.0
+	_bent = lerpf(_bent, want, 1.0 - exp(-dt * 1.6))
+	if _bent < 0.01:
+		return
+	var o := at("spine")
+	var fwd: Vector3 = _j["hips"].basis.z
+	var side := Vector3(0, 0, 1).cross(Vector3(fwd.x, fwd.y, 0.0)).normalized()
+	for b: String in _j:
+		var part: float = 0.0 if "leg" in b or "foot" in b or "toes" in b or b == "hips" or b == "root" else 0.6 if b == "spine" else 1.0
+		if part > 0.0:
+			var r := Basis(side, 0.42 * _bent * part)
+			var t: Transform3D = _j[b]
+			_j[b] = Transform3D(r * t.basis, o + r * (t.origin - o))
+
+
+## a point before the palm of its hand
+func in_hand(sd: String, off: float) -> Vector3:
+	var t: Transform3D = _j["hand." + sd]
+	return t.origin + (t.origin - at("wrist." + sd)).normalized() * 0.05 * size + (t.basis * (_palm[sd] as Vector3)).normalized() * off
+
+
+## The game moves it over a flat place; the sand is not flat. Each foot goes to where the sand lies under it, the knee half as far, and the
+## body as far down as the lower foot needs. `above`: how far the game's ground lies over the film's there.
+func _stand_on(above: float) -> void:
+	above = above if absf(above) < 0.5 * size else 0.0
+	var off := {}
+	for sd: String in [".l", ".r"]:
+		var a := at("foot" + sd)
+		off[sd] = clampf(scene.land.height(Vector2(a.x, a.y)) - _floor, -0.45 * size, 0.45 * size)
+	var low := minf(off[".l"], off[".r"])
+	_sinks = lerpf(_sinks, low * (0.85 if low < 0.0 else 0.5), 0.35) if _sinks != 9.0 else low
+	for b: String in _j:
+		var sd := b.right(2)
+		var d := _sinks
+		if b.begins_with("foot") or b.begins_with("toes"):
+			d = off[sd]
+		elif b.begins_with("lowerleg"):
+			d = (_sinks + float(off[sd])) * 0.5
+		var t: Transform3D = _j[b]
+		t.origin.z += d - above - SOLE * size
+		_j[b] = t
 
 
 func at(b: String) -> Vector3:
@@ -595,7 +648,7 @@ func _limbs() -> void:
 	for k in 2:
 		var sd: String = "l" if k == 0 else "r"
 		_limb(ARM_L + k, [at("upperarm." + sd), at("lowerarm." + sd), at("wrist." + sd), at("hand." + sd)], [0.0, 4.0, 7.2, 8.0], _j["upperarm." + sd].basis.x, _j["lowerarm." + sd].basis.x, ARM_R_)
-		_limb(LEG_L + k, [at("upperleg." + sd), at("lowerleg." + sd), at("foot." + sd), at("toes." + sd) + (at("toes." + sd) - at("foot." + sd)) * 0.5], [0.0, 4.0, 7.0, 8.0], _j["upperleg." + sd].basis.x, _j["lowerleg." + sd].basis.x, LEG_R_)
+		_limb(LEG_L + k, [at("upperleg." + sd), at("lowerleg." + sd), at("foot." + sd), at("toes." + sd) + (at("toes." + sd) - at("foot." + sd)) * 0.7], [0.0, 4.0, 7.0, 8.0], _j["upperleg." + sd].basis.x, _j["lowerleg." + sd].basis.x, LEG_R_)
 
 
 static func _along(p: Array, when: Array, f: float) -> Vector3:
@@ -710,7 +763,7 @@ func _hang(dt: float) -> void:
 	var d := dt / steps
 	var neck: Vector3 = _c[TORSO * ROWS + 8][0]
 	var down := maxf(neck.z - _floor, 0.1)
-	var g := Vector3(0, 0, -5.5)
+	var g := Vector3(0, 0, -8.5)                                              # (wet ink is heavy: it hangs down it, and only the tips go with the wind)
 	var e := smoothstep(0.0, 1.0, formed * 1.5 - 0.35)
 	var first := 0 if _dead else 2
 	var whole := torn < 0.2 and not low
@@ -738,7 +791,7 @@ func _hang(dt: float) -> void:
 			for i in range(first, LINKS):
 				var was := P[i]
 				var v := V[i]
-				var q := was + (v + (g + (air - v) * (1.5 + 0.16 * i)) * d) * d
+				var q := was + (v + (g + (air - v) * (1.2 + 0.13 * i)) * d) * d
 				if i > 0:
 					var x := q - over
 					var to := over + x * (seg / maxf(x.length(), 1e-6))

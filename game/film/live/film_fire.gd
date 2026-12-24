@@ -4,10 +4,12 @@ extends RefCounted
 ## (No class_name: this is only loaded where the game is.)
 
 const K := FilmMirror.K
+const OPEN := 0.5 / 24.0             ## so long the film's shutter is open, seconds
 var play: Control                    ## film_play.gd
 var hero: RefCounted                 ## film_hero.gd
 var balls := {}                      ## the game's fireball -> [its heart, where it was, how old, how much larger than one of the small ones']
-var hands := {}                      ## a jinn that is about to throw -> the heart in its hand
+var hands := {}                      ## a jinn that is about to throw -> [the heart in its hand, where that is]
+var gone: Array = []                 ## the last picture's hands that let go: where
 var bursts: Array = []               ## [where, how old, how strong, how long]
 var _heart: Mesh
 var _signed := false
@@ -30,20 +32,27 @@ static func film(p: Vector3) -> Vector3:         ## the game's place -> the film
 	return FilmBoy.to_film(p) * K - Vector3(0, 0, FilmGround.UP * K)
 
 
-func _flame(bright: float, great := false) -> MeshInstance3D:
+func _flame() -> MeshInstance3D:
 	var g := MeshInstance3D.new()
 	g.mesh = _heart
 	g.material_override = play.scene.solid(7)
 	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	play.scene.add_child(g)
-	g.set_instance_shader_parameter("u_flame", Vector4(bright, float(great), 0, 0))
 	return g
 
 
-func _put(g: MeshInstance3D, p: Vector3, way: Vector3, r: float, long: float) -> void:
-	var z := FilmBoy.from_film(way).normalized() if way.length() > 1e-4 else Vector3.UP
+## Carried or thrown (at `v`) it is a streak on film. The look's own smear goes square by square, and on something this bright the squares show: so it
+## is drawn as long as its way while the shutter is open, dimmer by as much, and the look is told that it stands still.
+func _put(g: MeshInstance3D, p: Vector3, way: Vector3, r: float, long: float, bright: float, great: bool, v: Vector3) -> void:
+	var z := (FilmBoy.from_film(way).normalized() if way.length() > 1e-4 else Vector3.UP) * r * long
+	var d := FilmBoy.from_film(v) * (OPEN * 0.5)
+	z += d if d.dot(z) >= 0.0 else -d
+	var l := z.length()
+	z /= l
 	var x := (Vector3.UP if absf(z.y) < 0.95 else Vector3.RIGHT).cross(z).normalized()
-	g.transform = Transform3D(Basis(x * r, z.cross(x) * r, z * r * long), FilmBoy.from_film(p))
+	g.transform = Transform3D(Basis(x * r, z.cross(x) * r, z * l), FilmBoy.from_film(p))
+	g.set_instance_shader_parameter("u_flame", Vector4(bright * r * long / l, float(great), 0, 0))
+	RenderingServer.instance_teleport(g.get_instance())
 
 
 ## one spark: how it flies, how long it glows
@@ -54,8 +63,9 @@ func ember(p: Vector3, v: Vector3, hot: float, big: float, life: float, ago := 0
 func clear() -> void:
 	for b: Array in balls.values():
 		b[0].queue_free()
-	for g: Node in hands.values():
-		g.queue_free()
+	for h: Array in hands.values():
+		h[0].queue_free()
+	gone.clear()
 	balls.clear()
 	hands.clear()
 	bursts.clear()
@@ -66,21 +76,28 @@ func step(dt: float, n: float) -> Array:
 	var burning := []
 	var breathes := 1.0 + 0.10 * sin(n * 31.0) + 0.07 * sin(n * 53.0 + 1.0)
 	# in the hand of the one that is about to throw it grows
+	gone.clear()
 	for j: Variant in hands.keys():
 		if not is_instance_valid(j) or not _winds_up(j):
-			hands[j].queue_free()
+			gone.append(hands[j][1])
+			hands[j][0].queue_free()
 			hands.erase(j)
 	for j: Variant in hero.foes.living(true):
 		if not _winds_up(j):
 			continue
 		if not hands.has(j):
-			hands[j] = _flame(10.0 if float(j.visual_scale) > 1.5 else 22.0, float(j.visual_scale) > 1.5)
+			hands[j] = [_flame(), Vector3.ZERO]
 		var part: float = clampf(float(j.state_time) / 0.85, 0.05, 1.0)
 		var s: float = float(j.visual_scale) / 0.75
-		var p := film(j.global_position + Vector3(0, 1.62 * s, 0) + j._forward() * 0.30 * s + j.global_basis.x * 0.32 * s)
-		_put(hands[j], p, Vector3.DOWN if s > 2.0 else Vector3.UP, 0.055 * part * breathes * (1.5 * sqrt(s) if s > 2.0 else 1.0), 1.4)
+		var ink: Node3D = hero.foes.ink_of(j)
+		var p: Vector3 = ink.in_hand("r", 0.07 * s) if ink else film(j.global_position + Vector3(0, 1.62 * s, 0) + j._forward() * 0.30 * s + j.global_basis.x * 0.32 * s)
+		var went: Vector3 = (p - (hands[j][1] as Vector3)) / maxf(dt, 1e-4) if hands[j][1] != Vector3.ZERO else Vector3.ZERO
+		hands[j][1] = p
+		# (carried through the air its flame streams behind it)
+		var lean := (Vector3.DOWN if s > 2.0 else Vector3.UP) * 1.2 + (went if s > 2.0 else -went) * 0.35
+		_put(hands[j][0], p, lean, 0.055 * part * breathes * (1.5 * sqrt(s) if s > 2.0 else 1.0), 1.4, 10.0 if s > 2.0 else 22.0, s > 2.0, went)
 		for i in dice.randi_range(1, 3):
-			ember(p, Vector3(dice.randfn(0, 0.35), dice.randfn(0, 0.35), dice.randf_range(0.2, 1.1)), 1.6, dice.randf_range(0.2, 0.7), dice.randf_range(0.25, 0.6))
+			ember(p, went * 0.35 + Vector3(dice.randfn(0, 0.35), dice.randfn(0, 0.35), dice.randf_range(0.2, 1.1)), 1.6, dice.randf_range(0.2, 0.7), dice.randf_range(0.25, 0.6))
 		burning.append([p, 2.4 * part * part * breathes, 0.05])
 	# those that fly
 	var there := {}
@@ -93,13 +110,18 @@ func step(dt: float, n: float) -> Array:
 			continue
 		there[f] = true
 		if not balls.has(f):
-			balls[f] = [_flame(12.0 if f.scale.x > 2.0 else 40.0, f.scale.x > 2.0), p, 0.0, sqrt(f.scale.x) if f.scale.x > 2.0 else 1.0]
+			var from := Vector3.ZERO                                              # (the picture's hand is not to the finger's breadth where the game's is: the ball comes from the one that is seen)
+			for h: Vector3 in gone:
+				if (h - p).length() < 1.4 * f.scale.x and (from == Vector3.ZERO or (h - p).length() < from.length()):
+					from = h - p
+			balls[f] = [_flame(), p + from, 0.0, sqrt(f.scale.x) if f.scale.x > 2.0 else 1.0, from]
 			if f.scale.x > 2.0:
 				Juice.play("fire", f.global_position, 0.5, 5.0)
 		var b: Array = balls[f]
 		var big: float = b[3]
+		p += (b[4] as Vector3) * (1.0 - smoothstep(0.0, 0.16, float(b[2])))
 		var v: Vector3 = (p - (b[1] as Vector3)) / maxf(dt, 1e-4) if b[2] > 0.0 else FilmBoy.to_film(f.dir) * Fireball.SPEED * K
-		_put(b[0], p, v, 0.075 * breathes * (1.5 * big if big > 1.0 else 1.0), 1.9 if big <= 1.0 else 1.3)
+		_put(b[0], p, v, 0.075 * breathes * (1.5 * big if big > 1.0 else 1.0), 1.9 if big <= 1.0 else 1.3, 12.0 if big > 1.0 else 40.0, big > 1.0, v)
 		var many := int(dt * 520.0 * big) + 1
 		for i in many:
 			var back := dice.randf()

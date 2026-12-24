@@ -78,6 +78,8 @@ var _turn := 0.0
 var _idle := 9.0                    # since the hand last moved the camera
 var _still := 0.0                   # since he last moved
 var _alone := 99.0                  # since a foe was near
+var _room := 0.0                         ## how much more room there is over his head because somebody near him needs it (0..1)
+var _cut := -1.0                         ## ... by how much its head was over the line a moment ago
 var _calm := 0.0                    # 1: he walks or stands, and has for a while
 var _own := 1.0                     # how far it may compose by itself (0: the hand has it)
 var _swing := 0.0                   # further round than the hand says
@@ -475,6 +477,15 @@ func _direct(dt: float) -> void:
 			high = lerpf(high, 1.16, steep)
 			come = 0.0
 			eager = lerpf(2.0, 2.8, steep)
+	# one that comes close to him, or stands above him on the slope, does not
+	# lose its head to the edge of the picture: he sits lower in it then, and
+	# it is seen from a little farther
+	var cut := _cut_off(foes) if shot == Shot.DUEL else -0.6
+	var soon := cut + clampf((cut - _cut) / maxf(dt, 1e-4), 0.0, 1.5) * 0.35      # (it is heavy: it has to begin before)
+	_cut = cut
+	_room = clampf(_room + clampf(soon, -0.4, 0.8) * 4.0 * dt, 0.0, 1.0)
+	oy -= 0.34 * _room * _own
+	big /= 1.0 + 0.24 * _room * _own
 	var d := _far(big, fov)
 	# what it does by itself it gives up while the hand has the camera
 	swing *= _own
@@ -508,6 +519,23 @@ func _direct(dt: float) -> void:
 	_high = draw(_high, high, eager, dt)
 	_close = draw(_close, steep, eager, dt)
 	_roll = draw(_roll, roll, 2.4, dt)
+
+
+## How far the highest head of those near him is over the line it should stay
+## under, a little below the picture's upper edge (1: half the picture's height).
+func _cut_off(foes: Array) -> float:
+	var most := -1.0
+	var t := tan(deg_to_rad(_fov.x) * 0.5)
+	var back := camera.global_transform.affine_inverse()
+	var g := _ground()
+	for f: Array in foes:
+		var at: Vector3 = f[1]
+		if Combat.flat(at - _him).length() < 4.8:
+			at.y = g.height(at.x, at.z) if g else minf(at.y, _him.y)      # (it leaps: that passes, the picture stays)
+			var c: Vector3 = back * (at + Vector3(0, 1.42 * float(f[2]), 0))
+			if c.z < -0.4 and absf(c.x) < -c.z * t * _wide() * 1.05:
+				most = maxf(most, c.y / (-c.z * t) - 0.88)
+	return most
 
 
 ## From how far away he fills so much of the picture's height.

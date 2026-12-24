@@ -73,7 +73,7 @@ func _strands(r: RandomNumberGenerator) -> void:
 			"go": [1.7, 1.4, 1.9][i], "w": [0.052, 0.040, 0.046][i], "id": r.randf(), "acc": 0.0, "p": PackedVector3Array(), "v": PackedVector3Array()})
 
 
-func _read() -> void:
+func _read(_dt: float) -> void:
 	who.call("_process", 0.0)                                                 # (its legs as they are in this very picture)
 	_joint = who.get("_joints")
 	var smooth := who.is_physics_interpolated_and_enabled()

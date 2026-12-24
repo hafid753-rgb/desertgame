@@ -290,8 +290,8 @@ func _the_fight(main: Node3D, form: float) -> void:
 	_check("and neither hides the other", apart > 0.93, "%.1f%%" % (100.0 * apart))
 	_check("it never turns faster than an eye likes to follow", jk.fast < rad_to_deg(CameraRig.ROUND) * 1.12, "%.0f deg/s" % jk.fast)
 	_check("no jerk and no shake: roll, blows, a leap of the foe, shake(1.0)", jk.worst < 14.0, "changes by at most %.1f deg/s from one picture to the next" % jk.worst)
-	# a parry
-	await _frames(40)
+	# a parry (once the camera has come to rest: it made room for the head of a foe that stood before him)
+	await _frames(110)
 	var d0 := (rig.camera.global_position - rig.focus).length()
 	rig._on_word("PARRY!", Color.WHITE)
 	var near := d0

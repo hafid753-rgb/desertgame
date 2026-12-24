@@ -31,19 +31,25 @@ const ATTACKS := {
 	"ambush": {"telegraph": 0.55, "active": 0.15, "recovery": 0.6, "damage": 18.0, "range": 2.4, "arc": 140.0,
 		"color": Color(0.85, 0.75, 1.0), "stun": 0.45, "knockback": 5.0},
 }
-## Clip + impact fraction (peak limb speed) for each attack on the shadow rig.
-const CLIPS := {"swipe": ["Unarmed_Melee_Attack_Punch_A", 0.28], "lunge": ["Unarmed_Melee_Attack_Punch_B", 0.28],
-	"burst": ["Spellcast_Raise", 0.45], "fireball": ["Throw", 0.5], "vanish": ["Spellcast_Long", 0.3],
-	"ambush": ["Unarmed_Melee_Attack_Kick", 0.34], "slam": ["Unarmed_Melee_Attack_Punch_B", 0.28],
-	"summon": ["Spellcast_Raise", 0.45]}
+## Clip + impact fraction for each attack on the shadow rig. Their own moves
+## ("ink/...") come out of recordings: a man being a bear, a pitcher.
+const CLIPS := {"swipe": ["ink/InkRake", 0.41], "lunge": ["ink/InkDouble", 0.39],
+	"burst": ["ink/InkSlam", 0.53], "fireball": ["ink/InkHurl", 0.52], "vanish": ["Spellcast_Long", 0.3],
+	"ambush": ["Unarmed_Melee_Attack_Kick", 0.34], "slam": ["ink/InkSlam", 0.53],
+	"summon": ["ink/InkSlam", 0.53]}
 ## The blow in these clips (s): the limb sets off, is at its fastest, stops, and
 ## how far the recording has got when the attack is over (BoyBlow: one swing in
 ## one piece; three straight lines in time made the strike slow and the way back
 ## one and a half times too fast).
-const STRIKES := {"Unarmed_Melee_Attack_Punch_A": [0.342, 0.425, 0.508, 0.95],
-	"Unarmed_Melee_Attack_Punch_B": [0.342, 0.475, 0.525, 1.20],
+const STRIKES := {"ink/InkRake": [0.417, 0.650, 0.850, 1.58],
+	"ink/InkDouble": [0.133, 0.583, 0.850, 1.45],
+	"ink/InkSlam": [0.667, 0.850, 1.000, 1.58],
 	"Unarmed_Melee_Attack_Kick": [0.242, 0.325, 0.367, 0.80],
-	"Throw": [0.558, 0.690, 0.783, 1.20]}
+	"ink/InkHurl": [0.900, 1.140, 1.417, 2.15]}
+## How it gets about: [clip, how far its feet carry it in a second], in lengths
+## of its own skeleton (0.85 m x visual_scale). All begin with the left foot ahead.
+const GAITS := {"walk": ["ink/InkWalk", 0.69], "heavy": ["ink/InkHeavy", 0.63], "lope": ["ink/InkLope", 2.76],
+	"rush": ["ink/InkRush", 3.26], "left": ["ink/InkStalkL", 0.94], "right": ["ink/InkStalkR", 0.94]}
 const VANISH_TIME := 2.0
 const CHASE_SPEED := 3.2
 const CIRCLE_SPEED := 2.0
@@ -137,6 +143,8 @@ var _recent: Array[String] = []
 var _anim: AnimationPlayer
 var _anim_clip := ""
 var _exag: Exaggerate
+var _gait := ""
+var _pace := Vector2.ZERO
 var _inertia: BoyInertia
 var _pool: MeshInstance3D
 var _pool_mat: StandardMaterial3D
@@ -721,7 +729,9 @@ func _tick_attack(_delta: float) -> Vector3:
 		"fireball":
 			if not attack_hit_done:
 				attack_hit_done = true
-				var from := global_position + Vector3(0, 1.7, 0) * visual_scale / DEFAULT_VISUAL_SCALE + _forward() * 0.6
+				# out of the hand that throws it
+				var from := _bone_at("hand.r") if _posed.has("hand.r") else global_position + Vector3(0, 1.7, 0) * visual_scale / DEFAULT_VISUAL_SCALE + _forward() * 0.6
+				from.y = maxf(from.y, global_position.y + 0.9)
 				var aim := _forward()
 				if target:
 					aim = (target.global_position + Vector3(0, 0.9, 0) - from).normalized()
@@ -797,8 +807,8 @@ func _set_hidden(on: bool) -> void:
 # (plan step 6): the forearm-to-claw segments for the swipe, shin-to-foot for
 # the kick, swept between physics ticks against the boy's hurtboxes.
 ## [from bone, to bone, extension past the last bone (the ink claws)]
-const LIMBS_ARMS := [["lowerarm.l", "hand.l", 2.6], ["lowerarm.r", "hand.r", 2.6]]
-const LIMBS_LEGS := [["lowerleg.l", "foot.l", 1.5], ["lowerleg.r", "foot.r", 1.5]]
+const LIMBS_ARMS := [["lowerarm.l", "hand.l", 1.25], ["lowerarm.r", "hand.r", 1.25]]
+const LIMBS_LEGS := [["lowerleg.l", "foot.l", 1.3], ["lowerleg.r", "foot.r", 1.3]]
 const CLAW_RADIUS := 0.14
 var _limb_prev := {}
 var _strike_exception := false
@@ -822,9 +832,23 @@ func _limb_segment(spec: Array) -> Array:
 	var ib := _skel.find_bone(String(spec[1]))
 	if ia < 0 or ib < 0:
 		return []
-	var pa := _skel.global_transform * _skel.get_bone_global_pose(ia).origin
-	var pb := _skel.global_transform * _skel.get_bone_global_pose(ib).origin
+	var pa := _bone_at(spec[0])
+	var pb := _bone_at(spec[1])
 	return [pa, pa + (pb - pa) * float(spec[2])]
+
+
+## Where a joint of its finished body is (stretched, stooping). The skeleton only
+## knows that at the moment it is done; at any other it tells the clip's.
+var _posed := {}
+
+
+func _catch_pose() -> void:
+	for b: String in _posed:
+		_posed[b] = _skel.get_bone_global_pose(_skel.find_bone(b)).origin
+
+
+func _bone_at(b: String) -> Vector3:
+	return _skel.global_transform * (_posed.get(b, _skel.get_bone_global_pose(_skel.find_bone(b)).origin) as Vector3)
 
 
 ## A limb strike carries the body in: close the gap between the claws'
@@ -986,12 +1010,8 @@ func _animate(delta: float) -> void:
 	if state == S.TELEGRAPH:
 		tel_p = clampf(state_time / telegraph_time(current), 0.0, 1.0)
 	if _visual:
-		var hover := 0.05 + sin(Engine.get_physics_frames() * (1000.0 / 60.0) * 0.002 + home.x * 3.1 + home.z * 1.7) * 0.04
-		_visual.position.y = lerpf(_visual.position.y, hover, 1.0 - exp(-8.0 * delta))
-		if state == S.STAGGER:
-			_visual.rotation.z = sin(state_time * 20.0) * 0.08
-		else:
-			_visual.rotation.z = 0.0
+		# (its feet stand on the sand: it hovers no more)
+		_visual.position.y = lerpf(_visual.position.y, 0.0, 1.0 - exp(-8.0 * delta))
 	_drive_anim(delta)
 	_flash = maxf(0.0, _flash - delta * 6.0)
 	_smoke_mat.set_shader_parameter("flash", _flash * 0.8)
@@ -1011,7 +1031,8 @@ func _animate(delta: float) -> void:
 	JinnLook.spin(_gold_rings, delta, maxf(excite, pf * 0.45))
 
 
-func _jplay(clip: String, blend: float = 0.2, speed: float = 1.0) -> void:
+## `phase` (0..1): where in the clip it starts, when it was not playing yet.
+func _jplay(clip: String, blend: float = 0.2, speed: float = 1.0, phase: float = 0.0) -> void:
 	if _anim == null or not _anim.has_animation(clip):
 		return
 	if clip == _anim_clip and _anim.is_playing():
@@ -1023,7 +1044,35 @@ func _jplay(clip: String, blend: float = 0.2, speed: float = 1.0) -> void:
 		_inertia.transition(blend * 0.6)
 	else:
 		_anim.play(clip, blend)
+	if phase > 0.0:
+		_anim.seek(phase * _anim.get_animation(clip).length)
 	_anim.speed_scale = speed
+
+
+## The gait that fits how it really moves over the ground: its feet carry it
+## there, they do not slide. From one gait into the next in step.
+func _go(delta: float) -> void:
+	var v := Combat.flat(velocity - knock_velocity) / maxf(visual_scale * 0.85, 0.05)
+	_pace = _pace.lerp(Vector2(v.dot(global_basis.x), v.dot(_forward())), 1.0 - exp(-9.0 * delta))
+	var u := _pace.length()
+	if u < 0.12:
+		_stand()
+		return
+	var gait := "heavy" if visual_scale > 3.0 else "walk"
+	if absf(_pace.x) > absf(_pace.y) * 0.7:
+		gait = "right" if _pace.x > 0.0 else "left"
+	elif visual_scale <= 3.0 and _pace.y > (1.15 if _gait in ["lope", "rush"] else 1.4):
+		gait = "rush" if u > (2.9 if _gait == "rush" else 3.3) else "lope"
+	var g: Array = GAITS[gait]
+	var phase := fposmod(_anim.current_animation_position / maxf(_anim.current_animation_length, 0.01), 1.0) if _gait != "" and _anim.is_playing() else 0.0
+	_gait = gait
+	_jplay(g[0], 0.4, clampf(u / float(g[1]), 0.55, 2.0) * (-1.0 if gait in ["walk", "heavy"] and _pace.y < 0.0 else 1.0), phase)
+
+
+## It waits, swaying: no two of them in step.
+func _stand() -> void:
+	_gait = ""
+	_jplay("ink/InkStand", 0.6, 0.9 if visual_scale < 3.0 else 0.65, fposmod(home.x * 0.31 + home.z * 0.17, 1.0))
 
 
 func _jscrub(clip: String, frac: float) -> void:
@@ -1044,8 +1093,9 @@ func _jscrub(clip: String, frac: float) -> void:
 func _drive_anim(delta: float) -> void:
 	if _anim == null:
 		return
-	var ex := 0.3
-	var clip_info: Array = CLIPS.get(current, ["Unarmed_Melee_Attack_Punch_A", 0.28])
+	# (what was recorded needs no exaggerating)
+	var ex := 0.0
+	var clip_info: Array = CLIPS.get(current, CLIPS["swipe"])
 	var clip: String = clip_info[0]
 	var imp: float = clip_info[1]
 	if state in [S.TELEGRAPH, S.ATTACK, S.RECOVER] and STRIKES.has(clip):
@@ -1056,7 +1106,7 @@ func _drive_anim(delta: float) -> void:
 		# it lands in the middle of the live time; the fire leaves the hand at its beginning
 		var lands := tel if current == "fireball" else tel + act * 0.5
 		_jscrub(clip, BoyBlow.at(t, lands, tel + act + rec, PackedFloat32Array(STRIKES[clip])) / _anim.get_animation(clip).length)
-		ex = 0.3 + 0.7 * clampf(state_time / tel, 0.0, 1.0) if state == S.TELEGRAPH else (1.0 if state == S.ATTACK else lerpf(1.0, 0.3, clampf(state_time / maxf(rec, 0.01), 0.0, 1.0)))
+		_gait = ""
 		if _exag:
 			_exag.amount = lerpf(_exag.amount, ex, 1.0 - exp(-12.0 * delta))
 		return
@@ -1076,20 +1126,19 @@ func _drive_anim(delta: float) -> void:
 			var r := clampf(state_time / maxf(rec, 0.01), 0.0, 1.0)
 			_jscrub(clip, imp * 1.15 + r * (0.95 - imp * 1.15))
 			ex = lerpf(1.0, 0.3, r)
-		S.CHASE, S.RETURN:
-			_jplay("Walking_B", 0.25, 0.75 * chill_multiplier)
-		S.CIRCLE:
-			_jplay("Running_Strafe_Right" if circle_dir > 0.0 else "Running_Strafe_Left", 0.25, 0.5 * chill_multiplier)
+		S.CHASE, S.RETURN, S.CIRCLE:
+			_go(delta)
 		S.STAGGER:
-			_jplay("Hit_A", 0.05, 1.0)
+			_gait = ""
+			_jplay("ink/InkReel", 0.08, 1.1)
 		S.DEAD:
-			_jplay("Death_A", 0.1, 1.2)
-			ex = 0.0
+			_gait = ""
+			_jplay("ink/InkFall", 0.12, 0.8)
 		S.SUBDUED:
+			_gait = ""
 			_jplay("Sit_Floor_Idle", 0.4, 0.8)
-			ex = 0.0
 		_:
-			_jplay("Unarmed_Idle", 0.3, 0.6)
+			_stand()
 	if _exag:
 		_exag.amount = lerpf(_exag.amount, ex, 1.0 - exp(-12.0 * delta))
 
@@ -1126,6 +1175,10 @@ func _build_visual() -> void:
 	_pool = look["pool"]
 	_pool_mat = look["pool_mat"]
 	_skel = look["skel"]
+	for spec: Array in LIMBS_ARMS + LIMBS_LEGS:
+		for b: String in [spec[0], spec[1]]:
+			_posed[b] = _skel.get_bone_global_pose(_skel.find_bone(b)).origin
+	_skel.skeleton_updated.connect(_catch_pose)
 	# where the blade can land (Hurtbox, bone-attached; movement collider apart)
 	Hurtbox.add_to_skeleton(self, _skel, HURTBOXES, 1.0)
 	# mass grows with the cube of size: a walker or the King barely moves

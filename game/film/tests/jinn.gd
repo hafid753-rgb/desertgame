@@ -88,7 +88,7 @@ func _ready() -> void:
 		var f: Node3D = load("res://game/film/live/film_jinn.gd").new(j, scene, up)
 		scene.add_child(f)
 		scene.jinn.append(f)
-		js.append([j, f])
+		js.append([j, f, v[4] if v.size() > 4 else "", float(v[5]) if v.size() > 5 else 0.3])
 	await get_tree().physics_frame
 	if A.has("cut"):                                                            # the track of the ridden sword across the picture, laid in short pieces as in play: "dx,dy,heading,pieces,width,depth,beside"
 		var v := str(A.cut).split(",")
@@ -99,11 +99,16 @@ func _ready() -> void:
 			scene.land.trough(a, b, float(v[4]), float(v[5]), float(v[6]))
 			w_ += 0.018
 			a = b
-	var clip := str(A.get("clip", "Unarmed_Idle"))
+	var clip := str(A.get("clip", "ink/InkStand"))
 	for q in js:
 		if q[0] is InkCrawler:
 			continue
 		var an: AnimationPlayer = q[0]._anim
+		if q.size() > 2 and str(q[2]) != "":                                     # who="dx,dy,scale,yaw,clip,seconds": each in its own pose
+			an.play("ink/Ink" + str(q[2]), 0.0)
+			an.speed_scale = 0.0
+			an.seek(float(q[3]), true)
+			continue
 		an.play(clip, 0.0)
 		an.speed_scale = 0.0
 		an.seek(an.get_animation(clip).length * float(A.get("at", "0.3")), true)
@@ -132,6 +137,12 @@ func _ready() -> void:
 				f.torn = float(A.get("torn", "0"))
 				f.shock = float(A.get("shock", "0"))
 				f._show()
+		if still and i == settle and A.has("feet"):
+			for q in js:
+				var f: Node3D = q[1]
+				if f.get("low"):
+					continue
+				print("FEET %s: body %.2f lower; " % [q[2], f._sinks], " ".join(["foot.l", "toes.l", "foot.r", "toes.r"].map(func(b: String) -> String: return "%s %.2f" % [b, f.at(b).z - scene.land.height(Vector2(f.at(b).x, f.at(b).y))])))
 		if still and i < settle:
 			continue
 		_lens(him)
