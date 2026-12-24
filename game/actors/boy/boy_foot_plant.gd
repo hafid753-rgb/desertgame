@@ -281,9 +281,23 @@ func _process_modification_with_delta(delta: float) -> void:
 					var moved := Vector3(tgt.x - p.x, 0.0, tgt.z - p.z)
 					_c_pos[i] += moved
 					_c_off_p[i] += moved
+		var kb: int = _bones[knees[i]]
+		# a leg that swings free reaches no further than the recording's own
+		# does. (With the stride drawn out his foot was sought beyond the leg:
+		# after every push-off the knee was locked for a tenth of a second and
+		# then came forward by 14 cm in one tick. Unreal's stride warping
+		# holds the leg to the clip's in the same way.) As the foot comes down
+		# to the sand the whole leg is his again
+		if on_ground and kb >= 0:
+			var kn := _sx * sk.get_bone_global_pose(kb).origin
+			var ft := _sx * sk.get_bone_global_pose(_bones[feet[i]]).origin
+			var whole := (hip.distance_to(kn) + kn.distance_to(ft)) * REACH
+			var most := lerpf(minf(hip.distance_to(ft), whole), whole, maxf(smoothstep(0.0, 1.0, float(_wide[i])), plant_w[i]))
+			var r := tgt - hip
+			if r.length() > most:
+				tgt = hip + r * (most / r.length())
 		targets[i].position = _mx.affine_inverse() * tgt
 		shown[i] = tgt
-		var kb: int = _bones[knees[i]]
 		if kb >= 0 and poles.size() == 2:
 			var knee := _sx * sk.get_bone_global_pose(kb).origin
 			poles[i].position = _mx.affine_inverse() * (knee + (_mx.basis * Vector3(0, 0, -0.6) + up * _pelvis) * g)

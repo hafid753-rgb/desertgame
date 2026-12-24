@@ -1026,7 +1026,7 @@ func animate(delta: float, info: Dictionary) -> void:
 		_ik.influence = 1.0 if _plant.active else smoothstep(0.0, 1.0, _on_blade)
 		foot_keep.active = _ik.active
 		foot_keep.influence = _ik.influence
-		foot_keep.on_board = surfing or _on_blade > 0.0
+		foot_keep.on_board = _on_blade > 0.0
 	if surfing:
 		_surf_pose(delta, info)
 	else:
