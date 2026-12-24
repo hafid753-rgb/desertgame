@@ -58,6 +58,9 @@ const HEAVY_CLIP := "HeavyRelease"
 const BLOCKED_CLIP := "ual2/Sword_Block"
 ## The roll fills the journey dodge (Player.JOURNEY_ROLL_TIME).
 const ROLL_TIME := 0.8
+## How long he ducks when the button goes down, before the blade comes up
+## (Player.TAP_MAX: a shorter press is a roll).
+const DUCK_TIME := 0.12
 const UAL2_PATH := "res://game/art/third_party/ual2/UAL2_Standard.glb"
 const CHARGE_CLIP := "HeavyCharge"
 ## Diagonal across the back, hilt over the right shoulder (model space).
@@ -210,6 +213,7 @@ var _last_stats := {}
 var _trail: PathSheet
 var _trail_on := false
 var _t := 0.0
+var _duck_t := 0.0
 var _fall_v := 0.0
 
 
@@ -830,9 +834,20 @@ func animate(delta: float, info: Dictionary) -> void:
 					ct = 0.55 + 0.35 * (1.0 - exp(-(ct - 0.55) / 0.35))
 				_scrub(CHARGE_CLIP, minf(cl * 0.95, ct))
 			"GUARD", "DEFENSE":
-				_play("Guarding", 0.08)
-			"DODGE", "MOBILITY":
+				# the same button only tapped is a roll: until that is decided he
+				# ducks, which begins either (or the blade went up and down again
+				# before every roll)
 				if entered:
+					_duck_t = DUCK_TIME if state == "GUARD" and prev == "MOVE" else 0.0
+					if _duck_t > 0.0:
+						anim_name = ""
+				_duck_t -= delta
+				if _duck_t > 0.0:
+					_play("Roll", 0.08, 0.6 * anim.get_animation("Roll").length * 0.95 / ROLL_TIME)
+				else:
+					_play("Guarding", 0.08)
+			"DODGE", "MOBILITY":
+				if entered and not (prev == "GUARD" and anim_name == "Roll" and _duck_t > 0.0):
 					anim_name = ""
 				_play("Roll", 0.05, anim.get_animation("Roll").length * 0.95 / ROLL_TIME)
 			"HITSTUN":
