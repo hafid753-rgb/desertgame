@@ -434,7 +434,7 @@ func _prepare() -> void:
 		pipe[n] = rd.compute_pipeline_create(sh[n])
 	var np := int(man.points)
 	for q: Array in [["know", 16 * 160], ["keys", int(man.coarse) * 32], ["coarse", int(man.coarse) * 16], ["place", int(man.fine) * 16], ["facing", int(man.fine) * 16], ["boxes_", (2 << int(man.depth)) * 32],
-			["got", np * 80], ["la", np * 16], ["lb", np * 16], ["guide", int(man.guides[0]) * int(man.guides[1]) * 32], ["hair_now", 16 * 23], ["shade", (PATCH * PATCH * 2 + 4096 * 3 + 64 * 3) * 16], ["lens", 16 * 16]]:
+			["got", np * 80], ["la", np * 16], ["lb", np * 16], ["guide", int(man.guides[0]) * int(man.guides[1]) * 32], ["hair_now", 16 * 23], ["shade", (PATCH * PATCH * 2 + 4096 * 3 + 64 * 3) * 16], ["lens", 16 * 20]]:
 		buf[q[0]] = rd.storage_buffer_create(q[1])
 	for n in ["csr_start", "csr_i", "csr_w", "ring_start", "ring", "lift", "skin", "tris", "points", "near", "point_of", "head_i", "head_w", "hair_see"]:
 		var b := bytes(n)
@@ -553,6 +553,13 @@ func mask(data: RenderData) -> void:
 	a.append_array([xf.origin.x, -xf.origin.z, xf.origin.y, edge])
 	a.append_array(head_rows)
 	a.append_array(vol_)
+	var lace: RID = land.img.solids
+	if land.place and land.place.lace():
+		lace = RenderingServer.texture_get_rd_texture(land.place.lace().get_rid())
+		a.append_array(land.place.lace_window())
+	else:
+		a.append_array(PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]))
+	a.append_array(near_lamp)
 	var by := a.to_byte_array()
 	rd.buffer_update(buf.lens, 0, by.size(), by)
 	var ib := (ink if ink.size() > 0 else PackedFloat32Array([0, 0, 0, 0])).to_byte_array()
@@ -560,7 +567,7 @@ func mask(data: RenderData) -> void:
 		buf.ink = rd.storage_buffer_create(16 * 16 + 32 * INK)
 	rd.buffer_update(buf.ink, 0, mini(ib.size(), 16 * 16 + 32 * INK), ib)
 	var one := UniformSetCacheRD.get_cache(sh.mask, 1, [_uni(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 0, [near_, b.get_depth_layer(0)]), _uni(RenderingDevice.UNIFORM_TYPE_IMAGE, 1, [mask_]),
-		_uni(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, [edge_, vol]), _uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 3, [buf.lens]), _uni(RenderingDevice.UNIFORM_TYPE_IMAGE, 4, [glow_]), _uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 5, [buf.ink])])
+		_uni(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 2, [edge_, vol]), _uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 3, [buf.lens]), _uni(RenderingDevice.UNIFORM_TYPE_IMAGE, 4, [glow_]), _uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 5, [buf.ink]), _uni(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 6, [edge_, lace])])
 	FilmClock.mark(rd, "lamps by pixel")
 	var cl := rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(cl, pipe.mask)
@@ -596,6 +603,7 @@ func rigid(data: PackedFloat32Array, i: Array, w: PackedFloat32Array) -> Transfo
 	return t
 
 
+var near_lamp := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])      ## a lamp that stands near him (boy/mask.glsl, M[15] on)
 const INK := 640                     ## capsules at most
 var ink := PackedFloat32Array()      ## the jinn's shadows, as boy/mask.glsl reads them
 var hold := Transform3D()            ## the sword while he moves by himself, in the film's axes

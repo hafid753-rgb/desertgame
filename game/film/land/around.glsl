@@ -19,7 +19,7 @@ vec3 facing(vec2 p, float h) { return normalize(vec3(land(p - vec2(h, 0.0)) - la
 
 float rises(vec3 o, vec2 d, float first, float last, int steps) {
 	float k = pow(last / first, 1.0 / float(steps - 1)); float s = first; float m = -0.035;
-	for (int i = 0; i < steps; i++) { m = max(m, (land(o.xy + d * s) - o.z) / s); s *= k; }
+	for (int i = 0; i < steps; i++) { vec2 q = o.xy + d * s; float h = land(q); if (s > 2.0 * solid_as.y) { h = max(h, solid(q)); } m = max(m, (h - o.z) / s); s *= k; }
 	return atan(m);
 }
 
@@ -30,6 +30,7 @@ void main() {
 		vec2 p = pc.win.xy + (vec2(q) + 0.5) / vec2(640.0, 480.0) * pc.win.zw; float w = pc.win.z / 640.0; vec3 n = facing(p, w); imageStore(ground_img, q, vec4(land(p) - pc.him.w, n.xy, 1.0));
 		vec2 u = vec2((p.x + 9.8) / 19.6, (p.y + 4.9) / 14.7); float e = land_ss(0.0, 0.06, min(min(u.x, 1.0 - u.x), min(u.y, 1.0 - u.y))); vec4 c = vec4(0.0);
 		if (e < 1.0) { float r = length(p); c = textureLod(far_map, vec2(atan(p.y, p.x) / 6.28318530718 + 0.5 / 640.0, clamp(log(max(r, 4.0) / 4.0) / log(1300.0), 0.5 / 288.0, 1.0 - 0.5 / 288.0)), 0.0); c.rgb *= clamp(light(n) / light(facing(p, 0.3)), vec3(0.3), vec3(3.0)); }
+		if (solid_win.w > 0.0) { c = vec4(light(n) * 0.92, 0.012); e = 0.0; }          // (elsewhere than in the film)
 		imageStore(sky_img, q, mix(c, textureLod(near_map, u, 0.0), e)); return;
 	}
 	if (pc.what == 1) {                                                                       // sixteen bytes a square: elevation = 62 (b / 255)^1.6 - 2 degrees; direction k: film azimuth 60 + 22.5 k

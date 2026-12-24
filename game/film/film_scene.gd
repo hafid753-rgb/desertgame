@@ -43,6 +43,7 @@ func on(k: String) -> float:
 
 
 var jinn: Array = []                 ## what else stands on the sand (live/film_jinn.gd)
+var place: RefCounted = null         ## another land than the film's (live/film_place.gd)
 
 
 ## a thing of its own in the film's light: a shader of this folder, lit like the rest
@@ -53,6 +54,24 @@ func own(n: String, shader: String) -> ShaderMaterial:
 		s.set_shader_parameter("u_mask", boy.pic.mask)
 	_m[n] = s
 	return s
+
+
+## what houses and rocks are made of: 0 plaster, 1 dry stone, 2 sandstone, 3 its own colour
+func solid(kind: int) -> ShaderMaterial:
+	var n := "solid%d" % kind
+	if not _m.has(n):
+		var s := own(n, {0: "film_mud", 1: "film_stone", 2: "film_rock", 3: "film_plain", 4: "film_bark", 5: "film_clay", 7: "film_lit", 8: "film_leaf", 9: "film_twig"}[kind])          # (8, 9: twigs and leaves)
+		s.set_shader_parameter("u_sky", on("sky"))
+		_fall(s)
+	return _m[n]
+
+
+func solids_() -> Array:
+	var r := []
+	for n: String in _m:
+		if n.begins_with("solid"):
+			r.append(_m[n])
+	return r
 
 
 ## the shadows they throw, and what they take of the sky from the sand under them
@@ -105,6 +124,7 @@ func build(camera: Camera3D, with_look := true) -> void:
 	_cam = FilmData.bytes(D + "cam_back.buf").to_float32_array()
 	if on("terr") > 0.0:
 		land = FilmLand.new()
+		land.place = place
 		add_child(land)
 		land.build(mat("sand"), rows(_sky.irr, on("sky")), _maps.near[0], _maps.far[0])
 	if on("boy") > 0.0:
@@ -133,6 +153,8 @@ func build(camera: Camera3D, with_look := true) -> void:
 	if with_look:
 		look = FilmLook.new()
 		look.land = land
+		if place:
+			look.pond = place.pond
 		look.stage = {"1": 1, "3": 2}.get(opt.get("look", "2"), 0)
 		look.grain = 0.0105 * float(opt.get("grain", "1"))
 		look.blown = float(opt.get("air", "1"))
@@ -282,6 +304,10 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 		boy.blink = FilmNight.blink(night) if blink_ < 0.0 else blink_
 		boy.moon = Vector4(md.x, md.y, md.z, 1.0 if on("moon") > 0.0 else 0.0)
 		boy.moonlight = mc
+	var lamp := {}                                                                    # one that stands in the land, near him
+	if place:
+		var h := Vector2(where_.x + 0.029, where_.y - 0.434)
+		lamp = place.lit(Vector3(h.x, h.y, land.height(h) + 0.75), dt, _awake[1] < 0 or not _burns(_awake[1], night))
 	for i in FilmNight.EV.size() + int(after):
 		var e: Dictionary = FilmNight.EV[i] if i < FilmNight.EV.size() else FilmNight.AFTER
 		if on("fire") <= 0.0 or night < e.t - 0.4 or night > e.t + e.d + 0.45:
@@ -289,9 +315,15 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 		var s := i % 2                                                                # no two meteors of one kind burn at once
 		var d := FilmNight.path(e, FilmNight.prog(e, night))
 		var c: Vector3 = FilmNight.colour(e, night) * (float(e.p) * FilmNight.power(e, night) * FilmNight.GAIN * float(e.get("share", 1.0)))
+		glow += c
+		up += c * maxf(d.z, 0.0) / PI
+		var y := FilmNight.y9(d)
+		for k in 9:
+			fire[k] += c * y[k]
+		if s == 1 and lamp.has("near"):                                                # (its place is taken: it only makes the haze glow)
+			continue
 		dirs[s + 1] = d
 		cols[s + 1] = c
-		glow += c
 		var mid := Vector3.ZERO
 		var parts := FilmNight.train(e, night)
 		for q in 3:
@@ -303,10 +335,6 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 			mid += o * w.y
 		if mid.length() > 1e-9:
 			tail_d[s] = mid.normalized()
-		up += c * maxf(d.z, 0.0) / PI
-		var y := FilmNight.y9(d)
-		for k in 9:
-			fire[k] += c * y[k]
 		lit[s] = true
 		if boy:
 			boy.lamps[s] = Vector4(d.x, d.y, d.z, 1.0)
@@ -319,6 +347,27 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 		if boy and not lit[s]:
 			boy.lamps[s].w = 0.0
 			boy.lamplight[s] = Vector3.ZERO
+	var dirs2 := dirs
+	var cols2 := cols
+	if lamp.has("near"):
+		var fl: Vector3 = place.FLAME
+		dirs2 = [dirs[0], dirs[1], lamp.to]
+		cols2 = [cols[0], cols[1], fl * minf(float(lamp.here), 4.0)]              # (his eye, and the film, would close a little for a fire right before him)
+		cols[2] = fl * float(lamp.strong)
+		up += cols2[2] * maxf((lamp.to as Vector3).z, 0.0) / PI
+		if boy:
+			var l: Vector3 = lamp.to
+			boy.lamps[1] = Vector4(l.x, l.y, l.z, 1.0)
+			boy.lamplight[1] = cols2[2] if float(lamp.here) > 1e-5 else fl * 1e-5
+			boy.wide[2] = lamp.wide
+			if not lamp_was:
+				boy.fresh[2] = true
+	lamp_was = lamp.has("near")
+	if boy:
+		boy.near_lamp = PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+		if lamp.has("near"):
+			var l: Array = lamp.near
+			boy.near_lamp = PackedFloat32Array([l[0].x, l[0].y, l[0].z, 1.0, l[2].x, l[2].y, l[2].z, l[6], l[1].x, l[1].y, l[1].z, l[3]])
 	E += up
 	var all := rows(_sky.up, ks)                                                      # (env only holds above the horizon; this one is dark below it)
 	all[0] += SAND * E * 1.7725 * 0.8
@@ -334,14 +383,33 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 	var sh := soft(all)
 	for n: String in _m:
 		var s: ShaderMaterial = _m[n]
-		s.set_shader_parameter("u_lamp_c", PackedVector3Array(cols))
-		s.set_shader_parameter("u_lamp_d", PackedVector3Array(dirs))
+		var land_ := n == "sand" or n.begins_with("solid")
+		s.set_shader_parameter("u_lamp_c", PackedVector3Array(cols if land_ else cols2))
+		s.set_shader_parameter("u_lamp_d", PackedVector3Array(dirs if land_ else dirs2))
 		s.set_shader_parameter("u_tail_c", PackedVector3Array(tail_c))
 		s.set_shader_parameter("u_tail_d", PackedVector3Array(tail_d))
 		s.set_shader_parameter("u_train_c", train_c)
 		s.set_shader_parameter("u_train_d", train_d)
-		if n == "sand":
+		if n == "sand" or n.begins_with("solid"):
 			s.set_shader_parameter("film_sh", irr)
+			if place:
+				s.set_shader_parameter("u_sky_L", env)
+				var near := Vector4.ZERO
+				var near_n := Vector4.ZERO
+				var near_o := Vector4.ZERO
+				if lamp.has("near"):
+					var l: Array = lamp.near
+					near = Vector4(l[0].x, l[0].y, l[0].z, 1.0)
+					near_n = Vector4(l[1].x, l[1].y, l[1].z, l[3])
+					near_o = Vector4(l[2].x, l[2].y, l[2].z, l[4])
+				s.set_shader_parameter("u_by", near)
+				s.set_shader_parameter("u_by_n", near_n)
+				s.set_shader_parameter("u_by_o", near_o)
+				if lamp.has("at"):
+					s.set_shader_parameter("u_fire_p", lamp.at)
+					s.set_shader_parameter("u_fire_n", lamp.way)
+				s.set_shader_parameter("u_fires", (lamp.at as PackedVector4Array).size() if lamp.has("at") else 0)
+				s.set_shader_parameter("u_turn", _turn)
 			s.set_shader_parameter("u_haze", FilmNight.HAZE + glow * 0.0040)
 			s.set_shader_parameter("u_fire", fire)
 			s.set_shader_parameter("hero", FilmBoy.to_film(Vector3.ZERO) + Vector3(where_.x, where_.y, 0.0))
@@ -368,6 +436,17 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 		look.gust = lerp_table(t, GUST[0], GUST[1]) if gust_ < 0.0 else gust_
 		look.fade = pow(1.0 - FilmNight.ss(24.42, 25.30, t), 1.8) if ends else 1.0
 		look.last = (1.0 - FilmNight.ss(25.50, 26.12, t)) * (1.0 + 0.7 * FilmNight.ss(24.7, 25.4, t)) if ends else 0.0
+
+
+var lamp_was := false
+
+
+## does this meteor still light anything?
+func _burns(i: int, night: float) -> bool:
+	if i >= FilmNight.EV.size():
+		return night < 13.1
+	var e: Dictionary = FilmNight.EV[i]
+	return night > e.t - 0.4 and night < e.t + e.d + 0.45
 
 
 func _cut() -> void:

@@ -1,6 +1,8 @@
 // The whole desert as one height function (metres; film axes: x west, y south, z up), the same as the film's terrain.py: he sits on the
 // brink of a crescent, sinuous dunes run away to the north. Tables: the noise's random numbers, his old footprints, tongues of sand.
 layout(set = 0, binding = 0, std430) restrict readonly buffer Tab { int perm[4096]; vec2 dir_[4096]; vec4 track[64]; vec4 flow_[420]; float radius[1345]; };
+layout(set = 0, binding = 1, std430) restrict readonly buffer Place { vec4 map_at; vec4 map_as; vec4 pond; };       // another land than the film's, from heights that were worked out before. map_at: which point of it lies in the middle of the rings (x, z), how high that is, 1: it is used; map_as: film metres in one of its own, how many heights along a side, half its size, how much it slopes to the south
+layout(set = 0, binding = 2) uniform sampler2D map_h;
 const int COLS = 3904;                    // rings: columns round him, rings out to the horizon
 const int RINGS = 1345;
 const float TAU = 6.28318530718;
@@ -45,11 +47,27 @@ float crest(float x, float y) {
 
 float hero(float x, float y) { float dr; float f = brink(x, dr); return crest(clamp(x, -30.0, 30.0), y + f) - dr - summit(x); }
 
-float base(float x, float y) {
+float film_base(float x, float y) {
 	float far = length(vec2(x, y)); float h = hero(x, y); if (far < 6.0) { return h; }
 	float so = ss(-10.0, 60.0, y); float s = -17.0 + sea(x, y - 40.0) * ss(18.0, 95.0, length(vec2(x * 0.8, y + 6.0))) * (1.0 - so * (0.62 - 0.30 * ss(500.0, 1500.0, far)));
 	float w = ss(6.0, 16.0, far); return smax(h, s, 2.5) * w + h * (1.0 - w);
 }
+
+float map_(int i, int j) { int n = int(map_as.y); return texelFetch(map_h, clamp(ivec2(i, j), ivec2(0), ivec2(n - 1)), 0).x; }
+float curve_(float a, float b, float c, float d, float t) { return b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a))); }
+
+float map_row(int i, int j, float t) { return curve_(map_(i - 1, j), map_(i, j), map_(i + 1, j), map_(i + 2, j), t); }      // (written out: a loop here, inside another, brings some drivers down)
+// the other land: the same curve through its heights as the game's own (JourneyTerrain.height), and beyond its edges its mirror image. (x to the west is -x there, y to the south is z)
+float place_base(float x, float y) {
+	vec2 q = vec2(map_at.x - x / map_as.x, map_at.y + y / map_as.x); float w = 2.0 * map_as.z; vec2 m = w - abs(mod(q + map_as.z, 2.0 * w) - w); float tilt = (clamp(q.y, -map_as.z, map_as.z) - (m.y - map_as.z)) * map_as.w;
+	vec2 g = m / w * (map_as.y - 1.0); ivec2 i = ivec2(floor(g)); vec2 f = g - vec2(i);
+	return (curve_(map_row(i.x, i.y - 1, f.x), map_row(i.x, i.y, f.x), map_row(i.x, i.y + 1, f.x), map_row(i.x, i.y + 2, f.x), f.y) + tilt - map_at.z) * map_as.x;
+}
+
+// ... and where he sits when it begins that land has the film's own crest (map_at.w 2)
+float place_land(float x, float y) { float h = place_base(x, y); float far = length(vec2(x, y)); if (map_at.w < 1.5 || far > 16.0) { return h; } return mix(hero(x, y), h, ss(6.0, 16.0, far)); }
+
+float base(float x, float y) { return map_at.w > 0.0 ? place_land(x, y) : film_base(x, y); }
 
 float ripples(float x, float y) {
 	float w = 0.55 * noise(x / 0.55, y / 0.42) + 0.9 * noise(x / 1.7 + 9.0, y / 1.3) + 2.0 * noise(x / 5.5 - 4.0, y / 4.5); float ph = (y + 0.10 * x) / 0.092 + w * 1.15; float a = 0.55 + 0.75 * noise(x / 0.9 + 31.0, y / 0.7) + 0.35 * noise(x / 3.1, y / 2.7 + 11.0);
@@ -96,8 +114,12 @@ float detail_far(float x, float y, float steep) {
 	return d;
 }
 
+// beside water the wind finds no dry sand to pile up; under it a few low ones lie
+float dry_(float x, float y, float z) { return pond.w > 0.0 && length(vec2(x, y) - pond.xy) < pond.w + 2.0 ? 0.25 + 0.75 * ss(0.035, 0.13, z - pond.z) - 0.25 * ss(-0.05, 0.0, z - pond.z) * ss(0.09, 0.035, z - pond.z) : 1.0; }
+
 float fine(float x, float y, float z0) {
-	float e = min(ss(13.0, 12.0, abs(x)), min(ss(-14.5, -13.0, y), ss(15.0, 13.8, y))); float d = 0.0; if (e > 0.0) { d += e * detail(x, y); }
-	if (e < 1.0) { const float h = 0.25; vec2 g = (vec2(base(x + h, y), base(x, y + h)) - z0) / h; d += (1.0 - e) * detail_far(x, y, length(g)); }
+	float e = map_at.w > 0.0 ? 0.0 : min(ss(13.0, 12.0, abs(x)), min(ss(-14.5, -13.0, y), ss(15.0, 13.8, y))); float d = 0.0;
+	if (map_at.w > 1.5) { e = max(ss(9.0, 6.5, length(vec2(x, y))), ss(5.0, 3.5, abs(x)) * ss(0.5, 2.0, y) * ss(15.0, 13.8, y)); }      // (round his seat, and the way he came) if (e > 0.0) { d += e * detail(x, y); }
+	if (e < 1.0) { const float h = 0.25; vec2 g = (vec2(base(x + h, y), base(x, y + h)) - z0) / h; d += (1.0 - e) * detail_far(x, y, length(g)) * dry_(x, y, z0); }
 	return z0 + d;
 }

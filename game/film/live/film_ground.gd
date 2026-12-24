@@ -77,7 +77,11 @@ func _physics_process(_dt: float) -> void:
 	if _age == 2:
 		patch[1 - on].shape.disabled = true
 	var p := who.global_position
-	var ahead := p + Vector3(who.velocity.x, 0.0, who.velocity.z) * 0.35
+	var under := height(p.x, p.z)
+	if p.y < under - 0.35:                                                    # (whatever happened: nobody falls through the desert)
+		who.global_position.y = under + 0.01
+		who.velocity.y = maxf(who.velocity.y, 0.0)
+	var ahead := p + (Vector3(who.velocity.x, 0.0, who.velocity.z) * 0.35).limit_length((HALF - 8) * CELL)      # (never so far that he is off it himself: he may let go of the sword at full speed)
 	var m := Vector2i(roundi(ahead.x / CELL), roundi(ahead.z / CELL))
 	var d := m - (patch[on].mid as Vector2i)
 	if maxi(absi(d.x), absi(d.y)) >= FAR and _age > 3:
@@ -119,6 +123,27 @@ func at(p: Vector3) -> void:
 	lay(Vector2i(roundi(p.x / CELL), roundi(p.z / CELL)))
 
 
+## is water there, and he stands in it
+func wet(p: Vector2) -> bool:
+	if land.place == null:
+		return false
+	var w: Vector4 = land.place.pond
+	return w.w > 0.0 and p.distance_to(Vector2(w.x, w.y)) < w.w and land.height(p) < w.z - 0.02
+
+
+## rings go out over the water, and drops fly
+func _splash(p: Vector2, hard: float) -> void:
+	if spray == null or p.distance_to(_wet_at) < 0.12:
+		return
+	_wet_at = p
+	spray.look.ring(p, clampf(0.35 + 0.35 * hard, 0.3, 1.4))
+	if hard > 0.4:
+		spray.ring(p, 0.10, 0.55 + 0.5 * hard, int(16.0 * hard), 0.0)
+
+
+var _wet_at := Vector2.INF
+
+
 ## how much gives way: hard on the flat, loose on a slope
 func loose(p: Vector3) -> float:
 	return lerpf(0.65, 1.0, smoothstep(4.0, 24.0, rad_to_deg(acos(clampf(normal_at(p.x, p.z).y, -1.0, 1.0)))))
@@ -129,6 +154,9 @@ func footprint(at_: Vector3, fwd: Vector3, depth := 1.0) -> void:
 		return
 	var f := Vector2(fwd.x, -fwd.z).normalized()
 	var p := to_film(at_)
+	if wet(p):
+		_splash(p, depth * (0.4 + 0.25 * (who.velocity.length() if who else 0.0)))
+		return
 	var side := 1.0
 	if who:
 		var o := p - to_film(who.global_position)
@@ -142,6 +170,9 @@ func footprint(at_: Vector3, fwd: Vector3, depth := 1.0) -> void:
 
 
 func groove(a: Vector3, b: Vector3, width := 0.22, depth := 0.8) -> void:
+	if wet(to_film(b)):
+		_splash(to_film(b), 1.6)
+		return
 	land.trough(to_film(a), to_film(b), width * K, 0.034 * depth * K * loose(b), 0.0)          # (no rim: every step of it would push up its own)
 	if spray and a.distance_to(b) > 0.02:                                       # (a roll)
 		var p := to_film(b)
@@ -152,11 +183,18 @@ func groove(a: Vector3, b: Vector3, width := 0.22, depth := 0.8) -> void:
 
 ## (what is blown or cut into the sand here is seen from close by, in a low light: deeper than the game has it, and heaped up beside)
 func carve(a: Vector3, b: Vector3, width: float, depth: float, berm: float, _side := 0.0) -> void:
+	if wet(to_film(b)):
+		if to_film(b).distance_to(_wet_at) > 0.7:
+			_splash(to_film(b), 1.2)
+		return
 	var s := loose(b)
 	land.trail(to_film(a), to_film(b), width * 0.85 * K, minf(depth * 1.9 + 0.012, 0.085) * K * s, minf(berm * 2.4 + 0.005, 0.04) * K * s)
 
 
 func crater(at_: Vector3, radius := 0.4, depth := 1.0, rim := 0.7) -> void:
+	if wet(to_film(at_)):
+		_splash(to_film(at_), 1.0 + 1.6 * depth)
+		return
 	var s := loose(at_) * 0.05 * depth * K
 	land.trough(to_film(at_), to_film(at_), radius * 1.6 * K, s, s * rim * 0.5)
 	if spray:

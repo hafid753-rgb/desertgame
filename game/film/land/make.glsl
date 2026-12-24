@@ -15,8 +15,8 @@ layout(push_constant, std430) uniform Push { ivec4 at; vec4 win; vec4 a; vec4 b;
 vec3 ring_point(ivec2 c) { c.x = (c.x + COLS) % COLS; float a = TAU * float(c.x) / float(COLS); float r = radius[c.y]; return vec3(r * cos(a), r * sin(a), imageLoad(far_h, c).x); }
 
 float ring_base(vec2 p) {
-	float z = base(p.x, p.y); vec2 g = vec2((p.x + 14.0) / 7.0, (p.y + 303.0) / 13.0); g *= g; float w = exp(-g.x * g.x - g.y * g.y);
-	if (w > 0.01) { float m = 0.0; const float o[6] = float[6](-15.0, -12.0, -9.0, 9.0, 12.0, 15.0); for (int i = 0; i < 6; i++) { m += base(p.x + o[i], p.y) / 6.0; } z = mix(z, m, w); }          // one gully that caught the moon like a post
+	float z = film_base(p.x, p.y); vec2 g = vec2((p.x + 14.0) / 7.0, (p.y + 303.0) / 13.0); g *= g; float w = exp(-g.x * g.x - g.y * g.y);
+	if (w > 0.01) { float m = 0.0; const float o[6] = float[6](-15.0, -12.0, -9.0, 9.0, 12.0, 15.0); for (int i = 0; i < 6; i++) { m += film_base(p.x + o[i], p.y) / 6.0; } z = mix(z, m, w); }          // one gully that caught the moon like a post
 	return z;
 }
 
@@ -26,12 +26,12 @@ vec2 place(vec2 g) {
 	if (pc.what != 9) { return pc.win.xy + g * pc.win.z; }
 	g.y = clamp(g.y, 0.0, float(RINGS - 1)); int j = min(int(g.y), RINGS - 2); float r = mix(radius[j], radius[j + 1], g.y - float(j)); float a = TAU * g.x / float(COLS); return r * vec2(cos(a), sin(a));
 }
-float high(vec2 g) { vec2 p = place(g); return pc.what == 9 ? ring_base(p) : base(p.x, p.y); }
+float high(vec2 g) { vec2 p = place(g); return pc.what == 9 ? ring_base(p) : film_base(p.x, p.y); }
 float known(ivec2 c) { return pc.what == 9 ? imageLoad(far_h, ivec2((c.x + COLS) % COLS, c.y)).x : imageLoad(near_h, c).y; }
 
 // k: only every so manyth corner is used. How far the corner goes (-1 to 1: half its block), how high it stands then
 vec3 on_crest(ivec2 c, int k) {
-	float z = known(c); float bend = 0.0; vec2 m = place(vec2(c)); ivec2 n = pc.what == 9 ? ivec2(1 << 20, RINGS) : ivec2(pc.size); ivec2 low = pc.what == 9 ? ivec2(-1, 8) : ivec2(0);
+	float z = known(c); if (map_at.w > 0.0) { return vec3(0.0, 0.0, z); } float bend = 0.0; vec2 m = place(vec2(c)); ivec2 n = pc.what == 9 ? ivec2(1 << 20, RINGS) : ivec2(pc.size); ivec2 low = pc.what == 9 ? ivec2(-1, 8) : ivec2(0);
 	for (int i = 0; i < 2; i++) {
 		ivec2 d = i == 0 ? ivec2(k, 0) : ivec2(0, k); if (any(lessThan(c - d, low - (pc.what == 9 && i == 0 ? ivec2(k, 0) : ivec2(0)))) || any(greaterThanEqual(c + d, n))) { continue; }
 		bend = max(bend, (2.0 * z - known(c - d) - known(c + d)) * 2.0 / distance(place(vec2(c - d)), place(vec2(c + d))));
@@ -56,7 +56,7 @@ void main() {
 	q += pc.at.xy;
 	if (pc.what == 0) {
 		if (q.x >= COLS || q.y >= RINGS) { return; }
-		float a = TAU * float(q.x) / float(COLS); imageStore(far_h, q, vec4(ring_base(radius[q.y] * vec2(cos(a), sin(a)))));
+		float a = TAU * float(q.x) / float(COLS); vec2 p = radius[q.y] * vec2(cos(a), sin(a)); imageStore(far_h, q, vec4(map_at.w > 0.0 ? place_land(p.x, p.y) : ring_base(p)));
 	} else if (pc.what == 9) {
 		if (2 * q.x >= COLS || 2 * q.y >= RINGS) { return; }
 		vec3 two = on_crest(2 * q, 2); vec3 four = (q.x & 1) + (q.y & 1) == 0 ? on_crest(2 * q, 4) : vec3(0.0); imageStore(far_c, q, vec4(two.z, float(packed(two.xy)), four.z, float(packed(four.xy))));

@@ -52,6 +52,7 @@ var far_box: Array[Vector4] = []                    ## where each of the rings' 
 var far_in := PackedInt32Array()                    ## those near enough to the middle to come under the fine sheets
 var tab: PackedByteArray
 var radii: PackedFloat32Array
+var place: RefCounted = null                          ## another land than the film's (live/film_place.gd): its heights, and what stands on it
 
 
 func build(material: ShaderMaterial, sky: PackedVector3Array, near_map: Texture2D, far_map: Texture2D) -> void:
@@ -367,9 +368,30 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 	const T := RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 	const B := RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
 	const I := RenderingDevice.UNIFORM_TYPE_IMAGE
-	sets.tab = rd.uniform_set_create([uni(B, 0, [buf.tab])], sh.make, 0)
 	near_s = _samp(false, false)
-	buf.wide = rd.storage_buffer_create(32 * WIDE)
+	var map: PackedByteArray = place.table() if place else PackedFloat32Array([0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0]).to_byte_array()
+	buf.map = rd.storage_buffer_create(map.size(), map)
+	var as_ := RDTextureFormat.new()
+	as_.format = RenderingDevice.DATA_FORMAT_R32_SFLOAT
+	as_.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT
+	var high: PackedByteArray = place.high() if place else PackedFloat32Array([0]).to_byte_array()
+	as_.width = roundi(sqrt(high.size() / 4.0))
+	as_.height = as_.width
+	img.map = rd.texture_create(as_, RDTextureView.new(), [high])
+	sets.tab = rd.uniform_set_create([uni(B, 0, [buf.tab]), uni(B, 1, [buf.map]), uni(T, 2, [near_s, img.map])], sh.make, 0)
+	solid_s = _samp(true, false)
+	buf.wide = rd.storage_buffer_create(32 * WIDE + 32)
+	if place and place.solids():
+		img.solids = RenderingServer.texture_get_rd_texture(place.solids().get_rid())
+		rd.buffer_update(buf.wide, 32 * WIDE, 32, place.solid_window())
+	else:
+		var one := RDTextureFormat.new()
+		one.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
+		one.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_UPDATE_BIT
+		var none := PackedByteArray()
+		none.resize(8)
+		img.solids = rd.texture_create(one, RDTextureView.new(), [none])
+		rd.buffer_update(buf.wide, 32 * WIDE, 32, PackedFloat32Array([0, 0, 1, 0, 24, 1, 0, 0]).to_byte_array())
 	for k in 2:
 		buf["where%d" % k] = rd.storage_buffer_create(48 + RINGS * 4)
 		for l in 2 + WIDE:
@@ -379,13 +401,14 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 
 
 var near_s: RID
+var solid_s: RID
 
 
 ## the land for another shader (where.glslinc): its set number `at_`, for the pair of sheets k
 func bind(shader: RID, at_: int, k: int) -> RID:
 	const T := RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE
 	return rd.uniform_set_create([uni(T, 0, [near_s, img["h%d0" % k]]), uni(T, 1, [near_s, img["h%d1" % k]]), uni(T, 2, [near_s, img.far_h]), uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 3, [buf["where%d" % k]]),
-		uni(T, 4, [near_s, img.wide_h]), uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 5, [buf.wide])], shader, at_)
+		uni(T, 4, [near_s, img.wide_h]), uni(RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER, 5, [buf.wide]), uni(T, 6, [solid_s, img.solids])], shader, at_)
 
 
 func _make(k: int, l: int, at_: Rect2i, what: int, m: Vector2, a := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0]), more := 0) -> void:
@@ -703,6 +726,10 @@ var _door := Mutex.new()
 
 ## the bare shape (no ripples, no footprints). Near the film's place as the formula says it; farther out from the squares that are known
 func height(p: Vector2) -> float:
+	if place:
+		var h: float = place.height(p)
+		var q := p.length_squared()
+		return h if q > 256.0 or not place.seat else lerpf(_crest(p.x, p.y), h, _ss(6.0, 16.0, sqrt(q)))
 	if exact or p.x * p.x + p.y * p.y < 37.0:
 		return formula(p)
 	var tx := floori(p.x / KNOWN)
@@ -745,7 +772,7 @@ func _square(t: Vector2i) -> PackedFloat32Array:
 
 ## once a step: what others have worked out meanwhile is taken in, and what was asked for, or lies where he will be soon, is given to them
 func learn(at: Vector2, going := Vector2.ZERO) -> void:
-	if exact:
+	if exact or place:
 		return
 	for ahead: Vector2 in [at, at + going * 0.7, at + going * 1.4]:
 		var m := Vector2i(roundi(ahead.x / KNOWN), roundi(ahead.y / KNOWN))      # (the four squares round the nearest corner)
@@ -794,13 +821,8 @@ func rest() -> void:
 	_known.clear()
 
 
-## what the formula says
-func formula(p: Vector2) -> float:
-	if _perm.is_empty():
-		_dir = tab.slice(16384, 16384 + 32768).to_vector2_array()
-		_perm = tab.slice(0, 16384).to_int32_array()
-	var x := p.x
-	var y := p.y
+## the crest he sits on
+static func _crest(x: float, y: float) -> float:
 	var l := sqrt(x * x + 25.0) - 5.0
 	var a := maxf(x - 1.25, 0.0)
 	var b := maxf(-x - 1.35, 0.0)
@@ -808,6 +830,17 @@ func formula(p: Vector2) -> float:
 	var yc := y + 0.0150 * l * l / (1.0 + l / 60.0) - (0.10 * sin(cx * 0.23) + 0.018 * cx * sin(cx * 0.05))
 	var h := -0.24 * _sp(-yc, 0.25) - 0.36 * _sp(-yc - 1.0, 0.35) - 0.085 * _sp(yc, 0.35) - 0.055 * _sp(yc - 5.0, 2.0) + 0.012 * sin(cx * 0.8 + 0.4) + 0.25 * 0.69314718056 * 0.24 + 0.35 * 0.69314718056 * 0.085
 	h -= 0.0032 * l * l / (1.0 + l / 45.0) + 0.105 * pow(a, 1.45) / (1.0 + a / 14.0) + 0.060 * pow(b, 1.45) / (1.0 + b / 14.0)
+	return h
+
+
+## what the formula says
+func formula(p: Vector2) -> float:
+	if _perm.is_empty():
+		_dir = tab.slice(16384, 16384 + 32768).to_vector2_array()
+		_perm = tab.slice(0, 16384).to_int32_array()
+	var x := p.x
+	var y := p.y
+	var h := _crest(x, y)
 	var far := p.length()
 	if far < 6.0:
 		return h

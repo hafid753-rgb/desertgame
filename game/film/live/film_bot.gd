@@ -1,9 +1,9 @@
 extends RefCounted
 ## Plays a stretch of the game by itself, for a video (film_play.gd: auto=... skip=1 home=... bot=1): along a crest, down its face on the sword, and against the
 ## jinn that wait at its foot. It has what a player has, a stick and buttons, and leaves the camera to itself (CameraRig).
-## way="x,y;x,y;..." the crest, ride="x,y;..." where he rides to, jumps="x,y;..." where he jumps on the way, brake=metres before the end he brakes,
+## way="x,y;x,y;..." the crest, ride="x,y;..." where he rides to, jumps="x,y;..." where he jumps on the way, boosts= where the sword is driven on, brake=metres before the end he brakes,
 ## foes="x,y,size[,hp[,after]];..." where they come up (film metres); with `after` that many must have fallen first: it rises behind the last of them,
-## in the middle of the picture
+## in the middle of the picture. Or, instead of all that, stroll="x,y,stick[,seconds[,button]];...": he goes from place to place, stands there, presses something there
 
 var play: Control
 var hero: RefCounted
@@ -16,8 +16,11 @@ var since := 0.0                      ## since this part began
 var way := []
 var ride := []
 var jumps := []
+var boosts := []
 var where := []
 var hands := []                       # buttons to let go: [when, which]
+var stroll := []
+var _stood := 0.0
 var _tap_at := 0.0
 var _roll_at := -9.0
 var _side := 1.0
@@ -39,9 +42,14 @@ func _init(p: Control, h: RefCounted) -> void:
 	way = _places("way")
 	ride = _places("ride")
 	jumps = _places("jumps")
+	boosts = _places("boosts")
 	if play.A.has("answers"):
 		answers = Array(str(play.A.answers).split(","))
 	where = _numbers("foes")
+	stroll = Array(str(play.A.get("stroll", "")).split(";", false)).map(func(q: String) -> Array: return Array(q.split(",")))
+	if not stroll.is_empty():
+		part = "stroll"
+		way = stroll.map(func(q: Array) -> Vector2: return Vector2(float(q[0]), float(q[1])))
 
 
 func _numbers(n: String) -> Array:
@@ -69,6 +77,28 @@ func _toward(d: Vector2, hard := 1.0) -> void:
 	play.stick = Vector2(sin(a), cos(a)) * hard
 
 
+func _stroll(dt: float, him: Vector2) -> void:
+	if since < float(play.A.get("stand", "0.5")):
+		return
+	if stroll.is_empty():
+		_stood += dt
+		over = _stood > float(play.A.get("rest", "1.0"))
+		return
+	var q: Array = stroll[0]
+	var to := Vector2(float(q[0]), float(q[1])) - him
+	var stay := float(q[3]) if q.size() > 3 else 0.0
+	if _stood <= 0.0 and to.length() > (0.35 if stay > 0.0 else 0.9):
+		_toward(to, float(q[2]) * (clampf(to.length() / 0.9, 0.4, 1.0) if stay > 0.0 else 1.0))
+		return
+	if _stood <= 0.0 and q.size() > 4:
+		_tap(q[4], 0.10)
+		print("      %.2f s: at %s he presses %s" % [t, him, q[4]])
+	_stood += dt
+	if _stood >= stay:
+		stroll.pop_front()
+		_stood = 0.0
+
+
 func step(dt: float) -> void:
 	t += dt
 	since += dt
@@ -80,6 +110,10 @@ func step(dt: float) -> void:
 	play.spin = Vector2.ZERO
 	var him: Vector2 = play.him
 	match part:
+		"stroll":
+			_stroll(dt, him)
+			if play.A.has("meets"):                                           # (somebody waits for him there)
+				_call()
 		"run":
 			while way.size() > 1 and (way[0] as Vector2).distance_to(him) < 2.0:
 				way.pop_front()
@@ -107,6 +141,9 @@ func step(dt: float) -> void:
 			if not jumps.is_empty() and ((jumps[0] as Vector2).distance_to(him) < 1.6 or ((jumps[0] as Vector2) - him).dot(play.him_go) < 0.0):
 				jumps.pop_front()
 				_tap("jump", 0.30)
+			if not boosts.is_empty() and ((boosts[0] as Vector2).distance_to(him) < 1.6 or ((boosts[0] as Vector2) - him).dot(play.him_go) < 0.0):
+				boosts.pop_front()
+				_tap("element", 0.12)
 			if ride.size() == 1 and to.length() < float(play.A.get("brake", "0")) and (play.him_go as Vector2).length() > 7.0 and hands.is_empty():
 				_tap("dodge", 0.10)
 			if ride.size() <= 2 and foes.all.is_empty() and foes.felled == 0:

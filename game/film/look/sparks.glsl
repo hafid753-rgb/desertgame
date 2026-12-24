@@ -3,6 +3,7 @@
 // Every point of light in the film's finish, each a small soft disc added to the picture: stars, meteors and their trains, sparks,
 // mica in the sand, the grains that run off the blade, his three constellations.
 #define HORIZON_AT 9
+#define WATER 10
 #include "look.glslinc"
 layout(set = 0, binding = 1, std430) restrict readonly buffer Stuff { float V[]; };
 layout(set = 0, binding = 2, std430) restrict readonly buffer Curves { vec4 CURVE[]; };       // [event][1024]: colour, power; 240 a second
@@ -34,19 +35,20 @@ float hgt(vec2 p) {
 	float a = texelFetch(high_tex, i, 0).r; float b = texelFetch(high_tex, i + ivec2(1, 0), 0).r; float c = texelFetch(high_tex, i + ivec2(0, 1), 0).r; float d = texelFetch(high_tex, i + ivec2(1, 1), 0).r;
 	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+vec3 seen_at(vec3 d) { return onto(p.cols > 0.5 ? mirrored_(normalize(d)) : d); }                    // cols: 1: what the water shows of it
 vec3 v3(int o) { return vec3(V[o], V[o + 1], V[o + 2]); }
 
 void main() {
 	int i = gl_InstanceIndex; vec2 corner = vec2(float(int[6](0, 1, 0, 1, 1, 0)[gl_VertexIndex]), float(int[6](0, 0, 1, 0, 1, 1)[gl_VertexIndex])) * 2.0 - 1.0; kind = int(p.kind + 0.5);
 	vec3 xyz = vec3(-1e5); vec3 w = vec3(0.0); float sg = 1.0; float reach = 0.0; gl_Position = vec4(2.0, 2.0, 0.5, 1.0); at = vec2(0.0); light = vec4(0.0);
 	if (kind == 0) {                                                                                        // stars: direction, phase, light, size (negative: too faint to twinkle)
-		int o = i * 8; vec3 d = v3(o); xyz = onto(d); if (xyz.z < 0.05) { return; }
+		int o = i * 8; vec3 d = v3(o); if (p.cols > 0.5 && d.z < 0.03) { return; } xyz = seen_at(d); if (xyz.z < 0.05) { return; }
 		float ph = V[o + 3]; float tw = V[o + 7] > 0.0 ? 1.0 + (0.10 + 0.22 * exp(-max(d.z, 0.0) / 0.20)) * sin(ph + TIME * (9.0 + 5.0 * sin(ph * 7.0))) : 1.0;
 		sg = abs(V[o + 7]) * max(SIZE.x / 1920.0, 0.8); w = v3(o + 4) * tw * pow(SIZE.x / 1920.0, 1.2) * U[6].w * PRINT1.z; float row = clamp((sg - 0.50) / 0.10, 0.0, 15.0); reach = 3.3 * sg + (R_INF > 0.7 ? R_INF + 0.5 : 0.0); light = vec4(w, -1.0 - row);
 	} else if (kind == 1) {                                                                                 // a meteor: head, wake and the train that hangs after it
 		int e = int(p.ev + 0.5); bool big = EV(e, 0).w > 0.5; float t0 = EV(e, 0).x; float dur = EV(e, 0).y; float t1 = min(TIME + 1.0 / 96.0, t0 + dur * 1.02); float life = big ? 2.6 : 1.0; float s0 = max(t0, t1 - life);
 		if (t1 <= t0 || TIME > t0 + dur + life) { return; }
-		float dt = (t1 - s0) / (p.count - 1.0); float s = s0 + dt * float(i); vec3 a = onto(head(e, max(s - dt, s0))); vec3 b = onto(head(e, min(s + dt, t1))); xyz = onto(head(e, s)); if (xyz.z <= 0.0) { return; }
+		float dt = (t1 - s0) / (p.count - 1.0); float s = s0 + dt * float(i); vec3 a = seen_at(head(e, max(s - dt, s0))); vec3 b = seen_at(head(e, min(s + dt, t1))); xyz = seen_at(head(e, s)); if (xyz.z <= 0.0) { return; }
 		vec2 g = (b.xy - a.xy) / (i == 0 || i == int(p.count) - 1 ? 1.0 : 2.0); float st = length(g); vec2 tn = g / max(st, 1e-6); float age = t1 - s; vec4 c = curve(e, s); float pw = c.a; float alive = TIME <= t0 + dur ? 1.0 : 0.0;
 		vec3 white = c.rgb * 0.42 + 0.58 * max(c.r, max(c.g, c.b)); vec3 train = c.rgb * 0.5 + vec3(0.30, 0.95, 0.72) * 0.5; float A = pow(EV(e, 0).z / 4.0, 0.8) * (big ? 2.75 : 1.0);
 		float hd = exp(-age / (big ? 0.020 : 0.016)) * alive; float wk = exp(-age / (big ? 0.16 : 0.085)); float tr = exp(-age / (big ? 1.05 : 0.42)); float n = exp((0.34 * cube(0, s * 23.0) + 0.30 * cube(1, s * 61.0) + 0.22 * cube(2, s * 140.0)) * ss(0.02, 0.35, age));
@@ -57,7 +59,7 @@ void main() {
 	} else if (kind == 2) {                                                                                 // pieces that break off the great one
 		int e = int(p.ev + 0.5); int o = (i / 90) * 12; float a = float(i % 90) / 89.0 * 0.16; float t0 = V[o]; float amp = V[o + 1]; float fd = V[o + 2]; if (TIME <= t0 || TIME >= t0 + 3.2 * fd) { return; }
 		vec3 P0 = head(e, t0); vec3 T = normalize(head(e, t0 + 0.02) - head(e, t0 - 0.02)); vec3 N = normalize(cross(P0, T)); vec3 pt[3];
-		for (int j = 0; j < 3; j++) { float aj = clamp(a + float(j - 1) * 0.16 / 89.0, 0.0, 0.16); float tt = max(TIME - aj - t0, 0.0); pt[j] = onto(normalize(head(e, t0 + V[o + 3] * V[o + 4] * (1.0 - exp(-tt / V[o + 4]))) + (N * V[o + 5] - vec3(0.0, 0.0, V[o + 6])) * tt)); }
+		for (int j = 0; j < 3; j++) { float aj = clamp(a + float(j - 1) * 0.16 / 89.0, 0.0, 0.16); float tt = max(TIME - aj - t0, 0.0); pt[j] = seen_at(normalize(head(e, t0 + V[o + 3] * V[o + 4] * (1.0 - exp(-tt / V[o + 4]))) + (N * V[o + 5] - vec3(0.0, 0.0, V[o + 6])) * tt)); }
 		float tt = max(TIME - a - t0, 0.0); if (tt <= 0.0) { return; }
 		xyz = pt[1]; float st = max(length(pt[2].xy - pt[0].xy) * 0.5, 0.02); sg = K * (0.50 + 0.42 * amp); float A = pow(EV(e, 0).z / 4.0, 0.8) * 2.75; w = v3(o + 8) * amp * exp(-tt / fd) * exp(-a / 0.050) * (1.0 + 0.5 * sin(TIME * 90.0 + V[o + 7])) * 2.5066283 * sg * st * 9.0 * A;
 		float s2 = sg * sg + (R_INF > 0.9 ? R_INF * R_INF * 0.25 : 0.0); reach = 3.3 * sqrt(s2); light = vec4(w / (2.0 * PI * s2), 0.5 / s2);
@@ -77,6 +79,10 @@ void main() {
 		if (xyz.z >= metres(texelFetch(depth_tex, ivec2(xyz.xy), 0).r) * 1.01) { return; }
 		d = normalize(d); float mu = dot(d, U[7].xyz); vec3 L = (0.70 * hg(mu, 0.55) + 0.30 * hg(mu, -0.1)) * U[8].xyz * (mine ? clear_of(X.xy, U[7].xyz) : 1.0); for (int j = 0; j < NEV; j++) { if (EV(j, 3).w > 0.0) { mu = dot(d, EV(j, 3).xyz); L += (0.70 * hg(mu, 0.55) + 0.30 * hg(mu, -0.1)) * EV(j, 4).xyz * (mine ? clear_of(X.xy, EV(j, 3).xyz) : 1.0); } }
 		if (mine) { L += vec3(0.010, 0.014, 0.022); s *= 0.55 / V[o + 11]; }
+		if (V[o + 8] < 0.0) {                                                                                // a spark: it cools from white to a dull red and is gone
+			float t = clamp((TIME - V[o + 3]) / V[o + 11], 0.0, 1.0); vec3 c = mix(mix(vec3(1.0, 0.74, 0.42), vec3(1.0, 0.36, 0.085), ss(0.0, 0.35, t)), vec3(0.62, 0.075, 0.010), ss(0.3, 1.0, t));
+			sg = max(K * (0.34 + 0.55 * V[o + 10]), 0.45); w = c * (-V[o + 8] * 1.5 * pow(1.0 - t, 2.0) * (0.75 + 0.25 * sin(TIME * 60.0 + V[o + 9]))) * K * K * pow(3.0 / xyz.z, 1.3); reach = 3.3 * sg; light = vec4(w / (2.0 * PI * sg * sg), 0.5 / (sg * sg)); at = corner * (reach + 0.7); vec2 e = (xyz.xy + at) / SIZE * 2.0 - 1.0; gl_Position = vec4(e, 0.5, 1.0); return;
+		}
 		float so = V[o + 10]; w = L * vec3(0.9, 0.74, 0.55) * V[o + 8] * exp(-s / (0.34 + 0.5 * (1.0 - so))) * 0.0095 * K * K * pow(3.0 / xyz.z, 1.3); sg = max(K * (0.40 + so + 2.6 * so * clamp(s, 0.0, 1.0)) + 0.08, 0.45); reach = 3.3 * sg; light = vec4(w / (2.0 * PI * sg * sg), 0.5 / (sg * sg));
 	} else {                                                                                                // the three figures he wears, waking star by star
 		int o = i * 8; xyz = onto(v3(o)); if (xyz.z <= 0.0) { return; }
@@ -91,6 +97,8 @@ void main() {
 layout(set = 0, binding = 6) uniform sampler2D geo_tex;
 layout(set = 0, binding = 7) uniform sampler2D air_tex;
 layout(set = 0, binding = 8) uniform sampler2D lut_tex;
+layout(set = 0, binding = 11) uniform sampler2D glass_tex;
+layout(push_constant, std430) uniform P { float kind; float ev; float count; float cols; } p;
 layout(location = 0) in vec2 at;
 layout(location = 1) flat in vec4 light;
 layout(location = 2) flat in int kind;
@@ -98,7 +106,7 @@ layout(location = 0) out vec4 col;
 
 void main() {
 	float g; if (light.a < 0.0) { float row = -light.a - 1.0; g = textureLod(lut_tex, vec2(min(length(at) / (R_INF + 4.2 * (0.50 + 0.10 * row)) * 255.0, 255.0) + 0.5, row + 0.5) / vec2(256.0, 16.0), 0.0).r; } else { g = exp(-dot(at, at) * light.a); }
-	float k = 1.0; if (kind <= 2 || kind == 5) { k = clamp(1.0 - texelFetch(geo_tex, ivec2(gl_FragCoord.xy), 0).a, 0.0, 1.0); }
+	float k = 1.0; if (p.cols > 0.5) { k = texelFetch(glass_tex, ivec2(gl_FragCoord.xy), 0).r; } else if (kind <= 2 || kind == 5) { k = clamp(1.0 - texelFetch(geo_tex, ivec2(gl_FragCoord.xy), 0).a, 0.0, 1.0); }
 	if (kind <= 3) { k *= textureLod(air_tex, gl_FragCoord.xy / SIZE, 0.0).a * FADE; } else { k *= kind == 4 ? FADE : LAST; }
 	col = vec4(max(light.rgb, vec3(0.0)) * g * k, 0.0);
 }

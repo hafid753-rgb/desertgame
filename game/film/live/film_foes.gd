@@ -6,6 +6,7 @@ const INK := "res://game/film/live/film_jinn.gd"
 const K := FilmMirror.K
 var play: Control                     ## film_play.gd
 var hero: RefCounted                  ## film_hero.gd
+var north: RefCounted                 ## film_north.gd, on the journey
 var all := []                         ## [the game's jinn, its ink]
 var felled := 0
 var _n := 0
@@ -27,7 +28,7 @@ func rise(at: Vector2, size: float, strong := 1.0) -> Node3D:
 	j.tempo = 1.25 / size
 	j.climbable = false
 	j.attacks = Jinn.ATTACKS.duplicate(true)
-	for a: String in ["vanish", "ambush", "fireball", "burst"]:                    # (they fight straight; what the film has no picture of yet, fire and the ring, is left out)
+	for a: String in ["vanish", "ambush", "burst"]:                                # (they fight straight and throw fire; the ring the film has no picture of is left out)
 		j.attacks.erase(a)
 	for a: String in j.attacks:
 		j.attacks[a]["damage"] = float(j.attacks[a]["damage"]) * 0.6
@@ -62,6 +63,14 @@ func _physics_process(dt: float) -> void:
 	for q: Array in all:
 		if is_instance_valid(q[0]) and not (q[0] as Node3D).is_queued_for_deletion():
 			var j: Node3D = q[0]
+			if north:                                                              # (none goes where a lantern burns)
+				var p := Vector2(j.global_position.x, -j.global_position.z) * K
+				var out: Vector2 = north.out_of_it(p)
+				if out != Vector2.ZERO:
+					j.global_position += Vector3(out.x, 0, -out.y) * (5.0 * dt)
+				j.aggro_radius = 0.0 if north.in_light > 0.0 else 60.0
+				if north.in_light > 5.0 and not j.is_dead() and j.ai_enabled:
+					j._die()
 			j.global_position.y = lerpf(j.global_position.y, hero.ground.height(j.global_position.x, j.global_position.z), 1.0 - exp(-16.0 * dt))
 
 
@@ -133,6 +142,9 @@ func come(dt: float) -> void:
 			wave = maxi(wave - 1, 0)
 			quiet = 5.0
 		return
+	if north and north.in_light > 0.0:
+		quiet = maxf(quiet, 7.0)
+		return
 	quiet -= dt
 	if quiet > 0.0 or hero.player.is_dead():
 		return
@@ -144,7 +156,7 @@ func come(dt: float) -> void:
 	for i in who.size():
 		var a := way + (i - (who.size() - 1) * 0.5) * 0.44
 		var p := him + Vector2(sin(a), -cos(a)) * (far + (1.8 if i % 2 == 1 else 0.0))
-		if not _level(p):
+		if not _level(p) or north and north.safe(p) > 0.0:
 			quiet = 0.35
 			return
 		places.append(p)
@@ -156,7 +168,18 @@ func come(dt: float) -> void:
 func _level(p: Vector2) -> bool:
 	var land: FilmLand = play.scene.land
 	var s := Vector2(land.height(p + Vector2(0.8, 0)) - land.height(p - Vector2(0.8, 0)), land.height(p + Vector2(0, 0.8)) - land.height(p - Vector2(0, 0.8))) / 1.6
-	return s.length() < 0.22 and absf(land.height(p) - land.height(play.him)) < 5.0
+	if s.length() >= 0.22 or absf(land.height(p) - land.height(play.him)) >= 5.0:
+		return false
+	if land.place == null:
+		return true
+	if land.place.pond.w > 0.0 and p.distance_to(Vector2(land.place.pond.x, land.place.pond.y)) < land.place.pond.w:
+		return false
+	for o: Vector2 in [Vector2.ZERO, Vector2(0.7, 0), Vector2(-0.7, 0), Vector2(0, 0.7), Vector2(0, -0.7)]:      # (nor in a house, or in a wall)
+		var g := Vector3(p.x + o.x, land.height(p + o), -(p.y + o.y)) / K + Vector3(0, FilmGround.UP, 0)
+		var hit: Dictionary = hero.player.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(g + Vector3(0, 30, 0), g + Vector3(0, 0.5, 0)))
+		if not hit.is_empty():
+			return false
+	return true
 
 
 func clear() -> void:

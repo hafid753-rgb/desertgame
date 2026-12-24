@@ -1,22 +1,28 @@
-# The teaser's last shot, in the game engine
+# The game in the teaser's look
 
 `game/film/` is the teaser film (`tools/teaser`) as a place in the game: first his face, close, while the lights change; then he sits on the crest of a
-dune under the falling stars, you press a button, he takes his sword and stands up exactly as he does in the film, and then he is yours. Run down on to the
-level sand and the ink jinn come up out of it: first one, then two, then a tall one with two others.
+dune under the falling stars, you press a button, he takes his sword and stands up exactly as he does in the film, and then he is yours.
 
-**Play it:** open this repository in Godot 4.7.2, open `game/film/play.tscn` and press F6. Or
+**The dune lies in the journey's own land.** Everything the game has stands there and is drawn as the film would: the fortress on its rock, the walled town
+with its market, the empty villages half under the sand, the cliffs and their gorge, the houses round the well that has water, the pond with its palms and
+rushes, the far village he looks for with its windows lit. The ink jinn come up out of the open sand; they do not come near a well with a lantern. Drink there
+and he is whole again, and there he wakes when he has fallen. When he stands still, F lets him read the sky: a star falls where he has to go.
+(`dune=1` after `--` gives the film's own empty dunes instead.)
+
+**Play it:** open this repository in Godot 4.7.2 and press F5. Or
 
     godot --path . res://game/film/play.tscn
 
 | Key | What it does |
 | --- | --- |
 | Space, Enter, pad A | he takes the sword and stands up |
-| from then on | **the game's own keys**: W A S D or the left stick runs (a stick held a little walks), J or the left mouse button strikes, K rolls (held: guard), Space jumps, L rides the sword, Tab looks at an enemy. His fire (R, E) rests: it is not drawn in the film's way yet |
+| from then on | **the game's own keys**: W A S D or the left stick runs (a stick held a little walks), J or the left mouse button strikes, K rolls (held: guard), Space jumps, L rides the sword (E: faster), Tab looks at an enemy, R is his fire, F drinks at a well or reads the sky |
 | Mouse, right stick | look round; wheel or two fingers: nearer, farther |
-| Backspace, pad Start | again from the beginning |
+| Backspace | again from the beginning |
 | 1 2 3, 0 | finest, middle, quickest picture; 0: it finds out by itself (as it does at the start, while the screen is black) |
 | F3 | how fast it runs |
-| F11, Esc | whole screen; let go of the mouse, then leave |
+| Esc, pad Start | the menu: go on, wake at the last well, from the beginning, picture, whole screen, leave |
+| F11 | whole screen |
 
 **He is the game's own player.** From the moment he stands, `live/film_hero.gd` puts the real `Player` on the film's desert (`live/film_ground.gd`
 gives him its ground), and `live/film_mirror.gd` lays every pose of the game's boy on the film's boy: his runs, rolls, blows, jumps, his feet on the
@@ -27,7 +33,8 @@ Shift quicker, R begins again.
 **They are the game's own jinn.** `live/film_foes.gd` puts the real `Jinn` on this sand (what it wants, its blows, how it is hurt: the game's), and
 `live/film_jinn.gd` draws the film's ink round its bones: a hood, a chalk mask with an ember behind the eye, pale hands, brush strokes that hug the limbs,
 a cloak of strands that hang and swing, a few long strokes that sweep round it. It draws itself up out of the sand, and falls apart into strokes; only its
-mask stays lying there for a while. They darken the light like everything else (`boy/mask.glsl`). Their fire and the ring of the burst are left out here.
+mask stays lying there for a while. They darken the light like everything else (`boy/mask.glsl`). The fire they throw, and his own, is a lamp that lights sand,
+walls, robe and masks and throws shadows, with sparks that cool from white to red (`live/film_fire.gd`). They do not vanish and come up behind him here.
 
 It needs a computer with the Forward+ renderer; the phone build leaves `game/film/` out. So far it has only run with Vulkan, on a processor that
 plays graphics card. When a computer draws fewer than 20 pictures a second everything slows down together (his clothes need their small steps). For a Mac everything it asks of Metal is allowed on paper (every shader translates, no picture is used in a way Apple's
@@ -41,6 +48,10 @@ cards refuse), but nobody has started it on one yet, and how fast it runs on a r
 - `live/`: his bones (`film_rig.gd`), his walk (`film_walk.gd`), the wind (`film_wind.gd`) and the clothes and hair that move by themselves
   (`film_live.gd`, `cloth.glsl`, `curls.glsl`): the film's own cloth solver, 720 small steps a second. `film_hero.gd`, `film_ground.gd` and
   `film_mirror.gd` are the bridge to the game's player.
+- `live/film_place.gd`: the journey's land and everything built on it, in the film's light: `film_mud`, `film_stone`, `film_rock`, `film_plain`, `film_bark`,
+  `film_clay` (one body, `film_solid.gdshaderinc`), lit doors and flames (`film_lit`), leaves and twigs (`film_leaf`, `film_twig`), and which lamps count where
+  he stands. `film_rock.gd` breaks the cliffs and stones, `film_green.gd` grows palms, rushes, grass and thorn. `film_north.gd`: the rules of the journey (wells,
+  waking, where jinn come up, the star that shows the way). `film_menu.gd`: the menu. The pond is made in `look/join.glsl`.
 - `live/film_foes.gd`, `film_jinn.gd`, `film_ink.gdshader`, `film_chalk.gdshader`: the jinn. `live/film_spray.gd`, `look/sparks.glsl`: sand that flies up
   from the sword he rides, from feet, rolls and blows. `live/film_bot.gd`: plays by itself for videos and tests.
 - `land/`: the dunes, drawn up from the film's height function out to the horizon; ripples and footprints in two fine sheets that follow him.
@@ -65,7 +76,8 @@ without a screen. They need `FILM_WORK`: a folder with the film's work folder (`
 | `jbot.sh`, `dry.sh`, `final2.sh` | the stretch of the gameplay video: he runs, rides his sword and fights by himself; `dry.sh` without pictures, `final2.sh` the whole of it in parts at once |
 | `fight_mix.py` | the sound of such a stretch, from the list of what was heard |
 | `slip.sh` | walks him at any picture rate without drawing and measures whether his clothes stay in place |
-| `mac.sh` | the scene alone as a Mac program |
+| `mac_north.sh`, `mac_north_play.sh` | the whole journey as a Mac program; plays the finished file's own data here, in a window, with real key presses |
+| `mac.sh` | the film's dunes alone as a Mac program |
 | `mac2_play.sh` | plays the finished Mac program's own data here, in a window, with real key presses |
 | `msl.sh` | puts every compute shader through the way it goes on a Mac (SPIRV-Cross to Metal) and says what would fail there |
 | `msl_run.sh` | the same for every shader a run has given to the driver, the drawn ones too (`MESA_SPIRV_DUMP_PATH=folder` while it runs) |

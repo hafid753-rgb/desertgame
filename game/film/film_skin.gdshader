@@ -44,17 +44,18 @@ void fragment() {
 	else { float n = fbm(rest_ * 26.0, 5, 0.5, 0.05); c = mix(vec3(0.225, 0.100, 0.054), vec3(0.310, 0.150, 0.084), n); c = mix(c, vec3(0.20, 0.078, 0.046), UV.x * 0.35) * u_tint; }
 	if (u_painted) { c *= mix(0.62, 1.0, ss(0.30, 0.80, open_)); }                         // (the game has fewer hairs than the film, each thicker: more of the scalp peeps through)
 	float under = u_painted ? open_ : 1.0;                                                // hair over it keeps light away
-	float cloth = 0.0; vec3 n = normalize(NORMAL);
+	float cloth = 0.0; vec3 n = normalize(NORMAL); vec3 amb = amb_;
 	if (u_shirt > 0.0) {
 		float fw = max(fwidth(worn_.w), 0.01); cloth = smoothstep(0.5 - fw, 0.5 + fw, worn_.w); c *= mix(0.55, 1.0, ss(0.5, 0.40, worn_.w));
-		if (cloth > 0.0) {                                                   // dull blue cotton like his trousers, with a few creases; its hem throws a thin shadow
-			c = mix(c, vec3(0.036, 0.043, 0.072) * mix(0.6, 1.0, ss(0.5, 0.60, worn_.w)), cloth); float h = 0.0045 * folds(worn_.xyz); vec3 px = dFdx(VERTEX); vec3 py = dFdy(VERTEX); vec3 r1 = cross(py, n); vec3 r2 = cross(n, px); float det = dot(px, r1);
+		if (cloth > 0.0) {                                                   // blue cotton, near the robe's own colour, with a few creases; its hem throws a thin shadow
+			c = mix(c, vec3(0.022, 0.048, 0.150) * mix(0.6, 1.0, ss(0.5, 0.60, worn_.w)), cloth); float h = 0.0045 * folds(worn_.xyz); vec3 px = dFdx(VERTEX); vec3 py = dFdy(VERTEX); vec3 r1 = cross(py, n); vec3 r2 = cross(n, px); float det = dot(px, r1);
 			if (abs(det) > 1e-20) { vec3 g = (dFdx(h) * r1 + dFdy(h) * r2) / det; n = normalize(n - g * min(cloth, 0.9 / max(length(g), 1e-6))); }
+			amb = mix(amb, max(amb, 0.55 * sky_light(to_film((INV_VIEW_MATRIX * vec4(n, 0.0)).xyz))), cloth);      // (where the robe opens and one sees it, the sky sees it too)
 		}
 	}
 	vec2 rim = across(dot(n, VIEW)); if (dot(n, VIEW) < 0.02) { n = normalize(n + VIEW * (0.02 - dot(n, VIEW))); } float nv = max(dot(n, VIEW), 0.0); float kb = soft7(u_soft, nv).x; vec3 ld = (VIEW_MATRIX * vec4(from_film(film_lamp_dir), 0.0)).xyz;
-	vec3 dif = c * kb * under * (amb_ * skin(0.0, 2) + film_lamp * lamp_ * skin(dot(n, ld), 1) / PI);
-	vec3 glo = under * (amb_ * mirrored_rim(nv, u_rough * u_rough, u_f0, rim) * 1.15 + film_lamp * lamp_ * ggx(n, VIEW, ld, 0.4, u_f0)) * (film_dbg == 0 ? dry.x : 1.0) * (1.0 - 0.7 * cloth);
+	vec3 dif = c * kb * under * (amb * skin(0.0, 2) + film_lamp * lamp_ * skin(dot(n, ld), 1) / PI);
+	vec3 glo = under * (amb * mirrored_rim(nv, u_rough * u_rough, u_f0, rim) * 1.15 + film_lamp * lamp_ * ggx(n, VIEW, ld, 0.4, u_f0)) * (film_dbg == 0 ? dry.x : 1.0) * (1.0 - 0.7 * cloth);
 	float slant = abs(dFdx(VERTEX.z)) + abs(dFdy(VERTEX.z)); vec3 got = u_close ? see_ : thin(rim) ? reached_rim(FRAGCOORD.xy, -VERTEX.z, slant, u_painted ? 0.0002 : 0.0012) : reached_(FRAGCOORD.xy, -VERTEX.z, slant, u_painted ? 0.0002 : 0.0012);        // (the hair just over his scalp is something else)
 	if (u_painted) { dif *= texture(u_lut, vec2(nv, 25.0 / 26.0)).rgb; }                       // (deep skin looks brighter the more edge-on one sees it)
 	vec3 red = u_painted ? glowing(FRAGCOORD.xy, -VERTEX.z, abs(dFdx(VERTEX.z)) + abs(dFdy(VERTEX.z))) : vec3(0.0);

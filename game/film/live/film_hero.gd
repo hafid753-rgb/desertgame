@@ -18,6 +18,8 @@ var most_steps := 8
 var foes: Node                                   ## film_foes.gd
 var _tail := Vector2.INF                         ## where the sword's tail was on the sand
 
+var up_to := 0.0                      ## he reads the sky: which way, until when
+var up_until := -1.0
 
 func _init(p: Control) -> void:
 	play = p
@@ -42,8 +44,7 @@ func _init(p: Control) -> void:
 	mirror.shift = Vector3(0, 0, -FilmGround.UP * K)
 	foes = load("res://game/film/live/film_foes.gd").new(play, self)
 	play.add_child(foes)
-	for a in ["sign", "element", "species"]:                                      # (his fire is not drawn in the film's way yet: these keys rest here)
-		InputMap.action_erase_events(a)
+	InputMap.action_erase_events("species")
 
 
 ## the film is over: from here he does what the game lets him do
@@ -95,7 +96,7 @@ func step(dt: float) -> Array:
 	var at := Vector2(p.x, -p.z) * K
 	var go := Vector2(player.velocity.x, -player.velocity.z) * K
 	var way := wrapf(xf.basis.get_euler().y + PI, -PI, PI)
-	if player.state != Player.State.MOVE or player.lock_target != null or not player.is_on_floor() and calm < 1.0:
+	if player.state != Player.State.MOVE or player.lock_target != null or not player.is_on_floor() and calm < 1.0 or player.now < player.busy_until:
 		busy = player.now
 	var quiet := player.now - busy > 2.2 and go.length() < CALM
 	var was := calm
@@ -115,6 +116,9 @@ func step(dt: float) -> Array:
 		walk.want = go if go.length() > 0.05 else Vector2.ZERO
 		var off := wrapf(play.yaw - way, -PI, PI)
 		walk.look = Vector2(clampf(off, -0.75, 0.75) * 0.8 if absf(off) < 2.0 else 0.0, 0.10)
+		if player.now < up_until and go.length() < 0.3:                          # (he reads the sky)
+			var o := wrapf(up_to - way, -PI, PI)
+			walk.look = Vector2(clampf(o, -0.9, 0.9) if absf(o) < 2.4 else 0.0, 0.42)
 		var w := walk.step(dt)
 		var e := calm * calm * (3.0 - 2.0 * calm)
 		if calm < 1.0:

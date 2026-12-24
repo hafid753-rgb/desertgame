@@ -19,7 +19,14 @@ vec2 sheet_height(sampler2D s, vec4 w, vec2 p) {
 float land_ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 
 layout(set = LAND_SET, binding = 4) uniform sampler2DArray wide_;          // the wide sheets, each twice: one is seen while the other is drawn up
-layout(set = LAND_SET, binding = 5, std430) restrict readonly buffer Wide { vec4 wide_win[4]; vec4 wide_mid[4]; };        // win: corner x, y, cell, cells; mid: middle x, y, how far it reaches (0: not there), where it lies in wide_
+layout(set = LAND_SET, binding = 5, std430) restrict readonly buffer Wide { vec4 wide_win[4]; vec4 wide_mid[4]; vec4 solid_win; vec4 solid_as; };        // win: corner x, y, cell, cells; mid: middle x, y, how far it reaches (0: not there), where it lies in wide_
+
+layout(set = LAND_SET, binding = 6) uniform sampler2D solids;               // how high houses and rocks stand (far below the ground: nothing). solid_win: corner x, y, 1 / size, 1: there are some; solid_as: how high anything stands, how wide a point of it is
+
+float solid(vec2 p) {
+	if (solid_win.w <= 0.0) { return -1e4; } vec2 q = (p - solid_win.xy) * solid_win.z; if (any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0)))) { return -1e4; }
+	return textureLod(solids, vec2(q.x, 1.0 - q.y), 0.0).x;
+}
 
 float wide_at(int l, vec2 p) {
 	vec4 w = wide_win[l]; vec2 q = clamp((p - w.xy) / w.z, vec2(0.0), vec2(w.w - 0.001)); ivec3 i = ivec3(ivec2(q), int(wide_mid[l].w + 0.5)); vec2 f = q - vec2(i.xy);
@@ -44,10 +51,12 @@ float land_bare(vec2 p) {
 }
 
 // how much of a far lamp stands clear of the dunes, seen from o: the highest the land rises on the way there. j: 0..1, another place to look each picture
-float clear_land(vec3 o, vec3 l, float half_angle, float first, float j) {
+// most: what stands farther off than that is no matter (the lamp is nearer)
+float clear_land_to(vec3 o, vec3 l, float half_angle, float first, float j, float most) {
 	float flat_ = length(l.xy); if (flat_ < 1e-4) { return 1.0; }
-	vec2 d = l.xy / flat_; float el = asin(clamp(l.z, -1.0, 1.0)); float up = tan(el - half_angle); float top = 24.0 - o.z; if (up <= 0.001) { up = 0.001; }
-	float last = clamp(top / up, first * 4.0, 5000.0); const int N = 44; float k = pow(last / first, 1.0 / float(N - 1)); float s = first * pow(k, j - 0.5); float m = -1.0;
-	for (int i = 0; i < N; i++) { m = max(m, (land(o.xy + d * s) - o.z) / s); s *= k; }
+	vec2 d = l.xy / flat_; float el = asin(clamp(l.z, -1.0, 1.0)); float up = tan(el - half_angle); float top = (solid_win.w > 0.0 ? solid_as.x : 24.0) - o.z; if (up <= 0.001) { up = 0.001; }
+	float last = clamp(min(top / up, most), first * 4.0, 5000.0); const int N = 44; float k = pow(last / first, 1.0 / float(N - 1)); float s = first * pow(k, j - 0.5); float m = -1.0;
+	for (int i = 0; i < N; i++) { vec2 q = o.xy + d * s; float h = land(q); if (s > 2.0 * solid_as.y) { h = max(h, solid(q)); } m = max(m, (h - o.z) / s); s *= k; }
 	float x = clamp((el - atan(m)) / half_angle, -1.0, 1.0); return 0.5 + (x * sqrt(1.0 - x * x) + asin(x)) / 3.14159265;
 }
+float clear_land(vec3 o, vec3 l, float half_angle, float first, float j) { return clear_land_to(o, l, half_angle, first, j, 1e5); }

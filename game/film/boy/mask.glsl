@@ -10,7 +10,7 @@ layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 1, binding = 0) uniform sampler2D depth_tex;
 layout(set = 1, binding = 1, rgba16f) uniform restrict writeonly image2D mask_img;            // moon, first meteor, second meteor; metres from the lens
 layout(set = 1, binding = 2) uniform sampler3D thick;                                           // hair and head | hair alone
-layout(set = 1, binding = 3, std430) restrict readonly buffer Lens { vec4 M[]; };             // size, stretch | shift, depth | right, up, back, place | world -> centimetres of the head | corner, size of the hair
+layout(set = 1, binding = 3, std430) restrict readonly buffer Lens { vec4 M[]; };             // size, stretch | shift, depth | right, up, back, place | world -> centimetres of the head | corner, size of the hair | 11 on: see past_leaves
 
 layout(set = 1, binding = 4, rgba16f) uniform restrict writeonly image2D glow_img;            // red light through thin skin, by lamp
 
@@ -61,6 +61,18 @@ float past_ink(vec3 p, vec3 d) {
 	return s;
 }
 
+layout(set = 1, binding = 6) uniform sampler2D lace_tex;                                         // leaves and twigs as the moon sees them: how much of it they stop | how high they hang. M[11..13]: across, up, towards the moon; M[14]: 2 / how wide and high that picture is, how wide a point of it, 1: there is one. M[15]: a lamp near by, 1: there is one; M[16]: the middle of its door's sill, half as wide as the flame; M[17]: which way that door looks, half as wide as it is (0: a lantern)
+
+// what palms, thorn trees and bushes leave of the moon: first how far off they are, then as soft an edge as that makes
+float past_leaves(vec3 p, float g, float half_) {
+	if (M[14].w <= 0.0) { return 1.0; } vec2 e = vec2(dot(M[11].xyz, p) + M[11].w, dot(M[12].xyz, p) + M[12].w); float up_ = 1.0 / M[13].z; vec2 u = vec2(e.x * M[14].x, -e.y * M[14].y) * 0.5 + 0.5; if (any(lessThan(u, vec2(0.002))) || any(greaterThan(u, vec2(0.998)))) { return 1.0; }
+	vec2 k = M[14].xy * 0.5; float w = 0.0; float d = 0.0; vec2 t;
+	for (int i = 0; i < 5; i++) { float a = 6.2831853 * (0.2 * float(i) + 0.2 * g); t = textureLod(lace_tex, u + vec2(cos(a), sin(a)) * 0.34 * sqrt((float(i) + 0.3) / 5.0) * k, 0.0).rg; float x = (t.g / max(t.r, 1e-3) - p.z) * up_; if (t.r > 0.01 && x > 0.10) { w += t.r; d += t.r * x; } }
+	if (w <= 0.0) { return 1.0; } d /= w; float r = half_ * d + 0.6 * M[14].z; float s = 0.0;
+	for (int i = 0; i < 8; i++) { float a = 2.39996323 * float(i) + 6.2831853 * g; t = textureLod(lace_tex, u + vec2(cos(a), sin(a)) * r * sqrt((float(i) + 0.5) / 8.0) * k, 0.0).rg; float x = (t.g / max(t.r, 1e-3) - p.z) * up_; s += t.r * smoothstep(0.06, 0.30, x); }
+	return 1.0 - 0.96 * min(s / 8.0, 1.0);
+}
+
 void main() {
 	ivec2 q = ivec2(gl_GlobalInvocationID.xy); ivec2 n = ivec2(M[0].xy); if (any(greaterThanEqual(q, n))) { return; }
 	float e = texelFetch(depth_tex, q, 0).r; if (e <= 0.0) { imageStore(mask_img, q, vec4(1.0, 1.0, 1.0, 6e4)); imageStore(glow_img, q, vec4(0.0)); return; }
@@ -70,12 +82,17 @@ void main() {
 	float far = length(p.xy - mid.xy); float first = max(0.012, far < mid.z ? 0.012 : far * 0.0045); vec3 lift = vec3(0.0, 0.0, 0.003 + far * 0.00015);
 	for (uint j = 0u; j < 3u; j++) {
 		if (K[51u + j].w <= 0.0 || K[54u + j].x + K[54u + j].z <= 1e-7) { continue; }
-		vec3 l = K[51u + j].xyz; vec3 x; vec3 y; axes(l, x, y); float a = 0.0; if (z > 60.0) { r[j] = clear_land(p + lift, l, K[54u + j].w, first, fract(g + float(j) * 0.31)); continue; }
+		vec3 l = K[51u + j].xyz; float hw = K[54u + j].w; float most = 1e5;
+		if (j == 2u && M[15].w > 0.0) {                                          // a lamp that stands near by: every spot has its own way there
+			l = M[15].xyz - p; float q = max(length(l), 0.05); l /= q; hw = atan(M[16].w, q); most = length(M[15].xy - p.xy); if (q > 40.0) { continue; }
+			if (M[17].w > 0.0) { float f = dot(p - M[16].xyz, M[17].xyz); if (f <= 0.0) { continue; } most *= f / max(f + dot(M[16].xyz - M[15].xyz, M[17].xyz), 1e-3); } most = max(most - 0.30, 0.02);
+		}
+		vec3 x; vec3 y; axes(l, x, y); float a = 0.0; if (z > 60.0) { r[j] = clear_land_to(p + lift, l, hw, first, fract(g + float(j) * 0.31), most); if (j == 0u && r.x > 0.0) { r.x *= past_leaves(p, g, K[54].w); } continue; }
 		for (int k = 0; k < many; k++) {
-			float u = (float(k) + fract(g + float(j) * 0.38)) / float(many); float v = 6.2831853 * fract(g * 7.13 + float(k) * 0.618034 + float(j) * 0.27); float w = sin(K[54u + j].w) * sqrt(u); vec3 d = normalize(l + (x * cos(v) + y * sin(v)) * w); vec3 o = p + d * 0.004 + toward * 0.0012;
+			float u = (float(k) + fract(g + float(j) * 0.38)) / float(many); float v = 6.2831853 * fract(g * 7.13 + float(k) * 0.618034 + float(j) * 0.27); float w = sin(hw) * sqrt(u); vec3 d = normalize(l + (x * cos(v) + y * sin(v)) * w); vec3 o = p + d * 0.004 + toward * 0.0012;
 			float c = 1.0; if (!open_sharp(o, d) || !past_sword(o, d)) { c = 0.0; } else { c = past_hair(p, d); if (I[0].x > 0.0 && c > 0.0) { c *= past_ink(o, d); } } a += c; if (head && k == 0) { g3[j] = through(p, d); }
 		}
-		r[j] = a / float(many); if (r[j] > 0.0) { r[j] *= clear_land(p + lift, l, K[54u + j].w, first, fract(g + float(j) * 0.31)); }
+		r[j] = a / float(many); if (r[j] > 0.0) { r[j] *= clear_land_to(p + lift, l, hw, first, fract(g + float(j) * 0.31), most); if (j == 0u && r.x > 0.0) { r.x *= past_leaves(p, g, K[54].w); } }
 	}
 	imageStore(mask_img, q, vec4(r, z)); imageStore(glow_img, q, vec4(g3, 0.0));
 }

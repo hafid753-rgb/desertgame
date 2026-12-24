@@ -18,6 +18,7 @@ const FINE := [[1920, 4, 2, 1], [1920, 3, 2, 2], [1600, 3, 1, 2], [1360, 2, 1, 2
 const MODEST := 4                    ## the coarsest of them that is good enough for sixty pictures a second; rather than go below it he is shown thirty times, but evenly (Pace)
 const LONGEST := FilmLive.SLOWEST / FilmLive.RATE      ## ... and the most that happens in one: when they come slower still, everything goes slower, his clothes too
 
+const NORTH := "10,403"             ## the game's journey: which point of it lies where the film has its crest
 var A := {"look": "2", "live": "1", "hair": "0.25", "keep": "14", "dressed": "1"}
 var state := SIT
 var vp: SubViewport
@@ -48,6 +49,8 @@ var presses: Array = []
 
 # him, as the lens sees him: where, how fast, how high the middle of him, which way he faces (0 north, + to his left)
 var hero = null                      ## the game's own player, where the game is
+var north: RefCounted = null         ## the journey: wells, who waits where, the way (live/film_north.gd)
+var fire: RefCounted = null          ## what they throw, and his sign (live/film_fire.gd)
 var him := HOME
 var spray: FilmSpray                 ## sand that flies
 var bot: RefCounted                  ## who plays when nobody does (tests, videos)
@@ -76,6 +79,14 @@ func _ready() -> void:
 		var q := a.split("=", true, 1)
 		if q.size() == 2:
 			A[q[0]] = q[1]
+	if RenderingServer.get_rendering_device() == null:                    # (this night is drawn with compute shaders; a phone or an old computer gets the journey as it was painted before)
+		if A.has("auto") or not ResourceLoader.exists("res://game/journey/journey.tscn"):
+			push_error("This scene needs the Forward+ renderer.")
+		else:
+			get_tree().change_scene_to_file.call_deferred("res://game/journey/journey.tscn")
+		return
+	if not A.has("place") and not A.has("auto") and not A.has("dune") and ResourceLoader.exists("res://game/journey/journey_world.gd"):
+		A.place = NORTH
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)                  # (from here, inside the tree, the anchors alone would keep it as small as it is)
 	var black := ColorRect.new()
 	black.color = Color.BLACK
@@ -103,6 +114,7 @@ func _ready() -> void:
 		box = SubViewportContainer.new()
 		box.stretch = true
 		box.mouse_filter = MOUSE_FILTER_IGNORE
+		box.modulate.a = 0.0                                                # (the first pictures, before everything has its place, are nobody's business)
 		frame.add_child(box)
 		box.add_child(vp)
 		vp.use_debanding = true
@@ -120,13 +132,12 @@ func _ready() -> void:
 		marks.draw.connect(_draw_marks)
 		marks.modulate.a = 0.0
 		add_child(marks)
+		menu = FilmMenu.new(self)
+		add_child(menu)
 		info = _label(14, 0.6)
 		info.position = Vector2(12, 8)
 		info.visible = false
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
-	if RenderingServer.get_rendering_device() == null:
-		push_error("This scene needs the Forward+ renderer.")
-		return
 	if not A.has("auto"):
 		for i in 3:                                                         # (a small star is seen while everything is made ready)
 			await get_tree().process_frame
@@ -145,9 +156,16 @@ func _ready() -> void:
 	scene = FilmScene.new()
 	scene.opt = A
 	scene.ends = false
+	if A.has("place"):                                                  # the game's journey instead of the film's dunes: which point of it lies where the film has its crest
+		var q := str(A.place).split(",")
+		scene.place = load("res://game/film/live/film_place.gd").new(float(q[0]), float(q[1]), str(A.place) == NORTH)
+		scene.place.build(self, A.has("bare"))
+		await scene.place.measure(self)
 	vp.add_child(scene)
 	_own_night()
 	scene.build(cam)
+	if scene.place:
+		await scene.place.show_in(scene)
 	scene.look.fade = 1.0 if A.has("auto") else 0.0                     # nothing is seen of it before it is ready
 	scene.film_camera(T0, true)
 	scene.land.alone = A.has("auto")
@@ -161,12 +179,17 @@ func _ready() -> void:
 	if A.has("home"):                                                   # he begins somewhere else than on the film's crest
 		var q := str(A.home).split(",")
 		var to := Vector2(float(q[0]), float(q[1]))
-		scene.rig.moved = Vector3(to.x - HOME.x, to.y - HOME.y, scene.land.height(to) - scene.land.height(HOME))
+		scene.rig.moved = Vector3(to.x - HOME.x, to.y - HOME.y, scene.land.height(to) - scene.land.formula(HOME))
 	walk = FilmWalk.new(scene.rig, scene.land)
 	sit_q = scene.rig.at_frame(304.0)
 	if A.get("hero", "1") == "1" and ResourceLoader.exists(HERO) and ResourceLoader.exists("res://game/actors/player/player.gd"):
 		hero = load(HERO).new(self)
 		hero.ground.spray = spray
+		if scene.place and (not A.has("auto") or A.has("north")):
+			north = load("res://game/film/live/film_north.gd").new(self, hero)
+			hero.foes.north = north
+		if scene.place:
+			fire = load("res://game/film/live/film_fire.gd").new(self, hero)
 		if A.has("bot"):
 			bot = load("res://game/film/live/film_bot.gd").new(self, hero)
 	FilmData.done()
@@ -232,11 +255,14 @@ func _own_night() -> void:
 	next_fire = T0 + 2.6
 
 
-## once more from the beginning
-func again() -> void:
+## once more from the beginning; or, when he has fallen, from the last well he drank from
+func again(forget := true) -> void:
 	if not running or dark:
 		return
 	state = SIT
+	if north and forget:
+		north.forget()
+	_begin_at()
 	if hero:
 		hero.stop()
 	_own_night()
@@ -244,6 +270,8 @@ func again() -> void:
 	scene.land.clear()
 	if spray:
 		spray.clear()
+	if fire:
+		fire.clear()
 	scene.gust_ = -1.0
 	scene.mica = Vector2(0.0, 1.4)
 	scene.live.from = "start_304"
@@ -265,6 +293,15 @@ func again() -> void:
 		if snd.has(n):
 			snd[n].stop()
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
+## where he is when it begins: on the crest, or at a well
+var at_well := false
+func _begin_at() -> void:
+	at_well = north != null and north.home != Vector3.INF
+	var to := Vector2(north.home.x, north.home.y) if at_well else HOME
+	scene.rig.moved = Vector3(to.x - HOME.x, to.y - HOME.y, scene.land.height(to) - scene.land.formula(HOME)) if at_well else Vector3.ZERO
+	scene.rig.turned = 0.0
 
 
 func _label(size_: int, strong: float) -> Label:
@@ -301,6 +338,9 @@ var quick := false
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if menu and menu.takes(e):
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if hero == null:                                                    # (with the game's player there, GameInput turns the view)
 			spin += (e as InputEventMouseMotion).relative * 0.0022
@@ -319,7 +359,7 @@ func _unhandled_input(e: InputEvent) -> void:
 	elif e is InputEventJoypadButton and e.pressed and (e as InputEventJoypadButton).button_index == JOY_BUTTON_A:
 		stand_up()
 	elif e is InputEventJoypadButton and e.pressed and (e as InputEventJoypadButton).button_index == JOY_BUTTON_START:
-		again()
+		_pause()
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match (e as InputEventKey).physical_keycode:
 			KEY_SPACE, KEY_ENTER, KEY_E:
@@ -344,11 +384,18 @@ func _unhandled_input(e: InputEvent) -> void:
 					again()
 			KEY_BACKSPACE:
 				again()
-			KEY_ESCAPE:
-				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-				else:
-					get_tree().quit()
+			KEY_ESCAPE, KEY_P:
+				_pause()
+
+
+var menu: FilmMenu
+
+
+func _pause() -> void:
+	if running and not dark:
+		menu.open()
+	else:
+		get_tree().quit()
 
 
 func _level_to(k: int) -> void:
@@ -363,6 +410,9 @@ func _level_to(k: int) -> void:
 	scene.boy.rays = f[1]
 	scene.boy.edge = f[2]
 	scene.boy.every = f[3]
+	if scene.place:
+		for m in [scene.mat("sand")] + scene.solids_():
+			m.set_shader_parameter("u_steps", 12 if level < 2 else 7)
 	if not A.has("auto"):
 		Engine.max_fps = 0 if fixed else pace.cap()
 
@@ -381,10 +431,16 @@ func _judge(dt: float) -> void:
 func _light_up() -> void:
 	if dark:
 		dark = false
+		box.modulate.a = 1.0
 		if state == SIT:
 			since = 0.0
 			seen = 0.0
 			next_fire = night + 2.6
+			if north:
+				_begin_at()
+				if at_well:
+					holding = true
+					return
 			if A.has("skip"):
 				_standing()
 			elif _has_face():
@@ -476,14 +532,33 @@ func _sky() -> void:
 	next_fire = night + (dice.randf_range(3.6, 6.5) if state == SIT else dice.randf_range(float(gap[0]), float(gap[1])))
 
 
+## one falls towards the horizon there: he has asked for the way
+func fall_there(way: float) -> void:
+	var w := rad_to_deg(way)
+	var side := -1.0 if dice.randf() < 0.5 else 1.0
+	slot = (slot + 1) % 6
+	FilmNight.EV[slot] = {"t": night + 0.9, "d": 1.9, "a": Vector2(-w + side * 13.0, 34.0), "b": Vector2(-w, 4.5), "c": FilmNight.GOLD, "p": 4.2, "soft": 0.045, "mine": true}
+	scene.look.learn(slot)
+	_play("star_%d" % (dice.randi() % 3), -3.0)
+	next_fire = maxf(next_fire, night + 6.0)
+
+
 func _view_heading() -> float:
 	var b := FilmBoy.to_film(-cam.global_transform.basis.z)
 	return atan2(b.x, -b.y)
 
 
 # ---------------------------------------------------------------- one picture
+var _clock := 0
+
+
 func _process(delta: float) -> void:
 	if not running or A.has("auto"):
+		return
+	var real := (Time.get_ticks_usec() - _clock) / 1e6
+	_clock = Time.get_ticks_usec()
+	menu.step(minf(real, 0.1))
+	if menu.on:
 		return
 	if vp.size.x != wide_:
 		_level_to(level)
@@ -504,6 +579,10 @@ func tick(dt: float) -> void:
 	night += dt
 	if holding and (dry or not scene.land.bare and not scene.land.busy):
 		holding = false
+		if at_well:
+			fell = false
+			_standing()
+			return
 		if _has_face() and not fell:
 			_look_at_him()
 			return
@@ -547,7 +626,7 @@ func tick(dt: float) -> void:
 		scene.look.fade *= 1.0 - ss(0.9, 2.1, hero.player.state_time)
 		if hero.player.state_time > 2.25 and not fell:
 			fell = true
-			again.call_deferred()
+			again.call_deferred(false)
 	var g := scene.gust_ if state == WALK else FilmScene.lerp_table(film, FilmScene.GUST[0], FilmScene.GUST[1])
 	_air_heard(g, scene.look.fade)
 
@@ -638,6 +717,11 @@ func _walking(dt: float) -> Vector2:
 		c = _cost("jinn: strokes and strands", c)
 		if bot == null and (not A.has("auto") or A.has("waves")):
 			hero.foes.come(dt)
+		if north:
+			north.step(dt)
+		if scene.place:
+			scene.place.step(him, him_go)
+			scene.place.burning = fire.step(dt, night)
 	else:
 		_walk(dt)
 	var c2 := Time.get_ticks_usec()
@@ -684,6 +768,8 @@ func _trod(feet: Array) -> void:
 
 
 func _exit_tree() -> void:
+	if scene == null:
+		return
 	if hero:
 		hero.leave()
 	scene.land.rest()
@@ -874,9 +960,20 @@ func _words(dt: float) -> void:
 	elif state == WALK and hero:                                             # each only until he has done it, or for a while
 		var in_fight: bool = not hero.foes.all.is_empty()
 		if hero.player.state == Player.State.SURF:
-			told_.ride = 99.0
-		if in_fight and told_.fight < 9.0:
+			told_.ride = maxf(told_.ride, 60.0)
+			if int(hero.player.stats.get("boosts", 0)) > 0:
+				told_.boost = 60.0
+			elif told_.boost < 9.0 and him_go.length() > 4.0:
+				on = "boost"
+		var use: Node3D = hero.player.current_interactable if north else null
+		if use and use.can_interact() and not in_fight:
+			on = "drink"
+		elif on == "boost":
+			pass
+		elif in_fight and told_.fight < 9.0:
 			on = "fight"
+		elif north and not in_fight and told_.ride >= 8.0 and told_.sky < 9.0:
+			on = "sky"
 		elif not in_fight and seen_steps > 0 and since > 5.0 and told_.ride < 8.0:
 			on = "ride"
 		if on == sign_ and told_.has(on):
@@ -894,7 +991,7 @@ func _words(dt: float) -> void:
 
 
 var seen_steps := 0
-var told_ := {"ride": 0.0, "fight": 0.0}      ## how long a hint was shown
+var told_ := {"ride": 0.0, "fight": 0.0, "sky": 0.0, "boost": 0.0}      ## how long a hint was shown
 var marks: Control                   ## in a fight: how much life and breath he has left, two thin lines
 var marks_a := 0.0
 var fell := false                    ## he was beaten: he begins on the crest, not with the close-up
@@ -950,6 +1047,12 @@ func _draw_signs() -> void:
 			row.call([["RB", "ride the sword"], ["A", "jump"]] if pad else [["L", "ride the sword"], ["Space", "jump"]])
 		"fight":
 			row.call([["X", "strike"], ["B", "roll, hold: guard"], ["LB", "look at one"]] if pad else [["J", "strike"], ["K", "roll, hold: guard"], ["Tab", "look at one"]])
+		"boost":
+			row.call([["Y", "faster"], ["A", "jump"], ["RB", "get off"]] if pad else [["E", "faster"], ["Space", "jump"], ["L", "get off"]])
+		"drink":
+			row.call([["press the left stick", "drink"]] if pad else [["F", "drink"]])
+		"sky":
+			row.call([["press the left stick", "read the sky"]] if pad else [["F", "read the sky"]])
 		"wait":                                                            # one small star
 			var p := PackedVector2Array()
 			for k in 8:

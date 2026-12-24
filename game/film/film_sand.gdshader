@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_back, skip_vertex_transform;
 #include "res://game/film/film_common.gdshaderinc"
+#include "res://game/film/film_place.gdshaderinc"
 
 uniform vec3 hero = vec3(0.0);                       // the light is his: the sand gives less of it back the farther it lies from him
 uniform vec3 u_haze = vec3(0.0016, 0.0027, 0.0050);    // the horizon's own colour, so far dunes melt into it
@@ -16,6 +17,7 @@ uniform vec4 u_ink[8];                                // what the jinn take of t
 uniform int u_inks = 0;
 uniform vec3 u_fire[9];                              // the meteors, as nine numbers
 uniform float u_sky = 1.0;
+uniform vec4 u_pond = vec4(0.0);                       // standing water: middle, how high it stands, how far from there it may reach (0: none)
 uniform float u_air = 1.0;                            // 0: no haze in between (mirrors see none)
 uniform bool u_close = false;                         // before the cut the sand he sits on and the dunes far behind him have lamps of their own
 uniform vec3 u_far_c[3];
@@ -150,6 +152,7 @@ void fragment() {
 	c = mix(c, vec3(0.42, 0.245, 0.130), n2 * 0.5); c = mix(c, vec3(0.40, 0.21, 0.10), fa * 0.5);
 	float g = px * 1150.0; float gr = mix(rnd(p * 1150.0), 0.5, clamp(1.0 - 1.0 / max(g, 1.0), 0.0, 1.0));
 	c = mix(c, mix(vec3(0.17, 0.088, 0.042), vec3(0.66, 0.48, 0.31), gr), 0.30);
+	float wet = 0.0; if (u_pond.w > 0.0 && length(p.xy - u_pond.xy) < u_pond.w + 3.0) { wet = 1.0 - ss(0.012, 0.115, p.z - u_pond.z + 0.05 * (fbm(p * 1.1, 4, 0.55, px * 1.1) - 0.5)); c = mix(c, c * vec3(0.40, 0.37, 0.37) * mix(0.85, 1.12, n2), wet); }           // the bank drinks: dark, and a little shiny
 	float k = fall(length(p - hero)); c *= k;
 	vec4 fc = facing(p.xy); vec3 nf = normalize(vec3(fc.xy, sqrt(max(1.0 - dot(fc.xy, fc.xy), 0.0)))); vec3 n = (VIEW_MATRIX * vec4(from_film(nf), 0.0)).xyz;
 	vec3 vf = to_film((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
@@ -158,21 +161,23 @@ void fragment() {
 		for (int i = 1; i < 4; i++) { vec3 m = far_facing(p.xy + to * float(i)); float q = dot(m, vf) - own; if (q > more) { more = q; best = m; } }
 		if (more > 0.0) { nf = normalize(mix(nf, best, ss(0.0, 0.08, more))); n = (VIEW_MATRIX * vec4(from_film(nf), 0.0)).xyz; }
 	}
-	float nv = max(dot(n, VIEW), 0.0); vec3 amb = around(p, nf, fc.zw); vec2 hq = (p.xy - u_patch.xy) / u_patch.z; float he = max(abs(hq.x), abs(hq.y));
+	float nv = max(dot(n, VIEW), 0.0); vec3 amb = u_place_as.z > 0.0 ? place_light(p, nf, FRAGCOORD.xy) * u_sky : around(p, nf, fc.zw); vec2 hq = (p.xy - u_patch.xy) / u_patch.z; float he = max(abs(hq.x), abs(hq.y));
 	if (he < 1.0) { amb *= mix(clamp(textureLod(u_his_shade, p.xy / (2.0 * u_patch.z), 0.0).rgb, vec3(0.0), vec3(1.2)), vec3(1.0), ss(0.75, 1.0, he)); }
 	for (int i = 0; i < u_inks; i++) { vec3 m = u_ink[i].xyz - p; float q = max(dot(m, m), u_ink[i].w * u_ink[i].w); amb *= 1.0 - 0.85 * clamp((dot(m, nf) + 0.3 * u_ink[i].w) / sqrt(q), 0.0, 1.0) * u_ink[i].w * u_ink[i].w / q; }
 	float far_ = (1.0 - exp(-max(-VERTEX.z * length(VIEW / VIEW.z) - 25.0, 0.0) / 720.0)) * u_air;
 	// close by, as the film's own sand measures lamp by lamp: a little more of its colour, less velvet
 	float near = 1.0 / (1.0 + (d / 2.4) * (d / 2.4)); vec2 so_; vec4 T = table(nv, near, so_); T.xy *= mix(vec2(1.0), vec2(1.06, 0.77), ss(0.03, 0.30, near)); float fr = 1.0 - far_; float fk = k * fr; float f0 = 0.0176 * k;
 	vec3 glo = amb * vec3(0.96, 0.88, 0.81) * mirrored(nv, 0.67, f0) * 1.4 * fr; vec3 dif = amb * (so_.x + 0.10 * so_.y / max(c / k, vec3(0.05))) * c * fr; vec3 open_ = reached(FRAGCOORD.xy, -VERTEX.z, abs(dFdx(VERTEX.z)) + abs(dFdy(VERTEX.z)));
+	T.y *= 1.0 - 0.8 * wet; if (wet > 0.0) { vec3 rf = reflect(-vf, nf); glo += wet * sky_light(normalize(rf + 0.35 * nf)) * u_sky * mirrored(nv, 0.30, 0.022) * fr; for (int i = 0; i < 3; i++) { if (u_lamp_c[i].x + u_lamp_c[i].z > 1e-6) { vec3 l; vec3 e = lamp_to(i, p, l); glo += wet * e * open_[i] * fr * ggx(nf, vf, l, 0.22, 0.022); } } }
 	bool out_ = u_close && (abs(p.x) > 13.0 || p.y < -13.2 || p.y > 6.0);
 	for (int i = 0; i < 3; i++) {
 		if (u_lamp_c[i].x + u_lamp_c[i].z < 1e-6) { continue; }
-		vec3 l = u_lamp_d[i]; vec3 irr = u_lamp_c[i] * open_[i]; if (out_) { irr = u_far_c[i] * (i == 0 ? 1.0 : open_[i]); if (i == 0) { l = u_far_moon; } }
+		vec3 l; vec3 irr = lamp_to(i, p, l) * open_[i]; if (out_) { irr = u_far_c[i] * (i == 0 ? 1.0 : open_[i]); if (i == 0) { l = u_far_moon; } }
 		dif += irr * (T.x * rough_diffuse(nf, vf, l, 0.85, c) * c * fr + fk * 0.10 * T.y * velvet(nf, vf, l, T.z, T.w)); glo += irr * fr * ggx(nf, vf, l, 0.67, f0);
 		if (i > 0 && !u_close) {                                                           // the train hangs 420 m away, as in the film, and its film kept a fifth of such rare glints in the sand
 			l = to_film(CAMERA_POSITION_WORLD) + 420.0 * u_tail_d[i - 1] - p; float q = dot(l, l); l /= sqrt(q); glo += u_tail_c[i - 1] * (0.2 * 176400.0 / q * abs(dot(l, u_tail_d[i - 1]))) * open_[i] * fr * ggx(nf, vf, l, 0.67, f0);
 		}
 	}
+	if (u_fires > 0) { dif += fires(p, nf) * c * fr; }
 	ALBEDO = film_dbg == 0 ? dif + glo + u_haze * far_ : film_dbg == 1 ? c * fr : film_dbg == 2 ? dif : film_dbg == 3 ? glo : film_dbg == 5 ? nf * 0.5 + 0.5 : film_dbg == 6 ? open_ : film_dbg == 4 ? vec3(k) : vec3(0.0);
 }

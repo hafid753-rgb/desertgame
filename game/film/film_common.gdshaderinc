@@ -12,6 +12,35 @@ uniform vec4 u_train_d[6];
 uniform sampler2D u_mask : filter_nearest, repeat_disable;       // which of them reach what a pixel shows; metres from the lens
 uniform vec3 film_env[9];         // sky and lit ground round the boy, as radiance coefficients (for traced transfer)
 
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+
+// lamps that stand in the land (live/film_place.gd). The nearest has the place of the second meteor, and throws shadows; what else comes out of doors and windows does not
+uniform vec4 u_by = vec4(0.0);          // where it is; 1: there is one. u_lamp_c[2] is then how strong it is a metre away
+uniform vec4 u_by_n = vec4(0.0);        // it burns behind an open door: which way that looks, half as wide as it is (0: a lantern, out in the open)
+uniform vec4 u_by_o = vec4(0.0);        // the middle of its sill; how high it is
+uniform vec4 u_fire_p[6];                 // where; how strong
+uniform vec4 u_fire_n[6];                 // which way it looks (0: a lantern, every way); how large it is, squared
+uniform int u_fires = 0;
+const vec3 FLAME = vec3(1.0, 0.47, 0.16);
+
+// lamp i, as a spot of the land sees it: the way there -> how strong it is here
+vec3 lamp_to(int i, vec3 p, out vec3 l) {
+	if (i < 2 || u_by.w <= 0.0) { l = u_lamp_d[i]; return u_lamp_c[i]; }
+	vec3 v = u_by.xyz - p; float q = max(dot(v, v), 0.02); l = v * inversesqrt(q); float s = 1.0;
+	if (u_by_n.w > 0.0) {                                               // only what comes through the door, its edges softer the farther out it falls
+		float far = dot(p - u_by_o.xyz, u_by_n.xyz); if (far <= 0.0) { return vec3(0.0); } vec3 c = p + v * (far / max(-dot(v, u_by_n.xyz), 1e-3)) - u_by_o.xyz; float w = 0.02 + 0.045 * far; float x = abs(c.x * u_by_n.y - c.y * u_by_n.x);
+		s = ss(u_by_n.w + w, u_by_n.w - w, x) * ss(u_by_o.w + w, u_by_o.w - w, c.z) * ss(-w, w, c.z);
+	}
+	return u_lamp_c[2] * (s / q);
+}
+
+// what the other doors and windows give to a surface, / PI
+vec3 fires(vec3 p, vec3 n) {
+	float s = 0.0;
+	for (int i = 0; i < u_fires; i++) { vec3 v = u_fire_p[i].xyz - p; float q = dot(v, v); if (q < 260.0) { v *= inversesqrt(max(q, 1e-4)); vec3 w = u_fire_n[i].xyz; s += u_fire_p[i].w * mix(1.0, max(-dot(v, w), 0.0), dot(w, w)) * max(dot(v, n), 0.0) / (q + u_fire_n[i].w); } }
+	return FLAME * (s / PI);
+}
+
 vec3 to_film(vec3 p) { return vec3(p.x, -p.z, p.y); }
 vec3 from_film(vec3 p) { return vec3(p.x, p.z, -p.y); }
 
@@ -31,7 +60,6 @@ vec3 reached_rim(vec2 at, float z, float lean, float same) {
 
 vec3 reached(vec2 at, float z, float lean) { return reached_(at, z, lean, 0.0012); }
 
-float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
 
 // irradiance / PI for a normal in film axes
 vec3 sky_light(vec3 n) {

@@ -328,9 +328,34 @@ func _know(size: Vector2i, sd: RenderSceneData) -> float:
 	put.call(70, widest(size.x), r * maxf(focus * 1000.0 - lens, 1.0) / (focus * 1000.0), 0, 0)
 	var win: Vector4 = land.window() if land else Vector4.ZERO
 	put.call(71, win.x, win.y, win.z, win.w)
+	put.call(72, pond.x, pond.y, pond.z, pond.w if _pond_seen(xf, pr) else 0.0)
+	for i in 6:
+		var w: Vector4 = rings[i]
+		var old := time - w.z
+		put.call(73 + i, w.x, w.y, old, w.w if old >= 0.0 and old < 6.0 else 0.0)
 	var by := U.to_byte_array()
 	rd.buffer_update(buf.know, 0, by.size(), by)
 	return r
+
+
+var pond := Vector4.ZERO            # standing water: middle, how high it stands, how far from there it may reach (live/film_place.gd)
+var rings := [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]          # on it: where, when, how strong
+var ring_ := 0
+var wet_ := false                   # it is in this picture
+
+
+## something stepped into the water there
+func ring(p: Vector2, how: float) -> void:
+	rings[ring_] = Vector4(p.x, p.y, time, how)
+	ring_ = (ring_ + 1) % 6
+
+
+## far off, behind the lens, or the lens lower than the water: no need to ask every pixel
+func _pond_seen(xf: Transform3D, pr: Projection) -> bool:
+	var to := Vector3(pond.x, pond.z, -pond.y) - xf.origin
+	var far := to.length()
+	wet_ = pond.w > 0.0 and xf.origin.y > pond.z and far < 700.0 and (far < pond.w * 1.5 or -xf.basis.z.dot(to / far) > cos(minf(atan(sqrt(1.0 / (pr.x.x * pr.x.x) + 1.0 / (pr.y.y * pr.y.y))) + asin(pond.w / far), PI)))
+	return wet_
 
 
 func _render_callback(_type: int, data: RenderData) -> void:
@@ -401,8 +426,9 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		_run("blur", [K, _t(1, geo, nearest), _t(2, reach, nearest), _t(4, vb, nearest), _i(5, bl)], size, push)
 		geo = bl
 	_run("air", [K, _t(1, depth, nearest), _t(2, high), _t(3, tex.noise, wrap), _i(4, air), _b(5, buf.puffs), _b(6, land.buf["horizon%d" % land_on] if land else buf.know)], h)
-	_run("join", [K, _t(1, geo, nearest), _t(2, depth, nearest), _t(3, air), _t(4, tex.sky_face if close else tex.sky, far_ if close else turned), _i(5, img)], size)
-	_points(img, geo, air, depth, K, high)
+	var glass := _made(b, "glass", size) if wet_ else _made(b, "glass0", Vector2i(8, 8))
+	_run("join", [K, _t(1, geo, nearest), _t(2, depth, nearest), _t(3, air), _t(4, tex.sky_face if close else tex.sky, far_ if close else turned), _i(5, img), _t(6, tex.noise, wrap), _b(7, land.buf["horizon%d" % land_on] if land else buf.know), _i(8, glass)], size)
+	_points(img, geo, air, depth, K, high, glass)
 	if stage == 1:
 		_run("print", _stack(K, img, [tile, tile, tile, tile, tile, tile, tile, tile, tile], colour), size, PackedFloat32Array([9, 0, 0, 0, size.x, size.y, 0, 0]))
 		return
@@ -410,7 +436,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	FilmClock.mark(rd, "rest")
 
 
-func _points(img: RID, geo: RID, air: RID, depth: RID, K: RDUniform, high: RID) -> void:
+func _points(img: RID, geo: RID, air: RID, depth: RID, K: RDUniform, high: RID, glass: RID) -> void:
 	if fb_of != img or not rd.framebuffer_is_valid(fb):
 		fb = rd.framebuffer_create([img])
 		fb_of = img
@@ -435,6 +461,9 @@ func _points(img: RID, geo: RID, air: RID, depth: RID, K: RDUniform, high: RID) 
 			jobs.append(["stars", 1, i, 2600 if big else 1500])
 			if big:
 				jobs.append(["sparks", 2, i, count.sparks * 90])
+	if wet_ and not close:                                       # and once more in the water
+		for j: Array in jobs.duplicate():
+			jobs.append(j + [1])
 	if blown > 0.0:
 		jobs.append(["mica", 3, 0, count.mica])
 	if not close and time - later > 18.95 and time - later < 22.2:
@@ -447,9 +476,9 @@ func _points(img: RID, geo: RID, air: RID, depth: RID, K: RDUniform, high: RID) 
 	var dl := rd.draw_list_begin(fb)
 	rd.draw_list_bind_render_pipeline(dl, draw_pipe)
 	for j in jobs:
-		var s := UniformSetCacheRD.get_cache(sh.sparks, 0, [K, _b(1, buf[j[0]]), _b(2, buf.ev_curve), _b(3, buf.noise), _t(4, depth, nearest), _t(5, high), _t(6, geo, nearest), _t(7, air), _t(8, tex.lut), _b(9, land.buf["horizon%d" % land_on] if land else buf.know)])
+		var s := UniformSetCacheRD.get_cache(sh.sparks, 0, [K, _b(1, buf[j[0]]), _b(2, buf.ev_curve), _b(3, buf.noise), _t(4, depth, nearest), _t(5, high), _t(6, geo, nearest), _t(7, air), _t(8, tex.lut), _b(9, land.buf["horizon%d" % land_on] if land else buf.know), _t(10, tex.noise, wrap), _t(11, glass, nearest)])
 		rd.draw_list_bind_uniform_set(dl, s, 0)
-		var pc := PackedFloat32Array([j[1], j[2], j[3], 0]).to_byte_array()
+		var pc := PackedFloat32Array([j[1], j[2], j[3], j[4] if j.size() > 4 else 0]).to_byte_array()
 		rd.draw_list_set_push_constant(dl, pc, pc.size())
 		rd.draw_list_draw(dl, false, j[3], 6)
 	rd.draw_list_end()
