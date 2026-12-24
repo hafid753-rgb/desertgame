@@ -24,6 +24,9 @@ const BASE_SPEED := 4.6
 const SPRINT_MULT := 1.55
 const SPRINT_DELAY := 0.5
 const SPRINT_COST := 14.0
+## Out of breath he runs until this much of it is back. (With the key held down
+## he sprinted for three ticks out of every thirty: a twitch twice a second.)
+const BREATH_BACK := 0.9
 const BASE_STAMINA := 100.0
 const STAMINA_REGEN := 45.0        # DS3: 45 per second
 const STAMINA_DELAY := 0.7
@@ -69,6 +72,10 @@ const ATTACK_WEIGHT := 1.35
 const FIGHT_PACE := 0.42
 const ATTACK_HOLD := 0.3
 const JOURNEY_ROLL_SPEED := 0.5
+## If the stick is still pushed that way he runs on as soon as his feet are
+## under him, this far through the roll. (He stood dead still at the end of
+## every roll and set off anew.)
+const ROLL_UP := 0.82
 const IFRAME_START := 0.03
 const IFRAME_END := 0.43            # DS3: a roll grants 12 i-frames = 0.4 s
 ## DS3 stamina: 1 point is enough to act; an action may drive it to -60, and
@@ -233,9 +240,11 @@ var _turn_to := Vector3.ZERO           # the way he is turning back to (zero: he
 var _turn_rate := Vector2.ZERO         # how hard he brakes and pushes off (m/s2)
 const LAND_LAG := 0.14
 var ground_vel := Vector3.ZERO
+var heading_for := 0.0                 # the speed he is about to have (m/s), for his model
 var land_lag := 0.0
 var _skid_puffed := false
 var sprinting: bool = false
+var winded := false
 var hitstun_time: float = 0.0
 var knock_velocity: Vector3 = Vector3.ZERO
 var counter_window: float = 0.0
@@ -938,7 +947,11 @@ func _tick_move(delta: float) -> Vector3:
 		sprint_time += delta
 	else:
 		sprint_time = 0.0
-	sprinting = sprint_time > SPRINT_DELAY and stamina > 1.0
+	if stamina <= 1.0:
+		winded = true
+	elif stamina >= max_stamina * BREATH_BACK:
+		winded = false
+	sprinting = sprint_time > SPRINT_DELAY and not winded
 	var spd := move_speed * (sprint_mult if sprinting else 1.0) * (0.5 if is_charging() else 1.0)
 	# owner: in a fight the boy moves with weight: locked on (circling,
 	# stepping in and out) he walks at FIGHT_PACE of his speed, no sprint
@@ -950,6 +963,7 @@ func _tick_move(delta: float) -> Vector3:
 	if land_lag > 0.0:
 		spd *= 0.3
 	var want := dir * spd
+	heading_for = spd * input.length()
 	var rate := _grip(want.length() > 0.1, ground_vel.length())
 	var skid := ground_vel.length() > move_speed * 0.6 and want.length() > 0.1 and ground_vel.normalized().dot(want.normalized()) < -0.25
 	_turns_to(want)
@@ -1488,9 +1502,15 @@ func _tick_dodge() -> Vector3:
 			_groove_from = global_position
 	var back := dodge_dir.dot(_forward()) < -0.7
 	var spd := DODGE_SPEED * (0.75 if back else 1.0) * sqrt(k) * (JOURNEY_ROLL_SPEED if journey_mode else 1.0)
-	if state_time >= dodge_time:
+	if state_time >= dodge_time or _runs_on(state_time / dodge_time):
 		_enter(State.MOVE)
 	return dodge_dir * spd
+
+
+func _runs_on(through: float) -> bool:
+	if not journey_mode or through < ROLL_UP or now - maxf(buffered_attack_t, buffered_dodge_t) <= INPUT_BUFFER:
+		return false
+	return _move_vector().dot(dodge_dir) > 0.3
 
 
 func _play_charge_ticks() -> void:
@@ -2298,6 +2318,7 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		"sprinting": sprinting and state == State.MOVE,
 		"vel": velocity,
 		"want": _move_vector() if state == State.MOVE else Vector3.ZERO,
+		"heading_for": heading_for if state == State.MOVE else 0.0,
 		"rising": velocity.y > 0.5,
 		"windup_frac": _phase_frac(0) if state == State.ATTACK else 0.25,
 		"active_frac": _phase_frac(1) if state == State.ATTACK else 0.45,

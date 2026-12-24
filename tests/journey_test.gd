@@ -40,6 +40,7 @@ func _ready() -> void:
 	await _blow_from_run()
 	await _skids_off()
 	await _turns_round()
+	await _rolls_on()
 	await _guiding_wind()
 	await _climb_walker()
 	await _no_jolts()
@@ -755,6 +756,61 @@ func _turns_round() -> void:
 				where = "%s in step %d of %d" % [n, i, w.size()]
 	_check("turned back at a run he goes round on his foot and runs on", did == 3 and slowest > 0.93 and off < 15.0, "%d times, then at %.2f of his pace at least, %.0f degrees off his way at most" % [did, slowest, off])
 	_check("... and no joint of his jumps on the way", worst < 0.30, "kink %.2f m (%s)" % [worst, where])
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+
+
+## Rolled on the run with the stick held he comes up running (he stood dead
+## still at the end of every roll), and neither foot is thrown round for a single
+## picture. Out of breath he runs on, he does not twitch into a sprint and out.
+func _rolls_on() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var m := p.model as BoyModel
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	p.respawn()
+	p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
+	p.rotation.y = 0.0
+	await _frames(20)
+	GameInput.touch_move = Vector2(0, -0.9)
+	await _frames(50)
+	GameInput.press("dodge")
+	await _frames(3)
+	GameInput.release("dodge")
+	var slowest := INF
+	var rolled := 0
+	var paces := []
+	var thrown := 0.0
+	var was := [Quaternion.IDENTITY, Quaternion.IDENTITY]
+	for f in 80:
+		await _frames(1)
+		rolled += 1 if p.state == Player.State.DODGE else 0
+		if rolled == 0:
+			continue
+		slowest = minf(slowest, Combat.flat(p.velocity).length())
+		if p.state == Player.State.MOVE and not m.anim_name in paces:
+			paces.append(m.anim_name)
+		for i in 2:
+			var q := m.skel.get_bone_pose_rotation(m.skel.find_bone(["LeftFoot", "RightFoot"][i]))
+			if rolled > 1 and m.anim_name == "Roll":
+				thrown = maxf(thrown, rad_to_deg(q.angle_to(was[i])))
+			was[i] = q
+	_check("rolled at a run he comes up running", rolled > 40 and slowest > 1.5 and paces.size() == 1, "%d steps rolled, slowest %.2f m/s, then %s" % [rolled, slowest, paces])
+	_check("... and his feet are not thrown round on the way", thrown < 40.0, "%.0f degrees in a step" % thrown)
+	GameInput.touch_move = Vector2(0, -1)
+	await _frames(35)
+	p.stamina = 3.0
+	var changed := 0
+	var sprints := p.sprinting
+	for f in 140:
+		await _frames(1)
+		changed += 1 if p.sprinting != sprints else 0
+		sprints = p.sprinting
+	_check("out of breath he runs on steadily", changed <= 2, "%d changes between run and sprint in 2.3 s" % changed)
+	GameInput.touch_move = Vector2.ZERO
 	p.respawn()
 	p.global_position = keep_pos
 	p.rotation = keep_rot

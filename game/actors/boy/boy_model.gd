@@ -370,7 +370,37 @@ static func _clean_library() -> AnimationLibrary:
 			for t in range(a.get_track_count() - 1, -1, -1):
 				if a.track_get_type(t) == Animation.TYPE_SCALE_3D:
 					a.remove_track(t)
+				elif a.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+					_drop_lone_keys(a, t)
 	return _lib_clean
+
+
+## How fast the clip of the roll runs, thirtieth by thirtieth of a second. Played
+## evenly he went over in a third of a second, his hips at 1200 degrees a second;
+## so they turn at 700, and he goes down and comes up a little sooner for it.
+const ROLL_PACE: Array[float] = [0.96, 0.96, 0.96, 0.96, 0.96, 0.96, 0.96, 0.9, 0.8, 0.65, 0.72, 0.68, 0.53, 0.48, 0.55, 0.8]
+const ROLL_RISES := 0.85
+
+
+func _roll_pace() -> float:
+	var at := anim.current_animation_position * 30.0 if anim_name == "Roll" else 0.0
+	return (ROLL_PACE[int(at)] if at < ROLL_PACE.size() else ROLL_RISES) / ROLL_TIME
+
+
+## A few clips have a joint thrown round for a single picture, 1/30 s, and back
+## in the next: in the roll both his feet pointed backward for that long just as
+## he came up on them. Such a key goes; the ones beside it carry him across.
+static func _drop_lone_keys(a: Animation, t: int) -> void:
+	for k in range(a.track_get_key_count(t) - 2, 0, -1):
+		var q0: Quaternion = a.track_get_key_value(t, k - 1)
+		var q1: Quaternion = a.track_get_key_value(t, k)
+		var q2: Quaternion = a.track_get_key_value(t, k + 1)
+		var off := minf(q0.angle_to(q1), q1.angle_to(q2))
+		if off > LONE_KEY and off > 1.6 * q0.angle_to(q2):
+			a.track_remove_key(t, k)
+
+
+const LONE_KEY := deg_to_rad(60.0)
 
 
 ## Two hands on the grip (BoyOffHand): place the left wrist target on the
@@ -931,7 +961,7 @@ func animate(delta: float, info: Dictionary) -> void:
 			"DODGE", "MOBILITY":
 				if entered and not (prev == "GUARD" and anim_name == "Roll" and _duck_t > 0.0):
 					anim_name = ""
-				_play("Roll", 0.08, anim.get_animation("Roll").length * 0.95 / ROLL_TIME)
+				_play("Roll", 0.08, _roll_pace())
 			"HITSTUN":
 				if entered:
 					_hit_flip = not _hit_flip
@@ -1000,7 +1030,7 @@ func animate(delta: float, info: Dictionary) -> void:
 					_stand()
 					_stand_t = stood
 				else:
-					_gait(Vector2(vel.x, vel.z).length(), sprinting, vel)
+					_gait(Vector2(vel.x, vel.z).length(), sprinting, vel, float(info.get("heading_for", 0.0)))
 	if not state in ["ATTACK", "HEAVY"]:
 		attack_trail(false)
 	if swing:
@@ -2125,7 +2155,13 @@ func _circle_dir(theta: float) -> void:
 			inertia.transition(0.18 * 0.6 * EASE)
 
 
-func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
+## Setting off he takes the pace he is about to have, not one after the other: in
+## a quarter of a second he went through a walk, a jog and a run, and the sword
+## arm wagged with each of them.
+const SETS_OFF := 3.9                  # (m/s: so much faster he will be in a moment)
+
+
+func _gait(speed: float, sprinting: bool, vel: Vector3, heading_for := 0.0) -> void:
 	var clip: String
 	var lim: Vector2
 	# travel relative to facing: 0 ahead, + to his right
@@ -2147,9 +2183,10 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 	elif gait_dir != 0:
 		_pace = 0
 	else:
-		var up := 0 if speed < jog_from else (1 if speed < RUN_FROM else 2)
+		var soon := maxf(speed, minf(heading_for, speed + SETS_OFF)) if not on_guard else speed
+		var up := 0 if soon < jog_from else (1 if soon < RUN_FROM else 2)
 		var edge := jog_from if mini(up, mini(_pace, 2)) == 0 else RUN_FROM
-		if up != _pace and (_pace == 3 or absf(up - _pace) > 1 or absf(speed - edge) > PACE_HYST):
+		if up != _pace and (_pace == 3 or absf(up - _pace) > 1 or absf(soon - edge) > PACE_HYST):
 			_pace = up
 	var sign_ := 1.0
 	if gait_dir == 1 or gait_dir == -1:
@@ -2184,7 +2221,11 @@ func _gait(speed: float, sprinting: bool, vel: Vector3) -> void:
 	# the rate is held down and the steps lengthen a little instead
 	if on_guard and _pace == 0 and gait_dir != 1 and gait_dir != -1:
 		gait_rate = minf(gait_rate, 1.32)
-	_play(clip, 0.15 if _pace > 0 else 0.18, gait_rate * sign_)
+	# (from standing, or up out of a roll, his body takes a moment longer to follow)
+	var blend := 0.15 if _pace > 0 else 0.18
+	if not (anim_name in KEEP_STEP or anim_name in SIDE_STEP):
+		blend = 0.24
+	_play(clip, blend, gait_rate * sign_)
 	r = speed / maxf(nat * gait_rate, 0.05)
 	if gait_dir == 1 or gait_dir == -1:
 		r = minf(r, 1.0)
@@ -2300,6 +2341,9 @@ func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 		var was := anim.get_animation(anim_name) if anim.has_animation(anim_name) else null
 		if anim_name in KEEP_STEP:
 			at = fposmod(anim.current_animation_position / maxf(was.length, 0.01), 1.0)
+		elif anim_name == "Roll":
+			# (he comes up over the right foot, the left one steps out)
+			at = fposmod(lerpf(0.58, 0.98, (anim.current_animation_position - 0.633) / 0.167), 1.0)
 		elif was and was.has_meta("into"):
 			var into: Dictionary = was.get_meta("into")
 			at = float(into.get(clip.get_slice("/", 1).trim_suffix("Sword"), 0.8))

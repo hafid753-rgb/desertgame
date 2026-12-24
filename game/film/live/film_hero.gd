@@ -6,6 +6,9 @@ extends RefCounted
 
 const K := FilmMirror.K
 const CALM := 1.45                               ## film metres a second: slower than this he walks as in the film
+const STROLL := 0.6                              ## ... if the stick is not pushed farther than this
+const CALMER := 0.9                              ## s from the game's way of standing into the film's ...
+const SETS_OFF := 0.36                           ## ... and out of it when he runs off (it was .16: he snapped into the run)
 var play: Control                                ## film_play.gd
 var player: Player
 var eye: CameraRig                               ## the game's camera: where the player looks, and his target
@@ -99,6 +102,21 @@ func leave() -> void:
 	GameInput._setup_input_map()
 
 
+## from the game's pose over into the film's: each part keeps to the way round it has begun. (Where the two are nearly half a turn apart the short way is now the one and now the other: the blade went over by 35 degrees in one step)
+var _ways := {}
+
+
+func _over(k: String, a: Basis, b: Basis, t: float) -> Basis:
+	var by := (a.transposed() * b).get_rotation_quaternion()
+	if by.dot(_ways[k]) < 0.0 if _ways.has(k) else by.w < 0.0:
+		by = -by
+	_ways[k] = by
+	var v := Vector3(by.x, by.y, by.z)
+	if v.length() < 1e-5:
+		return a if t < 0.5 else b
+	return a * Basis(v.normalized(), 2.0 * atan2(v.length(), by.w) * t)
+
+
 ## his pose `dt` seconds on, on the film's boy; what comes back: feet of the film's walk that came down
 func step(dt: float) -> Array:
 	player.last_combat_time = player.now                                         # (here he keeps the sword in his hand, as in the film)
@@ -109,9 +127,12 @@ func step(dt: float) -> Array:
 	var way := wrapf(xf.basis.get_euler().y + PI, -PI, PI)
 	if player.state != Player.State.MOVE or player.lock_target != null or not player.is_on_floor() and calm < 1.0 or player.now < player.busy_until:
 		busy = player.now
-	var quiet := player.now - busy > 2.2 and go.length() < CALM
+	# (on the run he is slow for a moment in every turn: the film's quiet pose has no place there)
+	var quiet := player.now - busy > 2.2 and go.length() < CALM and GameInput.get_move().length() < STROLL
 	var was := calm
-	calm = move_toward(calm, 1.0 if quiet else 0.0, dt / (0.7 if quiet else 0.16))
+	calm = move_toward(calm, 1.0 if quiet else 0.0, dt / (CALMER if quiet else (0.16 if player.state != Player.State.MOVE or player.now - busy < 0.1 else SETS_OFF)))
+	if was <= 0.0 or was >= 1.0:
+		_ways.clear()
 	var walk: FilmWalk = play.walk
 	var rig: FilmRig = play.scene.rig
 	var q := {}
@@ -133,8 +154,18 @@ func step(dt: float) -> Array:
 		var w := walk.step(dt)
 		var e := calm * calm * (3.0 - 2.0 * calm)
 		if calm < 1.0:
-			q = FilmRig.blend(q, w, e)
-			hold = Transform3D(Basis(hold.basis.get_rotation_quaternion().slerp(walk.hold.basis.get_rotation_quaternion(), e)), hold.origin.lerp(walk.hold.origin, e))
+			# (the sword stays in his hand: by itself it went round by the other side)
+			var A: Basis = q.handR_R
+			var B: Basis = w.handR_R
+			var held := A.transposed() * (hold.origin - (q.handR as Vector3))
+			var there := B.transposed() * (walk.hold.origin - (w.handR as Vector3))
+			var turn := _over("sword", A.transposed() * hold.basis, B.transposed() * walk.hold.basis, e)
+			var r := FilmRig.blend(q, w, e)
+			for k: String in q:
+				if q[k] is Basis:
+					r[k] = _over(k, q[k], w[k], e)
+			q = r
+			hold = Transform3D((q.handR_R as Basis) * turn, (q.handR as Vector3) + (q.handR_R as Basis) * held.lerp(there, e))
 			rig.pose(q)
 		else:
 			hold = walk.hold
