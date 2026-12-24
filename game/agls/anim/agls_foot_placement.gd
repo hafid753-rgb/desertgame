@@ -98,6 +98,12 @@ func reset_contacts() -> void:
 	_first = true
 
 
+## The capsule was lifted onto a step at once: the hips stay where they were
+## and come up by their spring.
+func lifted(h: float) -> void:
+	_pel.y -= h
+
+
 ## Critically damped spring of x toward 0 (stiffness k, damping ratio 1).
 static func spring(x: Vector3, v: Vector3, k: float, dt: float) -> Array:
 	var w := sqrt(k)

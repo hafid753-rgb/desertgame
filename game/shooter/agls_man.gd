@@ -293,7 +293,7 @@ func finish_stack() -> void:
 	if crawl_ik:
 		order.append(crawl_ik)
 	order += _faded([by_phase.get(AglsRifleLayer.Phase.HANDS)])
-	for n in [post, source_hands, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet, skel.get_node_or_null("DriveHands"), joints, coat, cloth_swing]:
+	for n in [post, source_hands, by_phase.get(AglsRifleLayer.Phase.GRIP), contact, climb_feet, skel.get_node_or_null("DriveHands"), skel.get_node_or_null("Looting"), joints, coat, cloth_swing]:
 		if n:
 			order.append(n)
 	var others := []
@@ -308,6 +308,21 @@ func finish_stack() -> void:
 		(_plant as AglsFootPlacement).overlay_fade = fade
 	for i in order.size():
 		skel.move_child(order[i], i)
+
+
+signal trod(at: Vector3)                # a foot has come down
+
+
+func _on_step(side: int, at: Vector3, heading: Vector3, speed: float) -> void:
+	super(side, at, heading, speed)
+	trod.emit(at)
+
+
+## Moves its body on (AglsStepUp), the hips after it.
+func walk(body: CharacterBody3D, delta: float, most := AglsStepUp.MAX_STEP) -> void:
+	var h := AglsStepUp.slide(body, delta, most)
+	if h != 0.0 and _plant is AglsFootPlacement:
+		(_plant as AglsFootPlacement).lifted(h)
 
 
 ## [snapshot, group..., blend] for a group bracketed by PoseFade.bracket.

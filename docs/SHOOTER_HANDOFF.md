@@ -8,6 +8,9 @@ things stand and what to do next.
 
 ## Where it is
 
+- **The map is the ruined square of Nouakchott since 2026-12-24** (houses to enter, loot drawn anew every game, dunes,
+  marsh, the dead at large): [TEVRAGH_ZEINA.md](TEVRAGH_ZEINA.md), "What is left of Nouakchott".
+
 - Third-person cover shooter on the Hafid desert: a Mauritanian man in a
   T-shirt (AglsMan: CC0 Vitruvian body morphed with CharMorph's CC0 morphs)
   with AGLS's AK-47; 7 raiders (the same man, dark clothes) with cover AI.

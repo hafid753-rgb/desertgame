@@ -39,6 +39,14 @@ func _ready() -> void:
 	add_child(eye)
 	for i in 6:
 		await get_tree().process_frame
+	if arg.has("all"):           # the whole town, not only what is near the start
+		for c in find_children("*", "Node3D", true, false):
+			if c is LastCity:
+				c.finish()
+	if arg.has("nofog"):
+		for w: WorldEnvironment in find_children("*", "WorldEnvironment", true, false):
+			w.environment.fog_enabled = false
+			w.environment.volumetric_fog_enabled = false
 	if arg.has("contact"):       # how much the contact shading takes from direct light
 		for w: WorldEnvironment in find_children("*", "WorldEnvironment", true, false):
 			w.environment.ssao_light_affect = float(arg["contact"])
@@ -58,6 +66,11 @@ func _ready() -> void:
 		eye.global_position = s[1][0]
 		eye.look_at(s[1][1])
 		eye.fov = s[1][2]
+		eye.make_current()
+		for i in 2:
+			await get_tree().physics_frame
+		for n in find_children("RoomLight", "", true, false):          # (the eye used to the place)
+			(n as RoomLight).settle()
 		var t := Time.get_ticks_msec()
 		RenderingServer.render_loop_enabled = true
 		for i in int(arg.get("warm", "4")):

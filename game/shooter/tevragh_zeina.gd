@@ -19,8 +19,20 @@ var cover := StaticBody3D.new()
 var structure := StaticBody3D.new()
 var route: Array[Vector3] = []
 
+## The ruined square (LastCity) in place of the district's own ground and
+## houses, wherever it has been baked; `city = null`: the district as it was.
+var city: LastCity
+var ruined := true
+var game_seed := 7
+var start_at := Vector3(1.0, 0.0, -31.0)
+
 func build() -> void:
 	rng.seed = 180810
+	if ruined and LastCity.here():
+		city = LastCity.new()
+		city.name = "LastCity"
+		add_child(city)
+		city.read()
 	green.seed = 41
 	cover.name = "StreetCover"
 	structure.name = "HotelAndDistrict"
@@ -564,6 +576,8 @@ func _ruin() -> void:
 var geo: Dictionary = preload("res://game/shooter/zeina_map.json").data
 
 func height_at(x: float, z: float) -> float:
+	if city:
+		return city.height_at(x, z)
 	var col := clampf(x/16.0+32,0,63.99999)
 	var row := clampf(z/16.0+32,0,63.99999)
 	var i := floori(row)*65+floori(col)
@@ -582,6 +596,13 @@ func _at(p: Vector3,dy := 0.0) -> Vector3:
 	return _land(p.x,p.z,dy)
 
 func _geography() -> void:
+	if city:
+		city.build(start_at, game_seed)
+		for road in geo.roads:
+			if int(road[0])==450861495:
+				_avenue(road[3])
+		_forecourt()
+		return
 	var terrain := StaticBody3D.new()
 	terrain.name = "DistrictTerrain"
 	terrain.add_to_group("sand")
@@ -655,6 +676,15 @@ func _avenue(path: Array) -> void:
 					crossroad=true
 					break
 			if crossroad: continue
+			if city:
+				var there := city.turned(l)
+				var on := city.turned(r)
+				if city.buried(city.turned(mid)) or there.distance_to(on)>3.0*l.distance_to(r):
+					rng.randf()
+					continue
+				l = _at(there)
+				r = _at(on)
+				side = Y.cross(r-l).normalized()
 			if rng.randf()>0.1:
 				_stripe(_at(l,0.026),_at(r,0.026),0.105,Color("d6b773"))
 			for s in [-1,1]:
@@ -789,7 +819,7 @@ func _planting(top: Vector3, size: Vector2, tall := 1.0) -> void:
 
 func _forecourt() -> void:
 	# Opposite FASQ, parking bays flank the Palais des Congrès approach.
-	for lot in geo.parking:
+	for lot in ([] if city else geo.parking):          # (the sand has them)
 		if int(lot[0]) not in [970106009,970104819]: continue
 		var origin := _surface(lot[1][0])
 		var u := (_surface(lot[1][1])-origin).normalized()
@@ -798,7 +828,7 @@ func _forecourt() -> void:
 			for depth in [1,12,17,28]:
 				var p: Vector3 = origin+u*(2+i*2.54)+v*depth
 				_stripe(_at(p,0.042),_at(p+v*4.5,0.042),0.11,STONE)
-	for i in 21:
+	for i in (0 if city else 21):
 		var t := i/20.0
 		for side in [-1,1]:
 			var p := _land(109+side*11+30*t,-39-168*t)

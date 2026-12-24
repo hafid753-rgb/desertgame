@@ -2,7 +2,8 @@
 decimated (its normal map keeps the detail), set on its own base, and all of
 them go into one props.glb without materials; the textures go beside it as
 <name>_diff|nor|arm.jpg and zeina_props.gd puts them together.
-Usage: python3 slim.py <folder with the polyhaven-models-* clones> [name…]"""
+Usage: python3 slim.py <folder with the polyhaven-models-* clones> [name…]
+       python3 slim.py <folder> house      what stands in the houses (furniture.glb)"""
 import glob, json, os, re, struct, sys
 import bpy, cv2
 import numpy as np
@@ -82,6 +83,43 @@ SET = {
     'grass_medium_02': ([['grass_b', '_b$', 0], ['grass_c', '_c$', 0], ['grass_d', '_d$', 0], ['grass_e', '_e$', 0]], 512),
 }
 
+HOUSE = {
+    'old_bed_frame': ([['bed_iron', '.', 2200]], 512),
+    'painted_wooden_cabinet': ([['cabinet_white', '.', 1500]], 512),
+    'painted_wooden_nightstand': ([['nightstand', '.', 470]], 512),
+    'painted_wooden_shelves': ([['shelf_red', '.', 520]], 512),
+    'Shelf_01': ([['shelf_white', '.', 182]], 512),
+    'steel_frame_shelves_01': ([['rack_steel', '.', 900]], 512),
+    'wooden_bookshelf_worn': ([['bookshelf', '.', 900]], 512),
+    'metal_office_desk': ([['desk_metal', '.', 1700]], 512),
+    'vintage_cabinet_01': ([['buffet', '.', 4200]], 1024),
+    'wooden_table_02': ([['table_wood', '.', 196]], 512),
+    'small_wooden_table_01': ([['table_small', '.', 700]], 512),
+    'painted_wooden_chair_01': ([['chair_wood', '.', 724]], 512),
+    'SchoolDesk_01': ([['desk_school', '.', 800]], 512),
+    'electric_stove': ([['stove', '.', 2000]], 512),
+    'television_02': ([['tv', '.', 1000]], 512),
+    'boombox': ([['boombox', '.', 1400]], 512),
+    'vintage_radio_transceiver': ([['radio_set', '.', 3200]], 512),
+    'ceiling_fan': ([['ceiling_fan', '.', 1500]], 512),
+    'wall_clock': ([['wall_clock', '.', 500]], 256),
+    'hanging_picture_frame_01': ([['picture_frame', '.', 260]], 256),
+    'throw_pillows_01': ([['pillows', '.', 900]], 512),
+    'wicker_basket_01': ([['basket_low', '.', 1300]], 512),
+    'wicker_basket_02': ([['basket_tall', '.', 1300]], 512),
+    'wooden_bucket_01': ([['bucket_wood', '.', 700]], 512),
+    'plastic_container': ([['box_plastic', '.', 800]], 512),
+    'wooden_crate_02': ([['crate_long', '.', 700]], 512),
+    'metal_tool_chest': ([['tool_chest', '.', 1700]], 512),
+    'hanging_industrial_lamp': ([['lamp_hanging', '.', 900]], 512),
+    'lightbulb_01': ([['bulb', '.', 300]], 256),
+    'Lantern_01': ([['lantern', '.', 1500]], 512),
+    'crowbar_01': ([['crowbar', '.', 260]], 256),
+    'hatchet': ([['hatchet', '.', 420]], 256),
+    'machete': ([['machete', '.', 340]], 256),
+    'plastic_broom': ([['broom', '.', 700]], 256),
+}
+
 
 def save(g, path, doc):
     doc.update(accessors=g.accs, bufferViews=g.views, buffers=[{'byteLength': len(g.bin)}])
@@ -134,9 +172,13 @@ def slim(ob, want):
 
 def main():
     only = sys.argv[2:]
+    house = only == ['house']
+    if house:
+        only = []
+    whole = 'furniture' if house else 'props'
     g, meta = Glb(), {}
     mats, meshes, nodes = [], [], []
-    for model, (parts, size) in SET.items():
+    for model, (parts, size) in (HOUSE if house else SET).items():
         if only and model not in only:
             continue
         src = glob.glob('%s/polyhaven-models-*/%s/1k/*.gltf' % (SRC, model))
@@ -198,9 +240,9 @@ def main():
             ent['metal'] = pb.get('metallicFactor', 1.0); ent['rough'] = pb.get('roughnessFactor', 1.0); ent['color'] = pb.get('baseColorFactor', [1, 1, 1, 1])
             meta[nm] = ent
     doc = {'asset': {'version': '2.0', 'generator': 'slim.py'}, 'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'materials': [{'name': m} for m in mats]}
-    save(g, os.path.join(OUT, 'props.glb' if not only else 'props_part.glb'), doc)
-    json.dump(meta, open(os.path.join(OUT, 'props.json' if not only else 'props_part.json'), 'w'), indent=1, sort_keys=True)
-    print('tex %.1f MB, glb %.1f MB' % (sum(os.path.getsize(f) for f in glob.glob(OUT + '/tex/*')) / 1e6, os.path.getsize(os.path.join(OUT, 'props.glb' if not only else 'props_part.glb')) / 1e6))
+    save(g, os.path.join(OUT, whole + ('.glb' if not only else '_part.glb')), doc)
+    json.dump(meta, open(os.path.join(OUT, whole + ('.json' if not only else '_part.json')), 'w'), indent=1, sort_keys=True)
+    print('tex %.1f MB, glb %.1f MB' % (sum(os.path.getsize(f) for f in glob.glob(OUT + '/tex/*')) / 1e6, os.path.getsize(os.path.join(OUT, whole + ('.glb' if not only else '_part.glb'))) / 1e6))
 
 
 main()

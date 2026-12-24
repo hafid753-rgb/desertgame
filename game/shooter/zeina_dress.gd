@@ -32,12 +32,34 @@ static func ground(base: int) -> ShaderMaterial:
 func build(d: Node3D) -> void:
 	district = d
 	plan = JSON.parse_string(FileAccess.get_file_as_string("res://game/shooter/zeina/plan.json"))
+	if district.get("city"):
+		_turn(district.city)
 	_drifts()
 	_trees()
 	_scatter()
 	_pieces()
 	_cars()
 	_drivable()
+
+
+## What was planned beyond the dressed street goes where that place lies now
+## (LastCity.turned).
+func _turn(city: LastCity) -> void:
+	for row in [["trees", 1, 2, 3], ["cars", 2, 3, 4], ["pieces", 1, 2, 3], ["drifts", 0, 1, 5]]:
+		for e: Array in plan[row[0]]:
+			_turn_one(city, e, row[1], row[2], row[3])
+	for n: String in plan["props"]:
+		for e: Array in plan["props"][n]:
+			_turn_one(city, e, 0, 2, 3)
+
+
+func _turn_one(city: LastCity, e: Array, ix: int, iz: int, iyaw: int) -> void:
+	var p := Vector3(e[ix], 0, e[iz])
+	var q := city.turned(p)
+	if q != p:
+		e[ix] = q.x
+		e[iz] = q.z
+		e[iyaw] = -float(e[iyaw])
 
 
 func _on(x: float, z: float, y := 0.0) -> Vector3:
@@ -242,7 +264,7 @@ var _far: Image
 func sand_at(p: Vector3) -> float:
 	if _near == null:
 		_near = (load("res://game/shooter/zeina/near_mask.png") as Texture2D).get_image()
-		_far = (load("res://game/shooter/zeina/far_mask.png") as Texture2D).get_image()
+		_far = (load(LastCity.DIR + "ground.png" if district.get("city") else "res://game/shooter/zeina/far_mask.png") as Texture2D).get_image()
 		for im in [_near, _far]:
 			if (im as Image).is_compressed():
 				(im as Image).decompress()

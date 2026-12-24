@@ -7,6 +7,7 @@ const DIR := "res://game/art/third_party/polyhaven/"
 const LEAF := {
 	"street_tree_leaves": {"diff": "street_tree_leaves_diff.png", "sway": 0.035, "through": 0.6, "dust": 0.12, "tint": Color(0.86, 0.96, 0.66)},
 	"bush_leaves": {"diff": "bush_leaves_diff.png", "sway": 0.02, "through": 0.45, "dust": 0.26, "tint": Color(0.88, 0.95, 0.68)},
+	"reed": {"blade": true, "sway": 0.16, "through": 0.5, "dust": 0.08},
 	"palm_leaf": {"blade": true, "sway": 0.10, "through": 0.55, "dust": 0.20},
 	"palm_card": {"diff": "palm_card_diff.png", "blade": true, "sway": 0.10, "through": 0.5, "dust": 0.20, "cut": 0.38},
 }
@@ -22,6 +23,7 @@ const MADE := {
 	"container": {"set": "tex/m_container", "rough": 0.6, "dust": 0.45, "foot": 0.5}, "iron": {"set": "tex/m_iron", "rough": 0.6, "metal": 0.4, "dust": 0.5, "foot": 0.0}, "blue": {"set": "tex/m_blue", "rough": 0.6, "dust": 0.45, "foot": 0.4}, "rust": {"set": "tex/m_rust", "rough": 0.85, "metal": 0.2, "dust": 0.3, "foot": 0.0},
 	"carplain": {"base": Color(1, 1, 1), "rough": 0.6, "dust": 0.45, "foot": 0.5}, "carplain_dark": {"base": Color(0.055, 0.05, 0.045), "rough": 0.85, "dust": 0.35, "foot": 0.0}, "carmirror": {"base": Color(0.55, 0.57, 0.58), "metal": 1.0, "rough": 0.1, "dust": 0.3, "foot": 0.0}, "carlamp": {"base": Color(0.82, 0.83, 0.80), "metal": 0.3, "rough": 0.12, "dust": 0.25, "foot": 0.0},
 	"white": {"set": "tex/m_white", "rough": 0.6, "dust": 0.3, "foot": 0.0}, "check": {"set": "tex/m_check", "rough": 0.95, "dust": 0.25, "foot": 0.0}, "check2": {"set": "tex/m_check2", "rough": 0.95, "dust": 0.25, "foot": 0.0}, "canvas": {"set": "tex/m_canvas", "rough": 0.96, "dust": 0.3, "foot": 0.35},
+	"damask": {"set": "tex/m_damask", "rough": 0.95, "dust": 0.55, "foot": 0.0, "base": Color(1.25, 1.25, 1.25)}, "rug": {"set": "tex/m_rug", "rough": 0.98, "dust": 0.62, "foot": 0.0},
 	"carpet": {"set": "tex/m_carpet", "rough": 0.98, "dust": 0.35, "foot": 0.0, "base": Color(2.0, 1.7, 1.5)}, "block": {"set": "tex/m_block", "rough": 0.95, "dust": 0.4, "foot": 0.2},
 }
 static var _meshes := {}
@@ -54,6 +56,8 @@ static func _tex(f: String) -> Texture2D:
 static func material(name_: String) -> Material:
 	if _mats.has(name_):
 		return _mats[name_]
+	if name_ == "heap":
+		return RuinBlock.material("Rubble")
 	var m := ShaderMaterial.new()
 	if LEAF.has(name_):
 		var l: Dictionary = LEAF[name_]
@@ -85,6 +89,8 @@ static func material(name_: String) -> Material:
 	else:
 		if _meta.is_empty():
 			_meta = JSON.parse_string(FileAccess.get_file_as_string(DIR + "props.json"))
+			if FileAccess.file_exists(DIR + "furniture.json"):
+				_meta.merge(JSON.parse_string(FileAccess.get_file_as_string(DIR + "furniture.json")))
 		m.shader = preload("res://game/shooter/zeina_prop.gdshader")
 		if name_ == "street_tree_bark" or name_ == "palm_trunk":
 			m.set_shader_parameter("diff", _tex(name_ + "_diff.jpg"))
@@ -111,7 +117,7 @@ static func material(name_: String) -> Material:
 
 static func mesh(name_: String) -> Mesh:
 	if _meshes.is_empty():
-		for f in ["props.glb", "trees.glb", "made.glb", "cars.glb"]:
+		for f in ["props.glb", "trees.glb", "made.glb", "cars.glb", "furniture.glb", "inside.glb", "ruin_plants.glb"]:
 			if not ResourceLoader.exists(DIR + f):
 				continue
 			var root := (load(DIR + f) as PackedScene).instantiate()

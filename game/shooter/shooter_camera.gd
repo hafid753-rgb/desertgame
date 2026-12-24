@@ -2,7 +2,7 @@ class_name ShooterCamera
 extends Node3D
 ## Over-the-shoulder camera: orbits the hero on yaw/pitch, the pivot over the
 ## right shoulder (swappable), pulls in and narrows when aiming, never goes
-## through a wall (ray from the pivot), shakes on hits and shots. The aim
+## through a wall (AGLS's swept ball), shakes on hits and shots. The aim
 ## point is the first thing under the screen centre (the hero excluded).
 
 var target: Node3D
@@ -15,6 +15,10 @@ var crouch_amount := 0.0
 var crawl_amount := 0.0       # prone: the pivot drops further
 var aim_point := Vector3.ZERO
 var aim_collider: Object = null
+var tight := 0.0       # 1 in a room (RoomLight.under)
+var _tight := 0.0
+var _arm := -1.0
+var _ball := SphereShape3D.new()
 var _shoulder_s := 1.0
 var _shake := 0.0
 var _pivot_s := Vector3.INF
@@ -37,11 +41,15 @@ const DIST := 3.4
 const DIST_AIM := 1.55
 const SIDE := 0.62
 const SIDE_AIM := 0.58
+const DIST_ROOM := 2.05         # under a roof: nearer to him, or doors and walls stand between
+const SIDE_ROOM := 0.47
+const BALL := 0.15
 const FOV := 62.0
 const FOV_AIM := 44.0
 
 
 func _ready() -> void:
+	_ball.radius = BALL
 	camera = Camera3D.new()
 	camera.fov = FOV
 	camera.near = 0.05
@@ -104,17 +112,40 @@ func _process(delta: float) -> void:
 		_pivot_s = pivot
 	# a soft follow (no jitter from the foot planting), tighter when aiming
 	_pivot_s = _pivot_s.lerp(pivot, 1.0 - exp(-lerpf(lerpf(14.0, 30.0, aim_amount), 26.0, w) * delta))
-	var side := lerpf(SIDE, SIDE_AIM, aim_amount) * _shoulder_s * (1.0 - w)
-	var dist := lerpf(lerpf(DIST, DIST_AIM, aim_amount), DIST_VEHICLE + clampf(fast * 0.05, 0.0, 1.2), w) + extra_dist
-	var shoulder_pt := _pivot_s + b.x * side
-	var want := shoulder_pt + b.z * dist
+	_tight = lerpf(_tight, tight, 1.0 - exp(-3.5 * delta))
+	var side := lerpf(lerpf(SIDE, SIDE_ROOM, _tight), SIDE_AIM, aim_amount) * _shoulder_s * (1.0 - w)
+	var dist := lerpf(lerpf(lerpf(DIST, DIST_ROOM, _tight), DIST_AIM, aim_amount), DIST_VEHICLE + clampf(fast * 0.05, 0.0, 1.2), w) + extra_dist
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(_pivot_s, want)
-	q.exclude = exclude
-	q.collision_mask = 1 | DrivenPickup.CAMERA_ONLY
-	var hit := space.intersect_ray(q)
-	if not hit.is_empty():
-		want = (hit["position"] as Vector3) + (_pivot_s - want).normalized() * 0.2
+	# ALS_PlayerCameraManager: a ball is swept from the shoulder to the
+	# camera's place, and stops it before what it meets
+	var over := b.x * side
+	if absf(side) > 0.01:
+		var sq := PhysicsRayQueryParameters3D.create(_pivot_s, _pivot_s + over + over.normalized() * BALL)
+		sq.exclude = exclude
+		sq.collision_mask = 1 | DrivenPickup.CAMERA_ONLY
+		var beside := space.intersect_ray(sq)
+		if not beside.is_empty():
+			over = over.normalized() * maxf(_pivot_s.distance_to(beside["position"]) - BALL, 0.0)
+	var arm := dist
+	var bq := PhysicsShapeQueryParameters3D.new()
+	bq.shape = _ball
+	bq.transform = Transform3D(Basis(), _pivot_s + over)
+	bq.motion = b.z * dist
+	bq.exclude = exclude
+	bq.collision_mask = 1 | DrivenPickup.CAMERA_ONLY
+	var safe: float = space.cast_motion(bq)[0]
+	if safe < 1.0:
+		arm = dist * safe
+		if safe < 0.02:                              # (the shoulder itself in a wall: from the head then)
+			over = Vector3.ZERO
+			var q := PhysicsRayQueryParameters3D.create(_pivot_s, _pivot_s + b.z * dist)
+			q.exclude = exclude
+			q.collision_mask = 1 | DrivenPickup.CAMERA_ONLY
+			var hit := space.intersect_ray(q)
+			arm = maxf(_pivot_s.distance_to(hit["position"]) - 0.2, 0.1) if not hit.is_empty() else dist
+	# in at once, out again softly
+	_arm = arm if arm < _arm or _arm < 0.0 else minf(arm, _arm + delta * 7.0)
+	var want := _pivot_s + over + b.z * _arm
 	var sh := Vector3.ZERO
 	if _shake > 0.0:
 		sh = Vector3(randf_range(-1, 1), randf_range(-1, 1), 0.0) * _shake * 0.06

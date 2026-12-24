@@ -14,6 +14,7 @@ const SETS := {
 	"agls_vehicle": "res://game/art/third_party/agls/agls_vehicle.glb",
 	"agls_work": "res://game/art/third_party/agls/agls_work.glb",
 	"agls_melee": "res://game/art/third_party/agls/agls_melee.glb",
+	"agls_loot": "res://game/art/third_party/agls/agls_loot.glb",
 	"agls_react": "res://game/art/third_party/agls/agls_react.glb",
 	"agls_climb": "res://game/art/third_party/agls/agls_climb.glb",
 	"agls_traversal": "res://game/art/third_party/agls/agls_traversal.glb",

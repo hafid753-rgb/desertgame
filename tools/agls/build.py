@@ -73,6 +73,11 @@ SETS = {
         + pick('Animations/Attack_and_Fight/MeleeCombat/Hands/AGLS_*Attack*.uasset') + pick('Animations/Attack_and_Fight/MeleeCombat/HitReactions/*.uasset')
         + pick('Animations/Attack_and_Fight/BFHAK/H2H/*.uasset') + pick('Animations/Attack_and_Fight/ZombiePairedSeq/FrontNoProp/*.uasset')
         + pick('MannequinSkeleton/AnimationExamples/Actions/ALS_CLF_GetUp_*.uasset'),
+    # Taking things: a hand to what lies on the ground, on a table, on a shelf
+    # (AGLS's ALS_Ability_PickupLootItem mixes three heights), and opening
+    # wardrobes, lockers, drawers, cabinets, chests and doors
+    'agls_loot': pick('Animations/Interaction/Picking_Item/AGLS_LootPicking_Hand*.uasset', exclude=('_Set0',))
+        + pick('Animations/Interaction/OpenProp/*.uasset', exclude=('_Montage', '_Def', '_LH.uasset', '_RH.uasset', '_Rifle', '_BS', 'BlendSpace')),
     'agls_react': pick('Animations/Hit_Reaction/**/*.uasset') + pick('Animations/Death/**/*.uasset')
         + pick('AnimsMM/Rolls/*.uasset') + pick('AnimsMM/NormalIdle/*.uasset'),
     # Dynamic ledge climbing (DLC_V3_Climbing's sequences; its blendspaces are

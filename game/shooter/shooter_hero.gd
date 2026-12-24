@@ -71,6 +71,8 @@ var climbing: AglsClimbing
 var traversal: AglsTraversal
 var vehicle: AglsVehicle
 var drive_hands: DriveHands
+var wading := 0.0                # how deep he stands in water, metres (the level sets it)
+var looting: AglsLooting         # taking things and opening what holds them (the ruined city)
 var hint := ""                # what E would do here
 
 ## Who he is (tools/people/cast.py; "" the scavenger) and whom he does not shoot at.
@@ -173,6 +175,7 @@ func _ready() -> void:
 	collision_mask = 1 | 4
 	floor_snap_length = 0.5
 	floor_max_angle = deg_to_rad(50.0)
+	wall_min_slide_angle = 0.0                    # (UE's SlideAlongSurface has no least angle: he slips in at a door's edge)
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
 	cap.radius = RADIUS
@@ -187,6 +190,7 @@ func _ready() -> void:
 	(model as AglsMan).mm_v2 = true
 	add_child(model)
 	model.build({"person": person} if person != "" else {"survivor": not OS.get_cmdline_user_args().has("classic_hero")})
+	(model as AglsMan).trod.connect(_trod)
 	rifle = Rifle.new()
 	guns = [rifle]
 	if Pistol.available() and person == "":
@@ -222,6 +226,11 @@ func _ready() -> void:
 	drive_hands.model = model
 	model.skel.add_child(drive_hands)
 	drive_hands.active = false
+	if AglsLooting.available():
+		looting = AglsLooting.new()
+		looting.name = "Looting"
+		looting.hero = self
+		model.skel.add_child(looting)
 	model.finish_stack()
 	_reload_time = _clip_length(rifle.reload_clip)
 	cover = AglsCover.new(self, RADIUS, HALF_HEIGHT)
@@ -292,6 +301,8 @@ func _physics_process(delta: float) -> void:
 			ctl["look"] = Vector2.ZERO
 	_since_hurt += delta
 	_butt_cd = maxf(0.0, _butt_cd - delta)
+	if looting and looting.busy():
+		looting.tick(delta)
 	if not dead:
 		_clip_tick(delta)
 		if _clip != "" and state == "MOVE":
@@ -337,8 +348,12 @@ func _physics_process(delta: float) -> void:
 	_cam_aim = move_toward(_cam_aim, cam_aim, delta * 4.0)
 	cam.aim_amount = _cam_aim
 	hint = vehicle.prompt(delta) if AglsVehicle.available() else ""
+	if looting and hint == "":
+		hint = looting.prompt(delta)
 	if _pressed("cover") and state == "MOVE" and AglsVehicle.available() and vehicle.try_enter():
 		_enter_drive()
+	elif _pressed("cover") and state == "MOVE" and looting and not looting.busy() and looting.try_use():
+		pass
 	elif _pressed("cover") and state in ["MOVE", "COVER"] and not crawling and (not crouched or _try_uncrouch()):
 		if state == "COVER":
 			_leave_cover()
@@ -384,6 +399,28 @@ func _physics_process(delta: float) -> void:
 		_weapon(delta)
 	_animate(delta)
 	_prev = ctl.duplicate()
+
+
+## What he has found goes where it is of use: rounds to the guns, medicine and
+## food to him; the rest is counted (CityLoot.bag).
+func gain(what: String, n: int) -> void:
+	match what:
+		"rounds", "magazine":
+			if gun == 0:
+				reserve += n
+			else:
+				_mags[0][1] += n
+		"pistol":
+			if gun > 0:
+				reserve += n
+			elif _mags.size() > 1:
+				_mags[_last_pistol][1] += n
+		"medicine":
+			health = minf(100.0, health + 45.0)
+		"food":
+			health = minf(100.0, health + 18.0)
+		"water", "tea":
+			health = minf(100.0, health + 10.0)
 
 
 ## What only the others do (Fighter).
@@ -490,6 +527,12 @@ func _strike(z: Node3D) -> void:
 	_butt_cd = BUTT_AGAIN
 	play(b[0], float(b[2]))
 	layer.play_action(b[0], 0.12)
+
+
+## A foot of his has come down: it is heard (Footfalls).
+func _trod(at: Vector3) -> void:
+	if state == "MOVE" and is_on_floor() and Vector2(velocity.x, velocity.z).length() > 0.5:
+		Footfalls.step(at, get_world_3d(), movement.gait, crouched, self if person == "" else null)
 
 
 func _land() -> void:
@@ -1191,6 +1234,8 @@ func _move(delta: float) -> void:
 	_montage_braking(mods)
 	# AGLS: MovementParamsControl tick, then the CMC (spec 4.1)
 	movement.tick(delta, velocity, dir, _face_yaw, cam_yaw, is_on_floor(), mods)
+	if wading > 0.12:                                # the marsh holds his legs
+		movement.max_speed *= lerpf(1.0, 0.38, clampf((wading - 0.12) / 0.5, 0.0, 1.0))
 	var hv := movement.calc_velocity(velocity, dir, delta)
 	velocity.x = hv.x
 	velocity.z = hv.z
@@ -1199,11 +1244,17 @@ func _move(delta: float) -> void:
 	_accel = movement.max_accel
 	if is_on_floor() and velocity.y <= 0.0:
 		velocity.y = 0.0
+		if _air_t > 0.35:
+			Footfalls.step(global_position, get_world_3d(), movement.gait, false, self if person == "" else null, 1.6, "land")
 		_air_t = 0.0
 	else:
 		velocity.y -= GRAVITY * delta
 		_air_t += delta
-	move_and_slide()
+	if am:
+		am.walk(self, delta, 0.22 if looting and looting.busy() else AglsStepUp.MAX_STEP)       # (not onto the bed beside it)
+	else:
+		move_and_slide()
+	RuinDoor.pushed_by(self, _want_vel, delta)
 	# AGLS grounded rotation (spec 4.2)
 	var mesh_yaw := _face_yaw
 	if am and am.core and not is_nan(am.core.mesh_yaw):
@@ -1619,7 +1670,7 @@ func _animate(delta: float) -> void:
 	layer.legs_weight = 1.0
 	# in cover the AGLS cover clip keeps the trunk; aiming takes it back
 	layer.spine_weight = lerpf(0.0, 1.0, aim_now) if state == "COVER" else 1.0
-	hands.left_ik = 0.0 if _reload_t >= 0.0 else 1.0
+	hands.left_ik = 0.0 if _reload_t >= 0.0 or (looting and looting.phase == "do") else 1.0
 	_crawl_cam = move_toward(_crawl_cam, 1.0 if crawling else 0.0, delta * 2.0)
 	cam.crouch_amount = _crouch
 	cam.crawl_amount = smoothstep(0.0, 1.0, _crawl_cam)

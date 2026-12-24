@@ -162,4 +162,5 @@ def main():
     print(out, '%.1f s, %d frames, %.1f MB' % (length, k, os.path.getsize(out) / 1e6))
 
 
-main()
+if __name__ == '__main__':
+    main()

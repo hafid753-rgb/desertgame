@@ -30,6 +30,8 @@ Run it: play `res://game/shooter/shooter.tscn` in Godot 4.7.2. Options after
 | 1 / 2 / 3 | rifle / M9 / Desert Eagle; the same pistol key again: one hand or two |
 | Tab | swap shoulder |
 | E at a pickup's door | get in, get out |
+| E at a shut door, a wardrobe, a trunk | open it |
+| E at something worth taking | take it |
 | Driving | WASD, Space handbrake, Shift all gears, F lights |
 
 ## What comes from AGLS

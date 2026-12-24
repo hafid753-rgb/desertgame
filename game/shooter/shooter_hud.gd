@@ -120,6 +120,8 @@ func _draw_hud() -> void:
 		var line := "RAIDERS  %d" % left
 		if main.has_method("alive_zombies") and not main.zombies.is_empty():
 			line = ("%s     ZOMBIES  %d" % [line, main.alive_zombies()]) if not main.raiders.is_empty() else "ZOMBIES  %d" % main.alive_zombies()
+		elif main.raiders.is_empty():
+			line = ""
 		c.draw_string(_font, Vector2(0, 46), line, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 18, Color(1, 0.95, 0.88, 0.85))
 	if _msg_t > 0.0:
 		var a := clampf(_msg_t * 3.0, 0.0, 1.0)

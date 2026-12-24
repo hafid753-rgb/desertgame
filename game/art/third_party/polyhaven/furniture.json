@@ -1,0 +1,731 @@
+{
+ "Lantern_01_brass": {
+  "alpha": "OPAQUE",
+  "arm": "Lantern_01_brass_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "Lantern_01_brass_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "Lantern_01_brass_nor.jpg",
+  "rough": 1.0
+ },
+ "Lantern_01_glass": {
+  "alpha": "BLEND",
+  "arm": "Lantern_01_glass_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "Lantern_01_glass_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "Lantern_01_glass_nor.jpg",
+  "rough": 1.0
+ },
+ "SchoolDesk_01": {
+  "alpha": "OPAQUE",
+  "arm": "SchoolDesk_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "SchoolDesk_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "SchoolDesk_01_nor.jpg",
+  "rough": 1.0
+ },
+ "Shelf_01": {
+  "alpha": "OPAQUE",
+  "arm": "Shelf_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "Shelf_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "Shelf_01_nor.jpg",
+  "rough": 1.0
+ },
+ "boombox": {
+  "alpha": "OPAQUE",
+  "arm": "boombox_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "boombox_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "boombox_nor.jpg",
+  "rough": 1.0
+ },
+ "boombox_speakers": {
+  "alpha": "MASK",
+  "arm": "boombox_speakers_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "boombox_speakers_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "rough": 1.0
+ },
+ "ceiling_fan": {
+  "alpha": "OPAQUE",
+  "arm": "ceiling_fan_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "ceiling_fan_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "ceiling_fan_nor.jpg",
+  "rough": 1.0
+ },
+ "crowbar_01": {
+  "alpha": "OPAQUE",
+  "arm": "crowbar_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "crowbar_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "crowbar_01_nor.jpg",
+  "rough": 1.0
+ },
+ "electric_stove": {
+  "alpha": "OPAQUE",
+  "arm": "electric_stove_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "electric_stove_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "electric_stove_nor.jpg",
+  "rough": 1.0
+ },
+ "electric_stove_glass": {
+  "alpha": "BLEND",
+  "arm": "electric_stove_glass_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "electric_stove_glass_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "electric_stove_glass_nor.jpg",
+  "rough": 1.0
+ },
+ "hanging_industrial_lamp": {
+  "alpha": "OPAQUE",
+  "arm": "hanging_industrial_lamp_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "hanging_industrial_lamp_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "hanging_industrial_lamp_nor.jpg",
+  "rough": 1.0
+ },
+ "hanging_industrial_lamp_glass": {
+  "alpha": "OPAQUE",
+  "color": [
+   0.800000011920929,
+   0.800000011920929,
+   0.800000011920929,
+   1
+  ],
+  "cutoff": 0.5,
+  "double": true,
+  "metal": 0,
+  "nor": "hanging_industrial_lamp_glass_nor.jpg",
+  "rough": 0.10000000149011612
+ },
+ "hanging_picture_frame_01": {
+  "alpha": "OPAQUE",
+  "arm": "hanging_picture_frame_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "hanging_picture_frame_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "hanging_picture_frame_01_nor.jpg",
+  "rough": 1.0
+ },
+ "hanging_picture_frame_01_artwork": {
+  "alpha": "OPAQUE",
+  "arm": "hanging_picture_frame_01_artwork_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "hanging_picture_frame_01_artwork_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "rough": 1.0
+ },
+ "hanging_picture_frame_01_glass": {
+  "alpha": "BLEND",
+  "arm": "hanging_picture_frame_01_glass_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "hanging_picture_frame_01_glass_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "hanging_picture_frame_01_glass_nor.jpg",
+  "rough": 1.0
+ },
+ "hatchet": {
+  "alpha": "OPAQUE",
+  "arm": "hatchet_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "hatchet_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "hatchet_nor.jpg",
+  "rough": 1.0
+ },
+ "lightbulb_01_base": {
+  "alpha": "OPAQUE",
+  "arm": "lightbulb_01_base_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "lightbulb_01_base_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "lightbulb_01_base_nor.jpg",
+  "rough": 1.0
+ },
+ "lightbulb_01_glass": {
+  "alpha": "BLEND",
+  "arm": "lightbulb_01_glass_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "lightbulb_01_glass_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "lightbulb_01_glass_nor.jpg",
+  "rough": 1.0
+ },
+ "machete": {
+  "alpha": "OPAQUE",
+  "arm": "machete_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "machete_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "machete_nor.jpg",
+  "rough": 1.0
+ },
+ "metal_office_desk": {
+  "alpha": "OPAQUE",
+  "arm": "metal_office_desk_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "metal_office_desk_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "metal_office_desk_nor.jpg",
+  "rough": 1.0
+ },
+ "metal_tool_chest": {
+  "alpha": "OPAQUE",
+  "arm": "metal_tool_chest_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "metal_tool_chest_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "metal_tool_chest_nor.jpg",
+  "rough": 1.0
+ },
+ "old_bed_frame": {
+  "alpha": "OPAQUE",
+  "arm": "old_bed_frame_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "old_bed_frame_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "old_bed_frame_nor.jpg",
+  "rough": 1.0
+ },
+ "painted_wooden_cabinet": {
+  "alpha": "OPAQUE",
+  "arm": "painted_wooden_cabinet_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "painted_wooden_cabinet_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "painted_wooden_cabinet_nor.jpg",
+  "rough": 1.0
+ },
+ "painted_wooden_chair_01": {
+  "alpha": "OPAQUE",
+  "arm": "painted_wooden_chair_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "painted_wooden_chair_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "painted_wooden_chair_01_nor.jpg",
+  "rough": 1.0
+ },
+ "painted_wooden_nightstand": {
+  "alpha": "OPAQUE",
+  "arm": "painted_wooden_nightstand_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "painted_wooden_nightstand_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "painted_wooden_nightstand_nor.jpg",
+  "rough": 1.0
+ },
+ "painted_wooden_shelves": {
+  "alpha": "OPAQUE",
+  "arm": "painted_wooden_shelves_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "painted_wooden_shelves_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "painted_wooden_shelves_nor.jpg",
+  "rough": 1.0
+ },
+ "plastic_broom": {
+  "alpha": "OPAQUE",
+  "arm": "plastic_broom_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "plastic_broom_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "plastic_broom_nor.jpg",
+  "rough": 1.0
+ },
+ "plastic_broom_bristles": {
+  "alpha": "BLEND",
+  "arm": "plastic_broom_bristles_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "plastic_broom_bristles_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "plastic_broom_bristles_nor.jpg",
+  "rough": 1.0
+ },
+ "plastic_container": {
+  "alpha": "OPAQUE",
+  "arm": "plastic_container_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "plastic_container_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "plastic_container_nor.jpg",
+  "rough": 1.0
+ },
+ "small_wooden_table_01": {
+  "alpha": "OPAQUE",
+  "arm": "small_wooden_table_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "small_wooden_table_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "small_wooden_table_01_nor.jpg",
+  "rough": 1.0
+ },
+ "steel_frame_shelves_01": {
+  "alpha": "OPAQUE",
+  "arm": "steel_frame_shelves_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "steel_frame_shelves_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "steel_frame_shelves_01_nor.jpg",
+  "rough": 1.0
+ },
+ "television_02": {
+  "alpha": "OPAQUE",
+  "arm": "television_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "television_02_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "television_02_nor.jpg",
+  "rough": 1.0
+ },
+ "throw_pillows_01": {
+  "alpha": "OPAQUE",
+  "arm": "throw_pillows_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "throw_pillows_01_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "throw_pillows_01_nor.jpg",
+  "rough": 1.0
+ },
+ "vintage_cabinet_01_a": {
+  "alpha": "OPAQUE",
+  "arm": "vintage_cabinet_01_a_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "vintage_cabinet_01_a_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "vintage_cabinet_01_a_nor.jpg",
+  "rough": 1.0
+ },
+ "vintage_cabinet_01_b": {
+  "alpha": "OPAQUE",
+  "arm": "vintage_cabinet_01_b_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "vintage_cabinet_01_b_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "vintage_cabinet_01_b_nor.jpg",
+  "rough": 1.0
+ },
+ "vintage_cabinet_01_glass": {
+  "alpha": "BLEND",
+  "arm": "vintage_cabinet_01_glass_arm.jpg",
+  "color": [
+   0.029999999329447746,
+   0.029999999329447746,
+   0.029999999329447746,
+   0.30000001192092896
+  ],
+  "cutoff": 0.5,
+  "double": true,
+  "metal": 0,
+  "nor": "vintage_cabinet_01_glass_nor.jpg",
+  "rough": 1.0
+ },
+ "vintage_radio_transceiver": {
+  "alpha": "OPAQUE",
+  "arm": "vintage_radio_transceiver_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "vintage_radio_transceiver_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "vintage_radio_transceiver_nor.jpg",
+  "rough": 1.0
+ },
+ "vintage_radio_transceiver_accessories": {
+  "alpha": "OPAQUE",
+  "arm": "vintage_radio_transceiver_accessories_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "vintage_radio_transceiver_accessories_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "vintage_radio_transceiver_accessories_nor.jpg",
+  "rough": 1.0
+ },
+ "wall_clock": {
+  "alpha": "OPAQUE",
+  "arm": "wall_clock_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wall_clock_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "wall_clock_nor.jpg",
+  "rough": 1.0
+ },
+ "wall_clock_glass": {
+  "alpha": "BLEND",
+  "arm": "wall_clock_glass_arm.jpg",
+  "color": [
+   0.800000011920929,
+   0.800000011920929,
+   0.800000011920929,
+   0.4000000059604645
+  ],
+  "cutoff": 0.5,
+  "double": true,
+  "metal": 0,
+  "rough": 1.0
+ },
+ "wicker_basket_01": {
+  "alpha": "OPAQUE",
+  "arm": "wicker_basket_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wicker_basket_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "wicker_basket_01_nor.jpg",
+  "rough": 1.0
+ },
+ "wicker_basket_02": {
+  "alpha": "OPAQUE",
+  "arm": "wicker_basket_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wicker_basket_02_diff.jpg",
+  "double": true,
+  "metal": 0,
+  "nor": "wicker_basket_02_nor.jpg",
+  "rough": 1.0
+ },
+ "wooden_bookshelf_worn": {
+  "alpha": "OPAQUE",
+  "arm": "wooden_bookshelf_worn_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wooden_bookshelf_worn_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "wooden_bookshelf_worn_nor.jpg",
+  "rough": 1.0
+ },
+ "wooden_bucket_01": {
+  "alpha": "OPAQUE",
+  "arm": "wooden_bucket_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wooden_bucket_01_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "wooden_bucket_01_nor.jpg",
+  "rough": 1.0
+ },
+ "wooden_crate_02": {
+  "alpha": "OPAQUE",
+  "arm": "wooden_crate_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wooden_crate_02_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "wooden_crate_02_nor.jpg",
+  "rough": 1.0
+ },
+ "wooden_table_02": {
+  "alpha": "OPAQUE",
+  "arm": "wooden_table_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wooden_table_02_diff.jpg",
+  "double": true,
+  "metal": 1.0,
+  "nor": "wooden_table_02_nor.jpg",
+  "rough": 1.0
+ }
+}

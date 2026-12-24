@@ -125,6 +125,7 @@ func _ready() -> void:
 	add_child(_shape)
 	model = ZombieModel.new()
 	add_child(model)
+	model.stepped.connect(_trod)
 	model.build(who)
 	model.layer.posture = _rng.randi_range(1, 8)          # AddtivePostureFrameIndex: each his own
 	_yaw = rotation.y
@@ -197,7 +198,14 @@ func _senses(dt: float) -> void:
 		detection = maxf(0.0, detection - dt * 0.4)          # WhenLostSightReactionSpeed
 
 
-## A noise (a shot): about two of them and he goes to look.
+## His steps, heard from near by.
+func _trod(_side: int, at: Vector3) -> void:
+	var c := get_viewport().get_camera_3d()
+	if c and c.global_position.distance_to(at) < 22.0 and not dead:
+		Footfalls.step(at, get_world_3d(), 1 if Vector2(velocity.x, velocity.z).length() > 2.0 else 0, false, null, -2.0)
+
+
+## A noise (a shot, a step on a floor): about two shots and he goes to look.
 func hear(at: Vector3, loudness := 1.0) -> void:
 	if dead or _deaf > 0.0 or mind == Mind.SIGHT:
 		return
@@ -269,7 +277,7 @@ func _think(dt: float) -> void:
 				_goal = Vector3.INF
 			else:
 				_goal = rounds[_round]
-				if _flat(global_position, _goal) < 0.6 or _since > 60.0:
+				if _off(global_position, _goal) < 0.6 or _since > 60.0:
 					_round = (_round + 1) % rounds.size()
 					_wait = _rng.randf_range(1.0, 4.0)
 					_since = 0.0
@@ -281,7 +289,7 @@ func _think(dt: float) -> void:
 				_gait_t = 1.0
 				gait = pace
 			_goal = target.global_position
-			if _flat(global_position, _goal) < 0.30 + RADIUS + ShooterHero.RADIUS:
+			if _off(global_position, _goal) < 0.30 + RADIUS + ShooterHero.RADIUS:
 				_goal = Vector3.INF
 			_focus = target.global_position
 			_focus_t = 0.2
@@ -309,12 +317,12 @@ func _hearing() -> void:
 			if not _busy() or _since > 2.6:
 				if _busy():
 					model.core.stop_montage(0.35)
-				gait = AglsZombieCore.Gait.SPRINT if _flat(global_position, _heard_at) > 4.0 else AglsZombieCore.Gait.RUN
+				gait = AglsZombieCore.Gait.SPRINT if _off(global_position, _heard_at) > 4.0 else AglsZombieCore.Gait.RUN
 				_goal = _heard_at
 				_phase = 2
 				_since = 0.0
 		2:
-			if _flat(global_position, _heard_at) < 1.0 or _since > 14.0 or _stuck():
+			if _off(global_position, _heard_at) < 1.0 or _since > 14.0 or _stuck():
 				_goal = Vector3.INF
 				if _rng.randf() < 0.6:
 					var s: Array = SCREAMS[_rng.randi() % SCREAMS.size()]
@@ -333,7 +341,7 @@ func _losing() -> void:
 		0:
 			gait = AglsZombieCore.Gait.SPRINT
 			_goal = last_seen
-			if _flat(global_position, last_seen) < 0.8 or _since > 12.0 or _stuck():
+			if _off(global_position, last_seen) < 0.8 or _since > 12.0 or _stuck():
 				_phase = 1
 		1:
 			_goal = Vector3.INF
@@ -346,6 +354,11 @@ func _losing() -> void:
 
 static func _flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## How far a place is still off: straight under it, on the floor below, he is not there.
+static func _off(a: Vector3, b: Vector3) -> float:
+	return _flat(a, b) + maxf(absf(a.y - b.y) - 1.2, 0.0) * 2.0
 
 
 func _stuck() -> bool:
@@ -375,7 +388,7 @@ func _steer(dt: float) -> Vector3:
 		_way_t = 0.5
 		_way = WalkMap.way(get_world_3d(), global_position, _goal)
 		_way_i = 1
-	while _way_i < _way.size() - 1 and _flat(global_position, _way[_way_i]) < 0.45:
+	while _way_i < _way.size() - 1 and WalkMap.past(global_position, _way, _way_i):
 		_way_i += 1
 	var to := _way[mini(_way_i, _way.size() - 1)] - global_position
 	to.y = 0.0
@@ -403,9 +416,18 @@ func _move(dt: float) -> Dictionary:
 		var v := AglsMovement.step(velocity, _input, dt, p)
 		velocity = Vector3(v.x, fall, v.z)
 	var before := global_position
-	move_and_slide()
+	var lift := AglsStepUp.slide(self, dt)
+	if lift != 0.0 and model.feet:
+		model.feet.lifted(lift)
+	RuinDoor.pushed_by(self, _input * 1.4, dt)
 	var went := _flat(before, global_position) / maxf(dt, 1e-4)
 	_pressed = _pressed + dt if _input != Vector3.ZERO and went < 0.12 else 0.0
+	if _pressed > 0.7:                                # a door in his way
+		for i in get_slide_collision_count():
+			var c := get_slide_collision(i).get_collider() as Node
+			if c and c.name == &"Leaf":
+				(c.get_parent().get_parent() as RuinDoor).shove(global_position)
+				_pressed = 0.0
 	# the controller's yaw: what it is focused on, or the way it goes
 	var want := control_yaw
 	var rate := CONTROL_TURN

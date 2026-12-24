@@ -9,7 +9,10 @@ extends "res://game/journey/journey.gd"
 ## time=<0..1>, enemies=<n>, zombies=<n> (0-6, two in the street), seed=<n>, painted (the owner's painted
 ## materials instead of the photoscanned CC0 ones, see PbrMaterials),
 ## map=zeina (Tevragh Zeina: the FASQ hotel district, TevraghZeina, in place
-## of the ksar; also game/shooter/zeina.tscn).
+## of the ksar; also game/shooter/zeina.tscn): what is left of Nouakchott, a
+## square of ruins between the dunes and the marsh (LastCity). Without a seed
+## every game is another: the loot, the doors, the dead. dead=<n> how many of
+## them the town keeps near one (0 none), at=x,z where he starts.
 
 const ARENA_R := 170.0
 
@@ -35,6 +38,10 @@ var breakdown: Breakdown
 ## the owner's scene flag (game/shooter/tevragh_zeina.tscn): map = "zeina"
 @export var tevragh_zeina := false
 var district: Node3D
+var loot: CityLoot
+var dead: CityDead
+var room_light: RoomLight
+var game_seed := 7
 var with := {}                 # a test's settings, over those of the command line
 
 
@@ -50,6 +57,8 @@ func _ready() -> void:
 	realistic = not args.has("painted")
 	map = String(args.get("map", "zeina" if tevragh_zeina else map))
 	mode = String(args.get("mode", mode))
+	# played, every game is another one; for tests and films it is the seed's
+	game_seed = int(args["seed"]) if args.has("seed") else (randi() % 1000000 if get_tree().current_scene == self and not args.has("demo") else 7)
 	if mode == "breakdown" and not Breakdown.available():
 		push_warning("The breakdown needs the people, the dead and AGLS's work clips (all local): the street opens without it")
 		mode = ""
@@ -59,6 +68,10 @@ func _ready() -> void:
 		# without the private AGLS export the map opens as a survey (MAP.patch)
 		if args.has("survey") or not ResourceLoader.exists("res://game/art/third_party/agls/agls_cover.glb"):
 			_zeina_light()
+			if district.city:
+				room_light = RoomLight.new()
+				add_child(room_light)
+				room_light.setup(district.city, env)
 			print("[Tevragh Zeina] Map survey. Shooter mode requires the private AGLS export.")
 			add_child(preload("res://game/shooter/district_survey.gd").new())
 			return
@@ -91,7 +104,8 @@ func _ready() -> void:
 	hero.autopilot = args.has("demo") or args.has("auto")
 	if map == "zeina":
 		# across the avenue from the hotel, facing it (+z)
-		hero.position = _ground(ZEINA_START) + Vector3.UP * 0.2
+		var at := String(args.get("at", "")).split_floats(",", false)
+		hero.position = _ground(Vector3(at[0], 0, at[1]) if at.size() > 1 else ZEINA_START) + Vector3.UP * 0.2
 	else:
 		# north of the ksar, facing south: the ruins ahead, the fortress beyond
 		hero.position = _ground(ksar_center + Vector3(3, 0, -52)) + Vector3.UP * 0.2
@@ -107,7 +121,7 @@ func _ready() -> void:
 
 	var n := int(args.get("enemies", "7" if mode == "" else "0"))
 	var rng := RandomNumberGenerator.new()
-	rng.seed = int(args.get("seed", "7"))
+	rng.seed = game_seed
 	# the raiders hold the camp, between its walls and the ksar's north wall
 	var spots := [Vector3(-11, 0, -20.2), Vector3(-1, 0, -20.0), Vector3(9, 0, -20.4), Vector3(16.5, 0, -20.6), Vector3(4, 0, -19.8), Vector3(-17, 0, -21), Vector3(19.5, 0, -25.0), Vector3(-6, 0, -19.6)]
 	if map == "zeina":
@@ -130,6 +144,8 @@ func _ready() -> void:
 	shud.hero = hero
 	shud.main = self
 	add_child(shud)
+	if district and district.city:
+		_stock(district.city)
 
 	# the walls' collision is in the physics space after one physics frame
 	await get_tree().physics_frame
@@ -141,7 +157,15 @@ func _ready() -> void:
 	else:
 		covers.scan(world.get_children(), ksar_center, 48.0)
 	var stopped: DrivenPickup = Breakdown.place_truck(self) if mode == "breakdown" and map == "zeina" else null
-	if map == "zeina" and (not zombies.is_empty() or stopped):
+	if map == "zeina" and district.city and mode == "" and ZombieModel.available():
+		# the whole town can be walked: its ways are made as he goes
+		var paths := CityPaths.new()
+		add_child(paths)
+		paths.setup(district.city, district)
+		dead = CityDead.new()
+		add_child(dead)
+		dead.setup(self, district.city, paths, int(args.get("dead", "12" if get_tree().current_scene == self and not args.has("demo") else "0")), game_seed)
+	elif map == "zeina" and (not zombies.is_empty() or stopped):
 		_walkable()
 	print("[shooter] covers %d points, %d ms" % [covers.points.size(), Time.get_ticks_msec() - t0])
 	if stopped:
@@ -196,6 +220,31 @@ func _raise_zombies(n: int, rng: RandomNumberGenerator) -> void:
 		cam.exclude.append(z.get_rid())
 
 
+## What lies in the houses, drawn for this game (CityLoot), block by block as
+## they rise.
+func _stock(city: LastCity) -> void:
+	loot = CityLoot.new()
+	loot.name = "Loot"
+	add_child(loot)
+	for b: RuinBlock in city.blocks.values():
+		loot.stock(b, game_seed)
+	city.raised.connect(func(b: RuinBlock) -> void: loot.stock(b, game_seed))
+	if hero.looting:
+		hero.looting.store = loot
+	room_light = RoomLight.new()
+	add_child(room_light)
+	room_light.setup(city, env)
+	room_light.who = hero
+	Footfalls.city = city
+	var air := TownAir.new()
+	air.light = room_light
+	add_child(air)
+	RoomLight.wear(hero)
+	for r in raiders + zombies:
+		RoomLight.wear(r)
+	loot.taken.connect(func(what: String, n: int) -> void: shud.announce("%s%s" % [what, "  +%d" % n if n > 1 else ""], Color(1.0, 0.95, 0.82), 1.6))
+
+
 func alive_zombies() -> int:
 	var c := 0
 	for z in zombies:
@@ -213,7 +262,7 @@ func _walkable() -> void:
 		for q in [Vector2(-2.6, -1.0), Vector2(2.6, -1.0), Vector2(2.6, 1.0), Vector2(-2.6, 1.0)]:
 			corners.append(t * Vector3(q.x, 0, q.y))
 		parked.append([corners])
-	add_child(WalkMap.build(district, AABB(Vector3(-75, -6, -62), Vector3(150, 16, 96)), parked))
+	add_child(WalkMap.build(district, AABB(Vector3(-75, -6, -62), Vector3(150, 16, 96)), parked, district.city))
 
 
 func _build_zeina() -> void:
@@ -221,8 +270,12 @@ func _build_zeina() -> void:
 	# the district carries its own terrain (DistrictTerrain, 1024 m)
 	district = (load("res://game/shooter/tevragh_zeina.gd") as GDScript).new()
 	district.name = "TevraghZeina"
+	district.game_seed = game_seed
+	district.ruined = not _args().has("old_district")
 	add_child(district)
 	district.call("build")
+	if district.city and get_tree().current_scene == self:
+		district.city.finish()                    # (played: no block rises while one walks)
 	ksar_center = Vector3.ZERO
 
 
@@ -238,8 +291,9 @@ func _zeina_light() -> void:
 	sun.rotation_degrees = Vector3(-18, -129, 0)
 	sun.light_color = Color(1.0, 0.86, 0.68)
 	sun.light_energy = 3.1
-	sun.light_angular_distance = 0.6
-	sun.shadow_blur = 0.8
+	# (no size for the sun: Godot's contact-hardening shadows let it through the houses' walls)
+	sun.light_angular_distance = 0.0
+	sun.shadow_blur = 1.2
 	sun.shadow_bias = 0.04
 	sun.shadow_normal_bias = 1.2
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -524,3 +578,6 @@ func _process(_delta: float) -> void:
 		return
 	if day_night:
 		day_night.follow(cam.camera)
+	if district and district.city:
+		cam.tight = room_light.under if room_light else 0.0
+		hero.wading = maxf(float(district.city.water) - hero.global_position.y, 0.0) if hero.is_on_floor() else 0.0

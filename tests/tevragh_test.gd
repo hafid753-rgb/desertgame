@@ -12,7 +12,8 @@ func _ready() -> void:
 	ledges = AglsLedges.new(player,0.85)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	var terrain := district.get_node("DistrictTerrain") as StaticBody3D
+	# (the ruined city's ground, or the old district's)
+	var terrain := (district.city.get_node("CityGround") if district.city else district.get_node("DistrictTerrain")) as StaticBody3D
 	var layer := terrain.collision_layer
 	terrain.collision_layer = 8
 	for p in [Vector3(-381,20,205), Vector3(156,20,-250), Vector3(421,20,347), Vector3(-137,20,-396)]:

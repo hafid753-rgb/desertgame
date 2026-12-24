@@ -43,3 +43,5 @@ tools/zombie/__pycache__/
 # The people round him: his body and AGLS's joints in the models, kept local. Only the code that makes them is here
 game/art/people/
 tools/people/__pycache__/
+tools/ruins/__pycache__/
+tools/breakdown/__pycache__/

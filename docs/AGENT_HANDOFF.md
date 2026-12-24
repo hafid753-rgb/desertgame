@@ -6,6 +6,27 @@ before changing anything. The owner, Mohamed, judged the current result
 as a starting point to improve, not as finished work.
 
 
+## The ruined square (24 December, 04:12, his words: "Develop the map [...] Make the map a square and the rest dunes like this is all that's left of nouakchott everything should be broken and apocalyptic with houses here and there enterable, dunes, swamps... loop randomizer ...", 04:13: "Enterable houses ...")
+On the same branch. Everything about it is in [TEVRAGH_ZEINA.md](TEVRAGH_ZEINA.md), "What is left of Nouakchott". In
+short: `tools/ruins/city.py` bakes the town, `LastCity` stands it up, `CityLoot` puts another set of things in it every
+game, `AglsLooting` opens and takes (AGLS's pickup ability, wardrobe, chest and door clips), `CityDead`/`CityPaths` keep
+the dead in it, `RoomLight` lights people indoors, `AglsStepUp` is UE's StepUp.
+
+- **Still wanted from him:** the two corners as numbers (18.1021, -15.9785) or as pictures; Google's short links are
+  closed to us. If they lie outside the present 1 km the OSM data must be fetched anew: `api.openstreetmap.org` is not on
+  this workspace's list of hosts, so he allows it or attaches the export.
+- **Private as before:** `game/art/third_party/agls/agls_loot.glb` and `agls_loot_curves.json` (26 clips, built by
+  `tools/agls/build.py`, set `agls_loot`). Without them things are taken without a movement; the town itself needs none.
+- `game/shooter/ruins/city/` is 45 MB of baked files. Bake once, look, then commit: every new bake adds as much to the
+  repository.
+- The hero steps up 45 cm now and slides along walls at any angle (UE does both). `wall_min_slide_angle` is 0.
+- `WalkMap.past`: on stairs a corner is walked out, or the dead cut across from one flight to the next.
+- The ground's cells are parted from their second corner to their third, as Jolt has a Godot `HeightMapShape3D`:
+  `LastCity.height_at`, the ground's mesh, `CityPaths.ground` and `city.py`'s `sample` all do so (they differed by up to
+  29 cm on the dunes' crests before).
+- Steps, doors and the wind have AGLS's sounds now, and the dead hear steps on a floor (`Footfalls`). The sounds are
+  local files (`tools/agls/sounds.py <AGLS>` makes them; the packed ones are replaced by their neighbours).
+
 ## Branch `shooterrealismzombies` (23 December, 15:16, his words: "Push to github, shooterrealismzombies")
 `shooter-realism` plus the work for his request of 14:29: "Can zombies have dismemberment and wear mauritanian attire ?
 Can we do a trailer 4 peoples fighting a wave of zombies while one of them is fixing a car as soon as he finishes the
@@ -62,7 +83,7 @@ Tried in a clean clone with his branch's data, his scavenger and this zip over i
 **In play it costs** about 33 ms a tick on the two-core test machine with 15 of the dead and eight people; `Breakdown._spare()` poses
 those beyond 11 m every second tick and beyond 30 m every third (Unreal's Update Rate Optimisation), 22 % less than without. Not in films.
 
-**Known:** the clips' fingers are AGLS's, so the spanner lies across an open palm when his arm hangs. No footsteps yet.
+**Known:** the clips' fingers are AGLS's, so the spanner lies across an open palm when his arm hangs. (Footsteps came on 24 December: `Footfalls`.)
 How hard it is to keep the pickup: three full games by the automatic player at the normal settings (seeds 1 to 3) came through
 the wave each time; twice it was taken, once he was killed. No person has played it yet.
 
@@ -2214,7 +2235,7 @@ The street itself is in [TEVRAGH_ZEINA.md](TEVRAGH_ZEINA.md), "Look, pass 3".
 - `driven_pickup.gd` (Jolt, raycast wheels), engine, gears and handling from AGLS's vehicle; `agls_vehicle.gd` plays AGLS's get-in and get-out montages with their motion warping; `drive_hands.gd` keeps his hands on the wheel. E in and out, Space handbrake, Shift all gears, F lights. It runs people over (`_run_over`).
 - **The door:** the driver's side is -Z, so it opens with a *negative* turn about Y. It first swung into the cabin, through his legs, and its mirrored inside was drawn inside out; the film showed it, the numbers did not. `AglsVehicle._fit_door` (ours) keeps our 5 cm door with the drawn hand and fingertips, up to 20 degrees off the clip's curve, or they come through it. Check: `tests/pickup_test.tscn` (18).
 - The body is ours (`tools/zeina/cars.py`; `crease` keeps its panel gaps straight, `lip` puts rubber behind the doors): **AGLS's own pickup mesh and all its textures are Oodle-compressed.** Building a decompressor (zao/ooz) was blocked by the session's permission rules. The owner was asked; don't work around it.
-- No door sounds yet.
+- Door sounds came on 24 December (`tools/agls/sounds.py`, `leaf_*`; AGLS's own cue uses two packed recordings, its neighbours stand in).
 
 ### The dead
 

@@ -1,7 +1,8 @@
 shader_type spatial;
 // Poly Haven's props in the district: their own colour, roughness and relief,
 // under the dust of the street. Sand lies on what faces up and creeps up from
-// the foot of things. COLOR (the instance's) tints them.
+// the foot of things. COLOR (the instance's) tints them; its alpha is how much
+// of the sky's light reaches them (tools/ruins/light.py; 1 out of doors).
 render_mode depth_prepass_alpha;
 uniform sampler2D diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D arm : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -47,7 +48,7 @@ void fragment() {
 		col = mix(c.rgb, tint * (0.75 + 0.5 * dot(c.rgb, vec3(0.3333))), paint * smoothstep(0.40, 0.47, w + 0.10 * (m.r - 0.5)));
 	}
 	ALBEDO = mix(col, dust_color * (0.82 + 0.3 * g), d);
-	AO = mix(m.r, 1.0, d * 0.5);
+	AO = mix(m.r, 1.0, d * 0.5) * max(COLOR.a, 0.13);
 	AO_LIGHT_AFFECT = 0.25;
 	ROUGHNESS = mix(clamp(m.g * rough, 0.12, 1.0), 0.97, d);
 	METALLIC = m.b * metal * (1.0 - d);
