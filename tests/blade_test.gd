@@ -137,6 +137,7 @@ func _ready() -> void:
 	_check("and never one behind him", back == 0, "%d contacts" % back)
 	await _grip_tests()
 	await _blow_tests()
+	await _eyes_test()
 	await _slope_test()
 	await _two_hand_test()
 	_math_tests()
@@ -315,6 +316,8 @@ func _blow_tests() -> void:
 	var runs := true
 	var lands := 0.0
 	var step := 0.0
+	var late := ""                                 # what he does after the cut: he holds it .3 s and is back in the guard when the attack is over
+	var back := true
 	var game := []                                 # [the game's blow, its recording]
 	for i in Player.COMBO.size():
 		game.append([Player.COMBO[i], boy.attack_clip(false, i)])
@@ -325,17 +328,23 @@ func _blow_tests() -> void:
 		var c: String = q[1]
 		var cut := boy.cut_of(c)
 		var way := boy.way_of(c)
-		var wind: float = g["windup"]
-		var whole: float = wind + float(g["active"]) + float(g["recovery"])
+		var wind: float = float(g["windup"]) * 1.025                   # (as Player._heavy_sword has them)
+		var whole: float = wind + (float(g["active"]) + float(g["recovery"])) * 1.025 + Player.ATTACK_HOLD
 		lands = maxf(lands, absf(BoyBlow.at(wind, wind, whole, cut, way) - cut[1]))
+		var go := BoyBlow.thrown(wind, cut, way)
 		var was := BoyBlow.at(0.0, wind, whole, cut, way)
 		for i in range(1, int(whole * 240.0) + 1):
 			var now := BoyBlow.at(i / 240.0, wind, whole, cut, way)
 			runs = runs and now >= was - 1e-5
-			step = maxf(step, (now - was) * 240.0)
+			# (while he holds the blow the recording stands still, however fast it is played)
+			if i / 240.0 < go.x + go.y or i / 240.0 > go.x + go.y + BoyBlow.HOLD:
+				step = maxf(step, (now - was) * 240.0)
 			was = now
-		runs = runs and was < cut[3] + 0.05
+		var held := BoyBlow.at(go.x + go.y + BoyBlow.HOLD, wind, whole, cut, way)
+		back = back and absf(held - cut[3]) < 0.01 and was > lerpf(cut[3], cut[5], 0.75)
+		late += "%s %.2f of the way back; " % [c.get_file(), (was - cut[3]) / (cut[5] - cut[3])]
 	_check("a blow runs through in one piece: never back, never at more than twice its recorded pace", runs and step < 2.1, "at most %.2f times its pace" % step)
+	_check("he holds the follow-through for .3 s and is back in the guard when the blow is over", back, late)
 	_check("and the blade is at the hit when the game has the hit", lands < 0.002, "%.4f s off" % lands)
 	# how far the blade turns from tick to tick in the cut itself: the
 	# recordings start and stop at full speed (6 degrees, then 56)
@@ -376,6 +385,55 @@ func _blow_tests() -> void:
 		yaw = boy.rotation.y
 		ticks += 1
 	_check("he turns into a roll and does not snap round", widest < deg_to_rad(14.0) and ticks < 24, "57 degrees in %d ticks, at most %.0f in one" % [ticks, rad_to_deg(widest)])
+	boy.queue_free()
+	await get_tree().physics_frame
+
+
+## Whatever his body does in the three cuts, his face stays on the enemy (it
+## was bowed to the sand with the recordings, 60 degrees too low), and his head
+## comes up again out of the last one before the blow is over.
+func _eyes_test() -> void:
+	var boy := BoyModel.new()
+	add_child(boy)
+	boy.build()
+	boy.set_armed(true, true)
+	var foe := Vector3(0, 1.2, -1.8)
+	var sk := boy.skel
+	var head := sk.find_bone("Head")
+	var seen := [0.0, 0.0]                          # how far off (rad), how high his head is
+	sk.skeleton_updated.connect(func() -> void:
+		var h := sk.global_transform * sk.get_bone_global_pose(head)
+		seen[0] = (h.basis.get_rotation_quaternion() * Vector3(0, 0, 1)).angle_to(foe - h.origin)
+		seen[1] = h.origin.y)
+	var dt := 1.0 / 60.0
+	var stands := 0.0
+	for i in 60:
+		boy.animate(dt, {"state": "MOVE", "move": 0.0, "vel": Vector3.ZERO, "fight": true, "on_floor": true, "look_at": foe})
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	stands = seen[1]
+	var on := 0
+	var all := 0
+	var worst := 0.0
+	var up := 0.0
+	for k in 3:
+		var a: Dictionary = Player.COMBO[k]
+		var w: float = float(a["windup"]) * 1.025
+		var act: float = float(a["active"]) * 1.025
+		var whole: float = w + act + float(a["recovery"]) * 1.025 + Player.ATTACK_HOLD
+		var till: float = whole if k == 2 else w + act + (whole - w - act) * float(a["combo_open"])
+		var t := 0.0
+		while t < till:
+			t += dt
+			boy.animate(dt, {"state": "ATTACK", "t": minf(t / whole, 1.0), "combo": k, "windup_frac": w / whole, "active_frac": (w + act) / whole, "windup": w, "vel": Vector3.ZERO, "on_floor": true, "look_at": foe})
+			await get_tree().process_frame
+			await get_tree().physics_frame
+			all += 1
+			on += 1 if seen[0] < deg_to_rad(35.0) else 0
+			worst = maxf(worst, seen[0])
+		up = seen[1]
+	_check("his face stays on the enemy through three cuts", on > all * 0.8, "within 35 degrees %.0f %% of the time, at most %.0f off" % [100.0 * on / all, rad_to_deg(worst)])
+	_check("and he has come up out of the last one when it is over", up > stands - 0.12, "his head %.2f m up, on guard %.2f" % [up, stands])
 	boy.queue_free()
 	await get_tree().physics_frame
 

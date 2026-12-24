@@ -42,6 +42,13 @@ const LOOK_Z := 0.9
 const LOOK_YAW := 1.2                    # neck + head range (rad)
 const LOOK_PITCH := 0.45
 
+## In a fight his eyes stay on the enemy, whatever his body does. (The
+## recordings bow his head with the blow: over a fight he looked 62 degrees too
+## low, at the sand, and away to the side after the first cut.)
+const EYES_FAR := 1.1                     # how far his neck goes for it at the most (rad)
+const EYES_LOSE := Vector2(1.9, 2.7)      # turned further away than this he lets go of him (rad)
+const EYES_TIME := 0.16                   # (s)
+
 const SLOPE_MAX := 0.5                    # (rad)
 const SLOPE_PITCH := 0.12
 const SLOPE_HALF := 0.055                # he has it before the top of the wind-up (s)
@@ -59,6 +66,8 @@ var alert := false
 ## 0 = off .. 1 = full; the model eases it by state (lower in attacks, 0 in the air)
 var strength := 1.0
 var look_target := Vector3.INF
+## He has an enemy before him: his face goes to look_target itself.
+var eyes := false
 var exertion := 0.0
 var debug := {}
 
@@ -82,6 +91,8 @@ var _slope := Vector3.ZERO         # turn of the trunk with the ground (world)
 var _slope_v := Vector3.ZERO
 var _breath_ph := 0.0
 var _head_avg := Vector2.ZERO
+var _eyes := 0.0
+var _eyes_at := Vector3.ZERO
 var idle_t := 0.0
 var settle := 0.0
 var _glance := Vector2.ZERO
@@ -287,4 +298,27 @@ func _process_modification_with_delta(dt: float) -> void:
 		_rot(sk, _ids["Neck"], up_sk, (gaze - trunk) * 0.4)
 		_rot(sk, head, up_sk, (gaze - trunk) * 0.6)
 		_rot(sk, head, pitch_axis, _look.y)
+		_keep_eyes(sk, head, inv, dt)
 	debug = {"lean": _lean, "bob": _bob, "look": _look, "a_fwd": a_fwd, "a_lat": a_lat, "exertion": exertion, "settle": settle}
+
+
+## His face to look_target by the shortest way: a third of it in the neck.
+func _keep_eyes(sk: Skeleton3D, head: int, inv: Basis, dt: float) -> void:
+	var on := eyes and look_target != Vector3.INF
+	_eyes = move_toward(_eyes, 1.0 if on else 0.0, dt / EYES_TIME)
+	if on:
+		_eyes_at = look_target if _eyes_at == Vector3.ZERO or _eyes < 0.1 else _eyes_at.lerp(look_target, 1.0 - exp(-dt / 0.06))
+	if _eyes <= 0.0:
+		_eyes_at = Vector3.ZERO
+		return
+	var at := sk.global_transform * sk.get_bone_global_pose(head)
+	var face := at.basis.get_rotation_quaternion() * Vector3(0, 0, 1)
+	var to := (_eyes_at - at.origin).normalized()
+	var off := face.angle_to(to)
+	var axis := face.cross(to)
+	if off < 0.01 or axis.length() < 1e-4:
+		return
+	var turn := EYES_FAR * tanh(off / EYES_FAR) * smoothstep(0.0, 1.0, _eyes) * (1.0 - smoothstep(EYES_LOSE.x, EYES_LOSE.y, off))
+	var ax := (inv * axis).normalized()
+	_rot(sk, _ids["Neck"], ax, turn * 0.35)
+	_rot(sk, head, ax, turn * 0.65)

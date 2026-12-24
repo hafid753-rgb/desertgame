@@ -40,6 +40,14 @@ const CUT := 0.78
 const TOP := 0.45
 const LOOSE := 0.075
 const BACK := 0.30
+## The follow-through is held this long (s; the owner's wish, Player.ATTACK_HOLD),
+## at the most this share of what is left; then he comes back into the guard, at
+## the most at this pace of the recording. (The recordings stand still for half
+## a second after the cut, and the attack was over before they had moved again:
+## he crouched there like a stone for .8 s.)
+const HOLD := 0.3
+const HOLD_SHARE := 0.45
+const BACK_PACE := 1.15
 ## The wind-up is never less than this share of the time before the hit.
 const GATHER := 0.5
 const HURRY := 1.3
@@ -120,15 +128,25 @@ static func _thrown_at(t: float, w: float, whole: float, c: PackedFloat32Array, 
 		return b + (way[2] - b) * ((2.0 - TOP) * x - (1.0 - TOP) * x * x)
 	if t < cut.x + cut.y:
 		return along(way, gone((t - cut.x) / cut.y))
-	# he catches it: the recording gets going again slowly, and the last BACK
-	# seconds are the way back into the guard, as in `at`
+	# he catches it and holds it, then he comes back into the guard: two pieces
+	# of a curve that never turns back (Fritsch and Carlson 1980)
 	var rest := way[way.size() - 1]
 	var s := maxf(whole - cut.x - cut.y, 0.05)
 	var q := clampf(t - cut.x - cut.y, 0.0, s)
-	var back := minf(BACK, s * 0.4)
-	var r := clampf((c[3] - rest - back * 0.5) / maxf(s - LOOSE * (1.0 - exp(-s / LOOSE)) - back * 0.5, 0.05), 0.03, 1.2)
-	var y := clampf((q - (s - back)) / back, 0.0, 1.0)
-	return rest + r * (q - LOOSE * (1.0 - exp(-q / LOOSE))) + (1.0 - r) * back * (y * y * y - 0.5 * y * y * y * y)
+	var hold := minf(HOLD, s * HOLD_SHARE)
+	var held := (c[3] - rest) / hold
+	var back := minf(((c[5] if c.size() > 5 else c[3] + 0.4) - c[3]) / (s - hold), BACK_PACE)
+	var mid := 2.0 * held * back / (held + back)
+	if q < hold:
+		return _curve(rest, 0.0, c[3], mid, hold, q)
+	return _curve(c[3], mid, c[3] + back * (s - hold), back, s - hold, q - hold)
+
+
+## From `a` (at the pace va) to `b` (at the pace vb) in `long` seconds: where it is at q.
+static func _curve(a: float, va: float, b: float, vb: float, long: float, q: float) -> float:
+	var x := q / long
+	var y := x * x * (3.0 - 2.0 * x)
+	return a + (b - a) * y + long * (va * x * (1.0 - x) * (1.0 - x) - vb * x * x * (1.0 - x))
 
 
 ## How fast the recording runs at that moment (1 = as recorded).

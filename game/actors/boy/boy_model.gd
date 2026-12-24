@@ -41,15 +41,15 @@ const LOOPS: Array[String] = ["LightIdle", "HeavyIdle", "LightWalking", "HeavyWa
 ## guard put behind them (`_join`); the dash and the release have theirs.
 const ATTACK_CLIPS: Array[String] = ["ual2/Cut_A", "ual2/Cut_B", "ual2/Sword_Dash_RM"]
 ## Each blow in its recording (s): the cut begins, passes the enemy, ends; the
-## attack is over (the way back into the guard has begun); and how much of the
-## recording the live window showed when the damage was balanced (`blow_tempo`).
+## way back into the guard begins; how much of the recording the live window
+## showed when the damage was balanced (`blow_tempo`); he is back in the guard.
 ## Read off the tip's speed at 240 pictures a second; tests/blade_test checks
 ## that they still fit the clips.
 const BLOWS := {
-	"ual2/Cut_A": [0.196, 0.239, 0.312, 0.64, 0.0347],
-	"ual2/Cut_B": [0.200, 0.250, 0.312, 0.82, 0.0427],
-	"ual2/Sword_Dash_RM": [0.267, 0.310, 0.379, 1.12, 0.1253],
-	"HeavyRelease": [0.408, 0.473, 0.512, 1.26, 0.1253]}
+	"ual2/Cut_A": [0.196, 0.239, 0.312, 0.58, 0.0347, 1.00],
+	"ual2/Cut_B": [0.200, 0.250, 0.312, 0.86, 0.0427, 1.43],
+	"ual2/Sword_Dash_RM": [0.267, 0.310, 0.379, 1.03, 0.1253, 1.42],
+	"HeavyRelease": [0.408, 0.473, 0.512, 1.00, 0.1253, 1.48]}
 ## The way of the cut in each: how long the tip's is (m), the first moment of the
 ## recording that is shown, then its moments at equal shares of that way, from
 ## the top of the wind-up to where the sword comes to rest (BoyBlow.thrown; read
@@ -1008,6 +1008,7 @@ func animate(delta: float, info: Dictionary) -> void:
 		var ws: float = WEIGHT_BY_STATE.get(state, 0.0)
 		weight.strength = lerpf(weight.strength, ws, 1.0 - exp(-6.0 * delta))
 		weight.look_target = info.get("look_at", look_target)
+		weight.eyes = on_guard or state in ["ATTACK", "HEAVY", "HEAVY_CHARGE", "GUARD", "CAST", "SIGN"]
 		weight.idle = state == "MOVE" and move < 0.06 and _land_t <= 0.0 and _stop_t <= 0.0 and not on_guard
 		weight.alert = on_guard
 		weight.along = 0.9 if state in ["ATTACK", "HEAVY", "HEAVY_CHARGE"] else 0.0
