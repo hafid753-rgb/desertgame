@@ -91,7 +91,7 @@ func step(dt: float) -> void:
 
 
 func _u() -> float:
-	return minf(size.y, size.x / play.WIDE) / 540.0
+	return minf(size.y, size.x / play.WIDE) / 540.0 * (1.5 if play.touch else 1.0)      # (a finger is wider than a mouse)
 
 
 func _line(i: int) -> Vector2:

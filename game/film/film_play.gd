@@ -627,6 +627,8 @@ func _process(delta: float) -> void:
 	_judge(delta)
 	if info.visible:
 		info.text = "%d pictures a second (%s)   %.1f ms   %d x %d (%s %d)   cloth: %d small steps   %.1f million triangles   %s, %s" % [Engine.get_frames_per_second(), "as many as it can" if fixed else "aims at %d" % roundi(1.0 / pace.due()), delta * 1000.0, int(vp.size.x * vp.scaling_3d_scale), int(vp.size.y * vp.scaling_3d_scale), "by hand" if fixed else "by itself", level + 1, scene.live.steps, RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6, RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name()]
+		if touch:                                                       # (a phone is not as wide)
+			info.text = "%d pictures a second (%s)   %.1f ms   %d x %d (%s %d)" % [Engine.get_frames_per_second(), "as many as it can" if fixed else "aims at %d" % roundi(1.0 / pace.due()), delta * 1000.0, int(vp.size.x * vp.scaling_3d_scale), int(vp.size.y * vp.scaling_3d_scale), "by hand" if fixed else "by itself", level + 1]
 	_words(delta)
 
 
