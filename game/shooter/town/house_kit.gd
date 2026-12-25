@@ -11,6 +11,7 @@ const STOREY := 3.1
 const SLAB := 0.18
 const WALL := 0.2
 const DOOR := Vector2(1.15, 2.25)
+const NO_DOOR := -1000.0         # (a door left of the middle is at a negative place)
 const PAINT := ["e4dcc8", "efe9dc", "d9c39c", "d8b48c", "cfae86", "c9b7a0", "bfc4bc", "d2a884"]
 const TRIM := ["8a3b2a", "2f5d6e", "6b5138", "e8e2d4", "3c5a3a"]
 
@@ -142,12 +143,12 @@ func _wall(along: bool, a: float, b: float, c: float, y: float, h: float, holes:
 
 func _windows(a: float, b: float, door: float) -> Array:
 	var out := []
-	if door >= 0.0:
+	if door != NO_DOOR:
 		out.append([door, DOOR.x, 0.0, DOOR.y])
 	var n := int((b - a) / 3.2)
 	for i in n:
 		var at := a + (b - a) * (i + 0.5) / n - 0.55
-		if door < 0.0 or at + 1.1 < door - 0.3 or at > door + DOOR.x + 0.3:
+		if door == NO_DOOR or at + 1.1 < door - 0.3 or at > door + DOOR.x + 0.3:
 			out.append([at, 1.1, 0.95, 2.1])
 	return out
 
@@ -175,7 +176,7 @@ func _build(w: float, d: float, t: Type) -> void:
 		if ruined:
 			broken = 0.6 if lev == n - 1 else 0.15
 		var h := STOREY - SLAB
-		var door := -DOOR.x * 0.5 - (w * 0.22 if w > 6.0 else 0.0) if lev == 0 else -1.0
+		var door := -DOOR.x * 0.5 - (w * 0.22 if w > 6.0 else 0.0) if lev == 0 else NO_DOOR
 		var front := _windows(-x + 0.3, x - 0.3, door)
 		if t == Type.BLOCK and lev == 0:                 # shops along the street
 			front = []
@@ -183,8 +184,8 @@ func _build(w: float, d: float, t: Type) -> void:
 			for i in bays:
 				var bw := (w - 0.6) / bays
 				front.append([-x + 0.3 + i * bw + 0.3, bw - 0.6, 0.0, 2.5])
-		var back := _windows(-x + 0.3, x - 0.3, -1.0)
-		var side := _windows(z0 + 0.3, z - 0.3, -1.0)
+		var back := _windows(-x + 0.3, x - 0.3, NO_DOOR)
+		var side := _windows(z0 + 0.3, z - 0.3, NO_DOOR)
 		if _state == State.CLOSED:                       # shut: nothing to go through, shutters painted on
 			for o: Array in front:
 				_add(o[0], y + o[2], z0 - 0.04, o[0] + o[1], y + o[3], z0 + 0.02, _trim, false)

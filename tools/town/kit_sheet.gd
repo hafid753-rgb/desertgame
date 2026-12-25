@@ -50,7 +50,7 @@ func _initialize() -> void:
 	var c := Camera3D.new()
 	c.fov = 45.0
 	root.add_child(c)
-	c.look_at_from_position(Vector3(0, 92, -82), Vector3(0, 0, 25))
+	c.look_at_from_position(Vector3(0, 62, -70), Vector3(0, 0, 20))
 	_shot()
 
 func _shot() -> void:
