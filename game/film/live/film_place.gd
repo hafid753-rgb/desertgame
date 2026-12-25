@@ -464,17 +464,23 @@ func measure(game: Node) -> void:
 	none.material_override = m_none
 	none.position = Vector3(corner.x + side / 2.0, -150.0, -(corner.y + side / 2.0))
 	_vp.add_child(none)
+	FilmClock.stage("  copies made")
 	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
+	FilmClock.stage("  first picture drawn")
 	await RenderingServer.frame_post_draw
+	FilmClock.stage("  second")
 	var im := _vp.get_texture().get_image()
+	FilmClock.stage("  fetched")
 	im.convert(Image.FORMAT_RGH)
 	_solid = ImageTexture.create_from_image(im)
+	FilmClock.stage("  a picture of it")
 	_close = _vp
 	_close_cam = cam
 	_close_mats = [m, m_none]
 	_close.size = Vector2i.ONE * CLOSE
 	cam.size = CLOSE_WIDE
+	FilmClock.stage("  made smaller")
 	_close_over(Vector2.ZERO)
 	_close_mid = _close_next
 	_close_next = Vector3.INF
@@ -558,8 +564,10 @@ func _moonlit(game: Node, things: Array) -> void:
 		c.visibility_range_begin = 0.0
 		c.visibility_range_end = 0.0
 		_moon.add_child(c)
+	FilmClock.stage("  moon ready")
 	_moon.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
+	FilmClock.stage("  moon drawn")
 	await RenderingServer.frame_post_draw
 
 
@@ -623,11 +631,14 @@ func show_in(scene: FilmScene) -> void:
 			_lacy.append([_copy(g), w == "twig"])
 		if g.has_meta("moves"):
 			moves.append([c, g])
+	FilmClock.stage("  shown")
 	if world is Most:
 		_grow(scene)
+		FilmClock.stage("  grown")
 		_light_up(scene)
 	for m in [scene.mat("sand")] + scene.solids_():
 		tell(m)
+	FilmClock.stage("  lamps, told")
 	await _moonlit(world.get_parent(), _lacy)
 	_lacy.clear()
 	world.transform = into_game                                                 # (and it stays there to be seen, though nobody draws it: else he would not find the wells)

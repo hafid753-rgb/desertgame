@@ -341,12 +341,11 @@ func _samp(linear: bool, wrap: bool) -> RID:
 
 func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) -> void:
 	for n in ["make", "around"]:
-		var f: RDShaderFile = load("res://game/film/land/%s.glsl" % n)
-		sh[n] = rd.shader_create_from_spirv(f.get_spirv())
+		var version := ("place" if place else "film") if n == "make" else ""             # (the game's desert has no use for the film's endless dunes)
+		sh[n] = FilmPipes.shader("land/" + n, version)
 		if not (sh[n] as RID).is_valid():
-			push_error("film land: %s did not compile" % n)
 			return
-		pipe[n] = rd.compute_pipeline_create(sh[n])
+		pipe[n] = FilmPipes.pipe("land/" + n, version)
 	_image("far_h", Vector2i(COLS, RINGS), RenderingDevice.DATA_FORMAT_R32_SFLOAT)
 	_image("far_n", Vector2i(COLS, RINGS), RenderingDevice.DATA_FORMAT_R16G16_SFLOAT)
 	_image("far_c", Vector2i(COLS / 2, (RINGS + 1) / 2), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)

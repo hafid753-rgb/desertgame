@@ -66,21 +66,15 @@ static func bytes(n: String) -> PackedByteArray:
 func prepare(boy: FilmBoy) -> bool:
 	rd = boy.rd
 	for n in ["skin", "cloth", "curls", "lines"]:
-		var f: RDShaderFile = load("res://game/film/live/%s.glsl" % n)
-		sh[n] = rd.shader_create_from_spirv(f.get_spirv())
+		sh[n] = FilmPipes.shader("live/" + n)
 		if not (sh[n] as RID).is_valid():
-			push_error("film live: %s did not compile" % n)
 			return false
-	for w in 17 + 4:
-		var c := RDPipelineSpecializationConstant.new()
-		c.constant_id = 0
-		c.value = w if w < 17 else w - 17
-		if w < 17:
-			pipe.append(rd.compute_pipeline_create(sh.cloth, [c]))
-		else:
-			line_pipe.append(rd.compute_pipeline_create(sh.lines, [c]))
-	skin_pipe = rd.compute_pipeline_create(sh.skin)
-	curl_pipe = rd.compute_pipeline_create(sh.curls)
+	for w in FilmPipes.CLOTH:
+		pipe.append(FilmPipes.pipe("live/cloth", "", w))
+	for w in FilmPipes.LINES:
+		line_pipe.append(FilmPipes.pipe("live/lines", "", w))
+	skin_pipe = FilmPipes.pipe("live/skin")
+	curl_pipe = FilmPipes.pipe("live/curls")
 	for n in ["links", "bends", "weave", "quads", "rest", "skin", "shape", "shape_tris", "drawn", "wound", "leash", "hair_rest", "lines", "jobs", "odd", "odd_at"]:
 		var b := bytes(n)
 		buf[n] = rd.storage_buffer_create(b.size(), b)

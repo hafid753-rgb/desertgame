@@ -429,12 +429,10 @@ func _samp(rep: int) -> RID:
 
 func _prepare() -> void:
 	for n in STEPS:
-		var f: RDShaderFile = load("res://game/film/boy/%s.glsl" % n)
-		sh[n] = rd.shader_create_from_spirv(f.get_spirv())
+		sh[n] = FilmPipes.shader("boy/" + n)
 		if not (sh[n] as RID).is_valid():
-			push_error("film boy: %s did not compile" % n)
 			return
-		pipe[n] = rd.compute_pipeline_create(sh[n])
+		pipe[n] = FilmPipes.pipe("boy/" + n)
 	var np := int(man.points)
 	for q: Array in [["know", 16 * 160], ["keys", int(man.coarse) * 32], ["coarse", int(man.coarse) * 16], ["place", int(man.fine) * 16], ["facing", int(man.fine) * 16], ["boxes_", (2 << int(man.depth)) * 32],
 			["got", np * 80], ["la", np * 16], ["lb", np * 16], ["guide", int(man.guides[0]) * int(man.guides[1]) * 32], ["hair_now", 16 * 23], ["leans", int(man.guides[0]) * int(man.guides[1]) * 16], ["shade", (PATCH * PATCH * 2 + 4096 * 3 + 64 * 3) * 16], ["lens", 16 * 20]]:

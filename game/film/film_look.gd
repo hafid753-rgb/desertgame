@@ -116,13 +116,11 @@ func _prepare() -> void:
 	if rd == null:
 		return
 	for n in LOOK:
-		var f: RDShaderFile = load("res://game/film/look/%s.glsl" % n)
-		sh[n] = rd.shader_create_from_spirv(f.get_spirv())
+		sh[n] = FilmPipes.shader("look/" + n)
 		if not (sh[n] as RID).is_valid():
-			push_error("film look: %s did not compile" % n)
 			return
-		if n not in ["sparks", "freckle", "cut"]:
-			pipe[n] = rd.compute_pipeline_create(sh[n])
+		if n in FilmPipes.LOOK:
+			pipe[n] = FilmPipes.pipe("look/" + n)
 	linear = _samp(RenderingDevice.SAMPLER_FILTER_LINEAR, RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE, RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE)
 	nearest = _samp(RenderingDevice.SAMPLER_FILTER_NEAREST, RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE, RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE)
 	wrap = _samp(RenderingDevice.SAMPLER_FILTER_LINEAR, RenderingDevice.SAMPLER_REPEAT_MODE_REPEAT, RenderingDevice.SAMPLER_REPEAT_MODE_REPEAT)

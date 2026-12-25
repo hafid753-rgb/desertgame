@@ -129,6 +129,7 @@ func build(camera: Camera3D, with_look := true) -> void:
 		land.place = place
 		add_child(land)
 		land.build(mat("sand"), rows(_sky.irr, on("sky")), _maps.near[0], _maps.far[0])
+		FilmClock.stage("  land")
 	if on("boy") > 0.0:
 		boy = FilmBoy.new()
 		boy.land = land
@@ -136,12 +137,16 @@ func build(camera: Camera3D, with_look := true) -> void:
 			rig = FilmRig.new()
 			live = FilmLive.new(rig, land)
 			boy.live = live
+			FilmClock.stage("  rig and live")
 		add_child(boy)
 		_numbers()
+		FilmClock.stage("  numbers")
 		if on("face") > 0.0 and on("rest") > 0.0 and FilmData.has(D + "early/early.json"):
 			boy.load_early()
+			FilmClock.stage("  early")
 		boy.dressed = opt.get("dressed", "0") == "1"
 		boy.build(mat, float(opt.get("hair", "0.25")))
+		FilmClock.stage("  boy")
 		boy.edge = int(opt.get("edge", "2"))
 		shade = FilmShade.new()
 		shade.boy = boy
@@ -149,6 +154,7 @@ func build(camera: Camera3D, with_look := true) -> void:
 		face = FilmFace.new()
 		add_child(face)
 		face.build(FilmMesh.load_tex(D + "skin_lut.tex", false))
+		FilmClock.stage("  face")
 		face.visible = false
 	var co := Compositor.new()
 	co.compositor_effects = ([shade] if shade else []) as Array[CompositorEffect]
@@ -168,6 +174,7 @@ func build(camera: Camera3D, with_look := true) -> void:
 		if on("smoke") > 0.0:
 			look.smoke = FilmSmoke.new()
 			look.smoke.land = land
+			FilmClock.stage("  look and smoke")
 		co.compositor_effects = ([shade, look] if shade else [look]) as Array[CompositorEffect]
 	cam.compositor = co
 

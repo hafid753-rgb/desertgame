@@ -111,6 +111,7 @@ func stop() -> void:
 	ground.who = null
 	player.process_mode = Node.PROCESS_MODE_DISABLED
 	eye.process_mode = Node.PROCESS_MODE_DISABLED
+	eye.remove_meta("begun")                                                     # (when he gets up again it takes the picture over once more, from where the film's lens then is)
 
 
 ## the scene is left: the game's clock goes on as before

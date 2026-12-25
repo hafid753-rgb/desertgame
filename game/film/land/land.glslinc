@@ -19,6 +19,7 @@ float noise(float x, float y) {
 float smax(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0); return b * (1.0 - h) + a * h + k * h * (1.0 - h); }
 float sp(float x, float k) { float t = x / k; return k * (max(t, 0.0) + log(1.0 + exp(-abs(t)))); }
 
+#ifndef PLACE                             // (the film's own dunes out to the horizon: the game has its own desert, and Apple's compiler takes minutes over them)
 float ridges(float x, float y, float lam, float H, float seed, float wander, float gentle, float steep, float round_) {
 	float s = seed * 17.3; float p = TAU * y / (lam * 2.3) + s; float q = TAU * y / (lam * 0.97) + 2.1 * s;
 	float d = lam * (0.24 * sin(p) + 0.11 * sin(q) + wander * noise(x / (lam * 2.6) + s, y / (lam * 3.1) - s)); float dd = 0.24 * cos(p) + 0.253 * cos(q);
@@ -36,6 +37,7 @@ float sea(float x, float y) {
 	float b = ridges(x * 0.94 + y * 0.34 + 60.0, y * 0.94 - x * 0.34, 78.0, 10.0, 2.0, 0.45, 13.0, 30.0, 0.5) + 0.35 * max(a, 0.0); float c = ridges(x * 0.86 - y * 0.5, y * 0.86 + x * 0.5, 29.0, 2.6, 3.0, 0.4, 11.0, 26.0, 0.3);
 	float h = smax(a, base, 7.0); h = smax(h, b, 4.0); return h + 0.55 * max(smax(c, 0.0, 1.2), 0.0) * ss(-2.0, 6.0, h);
 }
+#endif
 
 float brink(float x, out float drop) { float l = sqrt(x * x + 25.0) - 5.0; drop = 0.0032 * l * l / (1.0 + l / 45.0); return 0.0150 * l * l / (1.0 + l / 60.0); }
 float summit(float x) { float l = max(x - 1.25, 0.0); float r = max(-x - 1.35, 0.0); return 0.105 * pow(l, 1.45) / (1.0 + l / 14.0) + 0.060 * pow(r, 1.45) / (1.0 + r / 14.0); }
@@ -47,11 +49,13 @@ float crest(float x, float y) {
 
 float hero(float x, float y) { float dr; float f = brink(x, dr); return crest(clamp(x, -30.0, 30.0), y + f) - dr - summit(x); }
 
+#ifndef PLACE
 float film_base(float x, float y) {
 	float far = length(vec2(x, y)); float h = hero(x, y); if (far < 6.0) { return h; }
 	float so = ss(-10.0, 60.0, y); float s = -17.0 + sea(x, y - 40.0) * ss(18.0, 95.0, length(vec2(x * 0.8, y + 6.0))) * (1.0 - so * (0.62 - 0.30 * ss(500.0, 1500.0, far)));
 	float w = ss(6.0, 16.0, far); return smax(h, s, 2.5) * w + h * (1.0 - w);
 }
+#endif
 
 float map_(int i, int j) { int n = int(map_as.y); return texelFetch(map_h, clamp(ivec2(i, j), ivec2(0), ivec2(n - 1)), 0).x; }
 float curve_(float a, float b, float c, float d, float t) { return b + 0.5 * t * (c - a + t * (2.0 * a - 5.0 * b + 4.0 * c - d + t * (3.0 * (b - c) + d - a))); }
@@ -67,7 +71,11 @@ float place_base(float x, float y) {
 // ... and where he sits when it begins that land has the film's own crest (map_at.w 2)
 float place_land(float x, float y) { float h = place_base(x, y); float far = length(vec2(x, y)); if (map_at.w < 1.5 || far > 16.0) { return h; } return mix(hero(x, y), h, ss(6.0, 16.0, far)); }
 
+#ifdef PLACE
+float base(float x, float y) { return place_land(x, y); }
+#else
 float base(float x, float y) { return map_at.w > 0.0 ? place_land(x, y) : film_base(x, y); }
+#endif
 
 float ripples(float x, float y) {
 	float w = 0.55 * noise(x / 0.55, y / 0.42) + 0.9 * noise(x / 1.7 + 9.0, y / 1.3) + 2.0 * noise(x / 5.5 - 4.0, y / 4.5); float ph = (y + 0.10 * x) / 0.092 + w * 1.15; float a = 0.55 + 0.75 * noise(x / 0.9 + 31.0, y / 0.7) + 0.35 * noise(x / 3.1, y / 2.7 + 11.0);
@@ -119,7 +127,8 @@ float dry_(float x, float y, float z) { return pond.w > 0.0 && length(vec2(x, y)
 
 float fine(float x, float y, float z0) {
 	float e = map_at.w > 0.0 ? 0.0 : min(ss(13.0, 12.0, abs(x)), min(ss(-14.5, -13.0, y), ss(15.0, 13.8, y))); float d = 0.0;
-	if (map_at.w > 1.5) { e = max(ss(9.0, 6.5, length(vec2(x, y))), ss(5.0, 3.5, abs(x)) * ss(0.5, 2.0, y) * ss(15.0, 13.8, y)); }      // (round his seat, and the way he came) if (e > 0.0) { d += e * detail(x, y); }
-	if (e < 1.0) { const float h = 0.25; vec2 g = (vec2(base(x + h, y), base(x, y + h)) - z0) / h; d += (1.0 - e) * detail_far(x, y, length(g)) * dry_(x, y, z0); }
+	if (map_at.w > 1.5) { e = max(ss(9.0, 6.5, length(vec2(x, y))), ss(5.0, 3.5, abs(x)) * ss(0.5, 2.0, y) * ss(15.0, 13.8, y)); }      // (round his seat, and the way he came)
+	if (e > 0.0) { d += e * detail(x, y); }
+	if (e < 1.0) { const float h = 0.25; vec2 g; for (int i = 0; i < 2; i++) { g[i] = (base(x + (i == 0 ? h : 0.0), y + (i == 0 ? 0.0 : h)) - z0) / h; } d += (1.0 - e) * detail_far(x, y, length(g)) * dry_(x, y, z0); }
 	return z0 + d;
 }

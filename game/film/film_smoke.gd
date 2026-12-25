@@ -72,13 +72,11 @@ func _space(n: Vector3i) -> RID:
 func _prepare() -> void:
 	if rd == null:
 		return
-	for n in ["seed", "near", "move", "ground", "light", "most", "draw"]:
-		var f: RDShaderFile = load(D + n + ".glsl")
-		sh[n] = rd.shader_create_from_spirv(f.get_spirv())
+	for n: String in FilmPipes.SMOKE:
+		sh[n] = FilmPipes.shader("smoke/" + n)
 		if not (sh[n] as RID).is_valid():
-			push_error("film smoke: %s did not compile" % n)
 			return
-		pipe[n] = rd.compute_pipeline_create(sh[n])
+		pipe[n] = FilmPipes.pipe("smoke/" + n)
 	smooth = _samp(RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_BORDER)
 	round_ = _samp(RenderingDevice.SAMPLER_REPEAT_MODE_REPEAT)
 	edge = _samp(RenderingDevice.SAMPLER_REPEAT_MODE_CLAMP_TO_EDGE)

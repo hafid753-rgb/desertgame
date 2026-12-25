@@ -80,6 +80,8 @@ func _ready() -> void:
 		var q := a.split("=", true, 1)
 		if q.size() == 2:
 			A[q[0]] = q[1]
+	FilmClock.stages = A.has("stages")
+	FilmClock.stage("the engine runs, the scene is read")
 	FilmLive.by_line = A.get("cloth", "") != "groups"
 	FilmLive.rate = float(A.get("rate", FilmLive.rate))
 	FilmLive.rounds = int(A.get("rounds", FilmLive.rounds))
@@ -149,6 +151,7 @@ func _ready() -> void:
 	if not A.has("auto"):
 		for i in 3:                                                         # (a small star is seen while everything is made ready)
 			await get_tree().process_frame
+	FilmPipes.begin(A.has("place"))
 	cam = Camera3D.new()
 	vp.add_child(cam)
 	cam.near = 0.05
@@ -168,12 +171,16 @@ func _ready() -> void:
 		var q := str(A.place).split(",")
 		scene.place = load("res://game/film/live/film_place.gd").new(float(q[0]), float(q[1]), str(A.place) == NORTH)
 		scene.place.build(self, A.has("bare"))
+		FilmClock.stage("place built")
 		await scene.place.measure(self)
+		FilmClock.stage("place measured")
 	vp.add_child(scene)
 	_own_night()
 	scene.build(cam)
+	FilmClock.stage("scene built")
 	if scene.place:
 		await scene.place.show_in(scene)
+	FilmClock.stage("place shown in it")
 	scene.look.fade = 1.0 if A.has("auto") else 0.0                     # nothing is seen of it before it is ready
 	scene.film_camera(T0, true)
 	scene.land.alone = A.has("auto")
@@ -200,8 +207,10 @@ func _ready() -> void:
 			fire = load("res://game/film/live/film_fire.gd").new(self, hero)
 		if A.has("bot"):
 			bot = load("res://game/film/live/film_bot.gd").new(self, hero)
+	FilmClock.stage("player, journey, fire")
 	FilmData.done()
 	_sounds()
+	FilmClock.stage("sounds")
 	if A.has("auto"):
 		dark = false
 		_auto()
@@ -209,6 +218,7 @@ func _ready() -> void:
 	while not scene.land.ready_:                                        # the desert is drawn up a piece at a time
 		scene.land.follow(Vector2.ZERO)
 		await get_tree().process_frame
+	FilmClock.stage("the desert is drawn up")
 	if _has_face():                                                     # what his face is made of and what lights it is new to the graphics card: it draws it while nobody sees it, or the shot would begin late
 		for t: float in [0.1, 3.0, 6.0, 9.0, 12.0]:
 			for k in 2:
@@ -223,6 +233,7 @@ func _ready() -> void:
 	pace.enough = MODEST
 	pace.look(level)
 	_level_to(level)
+	FilmClock.stage("all is ready")
 	running = true
 
 
@@ -456,8 +467,8 @@ func _light_up() -> void:
 			next_fire = night + 2.6
 			if north:
 				_begin_at()
-				if at_well:
-					holding = true
+				if at_well:                                           # (he goes on from the well he last drank from, and the lens is there already)
+					again(false)
 					return
 			if A.has("skip"):
 				_standing()
@@ -710,6 +721,11 @@ func _free() -> void:
 	yaw = atan2(-d.x, d.y)
 	ease_ = 0.0
 	lift = -2.0
+	if at_well:                                                           # (the film's lens stands on the film's crest, far away; and he wakes slowly)
+		yaw = him_way
+		pitch = 0.10
+		dist = 6.2
+		seen = 0.0
 	lift_v = 0.0
 	aim = _towards(yaw, pitch).inverse() * xf.basis
 	if A.has("home"):                                                   # somewhere else: the lens is already behind him
@@ -816,7 +832,7 @@ func _follow_game(dt: float) -> void:
 	if not eye.has_meta("begun"):
 		eye.set_meta("begun", true)
 		eye.light = MOON_SIDE
-		if A.has("home"):
+		if A.has("home") or at_well:
 			eye.yaw = yaw - PI + deg_to_rad(float(A.get("open", "0")))        # (open=130: the lens begins almost in front of him and comes round when he runs)
 			eye.jump_to_him()
 		else:

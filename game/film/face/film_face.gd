@@ -310,11 +310,10 @@ func _image(n: String, f: int) -> void:
 func _prepare() -> void:
 	if rd == null:
 		return
-	sh = rd.shader_create_from_spirv((load(H + "face.glsl") as RDShaderFile).get_spirv())
+	sh = FilmPipes.shader("face/face")
 	if not sh.is_valid():
-		push_error("film face: face.glsl did not compile")
 		return
-	pipe = rd.compute_pipeline_create(sh)
+	pipe = FilmPipes.pipe("face/face")
 	for n in ["mean", "shape", "near", "ref", "light", "open"]:
 		var b := bytes(n + ".buf")
 		if b.size() % 4 != 0:

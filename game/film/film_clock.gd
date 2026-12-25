@@ -40,6 +40,20 @@ static func collect(rd: RenderingDevice) -> void:
 	pictures += 1
 
 
+## tests (stages=1): how far the scene has got since the program began, how long this step took, and what is in memory after it
+static var stages := false
+static var _t := 0
+static func stage(what: String) -> void:
+	if not stages:
+		return
+	var now := Time.get_ticks_usec()
+	var rd := RenderingServer.get_rendering_device()
+	var mb := func(i: RenderingDevice.MemoryType) -> float: return rd.get_memory_usage(i) / 1048576.0 if rd else 0.0
+	print("STAGE %7.2f s  +%6.2f s  memory %5.0f MB, graphics %5.0f MB (pictures %.0f, buffers %.0f)  %s" % [now / 1e6, (now - _t) / 1e6, OS.get_static_memory_usage() / 1048576.0,
+		mb.call(RenderingDevice.MEMORY_TOTAL), mb.call(RenderingDevice.MEMORY_TEXTURES), mb.call(RenderingDevice.MEMORY_BUFFERS), what])
+	_t = now
+
+
 static func tell() -> void:
 	if on:
 		for q in order:
