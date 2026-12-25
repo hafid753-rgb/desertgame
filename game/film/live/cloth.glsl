@@ -4,7 +4,7 @@
 // a 720th of a second: they hardly stretch, may shear, bend a little; wind pushes on them, they lie on him, on the sand and on themselves, with friction.
 // WHAT: 0 facing and wind | 1 a step ahead | 2 threads | 3 spans (only stop it from getting longer) | 4 bending | 5 empty the cells | 6 into the cells | 7 who is near whom
 // 8 cloth on cloth | 9 on him, on the sand; speed | 10 nearest point of him, looked up afresh | 11 how he faces | 12 what is drawn | 13 the collar goes under the scarf
-// 14 take the film's cloth as it is now | 15 the middle of its world moves
+// 14 take the film's cloth as it is now | 15 the middle of its world moves | 16 = 8 and 9 in one go, and what lines.glsl leaves over (D holds how far each point has come)
 layout(constant_id = 0) const int WHAT = 0;
 layout(local_size_x = 64) in;
 layout(set = 0, binding = 0, std430) restrict buffer Xb { vec4 X[]; };                        // place, inverse mass
@@ -26,6 +26,8 @@ layout(set = 0, binding = 15, std430) restrict readonly buffer Now { vec4 W[]; }
 layout(set = 0, binding = 16, std430) restrict buffer Coarse { vec4 C[]; };                   // what is drawn
 layout(set = 0, binding = 17, std430) restrict readonly buffer Drawn { uvec4 drawn[]; };      // two points that make it, is it the collar
 layout(set = 0, binding = 18, std430) restrict readonly buffer Wound { uvec4 wound[]; };      // the scarf's squares that lie round the neck
+layout(set = 0, binding = 20, std430) restrict readonly buffer OddAt { uint odd_at[]; };       // what is sewn or tied there and lies on no line: which entry (0: nothing)
+layout(set = 0, binding = 21, std430) restrict readonly buffer Odd { vec4 odd[]; };             // the other end, length, how soft (below 0: it only must not get longer), how many there are
 layout(set = 0, binding = 19, std430) restrict readonly buffer Leash { uvec2 leash[]; };      // the place on him where a point of robe or coil belongs, and how far it may ever get from there (0: as far as it likes)
 #define LAND_SET 1
 #include "../land/where.glslinc"
@@ -33,23 +35,14 @@ layout(push_constant, std430) uniform Push { uint first; uint count; float befor
 
 #define BASE W[0].xyz
 #define SHARE W[0].w
-#define WIND W[1]
-#define TAIL W[2]                     // how strong, where the scarf hangs free, how long, how wide
-#define DRAG W[3].x
-#define FASTEST W[3].y
-#define CLOCK W[3].z
 #define N_SHAPE uint(W[3].w)
 #define RUBS W[4]                     // friction: robe, scarf, robe on sand, scarf on sand
 #define NECK W[5].xyz
 #define LEASHED W[5].w
 #define SHIFT W[6].xyz
-#define PACE W[6].w                   // how much faster its ripples run when he moves through the air
-#define GO vec3(W[12].w, W[14].w, W[16].w)     // his own speed
-#define PAST W[10].w                  // how fast the air goes past him
-#define AT(i) uint(W[7][i])           // where in weave: squares, beside - and in sa
 #define BSIDE(i) uint(W[8][i])
-#define WAVE(i) W[9 + (i)]
-const float WAKE = 0.76; const float TIGHT = 0.5;
+#include "air.glslinc"
+const float TIGHT = 0.5;
 const uint NONE = 0xffffffffu; const float THICK = 0.0045; const float APART = 0.0088; const float CELL = 0.0148; const uint MOST = 28u;
 
 uint hash(ivec3 c) { return (uint(c.x) * 73856093u ^ uint(c.y) * 19349663u ^ uint(c.z) * 83492791u) & 65535u; }
@@ -69,22 +62,9 @@ void main() {
 	uint g = gl_GlobalInvocationID.x; if (g >= pc.count) { return; }
 	uint i = pc.first + g;
 	if (WHAT == 0) {
-		vec3 n = vec3(0.0); uint o = AT(1); for (uint k = weave[i]; k < weave[i + 1u]; k++) { uvec4 f = quad[weave[o + k]]; n += cross(X[f.z].xyz - X[f.x].xyz, X[f.w].xyz - X[f.y].xyz); }
-		n /= length(n) + 1e-15; float s = length(WIND.xyz); vec3 a = vec3(0.0); vec3 p = X[i].xyz - WIND.xyz * (0.62 * pc.since);
-		for (int m = 0; m < 8; m++) { a += WAVE(m * 2 + 1).xyz * sin(dot(WAVE(m * 2).xyz, p) + WAVE(m * 2).w); }
-		vec3 w = WIND.xyz + a * (s * WIND.w); float h = rest[i].x - TAIL.y;
-		if (rest[i].z > 0.5) { w.z += WAKE * GO.z; }                                              // (his body takes the air at his neck along with it as he jumps and falls: the scarf slid up over his head and stood a metre above him)
-		if (rest[i].z > 0.5 && h > -0.02 && TAIL.x > 0.0) {                                       // the gauze is a feather: its loose end rides the same breeze higher than the robe does, and ripples run down it
-			float t = CLOCK + pc.since * PACE; float v = rest[i].y / TAIL.w; w += TAIL.x * pow(clamp(h / TAIL.z, 0.15, 1.0), 0.6) * vec3(0.62 + 0.10 * sin(t * 1.7), 0.60 + 0.14 * sin(t * 1.1 + 2.0), 0.20 + 0.13 * sin(t * 2.3 + 1.0));
-			float fl = 0.9 * sin(6.2832 * (h / 0.80 - 1.1 * t) + 0.5 * v + 2.6) + 1.0 * sin(6.2832 * (h / 0.46 - 1.9 * t) + 1.6 * v) + 0.75 * sin(6.2832 * (h / 0.27 - 3.1 * t) - 2.3 * v + 1.7) + 0.40 * sin(6.2832 * (h / 0.17 - 4.6 * t) + 3.1 * v + 4.0);
-			w += n * (0.50 * (TAIL.x + 0.75 * max(s, PAST)) * h / TAIL.z * fl);
-		}
-		A[i * 2u] = vec4(n, 0.0); A[i * 2u + 1u] = vec4(w, 0.0);
+		facing(i);
 	} else if (WHAT == 1) {
-		vec3 v = T[i].xyz; vec3 m = vec3(0.0); uint a = weave[AT(2) + i]; uint b = weave[AT(2) + i + 1u]; for (uint k = a; k < b; k++) { m += T[weave[AT(3) + k]].xyz; }
-		v += 0.012 * (m / float(max(b - a, 1u)) - v); vec3 n = A[i * 2u].xyz; vec3 r = A[i * 2u + 1u].xyz - v; float s = length(r); if (s > 5.0) { r *= (5.0 + 0.25 * (s - 5.0)) / s; s = 5.0 + 0.25 * (s - 5.0); } v += pc.dt * (n * (5.0 * s * dot(r, n)) + r * (0.14 * s + DRAG) + vec3(0.0, 0.0, -9.81));
-		s = length(v - GO); if (s > FASTEST) { v = GO + (v - GO) * (FASTEST / s); }                  // (as fast as that beside him, not over the ground: he rides faster)
-		Q[i] = vec4(X[i].xyz + pc.dt * v, X[i].w);
+		Q[i] = ahead(i);
 	} else if (WHAT == 2 || WHAT == 3) {
 		uint a = link[i].x; uint b = link[i].y; vec2 c = uintBitsToFloat(link[i].zw); vec4 p = Q[a]; vec4 q = Q[b]; vec3 d = p.xyz - q.xyz; float l = length(d) + 1e-12; float w = p.w + q.w; if (w <= 0.0) { return; }
 		if (WHAT == 3 && l <= c.x) { return; }
@@ -107,16 +87,26 @@ void main() {
 			}
 		} } }
 		near[o + 1u] = n;
-	} else if (WHAT == 8) {
-		vec4 p = Q[i]; vec3 a = vec3(0.0); vec3 x = p.xyz - X[i].xyz; uint n = near[i * 30u + 1u]; float m = 0.0;
-		for (uint k = 0u; k < n; k++) {
-			uint j = near[i * 30u + 2u + k]; vec4 q = Q[j]; vec3 d = p.xyz - q.xyz; float l = dot(d, d); if (l >= APART * APART) { continue; }
-			l = sqrt(l) + 1e-9; float push = (APART - l) * p.w / (p.w + q.w); d /= l; a += d * push; m += 1.0;
-			vec3 r = x - (q.xyz - X[j].xyz); r -= d * dot(r, d); float t = length(r); if (t > 1e-12) { a -= r * min(0.5, 0.5 * push / t); }
+	} else if (WHAT == 8 || WHAT == 9 || WHAT == 16) {
+		vec3 push = vec3(0.0);
+		if (WHAT != 9) {
+			vec4 p = Q[i]; vec3 a = vec3(0.0); vec3 x = p.xyz - X[i].xyz; uint n = near[i * 30u + 1u]; float m = 0.0;
+			for (uint k = 0u; k < n; k++) {
+				uint j = near[i * 30u + 2u + k]; vec4 q = Q[j]; vec3 d = p.xyz - q.xyz; float l = dot(d, d); if (l >= APART * APART) { continue; }
+				l = sqrt(l) + 1e-9; float far = (APART - l) * p.w / (p.w + q.w); d /= l; a += d * far; m += 1.0;
+				vec3 r = x - (WHAT == 16 ? D[j].xyz : q.xyz - X[j].xyz); r -= d * dot(r, d); float t = length(r); if (t > 1e-12) { a -= r * min(0.5, 0.5 * far / t); }
+			}
+			push = a / max(1.0, m * 0.5);
+			if (WHAT == 8) { D[i] = vec4(push, 0.0); return; }
+			uint o = odd_at[i] * pc.turn; if (o > 0u) {
+				vec3 g = vec3(0.0); float many = odd[o].w; for (uint k = 0u; k < uint(many); k++) {
+					vec4 e = odd[o + k]; vec4 q = Q[floatBitsToUint(e.x)]; vec3 d = p.xyz - q.xyz; float l = length(d) + 1e-12; if (e.z < 0.0 && l <= e.y) { continue; }
+					g -= d * ((l - e.y) / (p.w + q.w + max(e.z, 0.0) * pc.soft) / l * p.w);
+				}
+				push += g / many;
+			}
 		}
-		D[i] = vec4(a / max(1.0, m * 0.5), 0.0);
-	} else if (WHAT == 9) {
-		vec3 p = Q[i].xyz + D[i].xyz; vec3 x = X[i].xyz; bool gauze = rest[i].z > 0.5; uint N = N_SHAPE; uint n = near[i * 30u]; vec3 d = p - him(n); float best = dot(d, d);
+		vec3 p = Q[i].xyz + (WHAT == 16 ? push : D[i].xyz); vec3 x = X[i].xyz; bool gauze = rest[i].z > 0.5; uint N = N_SHAPE; uint n = near[i * 30u]; vec3 d = p - him(n); float best = dot(d, d);
 		if (best <= 0.0036) {
 			uint k = sa[BSIDE(2) + n]; uint b = sa[BSIDE(2) + n + 1u]; uint m = n;                   // on to a nearer neighbour as long as there is one (one plain loop: two in one another crash Mesa's software driver)
 			for (uint s = 0u; s < 64u && k < b; s++) {
@@ -131,7 +121,7 @@ void main() {
 			if (bd < 1e8) {
 				vec3 now_ = S[bt.x + N].xyz * bc.x + S[bt.y + N].xyz * bc.y + S[bt.z + N].xyz * bc.z; vec3 was = S[bt.x].xyz * bc.x + S[bt.y].xyz * bc.y + S[bt.z].xyz * bc.z; vec3 skin = (now_ - was) * (pc.now - pc.before);       // how far his skin went in this step
 				vec3 f0 = S[bt.x + 2u * N].xyz * bc.x + S[bt.y + 2u * N].xyz * bc.y + S[bt.z + 2u * N].xyz * bc.z; vec3 f1 = S[bt.x + 3u * N].xyz * bc.x + S[bt.y + 3u * N].xyz * bc.y + S[bt.z + 3u * N].xyz * bc.z; vec3 f = normalize(mix(f0, f1, pc.now) + vec3(0.0, 0.0, 1e-9));
-				float far = sqrt(bd); float push = 0.0; if (dot(p - c, f) >= 0.0) { if (far < THICK) { push = THICK - far; if (far > 1e-5) { f = (p - c) / far; } } } else if (far <= 0.03) { push = min(THICK + far, 0.003); if (far > 1e-5) { f = (c - p) / far; } }
+				float far = sqrt(bd); float push = 0.0; if (dot(p - c, f) >= 0.0) { if (far < THICK) { push = THICK - far; if (far > 1e-5) { f = (p - c) / far; } } } else if (far <= 0.03) { push = min(THICK + far, 2.16 * pc.dt); if (far > 1e-5) { f = (c - p) / far; } }
 				if (push > 0.0) { p += f * push; vec3 r = p - x - skin; r -= f * dot(r, f); float t = length(r); if (t > 1e-12) { p -= r * min(1.0, (gauze ? RUBS.y : RUBS.x) * push / t); } }
 			}
 		}

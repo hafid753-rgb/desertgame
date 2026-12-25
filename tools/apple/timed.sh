@@ -11,8 +11,13 @@ run() {   # NAME SECONDS key=value ...   at most so many seconds
 		sleep 2
 	done
 	echo "== $n: $(($(date +%s) - t0)) s in all, at most $((top / 1024)) MB resident"
-	grep -a "TIMED\|SCRIPT ERROR\|SHADER ERROR\|Metal\|metal\|GPU\|error:\|ERROR" "$o/$n.txt" | grep -v "leaked\|still in use\|ObjectDB" | head -${LINES_:-120}
+	grep -a "TIMED\|Using Device" "$o/$n.txt"
+	echo "-- what went wrong, and how often"
+	grep -a "SCRIPT ERROR\|SHADER ERROR\|error:\|ERROR" "$o/$n.txt" | grep -v "leaked\|still in use\|ObjectDB" | sort | uniq -c | sort -rn | head -40
 	echo "::endgroup::"
 }
-run plain 900 w=1920 fine=4 to=600 place=23,319 fires=60,60 plan="0:0,0,0;0.3:0,1,0;600:0,0,0" timed=4,40,4
-tail -40 "$o/plain.txt"
+swift tools/apple/card.swift || true
+AT="to=900 place=23,319 fires=60,60"; GOES="plan=0:0,0,0;0.3:0,1,0;900:0,0,0"
+run plain 1000 w=1920 fine=4 $AT "$GOES" timed=4,40,4
+run cloth_as_it_was 400 w=1920 fine=4 $AT "$GOES" cloth=groups timed=4,40,2,cloth+without
+for n in plain; do echo "::group::end of $n"; tail -60 "$o/$n.txt"; echo "::endgroup::"; done

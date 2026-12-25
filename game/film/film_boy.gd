@@ -437,7 +437,7 @@ func _prepare() -> void:
 		pipe[n] = rd.compute_pipeline_create(sh[n])
 	var np := int(man.points)
 	for q: Array in [["know", 16 * 160], ["keys", int(man.coarse) * 32], ["coarse", int(man.coarse) * 16], ["place", int(man.fine) * 16], ["facing", int(man.fine) * 16], ["boxes_", (2 << int(man.depth)) * 32],
-			["got", np * 80], ["la", np * 16], ["lb", np * 16], ["guide", int(man.guides[0]) * int(man.guides[1]) * 32], ["hair_now", 16 * 23], ["shade", (PATCH * PATCH * 2 + 4096 * 3 + 64 * 3) * 16], ["lens", 16 * 20]]:
+			["got", np * 80], ["la", np * 16], ["lb", np * 16], ["guide", int(man.guides[0]) * int(man.guides[1]) * 32], ["hair_now", 16 * 23], ["leans", int(man.guides[0]) * int(man.guides[1]) * 16], ["shade", (PATCH * PATCH * 2 + 4096 * 3 + 64 * 3) * 16], ["lens", 16 * 20]]:
 		buf[q[0]] = rd.storage_buffer_create(q[1])
 		rd.buffer_clear(buf[q[0]], 0, q[1])                                        # (new memory holds whatever lay there before: he would take it for light, and glow for seconds)
 	for n in ["csr_start", "csr_i", "csr_w", "ring_start", "ring", "lift", "skin", "tris", "points", "near", "point_of", "head_i", "head_w", "hair_see"]:
@@ -476,7 +476,7 @@ func _prepare() -> void:
 		sets["shade_to%d" % i] = rd.uniform_set_create([_uni(I, 0, [img["place%d" % i]]), _uni(I, 1, [img.facing]), _uni(I, 2, [img.front]), _uni(I, 3, [img.back])], sh.shade, 1)
 		if early:
 			sets["see_to%d" % i] = rd.uniform_set_create([_uni(I, 0, [img["place%d" % i]]), _uni(I, 1, [img.facing]), _uni(I, 2, [img.see_f]), _uni(I, 3, [img.see_b])], sh.shade, 1)
-		sets["guide%d" % i] = rd.uniform_set_create([_uni(B, 0, [buf.guide]), _uni(I, 1, [img["lean%d" % i]])], sh.guide, 0)
+		sets["guide%d" % i] = rd.uniform_set_create([_uni(B, 0, [buf.guide]), _uni(I, 1, [img["lean%d" % i]]), _uni(B, 2, [buf.leans])], sh.guide, 0)
 	if early:
 		for n in ["light", "open"]:
 			var b := FilmData.bytes(E + n + ".buf")

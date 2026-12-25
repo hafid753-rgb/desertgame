@@ -4,7 +4,8 @@
 layout(local_size_x = 64) in;
 layout(set = 0, binding = 0, std430) restrict readonly buffer Rest { vec4 rest[]; };          // place, length of the bit
 layout(set = 0, binding = 1, std430) restrict buffer Now { vec4 x[]; };                       // place | speed
-layout(set = 0, binding = 2, rgba16f) uniform restrict image2D lean;
+layout(set = 0, binding = 2, rgba16f) uniform restrict writeonly image2D lean;
+layout(set = 0, binding = 5, std430) restrict readonly buffer Leans { vec4 leans[]; };         // how the film has it (boy/guide.glsl)
 layout(set = 0, binding = 3) uniform sampler3D skull;                                         // how far from the head, which way out
 layout(set = 0, binding = 4, std430) restrict readonly buffer Push_ { vec4 H[]; };            // pull of the earth and of the head's own movement | wind | turning | turning faster | box of the skull | six waves
 layout(push_constant, std430) uniform Push { uint locks; uint bits; uint subs; float h; float set_; float share; float a; float b; } pc;       // set_: 1 as it grew, 2 as the film has it now; share of this against the film's
@@ -17,7 +18,7 @@ vec3 blown(vec3 p) {
 void main() {
 	uint g = gl_GlobalInvocationID.x; if (g >= pc.locks) { return; }
 	uint K = pc.bits; uint o = g * K; uint V = pc.locks * K; vec3 p[11]; vec3 v[11];
-	for (uint j = 0u; j < K; j++) { p[j] = x[o + j].xyz; v[j] = x[V + o + j].xyz; if (pc.set_ > 0.0) { p[j] = rest[o + j].xyz + (pc.set_ > 1.5 ? imageLoad(lean, ivec2(int(g), int(j))).xyz : vec3(0.0)); v[j] = vec3(0.0); } }
+	for (uint j = 0u; j < K; j++) { p[j] = x[o + j].xyz; v[j] = x[V + o + j].xyz; if (pc.set_ > 0.0) { p[j] = rest[o + j].xyz + (pc.set_ > 1.5 ? leans[j * pc.locks + g].xyz : vec3(0.0)); v[j] = vec3(0.0); } }
 	float keep = exp(-5.0 * pc.h);
 	for (uint s = 0u; s < pc.subs; s++) {
 		for (uint j = 2u; j < K; j++) {
@@ -28,6 +29,6 @@ void main() {
 	}
 	for (uint j = 0u; j < K; j++) {
 		if (j >= 2u) { vec4 d = textureLod(skull, (p[j] - H[4].xyz) / H[5].xyz, 0.0); if (d.x < 0.10 && d.x > -3.0) { p[j] += normalize(d.yzw + vec3(0.0, 1e-6, 0.0)) * (0.10 - d.x); } }
-		x[o + j] = vec4(p[j], 0.0); x[V + o + j] = vec4(v[j], 0.0); vec3 l = p[j] - rest[o + j].xyz; if (pc.share < 1.0) { l = mix(imageLoad(lean, ivec2(int(g), int(j))).xyz, l, pc.share); } imageStore(lean, ivec2(int(g), int(j)), vec4(l, 0.0));
+		x[o + j] = vec4(p[j], 0.0); x[V + o + j] = vec4(v[j], 0.0); vec3 l = p[j] - rest[o + j].xyz; if (pc.share < 1.0) { l = mix(leans[j * pc.locks + g].xyz, l, pc.share); } imageStore(lean, ivec2(int(g), int(j)), vec4(l, 0.0));
 	}
 }

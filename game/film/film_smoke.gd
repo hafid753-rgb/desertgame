@@ -244,7 +244,7 @@ func _step(j: Dictionary) -> void:
 ## their smoke over this picture. -> how far off everything is now, and which way it goes
 func over(look: FilmLook, b: RenderSceneBuffersRD, size: Vector2i, K: RDUniform, geo: RID, depth: RID, vel: RID) -> Array:
 	if not ready_:
-		return [depth, vel]
+		return [depth, vel, geo]
 	if due:
 		due = false
 		for id: int in vols.keys():
@@ -260,18 +260,20 @@ func over(look: FilmLook, b: RenderSceneBuffersRD, size: Vector2i, K: RDUniform,
 		if r.has_area() and vols.has(j.id):
 			seen.append([((j.mid as Vector3) - (cam[0] as Vector3)).length(), j, r])
 	if seen.is_empty():
-		return [depth, vel]
+		return [depth, vel, geo]
 	seen.sort_custom(func(p: Array, q: Array) -> bool: return p[0] > q[0])
 	var deep := look._made(b, "deep", size, RenderingDevice.DATA_FORMAT_R32_SFLOAT)
 	var way := look._made(b, "way2", size)
+	var with_ := look._made(b, "smoky", size)
 	var by := look.looks_at - look.looked_at
 	for i in range(-1, seen.size()):
 		var j: Dictionary = seen[maxi(i, 0)][1]
 		var r: Rect2i = seen[maxi(i, 0)][2] if i >= 0 else Rect2i(Vector2i.ZERO, size)
 		var v: Dictionary = vols[j.id]
-		_run("draw", [K, _b(1, v.one), _t(2, v.a if v.on == 0 else v.b, smooth), _t(3, v.lit, edge), _t(4, tex.curl, round_), _t(5, depth, near), _t(6, vel, near), _i(7, geo), _i(8, deep), _i(9, way), _t(10, v.most, near)],
-			Vector3i(ceili(r.size.x / 8.0), ceili(r.size.y / 8.0), 1), PackedFloat32Array([look.looks_at.x, look.looks_at.y, by.x, by.y, r.position.x, r.position.y, 0.0 if i < 0 else 1.0, look.turn_n]))
-	return [deep, way]
+		for mode: float in ([0.0] if i < 0 else [1.0] if i == seen.size() - 1 else [1.0, 2.0]):
+			_run("draw", [K, _b(1, v.one), _t(2, v.a if v.on == 0 else v.b, smooth), _t(3, v.lit, edge), _t(4, tex.curl, round_), _t(5, depth, near), _t(6, vel, near), _i(7, geo if mode > 1.5 else with_), _i(8, deep), _i(9, way), _t(10, v.most, near), _t(11, with_ if mode > 1.5 else geo, near)],
+				Vector3i(ceili(r.size.x / 8.0), ceili(r.size.y / 8.0), 1), PackedFloat32Array([look.looks_at.x, look.looks_at.y, by.x, by.y, r.position.x, r.position.y, mode, look.turn_n]))
+	return [deep, way, with_]
 
 
 ## the part of the picture its box covers

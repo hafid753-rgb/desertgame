@@ -5,9 +5,13 @@ extends RefCounted
 ## FilmBoy calls plan() once a picture and hands what it returns to upload() and record() when the card is ready.
 
 const DIR := "res://game/film/data/live/"
-const RATE := 720.0                  ## small steps a second
+const RATE := 720.0                  ## small steps a second, as the film had them
 const SLOWEST := 36                  ## most of them for one picture (below 20 pictures a second the cloth falls behind)
-enum {WIND, AHEAD, THREADS, SPANS, BEND, EMPTY, SORT, PAIRS, TOUCH, LIE, LOOK, FACE, DRAW, COLLAR, TAKE, SHIFT}
+enum {WIND, AHEAD, THREADS, SPANS, BEND, EMPTY, SORT, PAIRS, TOUCH, LIE, LOOK, FACE, DRAW, COLLAR, TAKE, SHIFT, REST}
+
+static var rate := 720.0             ## small steps a second here (what depends on them is worked out for it)
+static var rounds := 1               ## how often a line's threads are pulled in one of them
+static var by_line := true           ## pull the threads line by line (lines.glsl: quick); false: group by group (cloth.glsl alone, as it was first; tests compare the two)
 
 var rig: FilmRig
 var land: FilmLand
@@ -26,6 +30,7 @@ var steps := 0                       ## how many small steps the last picture to
 var rd: RenderingDevice
 var sh := {}
 var pipe := []
+var line_pipe := []
 var skin_pipe: RID
 var curl_pipe: RID
 var buf := {}
@@ -60,20 +65,23 @@ static func bytes(n: String) -> PackedByteArray:
 ## on the render thread, once FilmBoy's own buffers are there
 func prepare(boy: FilmBoy) -> bool:
 	rd = boy.rd
-	for n in ["skin", "cloth", "curls"]:
+	for n in ["skin", "cloth", "curls", "lines"]:
 		var f: RDShaderFile = load("res://game/film/live/%s.glsl" % n)
 		sh[n] = rd.shader_create_from_spirv(f.get_spirv())
 		if not (sh[n] as RID).is_valid():
 			push_error("film live: %s did not compile" % n)
 			return false
-	for w in 16:
+	for w in 17 + 4:
 		var c := RDPipelineSpecializationConstant.new()
 		c.constant_id = 0
-		c.value = w
-		pipe.append(rd.compute_pipeline_create(sh.cloth, [c]))
+		c.value = w if w < 17 else w - 17
+		if w < 17:
+			pipe.append(rd.compute_pipeline_create(sh.cloth, [c]))
+		else:
+			line_pipe.append(rd.compute_pipeline_create(sh.lines, [c]))
 	skin_pipe = rd.compute_pipeline_create(sh.skin)
 	curl_pipe = rd.compute_pipeline_create(sh.curls)
-	for n in ["links", "bends", "weave", "quads", "rest", "skin", "shape", "shape_tris", "drawn", "wound", "leash", "hair_rest"]:
+	for n in ["links", "bends", "weave", "quads", "rest", "skin", "shape", "shape_tris", "drawn", "wound", "leash", "hair_rest", "lines", "jobs", "odd", "odd_at"]:
 		var b := bytes(n)
 		buf[n] = rd.storage_buffer_create(b.size(), b)
 	var np := int(man.points)
@@ -86,9 +94,13 @@ func prepare(boy: FilmBoy) -> bool:
 	const B := RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
 	sets.skin = rd.uniform_set_create([FilmLand.uni(B, 0, [buf.skin]), FilmLand.uni(B, 1, [buf.bones]), FilmLand.uni(B, 2, [buf.shape_now]), FilmLand.uni(B, 3, [boy.buf.coarse])], sh.skin, 0)
 	var all := []
-	for q: RID in [buf.x, buf.q, buf.t, buf.d, buf.a, buf.links, buf.bends, buf.weave, buf.quads, buf.rest, buf.cells, buf.near, buf.shape_now, buf.shape, buf.shape_tris, buf.now, boy.buf.coarse, buf.drawn, buf.wound, buf.leash]:
+	for q: RID in [buf.x, buf.q, buf.t, buf.d, buf.a, buf.links, buf.bends, buf.weave, buf.quads, buf.rest, buf.cells, buf.near, buf.shape_now, buf.shape, buf.shape_tris, buf.now, boy.buf.coarse, buf.drawn, buf.wound, buf.leash, buf.odd_at, buf.odd]:
 		all.append(FilmLand.uni(B, all.size(), [q]))
 	sets.cloth = rd.uniform_set_create(all, sh.cloth, 0)
+	all = []
+	for q: RID in [buf.x, buf.q, buf.t, buf.d, buf.a, buf.weave, buf.quads, buf.rest, buf.now, buf.lines, buf.jobs]:
+		all.append(FilmLand.uni(B, all.size(), [q]))
+	sets.lines = rd.uniform_set_create(all, sh.lines, 0)
 	for k in 2:
 		sets["land%d" % k] = land.bind(sh.cloth, 1, k)
 	var h: Dictionary = man.hair
@@ -101,7 +113,7 @@ func prepare(boy: FilmBoy) -> bool:
 	f.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
 	buf.skull = rd.texture_create(f, RDTextureView.new(), [bytes("skull")])
 	for k in 2:
-		sets["curls%d" % k] = rd.uniform_set_create([FilmLand.uni(B, 0, [buf.hair_rest]), FilmLand.uni(B, 1, [buf.hair]), FilmLand.uni(RenderingDevice.UNIFORM_TYPE_IMAGE, 2, [boy.img["lean%d" % k]]), FilmLand.uni(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 3, [boy.edge_, buf.skull]), FilmLand.uni(B, 4, [buf.hair_now])], sh.curls, 0)
+		sets["curls%d" % k] = rd.uniform_set_create([FilmLand.uni(B, 0, [buf.hair_rest]), FilmLand.uni(B, 1, [buf.hair]), FilmLand.uni(RenderingDevice.UNIFORM_TYPE_IMAGE, 2, [boy.img["lean%d" % k]]), FilmLand.uni(RenderingDevice.UNIFORM_TYPE_SAMPLER_WITH_TEXTURE, 3, [boy.edge_, buf.skull]), FilmLand.uni(B, 4, [buf.hair_now]), FilmLand.uni(B, 5, [boy.buf.leans])], sh.curls, 0)
 	return true
 
 
@@ -131,8 +143,8 @@ func plan(dt: float) -> Dictionary:
 		from = ""
 		_new = true
 	base += shift
-	_left += dt * RATE if share > 0.0 else 0.0
-	var n := mini(int(_left + 1e-3), SLOWEST)
+	_left += dt * rate if share > 0.0 else 0.0
+	var n := mini(int(_left + 1e-3), roundi(SLOWEST * rate / RATE))
 	_left = maxf(minf(_left - n, 1.0), 0.0)
 	steps = n
 	p.steps = n
@@ -153,7 +165,7 @@ func plan(dt: float) -> Dictionary:
 	p.now = W
 	p.shifted = shift != Vector3.ZERO
 	for i in 3:
-		_adv[i] += wind[i] * n / RATE * 0.62
+		_adv[i] += wind[i] * n / rate * 0.62
 	p.hair = _hair(dt)
 	return p
 
@@ -221,14 +233,14 @@ func upload(p: Dictionary) -> void:
 
 func _push(cl: int, first: int, count: int, a: float, b: float, since: float, dt: float, turn: int) -> void:
 	var u := PackedInt32Array([first, count]).to_byte_array()
-	u.append_array(PackedFloat32Array([a, b, since, dt, 1.0]).to_byte_array())
+	u.append_array(PackedFloat32Array([a, b, since, dt, rate * rate / (RATE * RATE)]).to_byte_array())
 	u.append_array(PackedInt32Array([turn]).to_byte_array())
 	rd.compute_list_set_push_constant(cl, u, 32)
 	rd.compute_list_dispatch(cl, ceili(count / 64.0), 1, 1)
 	rd.compute_list_add_barrier(cl)
 
 
-func _do(cl: int, what: int, first: int, count: int, a := 0.0, b := 1.0, since := 0.0, dt := 1.0 / RATE, turn := 0) -> void:
+func _do(cl: int, what: int, first: int, count: int, a := 0.0, b := 1.0, since := 0.0, dt := 1.0 / rate, turn := 0) -> void:
 	rd.compute_list_bind_compute_pipeline(cl, pipe[what])
 	_push(cl, first, count, a, b, since, dt, turn)
 
@@ -258,19 +270,33 @@ func record(cl: int, p: Dictionary) -> void:
 	for k in 8 if p.first or p.switch else (looks if looks > 0 else clampi(ceili(p.dt * 48.0 - 0.01), 1, 8)):          # (all of it within a sixth of a second, however slowly the pictures come)
 		_do(cl, LOOK, np, ceili(np / 8.0), 0.0, 1.0, 0.0, 0.0, p.turn + k)
 	var n: int = p.steps * FilmClock.times()
+	var blows := maxi(roundi(3.0 * rate / RATE), 1)                                      # (the wind every 240th of a second, who touches whom every 144th)
+	var meets := maxi(roundi(5.0 * rate / RATE), 1)
 	for s in n:
 		var c: int = p.count + s
 		var a := float(s) / n
 		var b := float(s + 1) / n
-		var t := s / RATE
-		if c % 3 == 0 or s == 0:
+		var t := s / rate
+		if by_line:
+			rd.compute_list_bind_uniform_set(cl, sets.lines, 0)
+			for w in 4:
+				_lines(cl, w, 1 if w == 0 and (c % blows == 0 or s == 0) else 0, t)
+			rd.compute_list_bind_uniform_set(cl, sets.cloth, 0)
+			rd.compute_list_bind_uniform_set(cl, sets["land%d" % p.land], 1)
+			if c % meets == 0 or s == 0:
+				_do(cl, EMPTY, 0, 65536)
+				_do(cl, SORT, 0, np)
+				_do(cl, PAIRS, 0, np)
+			_do(cl, REST, 0, np, a, b, 0.0, 1.0 / rate, int(man.odd))
+			continue
+		if c % blows == 0 or s == 0:
 			_do(cl, WIND, 0, np, a, b, t)
 		_do(cl, AHEAD, 0, np, a, b, t)
 		_groups(cl, SPANS, man.spans)
 		_groups(cl, BEND, man.bends)
 		_groups(cl, THREADS, man.links)
 		_groups(cl, THREADS, man.stitches)
-		if c % 5 == 0 or s == 0:
+		if c % meets == 0 or s == 0:
 			_do(cl, EMPTY, 0, 65536)
 			_do(cl, SORT, 0, np)
 			_do(cl, PAIRS, 0, np)
@@ -283,7 +309,17 @@ func record(cl: int, p: Dictionary) -> void:
 func _groups(cl: int, what: int, g: Array) -> void:
 	rd.compute_list_bind_compute_pipeline(cl, pipe[what])
 	for i in g.size() - 1:
-		_push(cl, int(g[i]), int(g[i + 1]) - int(g[i]), 0.0, 1.0, 0.0, 1.0 / RATE, 0)
+		_push(cl, int(g[i]), int(g[i + 1]) - int(g[i]), 0.0, 1.0, 0.0, 1.0 / rate, 0)
+
+
+func _lines(cl: int, way: int, blows: int, since: float) -> void:
+	rd.compute_list_bind_compute_pipeline(cl, line_pipe[way])
+	var u := PackedInt32Array([int(man.ways[way * 2]), blows]).to_byte_array()
+	u.append_array(PackedFloat32Array([since, 1.0 / rate, rate * rate / (RATE * RATE)]).to_byte_array())
+	u.append_array(PackedInt32Array([rounds if way < 2 else 1, 0, 0]).to_byte_array())
+	rd.compute_list_set_push_constant(cl, u, 32)
+	rd.compute_list_dispatch(cl, int(man.ways[way * 2 + 1]), 1, 1)
+	rd.compute_list_add_barrier(cl)
 
 
 func _shift(cl: int, np: int, ns: int) -> void:              # (the shape has just been hung in the new world: only what it was before has to move)

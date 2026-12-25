@@ -425,6 +425,7 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		var s := smoke.over(self, b, size, K, geo, depth, vel)
 		depth = s[0]
 		vel = s[1]
+		geo = s[2]
 	if stage != 2:                                    # the lens works on each single picture, in which every point has one distance; the averaging after it smooths edges and blur alike
 		var soft := _made(b, "soft", size)
 		_run("lens", [K, _t(1, geo, nearest), _t(2, depth, nearest), _t(3, air, nearest), _i(4, tile)], ts, PackedFloat32Array([0, 0, 0, 0]))

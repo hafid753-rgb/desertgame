@@ -318,7 +318,8 @@ func _image(n: String, size: Vector2i, f: int, layers := 1) -> void:
 	t.format = f as RenderingDevice.DataFormat
 	t.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
 	img[n] = rd.texture_create(t, RDTextureView.new())
-	pic[n].texture_rd_rid = img[n]
+	if pic.has(n):
+		pic[n].texture_rd_rid = img[n]
 
 
 static func uni(type: int, at_: int, ids: Array) -> RDUniform:
@@ -351,6 +352,7 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 	_image("far_c", Vector2i(COLS / 2, (RINGS + 1) / 2), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
 	_image("wide_h", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT, 2 * WIDE)
 	_image("wide_n", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, 2 * WIDE)
+	_image("apart", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
 	for i in 2 * WIDE:                                                        # (each of them on its own, to be drawn into)
 		for n: String in ["h", "n"]:
 			img["%s%d%d" % [n, i / WIDE, 2 + i % WIDE]] = rd.texture_create_shared_from_slice(RDTextureView.new(), img["wide_" + n], i, 0)
@@ -402,7 +404,9 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 		buf["where%d" % k] = rd.storage_buffer_create(48 + RINGS * 4)
 		rd.buffer_clear(buf["where%d" % k], 0, 48 + RINGS * 4)
 		for l in 2 + WIDE:
-			sets["make%d%d" % [k, l]] = rd.uniform_set_create([uni(I, 0, [img.far_h]), uni(I, 1, [img.far_n]), uni(I, 2, [img["h%d%d" % [k, l]]]), uni(I, 3, [img["n%d%d" % [k, l]]]), uni(I, 4, [img.far_c])], sh.make, 1)
+			var sheet: RID = img["h%d%d" % [k, l]]
+			for way in [["make", sheet, img.apart], ["look", img.apart, sheet]]:        # drawn into the sheet | the sheet looked at, drawn apart
+				sets["%s%d%d" % [way[0], k, l]] = rd.uniform_set_create([uni(I, 0, [img.far_h]), uni(I, 1, [img.far_n]), uni(I, 2, [way[1]]), uni(I, 3, [img["n%d%d" % [k, l]]]), uni(I, 4, [img.far_c]), uni(T, 5, [near_s, way[2]])], sh.make, 1)
 		sets["land%d" % k] = bind(sh.around, 1, k)
 		sets["around%d" % k] = rd.uniform_set_create([uni(I, 0, [img["ground%d" % k]]), uni(I, 1, [img["sky%d" % k]]), uni(B, 2, [buf["horizon%d" % k]]), uni(T, 3, [_samp(true, false), RenderingServer.texture_get_rd_texture(near_map.get_rid())]), uni(T, 4, [_samp(true, true), RenderingServer.texture_get_rd_texture(far_map.get_rid())]), uni(B, 5, [buf.sky]), uni(I, 6, [img["high%d" % k]])], sh.around, 0)
 
@@ -424,16 +428,26 @@ func close_moved() -> void:
 	RenderingServer.call_on_render_thread(func() -> void: rd.buffer_update(buf.wide, 32 * WIDE + 32, 16, by))
 
 
+const CHANGES := [4, 5, 7, 8]            ## these look at a sheet and change it: apart first, then back into it (older Apple chips cannot read and write one picture at once)
+
+
 func _make(k: int, l: int, at_: Rect2i, what: int, m: Vector2, a := PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0]), more := 0) -> void:
 	var c := _cell(l)
 	var p := PackedInt32Array([at_.position.x, at_.position.y, at_.size.x, at_.size.y]).to_byte_array()
 	p.append_array(PackedFloat32Array([m.x - CELLS / 2.0 * c, m.y - CELLS / 2.0 * c, c, 0]).to_byte_array())
 	p.append_array(a.to_byte_array())
 	p.append_array(PackedInt32Array([what, CELLS + 1, more, 0]).to_byte_array())
+	_draw_up("look%d%d" % [k, l] if what == 3 or what in CHANGES else "make%d%d" % [k, l], p, at_)
+	if what in CHANGES:
+		p.encode_s32(64, 10)
+		_draw_up("make%d%d" % [k, l], p, at_)
+
+
+func _draw_up(into: String, p: PackedByteArray, at_: Rect2i) -> void:
 	var cl := rd.compute_list_begin()
 	rd.compute_list_bind_compute_pipeline(cl, pipe.make)
 	rd.compute_list_bind_uniform_set(cl, sets.tab, 0)
-	rd.compute_list_bind_uniform_set(cl, sets["make%d%d" % [k, l]], 1)
+	rd.compute_list_bind_uniform_set(cl, sets[into], 1)
 	rd.compute_list_set_push_constant(cl, p, p.size())
 	rd.compute_list_dispatch(cl, ceili(at_.size.x / 8.0), ceili(at_.size.y / 8.0), 1)
 	rd.compute_list_end()

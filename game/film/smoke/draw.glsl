@@ -1,6 +1,6 @@
 #[compute]
 #version 450
-// The smoke laid over the picture as it was drawn, before the lens sees it. mode 0: how far off everything is and which way it goes, into pictures that can be written to; 1: one jinn
+// The smoke laid over the picture as it was drawn, before the lens sees it. mode 0: the picture, how far off everything is and which way it goes, into pictures that can be written to; 1: one jinn; 2: the picture with the farther ones in it back to where the next one looks
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "../look/look.glslinc"
 #define ONE_AT 1
@@ -10,10 +10,11 @@ layout(set = 0, binding = 3) uniform sampler3D lit;
 layout(set = 0, binding = 4) uniform sampler3D curl;
 layout(set = 0, binding = 5) uniform sampler2D depth_tex;
 layout(set = 0, binding = 6) uniform sampler2D vel_tex;
-layout(rgba16f, set = 0, binding = 7) uniform restrict image2D img;
+layout(rgba16f, set = 0, binding = 7) uniform restrict writeonly image2D img;
 layout(r32f, set = 0, binding = 8) uniform restrict writeonly image2D deep;
 layout(rgba16f, set = 0, binding = 9) uniform restrict writeonly image2D way;
 layout(set = 0, binding = 10) uniform sampler3D most;                     // (most.glsl)
+layout(set = 0, binding = 11) uniform sampler2D was;                      // the picture without this one (older Apple chips cannot read and write one picture at once)
 layout(push_constant, std430) uniform P { vec2 now; vec2 shift; vec2 at; float mode; float turn; } p;            // now: where in the pixel this picture looks; shift: how far that is from where the last one looked; at: the corner of what is to be drawn
 
 vec3 onto_was(vec3 q) { vec3 d = q - WAS_CAM; vec3 back = cross(WAS_RIGHT, WAS_UP); float z = -dot(d, back); float k = WAS_FOC / (abs(z) < 1e-9 ? 1e-9 : z); return vec3(dot(d, WAS_RIGHT) * k + SIZE.x * 0.5, -dot(d, WAS_UP) * k + SIZE.y * 0.5, z); }
@@ -34,8 +35,9 @@ vec3 sky_(vec3 n) {
 
 void main() {
 	ivec2 px = ivec2(gl_GlobalInvocationID.xy); 
-	if (p.mode < 0.5) { if (px.x < int(SIZE.x) && px.y < int(SIZE.y)) { imageStore(deep, px, vec4(texelFetch(depth_tex, px, 0).r)); imageStore(way, px, vec4(texelFetch(vel_tex, px, 0).rg, 0.0, 0.0)); } return; }
+	if (p.mode < 0.5) { if (px.x < int(SIZE.x) && px.y < int(SIZE.y)) { imageStore(img, px, texelFetch(was, px, 0)); imageStore(deep, px, vec4(texelFetch(depth_tex, px, 0).r)); imageStore(way, px, vec4(texelFetch(vel_tex, px, 0).rg, 0.0, 0.0)); } return; }
 	px += ivec2(p.at); if (px.x >= int(SIZE.x) || px.y >= int(SIZE.y)) { return; }
+	if (p.mode > 1.5) { imageStore(img, px, texelFetch(was, px, 0)); return; }
 	vec2 at = vec2(px) + 0.5 + p.now; vec3 r = ray(at); vec3 whole = vec3(CELLS) * CELL; vec3 id = 1.0 / vec3(abs(r.x) < 1e-6 ? 1e-6 : r.x, abs(r.y) < 1e-6 ? 1e-6 : r.y, abs(r.z) < 1e-6 ? 1e-6 : r.z);
 	vec3 u = (BOX - CAM) * id; vec3 v = u + whole * id; vec3 lo = min(u, v); vec3 hi = max(u, v); float t = max(max(lo.x, lo.y), max(lo.z, 0.06)); float end = min(min(hi.x, min(hi.y, hi.z)), metres(texelFetch(depth_tex, px, 0).r)); if (end <= t) { return; }
 	float l = length(r); vec3 d = r / l; float st = CELL * 1.05 / l; float j = fract(52.9829189 * fract(dot(vec2(px), vec2(0.06711056, 0.00583715))) + 0.618034 * p.turn); t += st * j;
@@ -57,7 +59,7 @@ void main() {
 		t += st;
 	}
 	if (ws < 0.002) { return; }
-	vec4 g = imageLoad(img, px); imageStore(img, px, vec4(C + T * g.rgb, (1.0 - T) + T * g.a));
+	vec4 g = texelFetch(was, px, 0); imageStore(img, px, vec4(C + T * g.rgb, (1.0 - T) + T * g.a));
 	if (ws > 0.45) {                                                     // what is thick has its own place and its own way through the picture
 		float z = zs / ws; vec3 e = vs / ws; imageStore(deep, px, vec4(Z_B / z - Z_A)); vec3 x = r * z; vec3 k0 = onto(x); vec3 k1 = onto_was(CAM + x - e * DT); if (PER_STEP > 0.0) { imageStore(way, px, vec4((k1.xy - k0.xy + p.shift) / SIZE, 0.0, 0.0)); }
 	}

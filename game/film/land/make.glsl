@@ -2,14 +2,16 @@
 #version 450
 // Draws the desert up on the graphics card. what 0: rings out to the horizon, bare shape | 1: how those face | 9: their corners beside crests | 2: a fine sheet round him (with ripples | bare)
 // 3: how it faces (with ripples x, y | bare x, y) | 6: a wide sheet, bare | 7: its corners beside crests | 4: one footprint pressed into a sheet | 5: a trough from a.xy to a.zw, b: width, depth, how high the sand lies beside it, 1 if it goes on from the last one
+// 10: what was changed apart comes back into its sheet
 // 8: a piece of the trail of the sword that glides above the sand, from a.xy to a.zw (nearer to him), b: width, depth, how much lies heaped up beside it, how far behind him the piece ends; p0: how far from where the trail begins it begins (mm)
 layout(local_size_x = 8, local_size_y = 8) in;
 #include "land.glslinc"
 layout(set = 1, binding = 0, r32f) uniform restrict image2D far_h;
 layout(set = 1, binding = 1, rg16f) uniform restrict writeonly image2D far_n;
-layout(set = 1, binding = 2, rgba32f) uniform restrict image2D near_h;              // (two numbers would do, but Apple's Metal reads and writes one picture only with one or four)
+layout(set = 1, binding = 2, rgba32f) uniform restrict writeonly image2D near_h;    // what is drawn into
 layout(set = 1, binding = 3, rgba16f) uniform restrict writeonly image2D near_n;
 layout(set = 1, binding = 4, rgba32f) uniform restrict writeonly image2D far_c;     // the rings with every second corner (height, place) and with every fourth (height, place)
+layout(set = 1, binding = 5) uniform sampler2D near_was;                               // the sheet as it was (older Apple chips cannot read and write one picture at once)
 layout(push_constant, std430) uniform Push { ivec4 at; vec4 win; vec4 a; vec4 b; int what; int size; int p0; int p1; } pc;       // at: first column, first row, columns, rows; win: corner x, y, cell
 
 vec3 ring_point(ivec2 c) { c.x = (c.x + COLS) % COLS; float a = TAU * float(c.x) / float(COLS); float r = radius[c.y]; return vec3(r * cos(a), r * sin(a), imageLoad(far_h, c).x); }
@@ -27,7 +29,7 @@ vec2 place(vec2 g) {
 	g.y = clamp(g.y, 0.0, float(RINGS - 1)); int j = min(int(g.y), RINGS - 2); float r = mix(radius[j], radius[j + 1], g.y - float(j)); float a = TAU * g.x / float(COLS); return r * vec2(cos(a), sin(a));
 }
 float high(vec2 g) { vec2 p = place(g); return pc.what == 9 ? ring_base(p) : film_base(p.x, p.y); }
-float known(ivec2 c) { return pc.what == 9 ? imageLoad(far_h, ivec2((c.x + COLS) % COLS, c.y)).x : imageLoad(near_h, c).y; }
+float known(ivec2 c) { return pc.what == 9 ? imageLoad(far_h, ivec2((c.x + COLS) % COLS, c.y)).x : texelFetch(near_was, c, 0).y; }
 
 // k: only every so manyth corner is used. How far the corner goes (-1 to 1: half its block), how high it stands then
 vec3 on_crest(ivec2 c, int k) {
@@ -50,6 +52,28 @@ vec3 on_crest(ivec2 c, int k) {
 	best.xy = round(best.xy * e * 31.0) / 31.0; return vec3(best.xy, high(vec2(c) + best.xy * h2));
 }
 int packed(vec2 o) { ivec2 i = ivec2(round(o * 31.0)) + 31; return i.x + 64 * i.y; }
+
+// nothing cuts here: the air under the blade blows the ripples flat and hollows the sand out a little. It opens behind him from nothing, its edges are ragged, what it moves lies beside it in low heaps
+float glided(vec2 p, vec4 h) {
+	vec2 e = pc.a.zw - pc.a.xy; float len = max(length(e), 1e-5); e /= len; vec2 r = p - pc.a.xy; float t = dot(r, e); if (t < 0.0 || t > len + 0.012) { return h.x; }
+	float y = abs(dot(r, vec2(-e.y, e.x))); float s = pc.b.w + len - t; float c = float(pc.p0) * 0.001 + t; float g = (1.0 - exp(-max(s - 0.12, 0.0) / 0.85)) * (1.0 - exp(-c / 0.7));
+	float n1 = noise(p.x / 0.31, p.y / 0.31); float n2 = noise(p.x / 0.115 + 5.0, p.y / 0.115); float n3 = noise(p.x / 0.83 - 3.0, p.y / 0.83);
+	float d = y / max(0.5 * pc.b.x * (0.45 + 0.55 * g) * (1.0 + 0.20 * n1 + 0.09 * n2 + 0.22 * n3), 1e-3); if (d > 2.7) { return h.x; }
+	float m = 0.90 * g * (1.0 - ss(0.75, 2.1, d)); float heap = (d - 1.45) / 0.46;
+	float streak = noise((s * 0.42 + y * 0.91) / 0.040, (s * 0.91 - y * 0.42) / 0.60) * exp(-(d - 0.9) * (d - 0.9) / 0.7);
+	float z = mix(fine(p.x, p.y, h.y), h.y, m) - pc.b.y * g * exp(-1.7 * d * d) * (1.0 + 0.30 * n1) + pc.b.z * g * exp(-heap * heap) * clamp(0.40 + 1.0 * noise(p.x / 0.24 + 17.0, p.y / 0.24) + 0.4 * n2, 0.0, 1.5) + 0.0016 * g * streak;
+	return mix(h.x, z, (1.0 - ss(2.0, 2.7, d)) * min(6.0 * g, 1.0));
+}
+
+// (where he rolled, slid or landed: the ripples are gone in it, and going over it twice does not make it deeper)
+float trough(vec2 p, vec4 h) {
+	vec2 e = pc.a.zw - pc.a.xy; float t = dot(p - pc.a.xy, e) / max(dot(e, e), 1e-9); if (pc.b.w > 0.5 && t < 0.0) { return h.x; }          // (a piece that goes on from the last one leaves what lies behind it alone: its own round end would heap up sand across the track, piece after piece, like a rope)
+	float behind = max(-t, 0.0) * length(e); t = clamp(t, 0.0, 1.0); float n1 = noise(p.x / 0.150 + 3.0, p.y / 0.150); float n2 = noise(p.x / 0.052, p.y / 0.052 - 7.0);
+	float d = length(p - pc.a.xy - e * t) / (0.5 * pc.b.x * (1.0 + 0.13 * n1 + 0.05 * n2)); if (d > 2.2) { return h.x; }
+	// (the ripples die away towards it: cut off where its side meets them, every crest and every valley of them would end in a dark step, like the rungs of a ladder)
+	float i = max(1.0 - d * d, 0.0); float r = (d - 1.22) / 0.30; float z = mix(fine(p.x, p.y, h.y), h.y, 1.0 - ss(0.90, 2.2, d)) - pc.b.y * i * i;
+	z += pc.b.z * exp(-r * r) * clamp(0.80 + 0.75 * n1 + 0.45 * n2, 0.10, 1.6) * exp(-behind / (0.4 * pc.b.x)); return mix(h.x, z, 1.0 - ss(1.5, 2.2, d));
+}
 
 void main() {
 	ivec2 q = ivec2(gl_GlobalInvocationID.xy); if (any(greaterThanEqual(q, pc.at.zw))) { return; }
@@ -78,30 +102,13 @@ void main() {
 	} else if (pc.what == 3) {
 		if (any(greaterThanEqual(q, ivec2(pc.size))) || any(lessThan(q, ivec2(0)))) { return; }
 		ivec2 a = max(q - 1, ivec2(0)); ivec2 b = min(q + 1, ivec2(pc.size - 1)); vec2 w = vec2(b - a) * pc.win.z;
-		vec2 x = (imageLoad(near_h, ivec2(b.x, q.y)).xy - imageLoad(near_h, ivec2(a.x, q.y)).xy) / w.x; vec2 y = (imageLoad(near_h, ivec2(q.x, b.y)).xy - imageLoad(near_h, ivec2(q.x, a.y)).xy) / w.y;
+		vec2 x = (texelFetch(near_was, ivec2(b.x, q.y), 0).xy - texelFetch(near_was, ivec2(a.x, q.y), 0).xy) / w.x; vec2 y = (texelFetch(near_was, ivec2(q.x, b.y), 0).xy - texelFetch(near_was, ivec2(q.x, a.y), 0).xy) / w.y;
 		vec3 f = normalize(vec3(-x.x, -y.x, 1.0)); vec3 g = normalize(vec3(-x.y, -y.y, 1.0)); imageStore(near_n, q, vec4(f.xy, g.xy));
-	} else if (pc.what == 8) {                                                       // nothing cuts here: the air under the blade blows the ripples flat and hollows the sand out a little. It opens behind him from nothing, its edges are ragged, what it moves lies beside it in low heaps
-		if (any(greaterThanEqual(q, ivec2(pc.size))) || any(lessThan(q, ivec2(0)))) { return; }
-		vec2 p = pc.win.xy + vec2(q) * pc.win.z; vec2 e = pc.a.zw - pc.a.xy; float len = max(length(e), 1e-5); e /= len; vec2 r = p - pc.a.xy; float t = dot(r, e); if (t < 0.0 || t > len + 0.012) { return; }
-		float y = abs(dot(r, vec2(-e.y, e.x))); float s = pc.b.w + len - t; float c = float(pc.p0) * 0.001 + t; float g = (1.0 - exp(-max(s - 0.12, 0.0) / 0.85)) * (1.0 - exp(-c / 0.7));
-		float n1 = noise(p.x / 0.31, p.y / 0.31); float n2 = noise(p.x / 0.115 + 5.0, p.y / 0.115); float n3 = noise(p.x / 0.83 - 3.0, p.y / 0.83);
-		float d = y / max(0.5 * pc.b.x * (0.45 + 0.55 * g) * (1.0 + 0.20 * n1 + 0.09 * n2 + 0.22 * n3), 1e-3); if (d > 2.7) { return; }
-		vec4 h = imageLoad(near_h, q); float m = 0.90 * g * (1.0 - ss(0.75, 2.1, d)); float heap = (d - 1.45) / 0.46;
-		float streak = noise((s * 0.42 + y * 0.91) / 0.040, (s * 0.91 - y * 0.42) / 0.60) * exp(-(d - 0.9) * (d - 0.9) / 0.7);
-		float z = mix(fine(p.x, p.y, h.y), h.y, m) - pc.b.y * g * exp(-1.7 * d * d) * (1.0 + 0.30 * n1) + pc.b.z * g * exp(-heap * heap) * clamp(0.40 + 1.0 * noise(p.x / 0.24 + 17.0, p.y / 0.24) + 0.4 * n2, 0.0, 1.5) + 0.0016 * g * streak;
-		h.x = mix(h.x, z, (1.0 - ss(2.0, 2.7, d)) * min(6.0 * g, 1.0)); imageStore(near_h, q, h);
+	} else if (pc.what == 10) {
+		if (all(lessThan(q, ivec2(pc.size))) && all(greaterThanEqual(q, ivec2(0)))) { imageStore(near_h, q, texelFetch(near_was, q, 0)); }
 	} else {
 		if (any(greaterThanEqual(q, ivec2(pc.size))) || any(lessThan(q, ivec2(0)))) { return; }
-		vec2 p = pc.win.xy + vec2(q) * pc.win.z; vec4 h = imageLoad(near_h, q);
-		if (pc.what == 4) { h.x += print_(p, pc.a, pc.b); }
-		else {                                                                         // (where he rolled, slid or landed: the ripples are gone in it, and going over it twice does not make it deeper)
-			vec2 e = pc.a.zw - pc.a.xy; float t = dot(p - pc.a.xy, e) / max(dot(e, e), 1e-9); if (pc.b.w > 0.5 && t < 0.0) { return; }          // (a piece that goes on from the last one leaves what lies behind it alone: its own round end would heap up sand across the track, piece after piece, like a rope)
-			float behind = max(-t, 0.0) * length(e); t = clamp(t, 0.0, 1.0); float n1 = noise(p.x / 0.150 + 3.0, p.y / 0.150); float n2 = noise(p.x / 0.052, p.y / 0.052 - 7.0);
-			float d = length(p - pc.a.xy - e * t) / (0.5 * pc.b.x * (1.0 + 0.13 * n1 + 0.05 * n2)); if (d > 2.2) { return; }
-			// (the ripples die away towards it: cut off where its side meets them, every crest and every valley of them would end in a dark step, like the rungs of a ladder)
-			float i = max(1.0 - d * d, 0.0); float r = (d - 1.22) / 0.30; float z = mix(fine(p.x, p.y, h.y), h.y, 1.0 - ss(0.90, 2.2, d)) - pc.b.y * i * i;
-			z += pc.b.z * exp(-r * r) * clamp(0.80 + 0.75 * n1 + 0.45 * n2, 0.10, 1.6) * exp(-behind / (0.4 * pc.b.x)); h.x = mix(h.x, z, 1.0 - ss(1.5, 2.2, d));
-		}
-		imageStore(near_h, q, h);
+		vec2 p = pc.win.xy + vec2(q) * pc.win.z; vec4 h = texelFetch(near_was, q, 0);
+		h.x = pc.what == 4 ? h.x + print_(p, pc.a, pc.b) : pc.what == 8 ? glided(p, h) : trough(p, h); imageStore(near_h, q, h);
 	}
 }

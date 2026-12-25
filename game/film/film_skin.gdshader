@@ -3,7 +3,7 @@ render_mode unshaded, fog_disabled, cull_disabled, skip_vertex_transform;
 #include "res://game/film/film_common.gdshaderinc"
 #include "res://game/film/film_boy.gdshaderinc"
 
-uniform sampler2D u_colour_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D u_colour_map : filter_linear_mipmap_anisotropic, repeat_disable;       // (repeated, it would be the engine's 18th way of reading a picture: older Apple chips stop at 16)
 uniform vec3 u_tint = vec3(1.0);
 uniform bool u_painted = false;                 // colour from the map (head) or from the noise (hands, feet)
 uniform float u_rough = 0.5;

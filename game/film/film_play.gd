@@ -80,6 +80,9 @@ func _ready() -> void:
 		var q := a.split("=", true, 1)
 		if q.size() == 2:
 			A[q[0]] = q[1]
+	FilmLive.by_line = A.get("cloth", "") != "groups"
+	FilmLive.rate = float(A.get("rate", FilmLive.rate))
+	FilmLive.rounds = int(A.get("rounds", FilmLive.rounds))
 	if RenderingServer.get_rendering_device() == null:                    # (this night is drawn with compute shaders; a phone or an old computer gets the journey as it was painted before)
 		if A.has("auto") or not ResourceLoader.exists("res://game/journey/journey.tscn"):
 			push_error("This scene needs the Forward+ renderer.")
@@ -1167,7 +1170,7 @@ func _auto() -> void:
 		if A.has("watch") and n % int(A.watch) == 0:
 			print("   %.2f s: his clothes from their place: %s" % [n / fps, scene.live.slipped()])
 			if A.has("dump"):
-				for q in ["x", "shape_now", "near", "t"]:
+				for q in ["x", "shape_now", "t"]:
 					var o := FileAccess.open("%s_%s_%04d.bin" % [A.auto, q, n], FileAccess.WRITE)
 					o.store_buffer(scene.live.rd.buffer_get_data(scene.live.buf[q]))
 					o.close()
