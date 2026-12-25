@@ -120,6 +120,8 @@ var _clip: Animation                        # what comes next, and where in it t
 var _clip_at := 0.0
 var _straight := false
 var _strikes := false
+var _flat := false
+var _out := false                           # (... and he has it there)
 var _goal := Transform3D.IDENTITY           # ... and the sword and his elbow there (chest's frame)
 var _goal_e := Vector3.ZERO
 
@@ -127,12 +129,17 @@ var _goal_e := Vector3.ZERO
 ## The clip has changed; the sword may take `seconds` to come over, and then
 ## `clip` will be at `at` seconds. `strikes` = into a blow (it may go OVER).
 ## `waits`: so long he keeps it where it is first (it counts in `seconds`).
-func change(seconds: float, clip: Animation = null, at: float = 0.0, straight: bool = false, strikes: bool = false, waits: float = 0.0) -> void:
+## `flat`: he rolls. The sword goes out to his right as he stands and stays there,
+## flat, until the next clip: he turns over beside it. (The recording takes it
+## across his chest, which goes right round in that time: the blade whirled round
+## him, its point at 30 m/s, twice as fast as in a cut.)
+func change(seconds: float, clip: Animation = null, at: float = 0.0, straight: bool = false, strikes: bool = false, waits: float = 0.0, flat: bool = false) -> void:
 	_strikes = strikes
 	_waits = waits
 	_clip = clip
 	_clip_at = at
 	_straight = straight and clip != null
+	_flat = flat and clip != null
 	if phase == Phase.REACH:
 		if seconds < 0.27:                     # he strikes: no time to lose
 			_reach_len = minf(_reach_len, 0.07)
@@ -176,6 +183,8 @@ func forget(held: bool = true, cut: bool = false) -> void:
 	_pend = 0.0
 	_t = -1.0
 	u = 1.0
+	_flat = false
+	_out = false
 	phase = Phase.HELD if held else Phase.AWAY
 
 
@@ -240,7 +249,10 @@ func _process_modification_with_delta(dt: float) -> void:
 		_t += dt
 		var s := clampf((_t - _waits) / maxf(_len - _waits, 0.05), 0.0, 1.0)
 		u = s * s * (3.0 - 2.0 * s)
-		if s >= 1.0:
+		if _flat:
+			_t = minf(_t, _len)                    # (there he keeps it until the next clip)
+			_carry_out(sk, chest, inv)
+		elif s >= 1.0:
 			_t = -1.0
 			if phase == Phase.HOME:
 				phase = Phase.DOWN
@@ -389,6 +401,36 @@ func _ahead(sk: Skeleton3D, clip: Animation, t: float) -> Transform3D:
 	return x.orthonormalized() * hand_mount
 
 
+## Out at his right for a roll, seen from him upright (+X his left, +Y up, +Z
+## ahead): the hand from the shoulder, never nearer to the ground than OUT_LOW,
+## the blade flat and a little back, his elbow down and behind. The hand turns
+## about the blade as his forearm comes to it.
+const OUT_HAND := Vector3(-0.24, -0.27, 0.04)
+const OUT_LOW := 0.12
+const OUT_BLADE := Vector3(-0.90, -0.12, -0.42)
+const OUT_ELBOW := Vector3(-0.25, -0.55, -0.80)
+
+
+func _out_at(sk: Skeleton3D) -> Transform3D:
+	var a := sk.get_bone_global_pose(_ids[0]).origin
+	var ground := (sk.global_transform.affine_inverse() * model.global_position).y
+	var h := a + OUT_HAND
+	h.y = maxf(h.y, ground + OUT_LOW)
+	var d := OUT_BLADE.normalized()
+	d.y = maxf(d.y, -(h.y - ground - 0.05) / LONG)
+	d = d.normalized()
+	var q := toward(Quaternion.IDENTITY, d)
+	var fore := (h - (a.lerp(h, 0.5) + OUT_ELBOW.normalized() * 0.16)).normalized()
+	var along_hand := Basis(q) * hand_mount.basis.inverse().y
+	var u1 := along_hand - d * along_hand.dot(d)
+	var u2 := fore - d * fore.dot(d)
+	if u1.length() > 0.02 and u2.length() > 0.02:
+		q = (Quaternion(d, u1.normalized().signed_angle_to(u2.normalized(), d)) * q).normalized()
+	var s := Transform3D(Basis(q), h)
+	# (h is where his hand is: the sword sits in it by its mount)
+	return Transform3D(s.basis, h + (s.basis * hand_mount.basis.inverse()) * hand_mount.origin)
+
+
 ## The same for others.
 func in_clip(sk: Skeleton3D, clip: Animation, t: float) -> Transform3D:
 	var e := _goal_e
@@ -407,7 +449,7 @@ func _begin(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 		_straight = false
 	elif _straight:
 		_goal = _ahead(sk, _clip, clampf(_clip_at, 0.0, _clip.length))
-	if turn < FROM and _shown.origin.distance_to(to.origin) < FAR and phase != Phase.HOME and _force < 0 and _t < 0.0 and not _straight:
+	if turn < FROM and _shown.origin.distance_to(to.origin) < FAR and phase != Phase.HOME and _force < 0 and _t < 0.0 and not _straight and not _flat and not _out:
 		for k in 3:                            # the inertializer does the small ones
 			sk.set_bone_pose_rotation(_ids[k], keep[k])
 		return
@@ -422,12 +464,17 @@ func _begin(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 	_line = Vector3.ZERO
 	_t = 0.0
 	if _force >= 0 or phase == Phase.HOME:
+		_flat = false
+	_out = _flat
+	if _force >= 0 or phase == Phase.HOME:
 		_force = -2
 		_take_way(BACK_WAY)
 		return
 	if _clip:
 		var t := fposmod(_clip_at, _clip.length) if _clip.loop_mode != Animation.LOOP_NONE else clampf(_clip_at, 0.0, _clip.length)
 		to = _ahead(sk, _clip, t)
+		if _flat:
+			to = inv * _out_at(sk)
 	# which way is free, and the shortest of those
 	var at: Array[Vector3] = []
 	for b in _body:
@@ -456,6 +503,14 @@ func _begin(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 		_ev = upright * (OVER_WAY[2] as Vector3)
 		return
 	_take_way(best)
+	if _flat:
+		_dv = chest.basis * _dv
+		_w0 = chest.basis * _w0
+		_q0 = (chest.basis.get_rotation_quaternion() * _q0).normalized()
+		_held = [_q0, 0.0]
+		_p0 = chest.basis * (_p0 - a)          # (from his shoulder)
+		_v0 = chest.basis * _v0
+		_pv = chest.basis * _pv
 
 
 func _take_way(k: int) -> void:
@@ -536,6 +591,22 @@ func _cost(p0: Vector3, d0: Vector3, pv: Vector3, dv: Vector3, p1: Vector3, d1: 
 			var c := Geometry3D.get_closest_points_between_segments(p + d * 0.2, p + d * LONG, at[l[0]], at[l[1]])
 			clear = minf(clear, c[0].distance_to(c[1]) - float(l[2]))
 	return far + 10.0 * (1.0 - smoothstep(-0.02, 0.09, clear)) + 4.0 * clampf(-low / 0.4, 0.0, 1.0) + 2.5 * maxf(0.0, sharp - 1.0)
+
+
+## The sword on its way out to his right for a roll, and there (all of it seen
+## from him upright, from his shoulder).
+func _carry_out(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
+	var a := sk.get_bone_global_pose(_ids[0]).origin
+	var to := _out_at(sk)
+	var go := TAU_V * (1.0 - exp(-_t / TAU_V))
+	var d0 := (BoyInertia.from_scaled_axis(_w0 * go) * _q0 * Vector3.UP).normalized()
+	var d1 := to.basis.y.normalized()
+	var hb := Basis(along(_held, d0, _dv, d1, to.basis.get_rotation_quaternion(), evenly(d0, _dv, d1, u))) * hand_mount.basis.inverse()
+	var hand := a + _place(_p0 + _v0 * go, _pv, to.origin - a, u) - hb * hand_mount.origin
+	var off := hand - a
+	hand = a + off * lerpf(1.0, _clear_of(off.length()) / maxf(off.length(), 0.01), 4.0 * u * (1.0 - u))
+	var way_ := inv.basis * (hand - a).normalized()
+	_solve(sk, chest, inv * a, Transform3D(inv.basis * hb, inv * hand), _elbow_at(way_, inv.basis * OUT_ELBOW.normalized()))
 
 
 func _carry(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:

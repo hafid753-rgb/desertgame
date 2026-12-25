@@ -1280,7 +1280,8 @@ func _stabs_from_behind() -> void:
 	p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
 	p.rotation.y = 0.0
 	p.stamina = p.max_stamina
-	await _frames(20)
+	p.last_combat_time = p.now         # (with the sword in his hand, hanging down)
+	await _frames(60)
 	var jn: Jinn = j.director._spawn("shade")
 	jn.global_position = p.global_position + Vector3(0, 0, -1.3)
 	jn.max_hp = 900.0
@@ -1506,7 +1507,8 @@ func _rolls_on() -> void:
 	p.respawn()
 	p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
 	p.rotation.y = 0.0
-	await _frames(20)
+	p.last_combat_time = p.now          # (with the sword in his hand)
+	await _frames(40)
 	GameInput.touch_move = Vector2(0, -0.9)
 	await _frames(50)
 	GameInput.press("dodge")
@@ -1516,6 +1518,8 @@ func _rolls_on() -> void:
 	var rolled := 0
 	var paces := []
 	var thrown := 0.0
+	var whirls := 0.0
+	var tip := Vector3.INF
 	var was := [Quaternion.IDENTITY, Quaternion.IDENTITY]
 	for f in 80:
 		await _frames(1)
@@ -1523,6 +1527,10 @@ func _rolls_on() -> void:
 		if rolled == 0:
 			continue
 		slowest = minf(slowest, Combat.flat(p.velocity).length())
+		if m.anim_name == "Roll" and m.blade.valid > 0:
+			if tip != Vector3.INF:
+				whirls = maxf(whirls, tip.distance_to(m.blade.t1 - p.global_position) * 60.0)
+			tip = m.blade.t1 - p.global_position
 		if p.state == Player.State.MOVE and not m.anim_name in paces:
 			paces.append(m.anim_name)
 		for i in 2:
@@ -1532,6 +1540,25 @@ func _rolls_on() -> void:
 			was[i] = q
 	_check("rolled at a run he comes up running", rolled > 40 and slowest > 1.5 and paces.size() == 1, "%d steps rolled, slowest %.2f m/s, then %s" % [rolled, slowest, paces])
 	_check("... and his feet are not thrown round on the way", thrown < 40.0, "%.0f degrees in a step" % thrown)
+	_check("... and the sword lies out at his side, it does not whirl round him (30 m/s)", tip != Vector3.INF and whirls < 12.0, "%.1f m/s" % whirls)
+	# from standing at ease into the block, and into a roll: both feet were 17 cm
+	# further out in one step
+	GameInput.touch_move = Vector2.ZERO
+	await _frames(90)
+	var foot := [Vector3.INF, Vector3.INF, 0.0]
+	var see := func() -> void:
+		for i in 2:
+			var at := m.skel.get_bone_global_pose(m.skel.find_bone(["LeftFoot", "RightFoot"][i])).origin - m.skel.get_bone_global_pose(m.skel.find_bone("Hips")).origin
+			if foot[i] != Vector3.INF:
+				foot[2] = maxf(foot[2], (foot[i] as Vector3).distance_to(at))
+			foot[i] = at
+	m.skel.skeleton_updated.connect(see)
+	p.stamina = p.max_stamina
+	GameInput.press("dodge")
+	await _frames(40)
+	GameInput.release("dodge")
+	m.skel.skeleton_updated.disconnect(see)
+	_check("into the block his feet go, they do not jump", foot[2] < 0.09, "%.0f cm in a step" % (foot[2] * 100.0))
 	# a key held down (a full stick) from standing: a run first, then the sprint
 	GameInput.touch_move = Vector2.ZERO
 	await _frames(60)

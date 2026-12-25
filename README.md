@@ -75,7 +75,7 @@ godot --path . --fixed-fps 60 res://tests/<name>_test.tscn
 | Suite | Checks | Covers |
 | --- | --- | --- |
 | combat | 132 | rules, hitstop, parry, guard counter |
-| journey | 143 | terrain, surf, day/night, footprints, blade on walls and sand, how he stands at the start, a jinn's claws reach him and stop on a raised blade |
+| journey | 145 | terrain, surf, day/night, footprints, blade on walls and sand, how he stands at the start, a jinn's claws reach him and stop on a raised blade |
 | blade | 47 | grip, swing plane, two hands, one continuous blow, ground stops the blade |
 | locomotion | 24 | foot locking, cadence, posture, flat soles, lean |
 | village / town / crawler / light / jinn_ai | 29 / 16 / 17 / 16 / 10 | world and enemies |

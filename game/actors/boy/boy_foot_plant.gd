@@ -184,6 +184,11 @@ var round_rest := 0.0
 var stance := Vector2.ONE
 const EASE_TIME := 0.22
 var _ease := 0.0
+## ... and as it is just now: his feet go from one to the other. (Out of
+## standing at ease into a block both jumped 17 cm outward in one tick.)
+const STANCE_TIME := 0.06
+var _narrow := Vector2.ONE
+var _narrow_v := Vector3.ZERO
 ## A foot that lets go takes the clip's speed over, up to this (m/s): more
 ## than that is the clip jumping, not the foot.
 const FREE_SPEED := 5.0
@@ -281,6 +286,16 @@ func _process_modification_with_delta(delta: float) -> void:
 	_knees = float(model.orient.turned if model.get("orient") else 0.0) + (rr[0] as Vector3).x
 	_knees_v = (rr[1] as Vector3).x
 	var hips_turn := _knees
+	if _ease <= 0.0:
+		_narrow = stance
+		_narrow_v = Vector3.ZERO
+	elif _narrow != stance:
+		rr = BoyInertia.decay(Vector3(_narrow.x - stance.x, _narrow.y - stance.y, 0), _narrow_v, STANCE_TIME, delta)
+		_narrow = stance + Vector2((rr[0] as Vector3).x, (rr[0] as Vector3).y)
+		_narrow_v = rr[1]
+		if _narrow.distance_to(stance) < 0.002:
+			_narrow = stance
+			_narrow_v = Vector3.ZERO
 	var place: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	var own: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 	for i in 2:
@@ -297,9 +312,9 @@ func _process_modification_with_delta(delta: float) -> void:
 		if _s_now.length() > 0.005:
 			var out := p - hips_w
 			p += Vector3(_s_now.x * out.x + _s_now.y * out.z, 0.0, _s_now.y * out.x + _s_now.z * out.z) * g
-		if _ease > 0.0 and stance != Vector2.ONE:
+		if _ease > 0.0 and _narrow != Vector2.ONE:
 			var s := _mx.basis.inverse() * (p - hips_w)
-			var n := Vector2.ONE.lerp(stance, smoothstep(0.0, 1.0, _ease) * g)
+			var n := Vector2.ONE.lerp(_narrow, smoothstep(0.0, 1.0, _ease) * g)
 			p = hips_w + _mx.basis * Vector3(s.x * n.x, s.y, s.z * n.y)
 		if _tilt.length() > 0.02:
 			var ul := _sx * sk.get_bone_global_pose(_bones[["LeftUpperLeg", "RightUpperLeg"][i]]).origin

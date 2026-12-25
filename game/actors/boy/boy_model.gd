@@ -882,6 +882,9 @@ func _build_surf_ik() -> void:
 
 # --- Public API (CreatureModel parity) -------------------------------------------
 
+const ROLLS: Array[String] = ["DODGE", "MOBILITY"]
+
+
 func set_armed(on: bool, force: bool = false) -> void:
 	if surfing:
 		return
@@ -890,6 +893,8 @@ func set_armed(on: bool, force: bool = false) -> void:
 		return
 	if on == armed and not force:
 		return
+	if _anim_state in ROLLS and not force:
+		return                    # (it stays where it is until he is on his feet again)
 	if force or sword_path == null or not is_inside_tree():
 		_hold(on, on and not armed)
 		return
@@ -1204,6 +1209,14 @@ func animate(delta: float, info: Dictionary) -> void:
 			"DODGE", "MOBILITY":
 				if entered and not (prev == "GUARD" and anim_name == "Roll" and _duck_t > 0.0):
 					anim_name = ""
+				if entered and sword_path:
+					# (nor does he draw it or put it away while he turns over)
+					if sword_path.phase == BoySwordPath.Phase.REACH:
+						armed = false
+						sword_path.put_back(hang.place if hang else BACK_SWORD)
+					elif sword_path.phase == BoySwordPath.Phase.HOME:
+						armed = true
+						sword_path.draw(hang.place if hang else BACK_SWORD)
 				_play("Roll", 0.08, _roll_pace())
 			"HITSTUN":
 				if entered:
@@ -2300,6 +2313,7 @@ func _brakes(delta: float, speed: float) -> bool:
 # run he brakes into it with the recorded hard stop (StopBlock), or he slid along
 # on his knees; and he walks with the sword up (BlockWalk).
 const BLOCKS: Array[String] = ["moves/Block", "moves/BlockR", "moves/Blocked", "moves/BlockedR", "moves/Parry", "moves/StopBlockL", "moves/StopBlockR", "moves/BlockWalk"]
+const GUARD_UP := 0.36                       # s: the blade comes up before him
 const BLOCK_SEEN := 0.30                     # s: so much of a caught blow is always seen
 const BLOCK_WALKS := Vector2(0.25, 0.40)     # m/s: he stops, he sets off
 const BLOCK_STEP := 0.10                     # where in the walk his right foot leaves the sand behind him
@@ -2928,10 +2942,14 @@ func _carry_sword(clip: String, at: float, rate: float) -> void:
 		t = 0.85                                 # (nothing presses him: he lets it down)
 	elif clip == "Roll":
 		t = 0.32                                 # (it is there when his shoulder comes to the ground)
+		sword_path.change(t, anim.get_animation(clip), at + t * rate, false, false, 0.0, true)
+		return
 	elif clip in BLOCKS:
 		# (it may still be a roll: until that is decided the sword stays where it
 		# is, or it waved over his head before every roll)
-		t = _duck_t + 0.2
+		# (up out of a run or a stance in GUARD_UP s: in .2 s its point went at
+		# 23 m/s, faster than in a cut; under a blow he has no time)
+		t = _duck_t + (0.2 if clip in [_react_clip, "moves/Parry"] else GUARD_UP)
 		sword_path.change(t, anim.get_animation(clip), at + t * rate, false, false, _duck_t)
 		return
 	elif clip in ["Parried", "Guarding"]:

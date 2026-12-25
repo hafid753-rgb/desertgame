@@ -2377,7 +2377,9 @@ func emote(pose: String, seconds: float = 1.6) -> void:
 
 
 func _update_armed() -> void:
-	if state in [State.ATTACK, State.HEAVY_CHARGE, State.GUARD, State.CAST, State.DEFENSE, State.HITSTUN] or lock_target:
+	# (a tap on the key is a roll, no block: he does not reach for the sword)
+	var blocks := state == State.GUARD and (state_time > TAP_MAX or guard_absorbed)
+	if blocks or state in [State.ATTACK, State.HEAVY_CHARGE, State.CAST, State.DEFENSE, State.HITSTUN] or lock_target:
 		last_combat_time = now
 	var near := false
 	for j in _jinn_in_reach():
