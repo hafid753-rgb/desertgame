@@ -24,4 +24,5 @@ if [ "$WHAT" = mac ]; then "$G" --headless --path "$M" --export-release macOS "$
 else mkdir -p "$O/iphone"; "$G" --headless --path "$M" --export-release iPhone "$O/iphone/HafidNorth.ipa" > "$O/export.log" 2>&1 || true
 	python3 -I tools/app/slim.py "$O/iphone"; fi
 grep -hi "error\|warn" "$O/import.log" "$O/export.log" | sort | uniq -c | sort -rn | head -20
-ls -la "$O" "$O/iphone" 2> /dev/null
+ls -la "$O"
+if [ "$WHAT" = mac ]; then [ -e "$O/Hafid-North-Mac.zip" ]; else ls -la "$O/iphone"; fi                        # (nothing there: then this has failed)

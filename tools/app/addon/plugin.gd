@@ -39,6 +39,8 @@ class Lays extends EditorExportPlugin:
 
 	func _all(from: String, to: String) -> int:
 		var n := 0
+		if not DirAccess.dir_exists_absolute(from):
+			return 0
 		for f in DirAccess.get_files_at(from):
 			add_file(to.path_join(f), FileAccess.get_file_as_bytes(from.path_join(f)), false)
 			n += 1
