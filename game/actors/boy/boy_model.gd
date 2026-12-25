@@ -84,7 +84,7 @@ const HEAVY_CLIP := "HeavyRelease"
 ## (holding the guard keeps the souls-like stance, which sits close to the
 ## armed run: entering the block clip from a run carried a ~107 deg offset
 ## and jumped the forearm 23-26 deg a frame).
-const BLOCKED_CLIP := "ual2/Sword_Block"
+const BLOCKED_CLIP := "moves/Blocked"
 ## The roll fills the journey dodge (Player.JOURNEY_ROLL_TIME).
 const ROLL_TIME := 1.0
 ## How long he ducks when the button goes down, before the blade comes up
@@ -659,8 +659,10 @@ func _off_hand_want(state: String) -> float:
 	if not armed or surfing:
 		return 0.0
 	match state:
-		"ATTACK", "HEAVY", "HEAVY_CHARGE", "GUARD":
+		"ATTACK", "HEAVY", "HEAVY_CHARGE":
 			return 1.0
+		"GUARD":                                  # (it lies behind the blade: BLOCKS)
+			return 1.0 if anim_name == "moves/Parry" and anim.current_animation_position > PALM_OFF.y else 0.0
 		"MOVE":
 			return 1.0 if anim_name in TWO_HANDED else 0.0
 	return 0.0
@@ -1113,6 +1115,8 @@ func animate(delta: float, info: Dictionary) -> void:
 	_anim_state = state
 	var combo: int = info.get("combo", 0)
 	_react_t = maxf(0.0, _react_t - delta)
+	if not state in ["GUARD", "DEFENSE", "MOVE"]:
+		_brace_t = 0.0
 	# struck he goes on catching himself, until he does anything else
 	var reels := _react_clip.begins_with("moves/Struck")
 	# (or has to turn round to somebody)
@@ -1151,7 +1155,12 @@ func animate(delta: float, info: Dictionary) -> void:
 	elif _react_t > 0.0 and reels:
 		_play(_react_clip, STRUCK_IN, Player.STRUCK_PACE)
 	elif _react_t > 0.0 and (state in ["GUARD", "MOVE"] or (state == "HITSTUN" and _react_clip == "Parried")):
-		_play(_react_clip, 0.10, 1.5 if _react_clip == "Parried" else 0.85)
+		if _react_clip == "Parried":
+			_play(_react_clip, 0.10, 1.5)
+		else:
+			_duck_t = 0.0
+			_brace_t = 0.0
+			_play(_react_clip, 0.08)
 	else:
 		match state:
 			"ATTACK", "HEAVY":
@@ -1177,20 +1186,10 @@ func animate(delta: float, info: Dictionary) -> void:
 					ct = 0.55 + 0.35 * (1.0 - exp(-(ct - 0.55) / 0.35))
 				_scrub(CHARGE_CLIP, minf(cl * 0.95, ct))
 			"GUARD", "DEFENSE":
-				# the same button only tapped is a roll: until that is decided he
-				# ducks, which begins either (or the blade went up and down again
-				# before every roll)
-				if entered:
-					_duck_t = DUCK_TIME if state == "GUARD" and prev == "MOVE" else 0.0
-					if _duck_t > 0.0:
-						anim_name = ""
-				_duck_t -= delta
-				if _duck_t > 0.0:
-					_play("Roll", 0.13, DUCK_PACE)
-				else:
-					_play("Guarding", 0.12, _with_breath("Guarding"))
-				if Vector2(vel.x, vel.z).length() < 0.15:          # (he stands: round to a foe he goes on his feet)
-					_stand_t = stood
+				_blocks(delta, vel, entered, state == "GUARD" and prev == "MOVE")
+				if Vector2(vel.x, vel.z).length() < 0.15 and _brace_t <= 0.0:     # (he stands: round to a foe he goes on his feet)
+					# (and into the stance at once, one foot and then the other)
+					_stand_t = maxf(stood, BoyFootPlant.SETTLE_AFTER + delta)
 			"DODGE", "MOBILITY":
 				if entered and not (prev == "GUARD" and anim_name == "Roll" and _duck_t > 0.0):
 					anim_name = ""
@@ -1294,7 +1293,7 @@ func animate(delta: float, info: Dictionary) -> void:
 	var grounded := foot_plant and not surfing and (_off_t < 0.0 or _off_t > OFF_LAND) and state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"]
 	# (ducking on the run he is on his way into the roll: held to the sand for
 	# those few steps, his feet let go of it again one after the other)
-	if state == "GUARD" and _duck_t > 0.0 and Vector2(vel.x, vel.z).length() > 1.5:
+	if state == "GUARD" and _duck_t > 0.0 and anim_name == "Roll" and Vector2(vel.x, vel.z).length() > 1.5:
 		grounded = false
 	if off_ik:
 		# (out of the guard into a cut both hands stay on it: the left one let
@@ -1357,7 +1356,7 @@ func animate(delta: float, info: Dictionary) -> void:
 			skids = false
 		_plant.lock_feet = (state in LOCK_STATES or state == "HITSTUN" and anim_name.begins_with("moves/Struck")) and not skids
 		_plant.hurries = 0.85 if anim_name.begins_with("moves/Struck") else 0.0
-		_plant.steps_over = move_toward(_plant.steps_over, 1.0 if state in ["ATTACK", "HEAVY", "GUARD", "DEFENSE"] else 0.0, delta / 0.1)
+		_plant.steps_over = move_toward(_plant.steps_over, 1.0 if state in ["ATTACK", "HEAVY", "GUARD", "DEFENSE"] and _brace_t <= 0.0 else 0.0, delta / 0.1)
 		_plant.standing = _stand_t
 		_plant.round_rest = round_ - rotation.y if round_ != 0.0 else 0.0
 		_plant.walks = state in ["MOVE", "GUARD"] and _pace == 0 and _land_t <= 0.0
@@ -1473,8 +1472,8 @@ func _watch_reactions() -> void:
 		var v := int(st.get(key, 0))
 		if _last_stats.has(key) and v > int(_last_stats[key]):
 			# a blade rebounding off a wall plays the being-deflected recoil
-			_react_clip = {"parries": "GuardParry", "blocks": BLOCKED_CLIP, "wall_bounces": "Parried"}[key]
-			_react_t = 0.6
+			_react_clip = {"parries": "moves/Parry", "blocks": BLOCKED_CLIP + _block_side, "wall_bounces": "Parried"}[key]
+			_react_t = 0.6 if key == "wall_bounces" else anim.get_animation(_react_clip).length
 			anim_name = ""
 		_last_stats[key] = v
 
@@ -2199,7 +2198,7 @@ const STRIDE_LONG := 1.05              # (at a run; a walk has its own steps)
 const STRIDE_POW := 0.55
 const STRIDE_WALK := 0.45
 const STRIDE_RANGE := Vector2(0.55, 1.36)
-const KEEP_STEP: Array[String] = ["moves/Walk", "moves/WalkSword", "moves/GuardWalk", "moves/Jog", "moves/JogSword", "moves/Run", "moves/RunSword", "moves/Sprint", "moves/SprintSword"]
+const KEEP_STEP: Array[String] = ["moves/Walk", "moves/WalkSword", "moves/GuardWalk", "moves/BlockWalk", "moves/Jog", "moves/JogSword", "moves/Run", "moves/RunSword", "moves/Sprint", "moves/SprintSword"]
 const SIDE_STEP: Array[String] = ["moves/GuardStrafeR", "moves/GuardStrafeL"]
 ## Where in the round he starts from standing: the first step goes out.
 const FIRST_STEP := 0.16
@@ -2250,6 +2249,14 @@ func _tick_guard(delta: float, info: Dictionary, vel: Vector3) -> void:
 ## upright. The body itself stops within a few steps' time (GROUND_DECEL); the
 ## recorded stop is what his legs and trunk do meanwhile. True while it is his.
 func _brakes(delta: float, speed: float) -> bool:
+	if _brace_t > 0.0:                         # (he had the sword up and lets it down again)
+		var at := anim.current_animation_position if anim_name == _stop_clip else 0.0
+		var stop := _stop_clip.replace("StopBlock", "RunStop") + "Sword"
+		_stop_t = _brace_t if at > 0.0 and speed > 0.5 and anim.has_animation(stop) else 0.0
+		_brace_t = 0.0
+		if _stop_t > 0.0:
+			_stop_clip = stop
+			_play_at(stop, at, 0.18)
 	if _stop_t > 0.0:
 		_stop_t -= delta
 		if _slows < 6.0 and speed > 1.2:       # he goes on after all
@@ -2270,6 +2277,103 @@ func _brakes(delta: float, speed: float) -> bool:
 		_play_at(_stop_clip, at, 0.12)
 		return true
 	return false
+
+
+# --- he blocks: the takouba up across before his brow, his left palm flat behind
+# the blade, low in his knees. (The library's block is a shield bearer's: he held
+# out an empty left hand, and the sword hung from the other one into the sand.)
+# On the feet of his own guard, either foot ahead; a blow drives the blade towards
+# his face and him into his knees (Blocked); he throws one off (Parry). Out of a
+# run he brakes into it with the recorded hard stop (StopBlock), or he slid along
+# on his knees; and he walks with the sword up (BlockWalk).
+const BLOCKS: Array[String] = ["moves/Block", "moves/BlockR", "moves/Blocked", "moves/BlockedR", "moves/Parry", "moves/StopBlockL", "moves/StopBlockR", "moves/BlockWalk"]
+const BLOCK_WALKS := Vector2(0.25, 0.40)     # m/s: he stops, he sets off
+const BLOCK_STEP := 0.10                     # where in the walk his right foot leaves the sand behind him
+const PALM_OFF := Vector2(0.12, 0.22)        # s into the parry: the palm leaves the blade, on its way to the hilt
+var _brace_t := 0.0                          # s left of braking into it
+var _block_side := ""                        # "R": his right foot is ahead
+var _with_blade_up := false                  # (for _gait)
+
+
+func _blocks(delta: float, vel: Vector3, entered: bool, out_of_move: bool) -> void:
+	var speed := Vector2(vel.x, vel.z).length()
+	if entered:
+		_brace_t = 0.0
+		# the same button only tapped is a roll: until that is decided he goes
+		# down in his knees, which begins either, and the sword stays where it is
+		# (or it went up and down again before every roll)
+		_duck_t = DUCK_TIME if out_of_move else 0.0
+		if armed and out_of_move and _braces(speed):
+			return
+		if _duck_t > 0.0 and not armed:
+			anim_name = ""
+	if _brace_t > 0.0:
+		_brace_t -= delta
+		_duck_t = maxf(_duck_t - delta, 0.0)
+		if _brace_t > 0.0:
+			_play(_stop_clip, 0.12)
+			_set_stride(1.0, Vector3.ZERO)
+			return
+		_pace = 0
+	if _plant:
+		_plant.stance = Vector2.ONE                # (a fighter's stance, not a child's at ease)
+	if not armed:
+		_duck_t -= delta
+		if _duck_t > 0.0:
+			_play("Roll", 0.13, DUCK_PACE)
+		else:
+			_play("Guarding", 0.12, _with_breath("Guarding"))
+	elif speed > (BLOCK_WALKS.x if anim_name == "moves/BlockWalk" else BLOCK_WALKS.y):
+		_with_blade_up = true
+		_gait(speed, false, vel)
+		_with_blade_up = false
+	else:
+		if not anim_name in ["moves/Block", "moves/BlockR"]:
+			_block_side = _foot_ahead()
+		_pace = 0
+		_set_stride(1.0, Vector3.ZERO)
+		_play("moves/Block" + _block_side, 0.16, _with_breath("moves/Block"))
+	_duck_t = maxf(_duck_t - delta, 0.0)
+
+
+## Out of a run (or out of stopping from one): the foot that comes forward next
+## takes it, as in `_brakes`.
+func _braces(speed: float) -> bool:
+	var side := ""
+	var at := 0.0
+	if _stop_t > 0.0 and anim_name == _stop_clip:
+		side = "R" if _stop_clip.begins_with("moves/RunStopR") else "L"
+		at = anim.current_animation_position
+	elif speed > STOP_FROM and anim_name in KEEP_STEP:
+		var ph := fposmod(anim.current_animation_position / maxf(anim.current_animation_length, 0.01) - BACK_STEP, 1.0)
+		side = "R" if ph >= 0.5 else "L"
+		at = lerpf(STOP_AT.x, STOP_AT.y, fposmod(ph, 0.5) * 2.0)
+	else:
+		return false
+	_stop_t = 0.0
+	_stop_clip = "moves/StopBlock" + side
+	_brace_t = anim.get_animation(_stop_clip).length - at
+	if _brace_t <= 0.0:
+		return false
+	_block_side = "R" if side == "R" else ""
+	_play_at(_stop_clip, at, 0.12)
+	_set_stride(1.0, Vector3.ZERO)
+	return true
+
+
+## "R" if his right foot is the one ahead.
+func _foot_ahead() -> String:
+	if _plant == null or _plant.shown.size() < 2:
+		return ""
+	return "R" if (_plant.shown[1] - _plant.shown[0]).dot(-global_basis.z) > 0.0 else ""
+
+
+## How far his left palm is behind the blade, 0..1 (the film's boy, tests).
+func palm_on_blade() -> float:
+	if not armed or not anim_name in BLOCKS:
+		return 0.0
+	var on := smoothstep(0.6, 1.0, sword_path.u)
+	return on * (1.0 - smoothstep(PALM_OFF.x, PALM_OFF.y, anim.current_animation_position)) if anim_name == "moves/Parry" else on
 
 
 # --- he turns back at a run: a foot out ahead, he sinks over it, comes round
@@ -2538,7 +2642,7 @@ func _circle_dir(theta: float) -> void:
 			gait_dir = 2
 	else:
 		gait_dir = 2 if absf(theta) > PI * 0.6 else 0
-	if was != gait_dir and anim_name == "moves/GuardWalk" and absf(wrapf(theta, -PI, PI)) < PI * 0.9:
+	if was != gait_dir and anim_name in ["moves/GuardWalk", "moves/BlockWalk"] and absf(wrapf(theta, -PI, PI)) < PI * 0.9:
 		# his hips come round to the other side: carried over like a new clip
 		if orient:
 			orient.cut()
@@ -2562,7 +2666,7 @@ func _gait(speed: float, sprinting: bool, vel: Vector3, heading_for := 0.0) -> v
 	if flat.length() > 0.05:
 		theta = fwd.signed_angle_to(flat.normalized(), Vector3.DOWN)
 	gait_dir = _dir_was
-	var circles := on_guard and not sprinting and speed < CIRCLES_TO and anim.has_animation("moves/GuardWalk")
+	var circles := (on_guard or _with_blade_up) and not sprinting and speed < CIRCLES_TO and anim.has_animation("moves/GuardWalk")
 	if circles:
 		_circle_dir(theta)
 	else:
@@ -2571,7 +2675,7 @@ func _gait(speed: float, sprinting: bool, vel: Vector3, heading_for := 0.0) -> v
 	var jog_from := JOG_FROM + (0.9 if on_guard else 0.0)
 	if sprinting:
 		_pace = 3
-	elif gait_dir != 0:
+	elif gait_dir != 0 or _with_blade_up:
 		_pace = 0
 	else:
 		# (only while he gathers speed: along a wall he goes slower than he wants)
@@ -2592,7 +2696,7 @@ func _gait(speed: float, sprinting: bool, vel: Vector3, heading_for := 0.0) -> v
 		# 1 splayed the leg out), and a measured cadence (owner: slower legs)
 		lim = Vector2(RATE_WALK.x, 1.2)
 	elif _pace == 0:
-		clip = "moves/GuardWalk" if on_guard else ("moves/WalkSword" if armed else "moves/Walk")
+		clip = "moves/BlockWalk" if _with_blade_up else ("moves/GuardWalk" if on_guard else ("moves/WalkSword" if armed else "moves/Walk"))
 		lim = RATE_WALK if gait_dir == 0 else Vector2(RATE_WALK.x, 2.0)
 	else:
 		clip = ["", "moves/Jog", "moves/Run", "moves/Sprint"][_pace] + ("Sword" if armed else "")
@@ -2612,7 +2716,7 @@ func _gait(speed: float, sprinting: bool, vel: Vector3, heading_for := 0.0) -> v
 	gait_rate = clampf(q / r, lim.x, lim.y)
 	# in a fight (on guard, walking pace) the cadence stays slow and heavy:
 	# the rate is held down and the steps lengthen a little instead
-	if on_guard and _pace == 0 and gait_dir != 1 and gait_dir != -1:
+	if (on_guard or _with_blade_up) and _pace == 0 and gait_dir != 1 and gait_dir != -1:
 		gait_rate = minf(gait_rate, 1.32)
 	# (from standing, or up out of a roll, his body takes a moment longer to follow)
 	var blend := 0.15 if _pace > 0 else 0.18
@@ -2762,6 +2866,8 @@ func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 		elif anim_name == "Roll":
 			# (he comes up over the right foot, the left one steps out)
 			at = fposmod(lerpf(0.58, 0.98, (anim.current_animation_position - 0.633) / 0.167), 1.0)
+		elif clip == "moves/BlockWalk" and anim_name in BLOCKS:
+			at = fposmod(BLOCK_STEP + (0.5 if _block_side == "R" else 0.0), 1.0)
 		elif was and was.has_meta("into"):
 			var into: Dictionary = was.get_meta("into")
 			at = float(into.get(clip.get_slice("/", 1).trim_suffix("Sword"), 0.8))
@@ -2808,7 +2914,13 @@ func _carry_sword(clip: String, at: float, rate: float) -> void:
 		t = 0.85                                 # (nothing presses him: he lets it down)
 	elif clip == "Roll":
 		t = 0.32                                 # (it is there when his shoulder comes to the ground)
-	elif clip in ["GuardParry", "Parried", BLOCKED_CLIP, "Guarding"]:
+	elif clip in BLOCKS:
+		# (it may still be a roll: until that is decided the sword stays where it
+		# is, or it waved over his head before every roll)
+		t = _duck_t + 0.2
+		sword_path.change(t, anim.get_animation(clip), at + t * rate, false, false, _duck_t)
+		return
+	elif clip in ["Parried", "Guarding"]:
 		t = 0.22
 	elif clip in ["Hurt1", "Hurt2"] or clip.begins_with("moves/Leap"):
 		t = 0.34

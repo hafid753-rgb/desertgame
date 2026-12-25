@@ -265,6 +265,9 @@ func _sword(q: Dictionary) -> void:
 	q.handR_R = r[1]
 	q.curlR = fists.R
 	hold = Transform3D(turn, W - (r[0] as Vector3))
+	var on: float = model.palm_on_blade() if model.has_method("palm_on_blade") else 0.0
+	if on > 0.0:
+		_press(q, on)
 	var w: float = float(model.get("off_weight"))
 	if w <= 0.001:
 		_left = Basis()
@@ -296,6 +299,30 @@ func _sword(q: Dictionary) -> void:
 		for i in 16:
 			c.append(lerpf(q.curlL[i], fists.L[i], w))
 		q.curlL = c
+
+
+## he blocks: the left palm lies flat behind the blade, PALM_AT from the right fist. (His arms are shorter than the game's: it hung in the air beside it)
+const PALM_AT := 0.45 * K
+
+
+func _press(q: Dictionary, on: float) -> void:
+	var H: Dictionary = rig.hand.L
+	var n := turned("LeftHand") * Vector3(0, 0, -1)
+	n = hold.basis.y * (1.0 if n.dot(hold.basis.y) > 0.0 else -1.0)
+	var fing := (at("LeftMiddleProximal") - at("LeftHand")).normalized()
+	var R := FilmRig.hand_turn(H, "L", fing, n)
+	var palm: Vector3 = (H.mcp - H.w) - H.f * 0.028 + H.n * 0.013              # (its middle, from the wrist)
+	var there := hold.origin + hold.basis.z * PALM_AT - n * 0.0025 - R * palm
+	var A := rig.X[rig.ix["upperarm01.L"]]
+	var l: Array = rig.limb.armL
+	var far := there.distance_to(A) - (float(l[0]) + float(l[1])) * 0.985
+	if far > 0.0:                                                              # (out of reach: both hands come nearer, the right one leads)
+		var by := (A - there).normalized() * far * on
+		hold.origin += by
+		q.handR = (q.handR as Vector3) + by
+		there += by
+	q.handL = (q.handL as Vector3).lerp(there, on)
+	q.handL_R = Basis((q.handL_R as Basis).get_rotation_quaternion().slerp(R.get_rotation_quaternion(), on))
 
 
 ## a hand that holds a grip hardly turns on it. (Where his forearm came to lie along the blade it flew round to the other side: 83 degrees in one step)

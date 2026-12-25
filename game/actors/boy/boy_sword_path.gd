@@ -90,6 +90,7 @@ var way := -1
 var _t := -1.0
 var _len := 0.3
 var _pend := 0.0
+var _waits := 0.0                           # so long of it he first keeps the sword where it is (s)
 var _force := -2
 var _ids := []
 var _chest := -1
@@ -125,8 +126,10 @@ var _goal_e := Vector3.ZERO
 
 ## The clip has changed; the sword may take `seconds` to come over, and then
 ## `clip` will be at `at` seconds. `strikes` = into a blow (it may go OVER).
-func change(seconds: float, clip: Animation = null, at: float = 0.0, straight: bool = false, strikes: bool = false) -> void:
+## `waits`: so long he keeps it where it is first (it counts in `seconds`).
+func change(seconds: float, clip: Animation = null, at: float = 0.0, straight: bool = false, strikes: bool = false, waits: float = 0.0) -> void:
 	_strikes = strikes
+	_waits = waits
 	_clip = clip
 	_clip_at = at
 	_straight = straight and clip != null
@@ -235,7 +238,7 @@ func _process_modification_with_delta(dt: float) -> void:
 		_pend = 0.0
 	if _t >= 0.0:
 		_t += dt
-		var s := clampf(_t / _len, 0.0, 1.0)
+		var s := clampf((_t - _waits) / maxf(_len - _waits, 0.05), 0.0, 1.0)
 		u = s * s * (3.0 - 2.0 * s)
 		if s >= 1.0:
 			_t = -1.0

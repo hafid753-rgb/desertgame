@@ -49,6 +49,7 @@ layout(push_constant, std430) uniform Push { uint first; uint count; float befor
 #define AT(i) uint(W[7][i])           // where in weave: squares, beside - and in sa
 #define BSIDE(i) uint(W[8][i])
 #define WAVE(i) W[9 + (i)]
+const float WAKE = 0.76; const float TIGHT = 0.5;
 const uint NONE = 0xffffffffu; const float THICK = 0.0045; const float APART = 0.0088; const float CELL = 0.0148; const uint MOST = 28u;
 
 uint hash(ivec3 c) { return (uint(c.x) * 73856093u ^ uint(c.y) * 19349663u ^ uint(c.z) * 83492791u) & 65535u; }
@@ -72,6 +73,7 @@ void main() {
 		n /= length(n) + 1e-15; float s = length(WIND.xyz); vec3 a = vec3(0.0); vec3 p = X[i].xyz - WIND.xyz * (0.62 * pc.since);
 		for (int m = 0; m < 8; m++) { a += WAVE(m * 2 + 1).xyz * sin(dot(WAVE(m * 2).xyz, p) + WAVE(m * 2).w); }
 		vec3 w = WIND.xyz + a * (s * WIND.w); float h = rest[i].x - TAIL.y;
+		if (rest[i].z > 0.5) { w.z += WAKE * GO.z; }                                              // (his body takes the air at his neck along with it as he jumps and falls: the scarf slid up over his head and stood a metre above him)
 		if (rest[i].z > 0.5 && h > -0.02 && TAIL.x > 0.0) {                                       // the gauze is a feather: its loose end rides the same breeze higher than the robe does, and ripples run down it
 			float t = CLOCK + pc.since * PACE; float v = rest[i].y / TAIL.w; w += TAIL.x * pow(clamp(h / TAIL.z, 0.15, 1.0), 0.6) * vec3(0.62 + 0.10 * sin(t * 1.7), 0.60 + 0.14 * sin(t * 1.1 + 2.0), 0.20 + 0.13 * sin(t * 2.3 + 1.0));
 			float fl = 0.9 * sin(6.2832 * (h / 0.80 - 1.1 * t) + 0.5 * v + 2.6) + 1.0 * sin(6.2832 * (h / 0.46 - 1.9 * t) + 1.6 * v) + 0.75 * sin(6.2832 * (h / 0.27 - 3.1 * t) - 2.3 * v + 1.7) + 0.40 * sin(6.2832 * (h / 0.17 - 4.6 * t) + 3.1 * v + 4.0);
@@ -133,7 +135,8 @@ void main() {
 				if (push > 0.0) { p += f * push; vec3 r = p - x - skin; r -= f * dot(r, f); float t = length(r); if (t > 1e-12) { p -= r * min(1.0, (gauze ? RUBS.y : RUBS.x) * push / t); } }
 			}
 		}
-		float L = uintBitsToFloat(leash[i].y); if (LEASHED > 0.5 && L > 0.0) { vec3 a = him(leash[i].x); vec3 e = p - a; float l = length(e); if (l > L) { p = a + e * (L / l); } }          // (never reached in the film: it only keeps his clothes on and about him when he runs, tumbles and strikes)
+		float L = uintBitsToFloat(leash[i].y); if (gauze) { L *= 1.0 - TIGHT * smoothstep(1.0, 3.5, abs(GO.z)); }      // (wound round his neck it stays there in a leap)
+		if (LEASHED > 0.5 && L > 0.0) { vec3 a = him(leash[i].x); vec3 e = p - a; float l = length(e); if (l > L) { p = a + e * (L / l); } }          // (never reached in the film: it only keeps his clothes on and about him when he runs, tumbles and strikes)
 		vec2 o = p.xy + BASE.xy; float h = p.z + BASE.z - land(o) - 0.003;
 		if (h < 0.0) {
 			const float e = 0.0115; vec3 f = normalize(vec3(land(o - vec2(e, 0.0)) - land(o + vec2(e, 0.0)), land(o - vec2(0.0, e)) - land(o + vec2(0.0, e)), 2.0 * e)); float push = -h * f.z;

@@ -344,7 +344,22 @@ func _fight(_dt: float, _him: Vector2) -> void:
 		if play.A.has("weak") and t > float(play.A.weak):                          # (he is too tired to do anything about it)
 			play.stick = Vector2(_side * 0.35, 0.0)
 			return
-		if answers[(l.size() + (_answered if play.A.has("turns") else 0)) % answers.size()] == "parry" or float(k.visual_scale) > 0.9:       # (turns=1: one after the other, also with a single enemy)
+		var does: String = answers[(l.size() + (_answered if play.A.has("turns") else 0)) % answers.size()]       # (turns=1: one after the other, also with a single enemy)
+		if does == "hold":                                                         # (he puts the blade up in good time, takes the blow on it and strikes back)
+			if kd > 4.4 or player.state == Player.State.ATTACK:
+				continue
+			player._set_lock(k)
+			play.stick = Vector2(_side * 0.55, 0.5) if kd > 2.6 else Vector2(_side * 0.5, 0.0)
+			if now_ == "TELEGRAPH" and left < 0.42 or now_ == "ATTACK" and k.state_time < 0.05:
+				play.stick = Vector2.ZERO
+				_tap("dodge", maxf(left, 0.0) + 0.75)
+				_roll_at = t
+				_parried = t + 0.4
+				_answered += 1
+				_tap_at = t + maxf(left, 0.0) + 0.95
+				_cuts = 0
+			return
+		if does == "parry" or float(k.visual_scale) > 0.9:
 			if kd > 4.4 or player.state == Player.State.ATTACK:
 				continue
 			player._set_lock(k)                                                  # he waits for it, circling, and catches it at the last moment
