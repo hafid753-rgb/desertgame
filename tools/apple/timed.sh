@@ -19,8 +19,14 @@ run() {   # NAME SECONDS arguments for godot ...   at most so many seconds
 }
 swift tools/apple/card.swift || true
 SCENE="--fixed-fps 60 res://game/film/play.tscn -- skip=1 north=1 fps=60 every=1000000 from=0 w=1920 fine=4 to=900 place=23,319 fires=60,60 stages=1"; GOES="plan=0:0,0,0;0.3:0,1,0;900:0,0,0"
-fresh; run shaders_one_by_one 400 -s res://game/film/tests/pipes.gd
-fresh; run shaders_all_at_once 400 -s res://game/film/tests/pipes.gd -- all
-fresh; run first_start 600 $SCENE auto="$o/a" "$GOES" timed=2,12,4,nothing,1
-run each_part 1300 $SCENE auto="$o/b" "$GOES" timed=4,12,4,,5
-for n in first_start each_part; do echo "::group::end of $n"; tail -40 "$o/$n.txt"; echo "::endgroup::"; done
+# PARTS=all: also every compute shader by itself and what each part of a picture costs (20 minutes more)
+if [ "$PARTS" = all ]; then
+	fresh; run shaders_one_by_one 400 -s res://game/film/tests/pipes.gd
+	fresh; run shaders_all_at_once 400 -s res://game/film/tests/pipes.gd -- all
+fi
+L=GODOT_MTL_SHADER_LOAD_STRATEGY                                                                   # lazy: only what is drawn is compiled, as on the iPhone; else every variant of every surface at once
+fresh; export $L=lazy; run first_start_lazy 600 $SCENE auto="$o/a" "$GOES" timed=2,12,4,nothing,1
+run second_start_lazy 300 $SCENE auto="$o/b" "$GOES" timed=2,12,4,nothing,1
+unset $L; fresh; run first_start 600 $SCENE auto="$o/c" "$GOES" timed=2,12,4,nothing,1
+if [ "$PARTS" = all ]; then run each_part 1300 $SCENE auto="$o/d" "$GOES" timed=4,12,4,,5; fi
+for n in first_start_lazy first_start; do echo "::group::end of $n"; tail -40 "$o/$n.txt"; echo "::endgroup::"; done
