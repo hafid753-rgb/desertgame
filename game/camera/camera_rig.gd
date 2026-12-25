@@ -51,7 +51,7 @@ var camera: Camera3D
 ## little further round, for the composition.)
 var yaw := 0.0
 var pitch := -0.10
-var fill := 0.42                    ## how much of the picture's height he takes up on foot (how far away that is depends on the lens)
+var fill := 0.472                   ## how much of the picture's height he takes up on foot (how far away that is depends on the lens)
 var focus := Vector3.ZERO           ## what it is sharp on: the middle of him
 var lens := 55.0                    ## the lens's opening, top to bottom, degrees
 var wide := 0.0                     ## breadth of the picture by its height (0: the window's)
@@ -75,6 +75,7 @@ var _behind := 0.0                  # since he is hidden by one
 var _all := Vector2(1, 0)           # 1: his feet belong in the picture too
 var _stance := Vector2(STANCE.x, 0)
 var _held := Vector2.ZERO           # as he fell: which way it looked, how far to the side he was
+var _aloft := Vector2.ZERO          # he is off the ground
 var _below := Vector2.ZERO          # so far (m) the one he fights has slipped under the picture
 var _aside := Vector2.ZERO          # gone round him for want of room
 var _aside_to := 0.0
@@ -560,6 +561,10 @@ func _direct(dt: float) -> void:
 	oy -= 0.28 * _room * _own
 	big /= 1.0 + 0.34 * _room * _own
 	big /= 1.0 + 0.3 * clampf(_below.x / 0.5, 0.0, 1.0) * _own
+	# he is in the air: it draws back a little, so that his head stays in the
+	# picture (down the face of a dune the sand falls away under him)
+	_aloft = draw(_aloft, 1.0 if state == Player.State.AIR and shot != Shot.RIDE else 0.0, 5.0 if state == Player.State.AIR else 2.6, dt)
+	big /= 1.0 + 0.22 * _aloft.x * _own
 	# down a steep face it would look so far down that there is only sand:
 	# rather than lose the horizon it lets him sit lower in the picture
 	if shot in [Shot.FOOT, Shot.RIDE, Shot.AFTER]:
@@ -856,7 +861,7 @@ func _flies(v: Vector3, gravity: float) -> float:
 		goes = _rises(v)
 	if _him.y < sand:                              # (down from something)
 		return v.y
-	var x := _him.y - sand - HOP
+	var x := _him.y - sand - HOP * minf(_dist.x * tan(deg_to_rad(_fov.x) * 0.5) / 1.58, 1.0)      # (seen from nearer there is less room over his head)
 	var up := 0.0 if x < -0.3 else x if x > 0.3 else (x + 0.3) * (x + 0.3) / 1.2
 	_base = sand + up
 	# (it learns of his speed late: how much quicker he falls by then is known)
