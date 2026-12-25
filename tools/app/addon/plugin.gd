@@ -12,6 +12,31 @@ class Lays extends EditorExportPlugin:
 		var n := _all(ProjectSettings.globalize_path("res://made/engine"), "res://.godot/shader_cache") + _all(ProjectSettings.globalize_path("res://made/film"), "res://game/film/made")
 		print("made: %d programs laid in" % n)
 
+	# What the game's own look would draw is never seen in the film's light (film_play.gd, _unseen), and yet the engine gets programs ready for every model that comes with
+	# materials, some sixty of them at a first start. So the models come without: an empty one of the same name stands for each.
+	func _begin_customize_scenes(_platform: EditorExportPlatform, _features: PackedStringArray) -> bool:
+		return true
+
+	func _get_customization_configuration_hash() -> int:
+		return 1
+
+	func _customize_scene(scene: Node, path: String) -> Node:
+		if not path.ends_with(".glb"):
+			return null
+		var n := 0
+		for q: Node in [scene] + scene.find_children("*", "MeshInstance3D", true, false):
+			var mesh: Mesh = (q as MeshInstance3D).mesh if q is MeshInstance3D else null
+			for i in (mesh.get_surface_count() if mesh else 0):
+				var was := mesh.surface_get_material(i)
+				if was is BaseMaterial3D:
+					var none := ShaderMaterial.new()
+					none.resource_name = was.resource_name
+					mesh.surface_set_material(i, none)
+					n += 1
+		if n:
+			print("made: %s goes without its %d materials" % [path.get_file(), n])
+		return scene if n else null
+
 	func _all(from: String, to: String) -> int:
 		var n := 0
 		for f in DirAccess.get_files_at(from):

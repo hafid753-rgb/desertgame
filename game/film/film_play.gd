@@ -255,8 +255,9 @@ func _ready() -> void:
 	if A.has("fine"):                                                   # (a test: this fine, and it stays)
 		fixed = true
 		level = int(A.fine)
-	pace.look(level)
-	_level_to(level)
+	else:
+		level = _last_time(level)
+	_search(level)
 	_show_early()
 	FilmClock.stage("all is ready")
 	running = true
@@ -467,8 +468,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			KEY_0:
 				fixed = false
 				dark = true
-				pace.look(2)
-				_level_to(2)
+				_search(level)
 			KEY_F, KEY_F11:
 				if hero and state == WALK and (e as InputEventKey).physical_keycode == KEY_F:      # (there F is the game's: he stops and reads the sky)
 					return
@@ -529,7 +529,7 @@ func _level_to(k: int) -> void:
 		for m in [scene.mat("sand")] + scene.solids_():
 			m.set_shader_parameter("u_steps", 12 if level < 2 else 7)
 	if not A.has("auto"):
-		Engine.max_fps = 0 if fixed else pace.cap()
+		_beat()
 
 
 var last_: ShaderMaterial            ## shows the finished picture, and adds the grain (look/screen.gdshader)
@@ -539,10 +539,15 @@ var black := 0.0                     ## s of looking for the right fineness, uns
 ## while the screen is still black it finds out how fine a picture this computer can draw; later it gives way when that turns out to be too much
 func _judge(dt: float) -> void:
 	if fixed:
+		_beat()
 		_light_up()
 		return
+	var was := pace.looking
 	if pace.feed(dt):
 		_level_to(pace.level)
+	_beat()
+	if was and not pace.looking:
+		_keep_level()
 	black = black + dt if dark else 0.0
 	if black > 12.0 and pace.looking:                                   # (so slow that it cannot even be measured: then the quickest picture, but he is seen)
 		pace.looking = false
@@ -550,6 +555,44 @@ func _judge(dt: float) -> void:
 		_level_to(pace.level)
 	if not pace.looking:
 		_light_up()
+
+
+## from this fineness on it finds out what the computer can do. The screen's own beat is switched off for that (not on a phone, there it cannot be): what a picture really takes
+## says how much room there is for all that comes unasked, sand to be drawn up, a jinn out of it. Without room every such picture would come late
+func _search(at: int) -> void:
+	if not OS.has_feature("mobile"):
+		pace.room = 0.8
+		pace.costs.assign([236.0, 193.0, 145.0, 124.0, 101.0, 78.0, 66.0])     # (ms, measured on a Mac of GitHub's, see tools/apple/timed.sh)
+	pace.look(at)
+	_level_to(at)
+
+
+var free_ := false                   ## the pictures come as fast as they can, the screen's beat is switched off
+
+func _beat() -> void:
+	var free := pace.loose() and not fixed
+	if free != free_:
+		free_ = free
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if free else DisplayServer.VSYNC_ENABLED)
+	Engine.max_fps = 0 if fixed or free else pace.cap()
+
+
+## how fine it was the last time, on this card and in a window of this size: then it is found sooner
+const LEVEL := "user://fineness.json"
+
+func _last_time(or_: int) -> int:
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(LEVEL)) if FileAccess.file_exists(LEVEL) else null
+	return clampi(int(d.level), 0, FINE.size() - 1) if d is Dictionary and d.get("for") == _card() and d.has("level") else or_
+
+
+func _keep_level() -> void:
+	var f := FileAccess.open(LEVEL, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"for": _card(), "level": pace.level}))
+
+
+func _card() -> String:
+	return "%s %d" % [RenderingServer.get_video_adapter_name(), vp.size.x]
 
 
 func _light_up() -> void:

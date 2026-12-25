@@ -15,6 +15,11 @@ extends RefCounted
 ## Now and then, ever more seldom, it looks whether the full pace goes again.
 ## If the smallest picture is still late at half the pace, it is not the pixels
 ## that take the time: then back to the sharpest, and no more of it for a minute.
+##
+## Where the screen's beat can be switched off for a moment (`loose`), the time
+## says more than that: how much room there is. Then (`room`) it takes the sharpest
+## that leaves some for what comes unasked, goes there in one or two steps, knowing
+## what each costs, and later looks at the real time first instead of just trying.
 
 ## how wide and high the picture is drawn, as a share of the window
 const STEPS: Array[float] = [1.0, 0.85, 0.77, 0.67, 0.59, 0.5]
@@ -33,6 +38,9 @@ var even := false             # it has settled for half the pace
 var looking := false          # nothing is seen yet: it tries upwards at once, until it knows the finest
 var top := 0                  # it starts here and does not go above
 var level := 0
+var room := 0.0               # > 0: the beat can be switched off; a picture may take so large a share of its time
+var costs: Array[float] = []  # what a picture takes with each step, beside each other
+var probing := false          # it wants to know the real time, for a step up
 
 var longer := LONGER
 var wait_max := WAIT_MAX
@@ -48,6 +56,7 @@ var _from := 0
 var _slow := -1               # the coarsest of those that were too slow, while looking
 var _wait_full := WAIT_FULL
 var _back := -1               # it is trying the full pace again: from this step
+var _seen: Array[int] = []    # the steps it has looked at already, while looking
 
 
 func scale() -> float:
@@ -62,6 +71,11 @@ func due() -> float:
 ## what to hold the pictures at, a second (0: the screen does it)
 func cap() -> int:
 	return roundi(0.5 / goal) if even else (roundi(1.0 / goal) if screen * goal > 1.05 else 0)
+
+
+## the pictures should come as fast as they can just now: their own time is wanted, not the screen's
+func loose() -> bool:
+	return room > 0.0 and (looking or probing)
 
 
 ## the sharpest level that draws no more than `most` points of a window
@@ -92,6 +106,8 @@ func _begin(at: int) -> void:
 	_was = 0.0
 	_slow = -1
 	_back = -1
+	_seen.clear()
+	probing = false
 	_forget()
 
 
@@ -110,6 +126,10 @@ func feed(dt: float) -> bool:
 	var m := _took[_took.size() / 2]
 	var all := _sum
 	_forget()
+	if probing:
+		return _knows(m)
+	if looking and room > 0.0:
+		return _look_round(m)
 	if m <= due() * LATE:
 		return _in_time(all)
 	_calm = 0.0
@@ -144,6 +164,47 @@ func feed(dt: float) -> bool:
 	return false
 
 
+## while nothing is seen yet, with the real time m
+func _look_round(m: float) -> bool:
+	var had := even
+	var to := _afford(m)
+	if to == level and m > due() * 0.97 and not even:       # not in time, however coarse: half the pace, and sharper for that
+		even = true
+		to = _afford(m)
+	if to != level and not _seen.has(to):
+		_seen.append(level)
+		return _go(to)
+	looking = false
+	if to > level or even != had:
+		return _go(maxi(to, level))
+	return false
+
+
+## while he plays, and all has been calm for a while: this is the real time, is there room for the full pace, or for a sharper picture?
+func _knows(m: float) -> bool:
+	probing = false
+	if even and m * costs[enough] / costs[level] <= goal * room:
+		even = false
+		_wait = WAIT
+		return _go(_afford(m))
+	if level > top and m * costs[level - 1] / costs[level] <= due() * room:
+		_wait = WAIT
+		return _go(level - 1)
+	_calm = 0.0
+	_wait = minf(_wait * longer, wait_max)
+	_rest = 0.4
+	return false
+
+
+## the sharpest step that leaves some room, when this one takes m
+func _afford(m: float) -> int:
+	var last := steps.size() - 1 if even else enough
+	for k in range(top, last):
+		if m * costs[k] / costs[level] <= due() * room:
+			return k
+	return last
+
+
 func _in_time(all: float) -> bool:
 	_was = 0.0
 	_back = -1
@@ -156,6 +217,11 @@ func _in_time(all: float) -> bool:
 	if _dared and _calm > 3.0:                      # it went well: the next one may come soon
 		_dared = false
 		_wait = WAIT
+	if room > 0.0:
+		if (level > top or even) and _calm > _wait:
+			probing = true
+			_rest = 0.15
+		return false
 	if level > top and _calm > _wait:
 		_dared = true
 		return _go(level - 1)

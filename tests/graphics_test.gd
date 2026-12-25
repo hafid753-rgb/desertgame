@@ -87,6 +87,50 @@ func _ready() -> void:
 			p.feed(beat)
 		_ok("the dune, %.0f ms at its finest: %s at step %d" % [whole * 1000.0, "thirty" if thirty else "sixty", best], p.level == best and p.even == thirty and t < 6.0, "found step %d after %.1f s of black" % [p.level, t])
 
+	# ... and where the screen's beat can be switched off: with some room left
+	for whole: float in [0.008, 0.012, 0.018, 0.028, 0.040, 0.090, 0.200]:
+		var q := Pace.new()
+		q.steps = [1.0, 1.0, 0.833, 0.708, 0.6, 0.5, 0.417]
+		q.costs = [236.0, 193.0, 145.0, 124.0, 101.0, 78.0, 66.0]
+		q.enough = 4
+		q.room = 0.8
+		var needs := func(k: int) -> float: return whole * q.costs[k] / q.costs[0]
+		var thirty: bool = needs.call(q.enough) > 0.97 / 60.0
+		var most := (1.0 / 30.0 if thirty else 1.0 / 60.0) * q.room
+		var last := q.steps.size() - 1 if thirty else q.enough
+		var best := 0
+		while best < last and needs.call(best) > most:
+			best += 1
+		q.look(4)
+		var beats := func() -> float:
+			var need: float = needs.call(q.level) * randf_range(0.97, 1.03)
+			return need if q.loose() else maxf(ceilf(need * 60.0 - 0.001) / 60.0, 1.0 / q.cap() if q.cap() > 0 else 0.0)
+		var t := 0.0
+		while q.looking and t < 20.0:
+			var b: float = beats.call()
+			t += b
+			q.feed(b)
+		_ok("the dune with real times, %.0f ms at its finest: %s at step %d" % [whole * 1000.0, "thirty" if thirty else "sixty", best], absi(q.level - best) <= (1 if absf(needs.call(mini(q.level, best)) / most - 1.0) < 0.05 else 0) and q.even == thirty and t < 3.0, "found step %d after %.1f s of black" % [q.level, t])
+		var seen := 0
+		t = 0.0
+		while t < 900.0:
+			var b: float = beats.call()
+			t += b
+			seen += 1 if q.feed(b) else 0
+		_ok("... and there it stays", seen <= 2, "%d changes in a quarter of an hour" % seen)
+	var easier := Pace.new()
+	easier.steps = [1.0, 0.8, 0.6]
+	easier.costs = [100.0, 64.0, 36.0]
+	easier.enough = 2
+	easier.room = 0.8
+	easier.look(2)
+	for i in 4000:                                                          # (first something else keeps the machine busy)
+		easier.feed(0.0160 * easier.costs[easier.level] / 36.0 if easier.loose() else ceilf(0.0160 * easier.costs[easier.level] / 36.0 * 60.0 - 0.001) / 60.0)
+	var busy := easier.level
+	for i in 40000:
+		easier.feed(0.0040 * easier.costs[easier.level] / 36.0 if easier.loose() else ceilf(0.0040 * easier.costs[easier.level] / 36.0 * 60.0 - 0.001) / 60.0)
+	_ok("busy at first, free later: the picture gets sharper then", busy == 2 and easier.level == 0, "step %d, then %d" % [busy, easier.level])
+
 	# the journey itself
 	JourneySave.path = "user://graphics_test.json"
 	JourneySave.clear()

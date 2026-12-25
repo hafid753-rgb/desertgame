@@ -77,8 +77,7 @@ func _finer() -> void:
 		play._level_to(3 if play.level < 3 else 6)
 	else:
 		play.fixed = false
-		play.pace.look(2)
-		play._level_to(2)
+		play._search(play.level)
 
 
 ## with the real clock: the world's stands still

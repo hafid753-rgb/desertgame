@@ -24,6 +24,6 @@ FILM_MAKE="$O/texts/film" starts texts "$A" 900 -- $TRY
 cp -r "$U/shader_cache" "$O/texts/engine"
 fresh; starts before_first "$A" 600 -- $TRY; starts before_second "$A" 300 -- $TRY
 for w in engine film; do python3 tools/apple/bake.py "$O/texts/$w" "$O/made/$w"; done
-echo "::group::the app with them"; MADE="$O/made" app ready; echo "::endgroup::"; A=$(cat "$O/ready/path")
+echo "::group::the app with them"; MADE="$O/made" app ready; echo "::endgroup::"; grep -ha "^made: .*programs\|goes without" "$O/ready/export.log" || true; A=$(cat "$O/ready/path")
 fresh; starts now_first "$A" 600 -- $TRY; starts now_second "$A" 300 -- $TRY
 du -sh "$O/made" "$O"/*/Hafid-North-Mac.zip
