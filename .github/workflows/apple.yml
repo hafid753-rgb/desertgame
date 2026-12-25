@@ -1,4 +1,4 @@
-# Plays the game on one of GitHub's Macs (an Apple chip, Metal) and says how long each part of a picture takes there.
+# Plays the game on GitHub's Macs (an Apple chip, Metal): how fast it runs there, what makes a picture come late, and how it looks.
 name: apple
 on:
   push:
@@ -14,7 +14,11 @@ env:
   GODOT_VERSION: 4.7.2
 jobs:
   timed:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -33,5 +37,5 @@ jobs:
           time "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" --headless --path . --import > import.txt 2>&1 || true
           grep -i "error" import.txt | head -20 || true
           ls .godot/imported | wc -l
-      - name: Timed
-        run: bash tools/apple/timed.sh "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
+      - name: Played       # (or tools/apple/timed.sh: what the first start and each part of a picture take)
+        run: bash tools/apple/played.sh "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
