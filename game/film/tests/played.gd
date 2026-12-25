@@ -128,6 +128,9 @@ func _process(dt: float) -> void:
 			"fine":
 				play.fixed = q[1] != "0"
 				play._level_to([2, 0, 3, 6][int(q[1])])
+			"level":                                                           # one of the seven finenesses, and it stays
+				play.fixed = true
+				play._level_to(int(q[1]))
 			"part": part = q[1]
 			"jinn": play.hero.foes.rise(play.him + Vector2(float(q[1]), float(q[2])), float(q[3]), 1.0) if play.hero.get("foes") else play.foes.rise(play.him + Vector2(float(q[1]), float(q[2])), float(q[3]), 1.0)
 			"save":

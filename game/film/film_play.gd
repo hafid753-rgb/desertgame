@@ -92,6 +92,8 @@ func _ready() -> void:
 		else:
 			get_tree().change_scene_to_file.call_deferred("res://game/journey/journey.tscn")
 		return
+	get_tree().node_added.connect(_unseen)
+	RenderingServer.frame_pre_draw.connect(_out_of_sight)
 	if not A.has("place") and not A.has("auto") and not A.has("dune") and ResourceLoader.exists("res://game/journey/journey_world.gd"):
 		A.place = NORTH
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)                  # (from here, inside the tree, the anchors alone would keep it as small as it is)
@@ -235,15 +237,64 @@ func _ready() -> void:
 	var hz := DisplayServer.screen_get_refresh_rate()
 	pace.screen = hz if hz > 0.0 else 60.0
 	pace.goal = maxf(1.0 / 60.0, 1.0 / pace.screen)
+	pace.longer = 5.0                                                   # (a try that fails is seen: for a second it does not run evenly. So not again and again)
+	pace.wait_max = 600.0
 	pace.enough = MODEST
 	if OS.has_feature("mobile"):                                        # (in the hand: an even thirty, but finer, and it does not get hot)
 		pace.goal = 1.0 / 30.0
 		pace.enough = FINE.size() - 1
 		level = MODEST
+	if A.has("fine"):                                                   # (a test: this fine, and it stays)
+		fixed = true
+		level = int(A.fine)
 	pace.look(level)
 	_level_to(level)
+	_show_early()
 	FilmClock.stage("all is ready")
 	running = true
+
+
+## What the game itself would draw is never seen here: its own world is not shown at all (film_hero.gd, film_place.gd). The engine would get all of it ready even so, a
+## program for every old material and at the very moment a jinn comes, and the game would halt until that is done. So before it draws again it is told that there is
+## nothing in those things. (For the game they are what they were: nodes, meshes, bones, materials.)
+var _old: Array[VisualInstance3D] = []
+
+func _unseen(n: Node) -> void:
+	if n is VisualInstance3D and n.get_viewport() == get_viewport():
+		_old.append(n)
+
+
+func _out_of_sight() -> void:
+	for n in _old:
+		if is_instance_valid(n) and n.is_inside_tree():
+			var id := n.get_instance()
+			RenderingServer.instance_set_scenario(id, RID())
+			if n is GeometryInstance3D:
+				RenderingServer.instance_set_base(id, RID())
+	_old.clear()
+
+
+## What comes only later is drawn once while nobody sees it, in the middle of the picture and very small: what the graphics card has to learn for it, it has learnt then.
+var early := []
+
+func _show_early() -> void:
+	if hero == null:
+		return
+	for q: Array in hero.foes.make_ready():
+		var g := MeshInstance3D.new()
+		g.mesh = q[0]
+		g.material_override = scene.own("early%d" % early.size(), q[1])
+		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.transform = Transform3D(Basis().scaled(Vector3.ONE * 0.01), Vector3(0.0, 0.0, -1.5))
+		cam.add_child(g)
+		early.append(g)
+
+
+func _shown_early() -> void:
+	for i in early.size():
+		scene._m.erase("early%d" % i)
+		early[i].queue_free()
+	early.clear()
 
 
 ## the film's first shot, thirteen seconds: nothing to do but look at him
@@ -451,6 +502,7 @@ func _level_to(k: int) -> void:
 	var s := minf((f[0] + 0.5) / wide_, 1.0)
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if s == 1.0 or f[0] >= 1600 else Viewport.SCALING_3D_MODE_FSR      # (a fine picture is only spread over the screen, as a film would be)
 	vp.scaling_3d_scale = s
+	scene.boy.fits(Vector2i(vp.get_visible_rect().size * vp.scaling_3d_scale))
 	scene.boy.rays = f[1]
 	scene.boy.edge = f[2]
 	scene.boy.every = f[3]
@@ -485,6 +537,7 @@ func _judge(dt: float) -> void:
 func _light_up() -> void:
 	if dark:
 		dark = false
+		_shown_early()
 		if state == SIT:
 			since = 0.0
 			seen = 0.0
@@ -622,9 +675,9 @@ func _process(delta: float) -> void:
 		_level_to(level)
 	if not dark:                                                        # (one picture later: the one in which this was decided still shows him from behind)
 		box.modulate.a = 1.0
+	_judge(delta)                                                       # (before anything is worked out for this picture: all of it has to know how large it will be)
 	_hands(delta)
 	tick(minf(delta, 0.25 if state == FACE else LONGEST))
-	_judge(delta)
 	if info.visible:
 		info.text = "%d pictures a second (%s)   %.1f ms   %d x %d (%s %d)   cloth: %d small steps   %.1f million triangles   %s, %s" % [Engine.get_frames_per_second(), "as many as it can" if fixed else "aims at %d" % roundi(1.0 / pace.due()), delta * 1000.0, int(vp.size.x * vp.scaling_3d_scale), int(vp.size.y * vp.scaling_3d_scale), "by hand" if fixed else "by itself", level + 1, scene.live.steps, RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6, RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name()]
 		if touch:                                                       # (a phone is not as wide)

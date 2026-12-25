@@ -22,6 +22,7 @@ const LOOK := 0.7             # s of pictures for one judgement
 const LATE := 1.2             # so much longer than they should take: late
 const WAIT := 8.0             # s of calm before it dares a step up
 const WAIT_MAX := 120.0
+const LONGER := 2.0           # a try that failed: so many times as long until the next one
 const WAIT_FULL := 60.0       # s of calm at half the pace before it tries the full one
 
 var steps: Array[float] = STEPS.duplicate()
@@ -32,6 +33,9 @@ var even := false             # it has settled for half the pace
 var looking := false          # nothing is seen yet: it tries upwards at once, until it knows the finest
 var top := 0                  # it starts here and does not go above
 var level := 0
+
+var longer := LONGER
+var wait_max := WAIT_MAX
 
 var _took := PackedFloat32Array()
 var _sum := 0.0
@@ -111,7 +115,7 @@ func feed(dt: float) -> bool:
 	_calm = 0.0
 	if _dared:
 		_dared = false
-		_wait = minf(_wait * 2.0, WAIT_MAX)
+		_wait = minf(_wait * longer, wait_max)
 		return _go(level + 1)
 	if looking:
 		_slow = maxi(_slow, level)

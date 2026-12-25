@@ -15,9 +15,40 @@ var leapt := -9.0                     ## when a small one last crouched for a le
 var _n := 0
 
 
+var _inks := {INK: load(INK), INK_SMALL: load(INK_SMALL)}
+var _asleep: Array[Node] = []         ## one of each that never comes: what they are made of stays loaded with them
+
+
 func _init(p: Control, h: RefCounted) -> void:
 	play = p
 	hero = h
+
+
+## Before anybody plays: one of each kind is made, far off, and put to sleep. Whatever is loaded and worked out for the first of them is there from then on; else the game
+## would halt for it when he meets the first, and again each time they have all gone. -> what of theirs is drawn: [a mesh, its shader]
+func make_ready() -> Array:
+	if _asleep.is_empty():
+		var one := Jinn.new()
+		one.climbable = false
+		var small := Spider.new()
+		small.sand = hero.ground
+		small.pack = self
+		var fire := Fireball.new()
+		for n: Node3D in [one, small, fire]:
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+			n.position = Vector3(0, -900, 0)
+			play.add_child(n)
+			play.remove_child(n)
+			_asleep.append(n)
+		JinnBrain.build_player(one)
+	return _inks[INK].first_seen()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		for n in _asleep:
+			if is_instance_valid(n):
+				n.free()
 
 
 ## The small one with eight legs (InkCrawler as it is), on this sand; it answers what the big ones are asked.
@@ -154,7 +185,7 @@ func _put(j: Jinn, at: Vector2) -> void:
 
 
 func _inked(j: Node3D, how: String, at: Vector2, size: float) -> Node3D:
-	var ink: Node3D = load(how).new(j, play.scene, Vector3(0, 0, -FilmGround.UP * K))
+	var ink: Node3D = _inks[how].new(j, play.scene, Vector3(0, 0, -FilmGround.UP * K))
 	play.scene.add_child(ink)
 	play.scene.jinn.append(ink)
 	if play.spray:

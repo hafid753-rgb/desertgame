@@ -16,6 +16,8 @@ const LIFE := 0.22
 
 
 static func spawn(parent: Node, at: Vector3, forward: Vector3, is_heavy: bool, side: float = 1.0) -> SlashFx:
+	if Fx.unseen(parent):
+		return null
 	var fx := SlashFx.new()
 	fx.heavy = is_heavy
 	parent.add_child(fx)
@@ -31,6 +33,8 @@ static func spawn(parent: Node, at: Vector3, forward: Vector3, is_heavy: bool, s
 
 
 static func parry(parent: Node, at: Vector3, forward: Vector3) -> SlashFx:
+	if Fx.unseen(parent):
+		return null
 	var fx := SlashFx.new()
 	fx.mode = "parry"
 	parent.add_child(fx)

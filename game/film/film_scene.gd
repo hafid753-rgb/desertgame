@@ -50,11 +50,16 @@ var place: RefCounted = null         ## another land than the film's (live/film_
 ## a thing of its own in the film's light: a shader of this folder, lit like the rest
 func own(n: String, shader: String) -> ShaderMaterial:
 	var s := ShaderMaterial.new()
-	s.shader = load("res://game/film/%s.gdshader" % shader)
+	if not _shaders.has(shader):
+		_shaders[shader] = load("res://game/film/%s.gdshader" % shader)
+	s.shader = _shaders[shader]
 	if boy:
 		s.set_shader_parameter("u_mask", boy.pic.mask)
 	_m[n] = s
 	return s
+
+
+var _shaders := {}                   ## they are kept: with the last jinn its programs would go too, and the next one would halt the game while they are made again
 
 
 ## what houses and rocks are made of: 0 plaster, 1 dry stone, 2 sandstone, 3 its own colour

@@ -149,20 +149,30 @@ static func _far_box() -> AABB:
 	return AABB(Vector3(-400, -200, -400), Vector3(800, 400, 800))
 
 
-func _build() -> void:
+static func _shapes() -> void:
 	if _mask_mesh == null:
 		_mask_mesh = _mask_shape()
 		for sd in ["l", "r"]:
 			_hand_mesh[sd] = _hand_shape(-1.0 if sd == "l" else 1.0)
-	ink = scene.own(_name + "_ink", "film_ink")
-	chalk = scene.own(_name + "_mask", "film_chalk")
-	body = MeshInstance3D.new()
-	body.mesh = _inked()
-	body.material_override = ink
-	body.custom_aabb = _far_box()
-	add_child(body)
+
+
+## before anybody plays: what the first of them brings that is new to the graphics card. (A program made at the moment it rises would halt the game.)
+static func first_seen() -> Array:
+	_shapes()
+	return [[_mask_mesh, "film_chalk"], [_hand_mesh.l, "film_chalk"], [_hand_mesh.r, "film_chalk"]]
+
+
+func _build() -> void:
+	_shapes()
 	smoky = scene.look != null and scene.look.smoke != null
-	body.visible = not smoky
+	chalk = scene.own(_name + "_mask", "film_chalk")
+	if not smoky:
+		ink = scene.own(_name + "_ink", "film_ink")
+		body = MeshInstance3D.new()
+		body.mesh = _inked()
+		body.material_override = ink
+		body.custom_aabb = _far_box()
+		add_child(body)
 	mask = MeshInstance3D.new()
 	mask.mesh = _mask_mesh
 	mask.material_override = chalk
@@ -179,15 +189,16 @@ func _build() -> void:
 		m.set_shader_parameter("u_size", 1.0)
 		m.set_shader_parameter("u_seed", _rng.randf())
 		m.set_shader_parameter("u_smoke", 1.0 if smoky else 0.0)
-	ink.set_shader_parameter("u_size", size)
 	_rows.resize(6 * tubes * ROWS * 4)
 	_path.resize(POINTS * 4 * PATHS * 4)
 	_laid.resize(FLY)
 	_laid.fill(2)
-	_rt = ImageTexture.create_from_image(Image.create_from_data(6, tubes * ROWS, false, Image.FORMAT_RGBAF, _rows.to_byte_array()))
-	_pt = ImageTexture.create_from_image(Image.create_from_data(POINTS * 4, PATHS, false, Image.FORMAT_RGBAF, _path.to_byte_array()))
-	ink.set_shader_parameter("u_tubes", _rt)
-	ink.set_shader_parameter("u_paths", _pt)
+	if ink:
+		_rt = ImageTexture.create_from_image(Image.create_from_data(6, tubes * ROWS, false, Image.FORMAT_RGBAF, _rows.to_byte_array()))
+		_pt = ImageTexture.create_from_image(Image.create_from_data(POINTS * 4, PATHS, false, Image.FORMAT_RGBAF, _path.to_byte_array()))
+		ink.set_shader_parameter("u_size", size)
+		ink.set_shader_parameter("u_tubes", _rt)
+		ink.set_shader_parameter("u_paths", _pt)
 	for i in tubes * ROWS:
 		_c.append([Vector3.ZERO, Vector3.RIGHT, Vector3.UP, 0.1, 0.1])
 	var r := RandomNumberGenerator.new()
@@ -1107,18 +1118,19 @@ func _show() -> void:
 		for q in PATHS:
 			for k in POINTS * 8:
 				_path[(q * POINTS * 4 + (POINTS * 2 if _flip else 0)) * 4 + k] = _path[(q * POINTS * 4 + (0 if _flip else POINTS * 2)) * 4 + k]
-	_rt.update(Image.create_from_data(6, tubes * ROWS, false, Image.FORMAT_RGBAF, _rows.to_byte_array()))
-	_pt.update(Image.create_from_data(POINTS * 4, PATHS, false, Image.FORMAT_RGBAF, _path.to_byte_array()))
-	body.position = Vector3(0.001 if _flip else -0.001, 0.0, 0.0)
-	var st := Vector4(formed, shock, torn, clock)
-	ink.set_shader_parameter("u_state0" if _flip else "u_state1", st)
-	if _turn == 1:
-		ink.set_shader_parameter("u_state1" if _flip else "u_state0", st)
-	ink.set_shader_parameter("u_from", _feet)
-	ink.set_shader_parameter("u_thin", thin)
-	ink.set_shader_parameter("u_blow", _blow)
-	ink.set_shader_parameter("u_wind", wind)
-	ink.set_shader_parameter("u_turn", float(_turn % 64))
+	if ink:
+		_rt.update(Image.create_from_data(6, tubes * ROWS, false, Image.FORMAT_RGBAF, _rows.to_byte_array()))
+		_pt.update(Image.create_from_data(POINTS * 4, PATHS, false, Image.FORMAT_RGBAF, _path.to_byte_array()))
+		body.position = Vector3(0.001 if _flip else -0.001, 0.0, 0.0)
+		var st := Vector4(formed, shock, torn, clock)
+		ink.set_shader_parameter("u_state0" if _flip else "u_state1", st)
+		if _turn == 1:
+			ink.set_shader_parameter("u_state1" if _flip else "u_state0", st)
+		ink.set_shader_parameter("u_from", _feet)
+		ink.set_shader_parameter("u_thin", thin)
+		ink.set_shader_parameter("u_blow", _blow)
+		ink.set_shader_parameter("u_wind", wind)
+		ink.set_shader_parameter("u_turn", float(_turn % 64))
 	chalk.set_shader_parameter("u_turn", float(_turn % 64))
 	chalk.set_shader_parameter("u_ember", ember)
 	for sd in hand_m:

@@ -1696,7 +1696,8 @@ func _mark_boy_layer() -> void:
 
 func _set_glow(on: bool) -> void:
 	_glow_light.visible = on
-	for m in _glow_mats:
+	var seen := is_inside_tree() and not get_viewport().disable_3d      # (in the film's light another boy is drawn, and the engine knows nothing of this one's surfaces)
+	for m in (_glow_mats if seen else {}):
 		var arr: Array = _glow_mats[m]
 		var base: Array = _glow_base.get(m, [])
 		for si in arr.size():

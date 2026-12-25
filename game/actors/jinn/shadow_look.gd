@@ -20,6 +20,10 @@ const BONES: Array[String] = ["hips", "spine", "chest", "head",
 	"upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "upperarm.r", "lowerarm.r", "wrist.r", "hand.r",
 	"upperleg.l", "lowerleg.l", "foot.l", "upperleg.r", "lowerleg.r", "foot.r"]
 
+## Both stay in memory once a jinn has risen: whatever nobody holds any more is
+## read from the disk again for the next one (35 ms, in the middle of the play).
+static var _rig: PackedScene
+static var _moves: AnimationLibrary
 static var _smoke_tex: GradientTexture2D
 static var _pool_tex: GradientTexture2D
 
@@ -60,14 +64,17 @@ static func build(parent: Node3D, scale: float, ring_count: int, ring_color: Col
 	var visual := Node3D.new()
 	visual.name = "Visual"
 	parent.add_child(visual)
-	var rig: Node3D = (load(PATH) as PackedScene).instantiate()
+	if _rig == null:
+		_rig = load(PATH)
+		_moves = load(MOVES)
+	var rig: Node3D = _rig.instantiate()
 	visual.add_child(rig)
 	# KayKit rigs face +Z; jinn face -Z. ~2.3 m tall at scale 1.
 	rig.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * scale * 0.85), Vector3.ZERO)
 	var skel: Skeleton3D = rig.find_children("*", "Skeleton3D", true, false)[0]
 	var anim: AnimationPlayer = rig.find_children("*", "AnimationPlayer", true, false)[0]
 	skel.reset_bone_poses()
-	anim.add_animation_library("ink", load(MOVES))
+	anim.add_animation_library("ink", _moves)
 	for n in LOOPS:
 		if anim.has_animation(n):
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR

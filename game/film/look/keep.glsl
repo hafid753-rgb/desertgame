@@ -42,7 +42,8 @@ void main() {
 	if (p.fresh > 0.5 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) { imageStore(result, q, out_(c)); imageStore(counted, q, vec4(1.0, far_, 0.0, 0.0)); return; }
 	float stir = length(mv); for (int i = 0; i < 8; i++) { float w = float(i) * 0.7853982; vec3 r = texelFetch(reach_tex, clamp(q + ivec2(round(vec2(cos(w), sin(w)) * 3.0)), ivec2(0), n - 1), 0).rgb; if (r.b > -39.0) { stir = max(stir, length(r.rg - (p.now - p.was))); } }
 	float calm = 1.0 - clamp(stir * 2.0, 0.0, 1.0); vec4 wide = sg * (p.room + 2.0 * calm);                   // where nothing moves, nor close by, small glints may stay
-	vec4 h = sharp(uv, vec2(n)); vec4 a = mix(max(m1 - wide, lo), m1 - wide, calm); vec4 b = mix(min(m1 + wide, hi_), m1 + wide, calm);
+	vec4 h = sharp(uv, vec2(textureSize(before, 0)));                    // (the picture before may have been a finer or a coarser one)
+	 vec4 a = mix(max(m1 - wide, lo), m1 - wide, calm); vec4 b = mix(min(m1 + wide, hi_), m1 + wide, calm);
 	vec2 had = textureLod(count_tex, uv, 0.0).rg;
 	if (metres(best) > 8.0 && best > 0.0 && abs(had.y - far_) < 0.07) {  // a crest of a far dune finer than a pixel is not in every picture: what was seen there lately still counts
 		float r = mix(0.25, 0.60, clamp(length(mv) / 12.0, 0.0, 1.0)); vec4 up = max(up1, mix(textureLod(top_tex, uv, 0.0), up1, r)); vec4 dn = min(dn1, mix(textureLod(low_tex, uv, 0.0), dn1, r));

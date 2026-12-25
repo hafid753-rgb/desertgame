@@ -607,6 +607,14 @@ func _fit_mask(size: Vector2i) -> void:
 			rd.free_rid(o)
 
 
+## the picture gets finer or coarser: at once, or one picture would be lit by lamps seen through another one
+func fits(size: Vector2i) -> void:
+	screen = size
+	RenderingServer.call_on_render_thread(func() -> void:
+		if ready_:
+			_fit_mask(size))
+
+
 ## which lamps reach every pixel; called by FilmShade as soon as the depth of the picture is known
 func mask(data: RenderData) -> void:
 	var b := data.get_render_scene_buffers() as RenderSceneBuffersRD

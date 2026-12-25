@@ -80,7 +80,7 @@ func _init() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and rd:
-		for r in sh.values() + buf.values() + tex.values() + [linear, nearest, wrap, turned, far_]:
+		for r in sh.values() + buf.values() + tex.values() + past[0].values() + past[1].values() + [linear, nearest, wrap, turned, far_]:
 			if r is RID and r.is_valid():
 				rd.free_rid(r)
 
@@ -223,6 +223,25 @@ func _made(b: RenderSceneBuffersRD, n: String, size: Vector2i, format := Renderi
 			RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_COLOR_ATTACHMENT_BIT,
 			RenderingDevice.TEXTURE_SAMPLES_1, size, 1, 1, true, false)
 	return b.get_texture_slice("film", n, 0, 0, 1, 1)
+
+
+## What the averaging keeps from one picture to the next is not the engine's, which forgets everything when the picture gets finer or coarser: so that is not seen as a jerk.
+var past: Array[Dictionary] = [{}, {}]
+
+func _past(i: int, size: Vector2i) -> Dictionary:
+	var p := past[i]
+	if p.get("size") != size:
+		for n: String in ["keep", "many", "top", "low"]:
+			if p.has(n):
+				rd.free_rid(p[n])
+			var t := RDTextureFormat.new()
+			t.width = size.x
+			t.height = size.y
+			t.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
+			t.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
+			p[n] = rd.texture_create(t, RDTextureView.new())
+		p.size = size
+	return p
 
 
 var late_ := {}
@@ -448,16 +467,14 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	var reach := _made(b, "reach", size)
 	_run("lens", [K, _t(1, vel, nearest), _t(2, depth, nearest), _t(3, tile, nearest), _i(4, reach)], size, PackedFloat32Array([3, 0, 1 if stage != 2 else 0, 0]))
 	if keep > 1.0:
-		var had := b.has_texture("film", "keep1")
-		var k := [_made(b, "keep0", size), _made(b, "keep1", size)]
-		var c := [_made(b, "many0", size), _made(b, "many1", size)]
-		var top := [_made(b, "top0", size), _made(b, "top1", size)]
-		var low := [_made(b, "low0", size), _made(b, "low1", size)]
+		var had: bool = not (past[turn_] as Dictionary).is_empty()
+		var old := past[turn_] if had else _past(turn_, size)
 		turn_ = 1 - turn_
-		_run("keep", [K, _t(1, geo, nearest), _t(2, reach, nearest), _t(4, k[1 - turn_]), _t(5, c[1 - turn_], nearest), _i(6, k[turn_]), _i(7, c[turn_]),
-			_t(8, top[1 - turn_]), _t(9, low[1 - turn_]), _i(10, top[turn_]), _i(11, low[turn_])], size,
+		var now := _past(turn_, size)
+		_run("keep", [K, _t(1, geo, nearest), _t(2, reach, nearest), _t(4, old.keep), _t(5, old.many, nearest), _i(6, now.keep), _i(7, now.many),
+			_t(8, old.top), _t(9, old.low), _i(10, now.top), _i(11, now.low)], size,
 			PackedFloat32Array([looks_at.x, looks_at.y, looked_at.x, looked_at.y, 0.0 if had and step > 1e-5 else 1.0, keep, 1.25, 0.0]))
-		geo = k[turn_]
+		geo = now.keep
 	if stage == 2:
 		_run("print", _stack(K, geo, [geo, geo, geo, geo, geo, geo, geo, geo, geo], colour), size, PackedFloat32Array([9, 0, 0, 0, size.x, size.y, 0, 0]))
 		return
