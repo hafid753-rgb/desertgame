@@ -19,6 +19,7 @@ here=${4:-$([ "$(uname)" = Darwin ] && echo macos.editor || echo linux.editor)}
 for l in $here $([ "$WHAT" = mac ] && echo macos.template_release macos.editor || echo ios.template_release); do for f in $A/bin/liblimboai.$l*; do [ -e "$M/$f" ] || cp -r "$f" "$M/$A/bin/"; done; done
 "$G" --headless --path "$M" --import > "$O/import.log" 2>&1 || true
 if [ "$WHAT" = mac ]; then "$G" --headless --path "$M" --export-release macOS "$O/Hafid-North-Mac.zip" > "$O/export.log" 2>&1 || true
-else mkdir -p "$O/iphone"; "$G" --headless --path "$M" --export-release iPhone "$O/iphone/HafidNorth.ipa" > "$O/export.log" 2>&1 || true; fi
+else mkdir -p "$O/iphone"; "$G" --headless --path "$M" --export-release iPhone "$O/iphone/HafidNorth.ipa" > "$O/export.log" 2>&1 || true
+	python3 -I tools/app/slim.py "$O/iphone"; fi
 grep -hi "error\|warn" "$O/import.log" "$O/export.log" | sort | uniq -c | sort -rn | head -20
 ls -la "$O" "$O/iphone" 2> /dev/null
