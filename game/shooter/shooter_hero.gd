@@ -72,6 +72,7 @@ var traversal: AglsTraversal
 var vehicle: AglsVehicle
 var drive_hands: DriveHands
 var wading := 0.0                # how deep he stands in water, metres (the level sets it)
+var _deep := false               # over his knees
 var looting: AglsLooting         # taking things and opening what holds them (the ruined city)
 var hint := ""                # what E would do here
 
@@ -1228,14 +1229,19 @@ func _move(delta: float) -> void:
 		gait = AglsMovement.Gait.SPRINT
 	elif bool(_prev.get("sprint", false)) and not bool(ctl["sprint"]):
 		gait = AglsMovement.Gait.RUN
-	movement.desired_gait = gait
+	# The marsh holds his legs. A gait's clips belong to its speeds: a run that
+	# water slows to a walk is played in tiny steps (Stride Warping shortens
+	# them). So, as AGLS takes the sprint away on stairs (AllowedGait), the water
+	# takes the sprint, and over the knees the run too.
+	_deep = wading > (0.28 if _deep else 0.34)
+	movement.desired_gait = gait if wading < 0.12 else mini(gait, AglsMovement.Gait.WALK if _deep else AglsMovement.Gait.RUN)
 	var am := model as AglsMan
 	var mods := am.curve_mods() if am else {}
 	_montage_braking(mods)
 	# AGLS: MovementParamsControl tick, then the CMC (spec 4.1)
 	movement.tick(delta, velocity, dir, _face_yaw, cam_yaw, is_on_floor(), mods)
-	if wading > 0.12:                                # the marsh holds his legs
-		movement.max_speed *= lerpf(1.0, 0.38, clampf((wading - 0.12) / 0.5, 0.0, 1.0))
+	if wading > 0.12:
+		movement.max_speed *= lerpf(1.0, 0.82, clampf((wading - 0.12) / 0.5, 0.0, 1.0))
 	var hv := movement.calc_velocity(velocity, dir, delta)
 	velocity.x = hv.x
 	velocity.z = hv.z

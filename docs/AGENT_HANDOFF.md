@@ -50,9 +50,16 @@ the dead in it, `RoomLight` lights people indoors, `AglsStepUp` is UE's StepUp.
   row. `EInputQueryPose` has no interpolated kind any more. Now he takes his own row and jumps 0 to 0.4 times a second.
   Audit: `-- mmquery=lerp` brings the old way back. Epic's forum knows the same effect in GASP ("BlendStack will never blend
   in an asset that is requested each frame").
-- **Check: `tests/stride_test.tscn`**, with `--fixed-fps 60` *and* `30`: nine ways to move and one of the dead; hardly a jump
-  while they go on, and the feet travel as far as the playing clip's own. All films here are made at 30 pictures a second, the
-  owner approved the run from films at 60: **look at movement at both.**
+- **A second cause, in the marsh:** water took his speed down to 38 % and left him the run clip, so Stride Warping cut its
+  steps to a trot on the spot (70 % of the marsh is over his knees). A gait's clips belong to its speeds: now the water takes
+  the sprint from his shins up and the run over his knees (`ShooterHero._deep`), as AGLS takes the sprint away on stairs
+  (`AllowedGait`), and only 18 % of the speed.
+- **Check: `tests/stride_test.tscn`** (34), with `--fixed-fps 60` *and* `30`: nine ways to move, two depths of water and one of
+  the dead; hardly a jump while they go on, the feet travel as far as the playing clip's own, no run at a walk's pace. All films
+  here are made at 30 pictures a second, the owner approved the run from films at 60: **look at movement at both.**
+- When he really changes his way there are more jumps, as there should be: the camera swung round by 180 degrees at 900 a second
+  while he runs, 8 jumps, about 10 a second; a quarter turn, 2 to 4 in all. Twenty and more a second is the old fault again,
+  or a film script that lets the stick go and takes it up again (`way:` in `tools/ruins/film.gd` does, at sharp corners on stairs).
 - Slide of planted feet before and after (`loco_probe`): strafes 150 -> 124 cm, aimed 142 -> 109 cm, stops the same or less.
 - Not applied: where AGLS stores no `ContinuingPoseCostBias` / `LoopingCostBias`, `databases.json` has 0. The engine's class
   defaults are probably -0.01 and -0.005 (in 271 databases neither 0 nor -0.01 is ever stored for the first); the docs give no
@@ -101,7 +108,7 @@ into separate runs (the fog blends with the frame before). 2 to 3 s a frame at 1
 opens the street and says so.
 
 **Checks:** `tests/breakdown_test.tscn` (24) beside the older ones (climb 89, shooter 51, locomotion 24, zombies 36,
-pickup 18, tevragh; since 12-24 ruins 41 and stride 19), all passing on 12-24.
+pickup 18, tevragh; since 12-24 ruins 41 and stride 34), all passing on 12-24.
 
 **What he has:** the trailer `Fasq_pickup_trailer.mp4` (54 s; frames and sound joined by `tools/breakdown/cut.py`) and the
 private `Breakdown_for_the_game.zip`: the people, all five of the dead, and every file under `third_party/agls/` that differs from
