@@ -3,7 +3,7 @@ HAFID: NORTH - the whole journey in the teaser's look
 Opening it the first time
 Your Mac blocks it at first, because it is not registered with Apple. The quickest way: open Terminal (Command + Space, type Terminal, Return), paste this line, press Return:
 
-  xattr -cr ~/Downloads/Hafid-North-Night-Mac/"Hafid - North.app" && open ~/Downloads/Hafid-North-Night-Mac/"Hafid - North.app"
+  a=$(ls -dt ~/Downloads/Hafid-North*/"Hafid - North.app" | head -1); xattr -cr "$a"; open "$a"
 
 Or without Terminal: double-click it, click Done (not Move to Trash), open System Settings, then Privacy & Security, scroll down to Security, and click Open Anyway.
 Either is needed only once.
@@ -33,7 +33,7 @@ nearer, farther                 two fingers, mouse wheel
 pause, finer or quicker picture Esc                         Start
 from the beginning              Backspace
 finest, middle, quickest picture     1  2  3   (0: it chooses by itself again)
-how fast it runs                     fn + F3
+how fast it runs                     fn + F3, or Esc and then the menu
 whole screen or window               F11
 
 What helps me most: press fn + F3 while he runs and tell me the first two numbers, and which Mac you have.
