@@ -50,6 +50,8 @@ static func shader(name: String, version := "") -> RID:
 
 
 ## a program out of its text, or as Apple's compiler has left it (then that has half the work behind it)
+static var ready_ones := 0
+static var by_text := 0
 static func ready_made(rd: RenderingDevice, name: String, version: String, code: RDShaderSPIRV) -> RID:
 	var s := RID()
 	if RenderingServer.get_current_rendering_driver_name() == "metal":
@@ -60,7 +62,11 @@ static func ready_made(rd: RenderingDevice, name: String, version: String, code:
 			var o := FileAccess.open(OS.get_environment("FILM_MAKE").path_join(f), FileAccess.WRITE)
 			if o:
 				o.store_buffer(rd.shader_compile_binary_from_spirv(code, name))
-	return s if s.is_valid() else rd.shader_create_from_spirv(code, name)
+	if s.is_valid():
+		ready_ones += 1
+		return s
+	by_text += 1
+	return rd.shader_create_from_spirv(code, name)
 
 
 ## what tells one text of a program from another

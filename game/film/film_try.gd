@@ -30,7 +30,7 @@ func _process(dt: float) -> void:
 		return
 	if made == 0:
 		made = _made()
-		print("TRIED the first picture is seen after %.1f s, %d programs were made for drawing; window %s" % [now / 1e6, made, get_window().size])
+		print("TRIED the first picture is seen after %.1f s, %d programs were made for drawing; of the film's own %d were ready made, %d not; window %s" % [now / 1e6, made, FilmPipes.ready_ones, FilmPipes.by_text, get_window().size])
 		return
 	took.append(ms)
 	if play.state == 0:                                                    # (he sits: as soon as he may he gets up)
