@@ -151,6 +151,8 @@ var _sword_hand: BoneAttachment3D
 var _anim_state := ""
 var _since := INF                    # how long he is in it (s), if the player says so
 var _hit_flip := false
+const REELS_ON := 0.6                    # (rad)
+const STRUCK_IN := 0.05                   # (a blow does not wait for him)
 var _land_t := 0.0
 var _land_clip := "LandSoft"
 var _react_t := 0.0
@@ -1015,6 +1017,14 @@ func animate(delta: float, info: Dictionary) -> void:
 	_anim_state = state
 	var combo: int = info.get("combo", 0)
 	_react_t = maxf(0.0, _react_t - delta)
+	# struck he goes on catching himself, until he does anything else
+	var reels := _react_clip.begins_with("moves/Struck")
+	# (or has to turn round to somebody)
+	var round_: float = info.get("round", 0.0)
+	if reels and state != "HITSTUN" and (state != "MOVE" or (info.get("want", Vector3.ZERO) as Vector3).length() > 0.1 or absf(round_) > REELS_ON):
+		_react_t = 0.0
+		_react_clip = ""
+		reels = false
 	_stand_t += delta
 	var stood := _stand_t
 	_stand_t = 0.0                   # (_stand() gives it back)
@@ -1032,6 +1042,18 @@ func animate(delta: float, info: Dictionary) -> void:
 		_tick_mount(delta)
 	elif _tick_dismount(delta, state, move, vel):
 		pass
+	elif state == "HITSTUN" and String(info.get("struck", "")) != "":
+		# struck: he goes with the blow and catches himself. He answers again
+		# before it is over
+		_react_clip = "moves/" + String(info["struck"])
+		if entered:
+			anim_name = ""
+			_react_t = anim.get_animation(_react_clip).length / Player.STRUCK_PACE + delta
+		var pace: float = info.get("struck_pace", Player.STRUCK_PACE)
+		_react_t += delta * (1.0 - pace / Player.STRUCK_PACE)
+		_play(_react_clip, STRUCK_IN, pace)
+	elif _react_t > 0.0 and reels:
+		_play(_react_clip, STRUCK_IN, Player.STRUCK_PACE)
 	elif _react_t > 0.0 and (state in ["GUARD", "MOVE"] or (state == "HITSTUN" and _react_clip == "Parried")):
 		_play(_react_clip, 0.10, 1.5 if _react_clip == "Parried" else 0.85)
 	else:
@@ -1071,6 +1093,8 @@ func animate(delta: float, info: Dictionary) -> void:
 					_play("Roll", 0.13, DUCK_PACE)
 				else:
 					_play("Guarding", 0.12, _with_breath("Guarding"))
+				if Vector2(vel.x, vel.z).length() < 0.15:          # (he stands: round to a foe he goes on his feet)
+					_stand_t = stood
 			"DODGE", "MOBILITY":
 				if entered and not (prev == "GUARD" and anim_name == "Roll" and _duck_t > 0.0):
 					anim_name = ""
@@ -1220,8 +1244,11 @@ func animate(delta: float, info: Dictionary) -> void:
 			_plough(Vector2(vel.x, vel.z).length())
 		else:
 			skids = false
-		_plant.lock_feet = state in LOCK_STATES and not skids
+		_plant.lock_feet = (state in LOCK_STATES or state == "HITSTUN" and anim_name.begins_with("moves/Struck")) and not skids
+		_plant.hurries = 0.85 if anim_name.begins_with("moves/Struck") else 0.0
+		_plant.steps_over = move_toward(_plant.steps_over, 1.0 if state in ["ATTACK", "HEAVY", "GUARD", "DEFENSE"] else 0.0, delta / 0.1)
 		_plant.standing = _stand_t
+		_plant.round_rest = round_ - rotation.y if round_ != 0.0 else 0.0
 		_plant.walks = state in ["MOVE", "GUARD"] and _pace == 0 and _land_t <= 0.0
 		_plant.upright_knee = _upright_knee(state, Vector2(vel.x, vel.z).length())
 		# his legs reach for the blade while he is over it and have it when he
@@ -1309,6 +1336,20 @@ func _charge_start(entered: bool) -> float:
 	if entered:
 		_charge_t0 = _t
 	return _charge_t0
+
+
+## Where a blow takes him (metres by the skeleton's axes, sixty a second).
+func struck_way(what: String) -> PackedVector2Array:
+	if not _struck_ways.has(what):
+		var w := PackedVector2Array()
+		if anim and anim.has_animation("moves/" + what):
+			for q: Array in anim.get_animation("moves/" + what).get_meta("way", []):
+				w.append(Vector2(q[0], q[1]) * scale.x)
+		_struck_ways[what] = w
+	return _struck_ways[what]
+
+
+var _struck_ways := {}
 
 
 ## Parries and blocks register in the player's stats; play the reaction.
@@ -2517,6 +2558,9 @@ func _on_step(_side: int, at: Vector3, heading: Vector3, speed: float) -> void:
 	if body == null or not body.is_in_group("player") or surfing:
 		return
 	steps += 1
+	if anim_name.begins_with("moves/Struck"):
+		_catches(at, heading, speed)
+		return
 	var running := speed > 3.2
 	if speed > 0.4:
 		var sfx := get_tree().get_first_node_in_group("sand_fx")
@@ -2529,6 +2573,22 @@ func _on_step(_side: int, at: Vector3, heading: Vector3, speed: float) -> void:
 	var ground: Object = (body as Player).hover_ground if body is Player else null
 	var wades: bool = ground != null and ground.has_method("in_water") and ground.in_water(at)
 	Juice.play(("wade%d" if wades else "step%d") % (1 + steps % 3), at, lerpf(1.08, 0.9, clampf(speed / 6.0, 0.0, 1.0)), lerpf(-20.0, -9.0, clampf(speed / 6.0, 0.0, 1.0)))
+
+
+## Struck, he catches himself: the foot goes deep into the sand and pushes it
+## up before it.
+func _catches(at: Vector3, heading: Vector3, speed: float) -> void:
+	if speed < 0.25:
+		return
+	var hard := clampf(speed / 1.6, 0.35, 1.0)
+	var body := get_parent() as Player
+	var sfx := get_tree().get_first_node_in_group("sand_fx")
+	if sfx and sfx.has_method("dig"):
+		sfx.dig(at, heading, Combat.flat(body.velocity) if body else Vector3.ZERO, hard)
+	elif sfx:
+		sfx.footprint(at, heading, 1.35)
+		puff(at, 3)
+	Juice.play("step%d" % (1 + steps % 3), at, lerpf(0.95, 0.80, hard), lerpf(-14.0, -6.0, hard))
 
 
 func _footsteps(running: bool) -> void:
@@ -2590,6 +2650,7 @@ func _play(clip: String, blend: float = 0.14, speed: float = 1.0) -> void:
 
 func _play_at(clip: String, at: float, blend: float, speed: float = 1.0) -> void:
 	anim_name = clip
+	var once_more := anim.current_animation == clip          # (the engine goes on with a clip that still runs)
 	if orient:
 		orient.cut()
 	if inertia and use_inertia:
@@ -2598,7 +2659,7 @@ func _play_at(clip: String, at: float, blend: float, speed: float = 1.0) -> void
 		_carry_sword(clip, at, speed)
 	else:
 		anim.play(clip, blend)
-	if at > 0.0:
+	if at > 0.0 or once_more:
 		anim.seek(at)
 	anim.speed_scale = speed
 

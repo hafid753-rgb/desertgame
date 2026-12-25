@@ -44,6 +44,7 @@ func _init(p: Control) -> void:
 	eye.process_mode = Node.PROCESS_MODE_DISABLED
 	play.add_child(eye)
 	player.camera_rig = eye
+	player.was_struck.connect(_struck)
 	Juice.camera = eye
 	mirror = FilmMirror.new(play.scene.rig, player.model)
 	mirror.shift = Vector3(0, 0, -FilmGround.UP * K)
@@ -83,6 +84,21 @@ func begin() -> void:
 	player.process_mode = Node.PROCESS_MODE_INHERIT
 	mirror.jump_to_now()
 	cut.clear()
+
+
+## a blow meets him: the dust of the desert is beaten out of his robe, most of it on the side away from the blow
+func _struck(push: Vector3, hard: bool) -> void:
+	var w := FilmGround.to_film(push).normalized()
+	var way := Vector3(w.x, w.y, 0.0)
+	var mid := mirror.at("UpperChest")
+	var d: RandomNumberGenerator = play.spray.dice
+	var much := 1.0 if hard else 0.6
+	for i in int(170.0 * much):
+		var side := Vector3(d.randfn(0.0, 1.0), d.randfn(0.0, 1.0), d.randfn(0.0, 1.0)).normalized()
+		var p := mid + Vector3(side.x * 0.15, side.y * 0.15, side.z * 0.24 - 0.05)
+		play.spray.grain(p, side * d.randf_range(0.1, 0.9) + way * d.randf_range(0.2, 2.6) * much + Vector3(0, 0, 0.25), lerpf(0.05, 0.22, d.randf() ** 2), d.randf_range(0.6, 2.2), d.randf_range(0.15, 0.6), d.randf_range(0.35, 1.1))
+	for i in 3:
+		play.spray.puff(mid + way * (0.05 + 0.06 * i) + Vector3(0, 0, 0.12 - 0.14 * i), way * d.randf_range(0.5, 1.0) * much + Vector3(0, 0, 0.12), 0.13, 0.16 * much, d.randf_range(0.8, 1.2), way * 0.10 * much)
 
 
 func stop() -> void:

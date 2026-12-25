@@ -52,6 +52,14 @@ const RESTEP := 0.15
 ## The small steps of a standing man: how long one takes (s), after how long
 ## a stand he brings his feet back under him, and from how far off (m).
 const STEP_TIME := 0.27
+## Turning round to somebody he goes on his feet: the one on that side first,
+## set down as far ahead of him as his hips can follow (rad), then the other;
+## one that will be no more than ROUND_FROM behind him in the end stays. A leg
+## turns further out in the hip than in (x, y).
+const ROUND_TIME := 0.23
+const ROUND_FROM := 0.3
+const ROUND_AHEAD := Vector2(0.95, 0.75)
+const TOES := Vector2(0.95, 0.6)
 const SETTLE_AFTER := 0.22
 const SETTLE_FROM := 0.07
 ## Contact from the clip's ankle height with hysteresis (m above standing).
@@ -65,6 +73,10 @@ var targets: Array[Node3D] = []     # [left foot, right foot] IK targets
 var poles: Array[Node3D] = []       # [left knee, right knee] IK poles
 ## Pin feet while they are planted (off in rolls, jumps and surfing).
 var lock_feet := true
+## A foot that has let go comes over to the clip's as quickly as at a run (1),
+## though he hardly goes: he is struck, and the steps that catch him are quick
+## (one that came down with a rest of the way left slid on by 17 cm).
+var hurries := 0.0
 ## Stand tall (deg): the knee bend wanted on the weight-bearing leg; 0 = the
 ## clip's own stance (fights keep their crouch). Set per state by BoyModel.
 var upright_knee := 0.0
@@ -156,7 +168,17 @@ var _c_init := false
 var _c_yaw := [0.0, 0.0]
 var _c_free_t := [0.0, 0.0]
 ## How long he has been standing (s), 0 while he moves; set by BoyModel.
+## In a fight what moves over the sand is off it (1): as high as it is quick
+## (m/s from, to; m), and down as it slows. (In the lunge of a cut the
+## recording's foot skims the floor; his glided 1.4 m along the sand, flat.)
+var steps_over := 0.0
+const OVER_SPEED := Vector2(0.3, 3.4)
+const OVER_HIGH := 0.085
+var _was_at: Array[Vector3] = [Vector3.INF, Vector3.INF]
+var _up := [0.0, 0.0]
 var standing := 0.0
+## What is still to go of a turn on the spot (rad, + to his left).
+var round_rest := 0.0
 ## Where he stands at ease: the clip's stance about the hips made narrower
 ## (sideways, fore and aft).
 var stance := Vector2.ONE
@@ -167,6 +189,8 @@ var _ease := 0.0
 const FREE_SPEED := 5.0
 var _s_t := [-1.0, -1.0]               # a small step's way 0..1, < 0 none
 var _s_from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _s_long := [STEP_TIME, STEP_TIME]
+var _toes := [0.0, 0.0]
 var _lift := [0.0, 0.0]
 ## How far his body has turned over each foot since it came down (rad): the
 ## sole keeps the way it was set down (BoyFootKeep).
@@ -208,6 +232,7 @@ func reset_contacts() -> void:
 	_c_lock = [false, false]
 	_c_state = [false, false]
 	_s_t = [-1.0, -1.0]
+	_was_at = [Vector3.INF, Vector3.INF]
 	turned_over = [0.0, 0.0]
 
 
@@ -294,6 +319,14 @@ func _process_modification_with_delta(delta: float) -> void:
 			# what was pinned lets go. (What is left of its way back to the clip
 			# is over with the ground's say: cut off then, a foot jumped 15 cm)
 			p = own[i].lerp(_contact_update(i, p, false, delta, speed), smoothstep(0.0, 0.6, say))
+		var pace := Vector2(p.x - _was_at[i].x, p.z - _was_at[i].z).length() / delta if _was_at[i] != Vector3.INF else 0.0
+		_was_at[i] = p
+		if steps_over > 0.0 or _up[i] > 0.0:
+			var high := OVER_HIGH * steps_over * smoothstep(OVER_SPEED.x, OVER_SPEED.y, pace) if on_ground and pace < 20.0 else 0.0
+			_up[i] = lerpf(_up[i], high, 1.0 - exp(-delta / (0.03 if high > _up[i] else 0.02)))
+			if _up[i] < 0.0005:
+				_up[i] = 0.0
+			_lift[i] = maxf(_lift[i], float(_up[i]) - maxf(heights[i], 0.0))
 		place[i] = p
 		if on_ground:
 			_ground_under(i, p, float(heights[i]), root_y, space, delta)
@@ -376,7 +409,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		if kb >= 0 and poles.size() == 2:
 			var knee := _sx * sk.get_bone_global_pose(kb).origin
 			# (his knees go where his hips look)
-			var ahead := (_mx.basis * Vector3(0, 0, -0.6)).rotated(up, -hips_turn)
+			var ahead := (_mx.basis * Vector3(0, 0, -0.6)).rotated(up, -hips_turn - 0.5 * float(turned_over[i]) * float(_toes[i]))
 			var at := knee + ahead + up * _pelvis
 			if g < 1.0:
 				var ft := _sx * sk.get_bone_global_pose(_bones[feet[i]]).origin
@@ -527,6 +560,11 @@ func _reachable(sk: Skeleton3D, i: int, p: Vector3) -> bool:
 	return sqrt(lmax * lmax - hz * hz) - (ul.y + _raise - p.y) >= -MAX_DROP
 
 
+## How far behind him foot i will be when he has turned round, if it stays (rad).
+func _is_behind(i: int, yaw: float) -> float:
+	return signf(round_rest) * wrapf(yaw - float(_c_yaw[i]), -PI, PI) + absf(round_rest)
+
+
 ## Holden's contact_update for foot i (world space): returns the foot
 ## position to solve to.
 func _contact_update(i: int, input: Vector3, input_state: bool, dt: float, speed: float) -> Vector3:
@@ -546,10 +584,20 @@ func _contact_update(i: int, input: Vector3, input_state: bool, dt: float, speed
 	if input_state and not _c_state[i] and input_vel.length() > SWEEPS:
 		input_state = false
 	var yaw := _mx.basis.get_euler().y
-	var over := clampf(angle_difference(_c_yaw[i], yaw), -TURN_UNLOCK, TURN_UNLOCK) if _c_lock[i] else 0.0
+	var out := 1.0 if i == 0 else -1.0                      # (his left foot turns out to his left)
+	var goes_round := standing > 0.0 and absf(round_rest) > 0.02
+	_toes[i] = move_toward(_toes[i], float(goes_round), dt / 0.15)
+	var toes_out := lerpf(TURN_UNLOCK, TOES.x, _toes[i])
+	var toes_in := lerpf(TURN_UNLOCK, TOES.y, _toes[i])
+	var over := out * clampf(out * angle_difference(_c_yaw[i], yaw), -toes_out, toes_in) if _c_lock[i] else 0.0
+	var over_was: float = turned_over[i]
 	turned_over[i] = over if _c_lock[i] else lerpf(turned_over[i], 0.0, 1.0 - exp(-dt / 0.06))
+	# (in a turn a foot is set where he will stand on it)
+	var ahead := out * clampf(out * round_rest, -ROUND_AHEAD.y, ROUND_AHEAD.x) if standing > 0.0 else 0.0
+	var at := _mx.origin + (input - _mx.origin).rotated(Vector3.UP, ahead)
 	if _s_t[i] >= 0.0:
-		_s_t[i] += dt / STEP_TIME
+		turned_over[i] = lerpf(over_was, out * clampf(-out * ahead, -toes_out, toes_in), 1.0 - exp(-dt / 0.06))
+		_s_t[i] += dt / _s_long[i]
 		if not input_state or standing <= 0.0:
 			# he sets off in the middle of it: the stride takes the foot over
 			_s_t[i] = -1.0
@@ -560,20 +608,20 @@ func _contact_update(i: int, input: Vector3, input_state: bool, dt: float, speed
 			_s_t[i] = -1.0
 			_c_lock[i] = true
 			_c_state[i] = true
-			_c_point[i] = input
-			_c_pos[i] = input
+			_c_point[i] = at
+			_c_pos[i] = at
 			_c_off_p[i] = Vector3.ZERO
 			_c_off_v[i] = Vector3.ZERO
-			_c_yaw[i] = yaw
-			stepped.emit(i, Vector3(input.x, _mx.origin.y, input.z), Combat.flat(-_mx.basis.z).normalized(), 0.0)
-			return input
+			_c_yaw[i] = yaw + ahead
+			stepped.emit(i, Vector3(at.x, _mx.origin.y, at.z), Combat.flat(-_mx.basis.z).rotated(Vector3.UP, ahead).normalized(), 0.0)
+			return at
 		else:
-			_c_pos[i] = _s_from[i].lerp(input, smoothstep(0.0, 1.0, _s_t[i]))
-			_lift[i] = sin(PI * float(_s_t[i])) * clampf(_s_from[i].distance_to(input) * 0.3, 0.02, 0.06)
+			_c_pos[i] = _s_from[i].lerp(at, smoothstep(0.0, 1.0, _s_t[i]))
+			_lift[i] = sin(PI * float(_s_t[i])) * clampf(_s_from[i].distance_to(at) * 0.3, 0.02, 0.06)
 			_c_state[i] = true
 			return _c_pos[i]
 	# inertialize_update toward the lock point (or the clip's foot)
-	var r := BoyInertia.decay(_c_off_p[i], _c_off_v[i], lerpf(LOCK_HALFLIFE, LOCK_HALFLIFE_RUN, smoothstep(2.0, 5.5, speed)), dt)
+	var r := BoyInertia.decay(_c_off_p[i], _c_off_v[i], lerpf(LOCK_HALFLIFE, LOCK_HALFLIFE_RUN, maxf(smoothstep(2.0, 5.5, speed), hurries)), dt)
 	_c_off_p[i] = r[0]
 	_c_off_v[i] = r[1]
 	var goal := _c_point[i] if _c_lock[i] else input
@@ -584,12 +632,20 @@ func _contact_update(i: int, input: Vector3, input_state: bool, dt: float, speed
 	var turned: bool = absf(angle_difference(_c_yaw[i], yaw)) > TURN_UNLOCK and _c_lock[1 - i]
 	var off := (_c_point[i] - input).length()
 	var settles: bool = standing > SETTLE_AFTER and off > SETTLE_FROM and _c_lock[1 - i]
-	if _c_lock[i] and standing > 0.0 and input_state and (off > UNLOCK_RADIUS and _c_lock[1 - i] or turned or settles):
+	var steps: bool = off > UNLOCK_RADIUS and _c_lock[1 - i] or turned or settles
+	var free_from := UNLOCK_RADIUS * (1.0 + 0.6 * steps_over)      # (in a fight one clear step, not a shuffle)
+	if standing > 0.0 and absf(round_rest) > 0.05:
+		# (he goes round: the foot that will be further behind him in the end)
+		steps = _c_lock[1 - i] and _is_behind(i, yaw) > ROUND_FROM and _is_behind(i, yaw) > _is_behind(1 - i, yaw) + (-0.1 if (i == 0) == (round_rest > 0.0) else 0.1)
+		free_from = UNLOCK_RADIUS * 1.6
+		turned = false
+	if _c_lock[i] and standing > 0.0 and input_state and steps:
 		_c_lock[i] = false
 		_s_t[i] = 0.0
+		_s_long[i] = STEP_TIME if absf(round_rest) < ROUND_FROM else ROUND_TIME
 		_s_from[i] = _c_pos[i]
 		return _c_pos[i]
-	var unlock: bool = _c_lock[i] and (off > UNLOCK_RADIUS or turned or _over[i])
+	var unlock: bool = _c_lock[i] and (off > free_from or turned or _over[i])
 	if not _c_lock[i]:
 		_c_free_t[i] += dt
 	var restep: bool = not _c_lock[i] and _c_state[i] and input_state and _c_free_t[i] > RESTEP and _c_off_p[i].length() < 0.02

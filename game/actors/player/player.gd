@@ -262,6 +262,24 @@ var _skid_puffed := false
 var sprinting: bool = false
 var winded := false
 var hitstun_time: float = 0.0
+## Struck, in the journey: the blow takes him with it, away from where it came
+## from, and two or three steps catch him (the moves "Struck..." of the boy;
+## each knows the way it goes). Before, whatever struck him, he ducked on the
+## spot and was pushed along the sand.
+var struck := ""                          # which of them ("" = none)
+const STRUCK_HARD := 4.5                  # a blow that pushes harder than this (m/s) is a hard one
+const STRUCK_PACE := 0.92
+const STRUCK_STUN := Vector2(0.42, 0.68)  # he answers again once he has his feet under him (s: a light blow, a hard one)
+const STRUCK_ASIDE := Vector2(62.0, 128.0)  # (deg from ahead: from here to there a blow comes from the side)
+## Where it meets him both are held for a moment (s: a light blow, a hard one):
+## he gives way under it, slowly, and then it throws him.
+const STRUCK_HELD := Vector2(0.06, 0.11)
+const STRUCK_HELD_PACE := 0.12
+const STRUCK_REACH := 3.6                 # (m; a fire thrown from farther away holds nobody)
+signal was_struck(push: Vector3, hard: bool)
+var last_struck := -99.0                   # (player clock)
+var _struck_yaw := 0.0
+var _struck_pace := 1.0
 var knock_velocity: Vector3 = Vector3.ZERO
 var counter_window: float = 0.0
 var element_cooldown: float = 0.0
@@ -502,7 +520,7 @@ func receive_attack(atk: Dictionary, attacker: Node3D) -> String:
 			Juice.shake(0.12)
 			return "blocked"
 		_spend(stamina)
-		_take_damage(dmg * 0.5, -to_attacker * 4.0, 0.9)
+		_take_damage(dmg * 0.5, -to_attacker * 4.0, 0.9, attacker)
 		announced.emit("GUARD BROKEN", Color(1, 0.5, 0.4))
 		return "guard_break"
 
@@ -510,7 +528,7 @@ func receive_attack(atk: Dictionary, attacker: Node3D) -> String:
 		# hyperarmour: the blow lands but does not interrupt the swing
 		_take_damage(dmg, -to_attacker * 0.3, 0.0)
 		return "hyperarmour"
-	_take_damage(dmg, -to_attacker * float(atk.get("knockback", 3.0)), float(atk.get("stun", 0.4)))
+	_take_damage(dmg, -to_attacker * float(atk.get("knockback", 3.0)), float(atk.get("stun", 0.4)), attacker)
 	return "hit"
 
 
@@ -639,7 +657,19 @@ func _physics_process(delta: float) -> void:
 		State.DEFENSE:
 			horizontal = _tick_defense()
 		State.HITSTUN:
+			_struck_pace = 1.0
+			if struck != "":
+				if _held > 0.0 and _held_in > 0:
+					_held_in -= 1
+				elif _held > 0.0:
+					_held -= delta
+					_struck_pace = STRUCK_HELD_PACE
+					state_time -= delta * (1.0 - _struck_pace)
+				horizontal = _struck_along(delta)
 			if state_time >= hitstun_time:
+				if struck != "":
+					knock_velocity = horizontal          # (the little that is left of it)
+					horizontal = Vector3.ZERO
 				_enter(State.AIR if not is_on_floor() else State.MOVE)
 		State.DEAD:
 			if state_time > (JOURNEY_DOWN if journey_mode else 2.5):
@@ -2169,14 +2199,15 @@ func _wall_ray(dir: Vector3, height_offset: float = 0.0) -> Dictionary:
 
 # --- Damage & stamina -------------------------------------------------------
 
-func _take_damage(amount: float, knock: Vector3, stun: float) -> void:
+func _take_damage(amount: float, knock: Vector3, stun: float, by: Node3D = null) -> void:
 	hp = maxf(0.0, hp - amount)
 	stats["hits_taken"] += 1
 	health_changed.emit(hp, max_hp)
 	knock_velocity = knock
 	model.flash(Color(1, 0.2, 0.2))
 	Fx.popup(fx_parent, global_position + Vector3(0, 1.8, 0), str(roundi(amount)), Color(1, 0.4, 0.35))
-	Juice.play("hurt", global_position)
+	if not (journey_mode and model is BoyModel):
+		Juice.play("hurt", global_position)
 	Juice.shake(0.35)
 	if hp <= 0.0:
 		stats["deaths"] += 1
@@ -2187,8 +2218,63 @@ func _take_damage(amount: float, knock: Vector3, stun: float) -> void:
 	if stun <= 0.0 and state == State.ATTACK:
 		return          # hyperarmour: the swing carries on
 	hitstun_time = stun
+	last_struck = now
 	charge_cancelled = true
+	_struck_by(knock)
 	_enter(State.HITSTUN)
+	if struck != "":
+		var hard := struck.ends_with("Hard")
+		_held = STRUCK_HELD.y if hard else STRUCK_HELD.x
+		_held_in = 2
+		if by and by.has_method("hold") and Combat.flat(by.global_position - global_position).length() < STRUCK_REACH:
+			by.hold(_held)
+		Juice.play("struck2" if hard else "struck1", global_position)
+		was_struck.emit(knock, hard)
+
+
+## Which way the blow throws him, and how hard. He is turned so that it goes
+## straight back, ahead or to one side of him.
+func _struck_by(knock: Vector3) -> void:
+	struck = ""
+	var push := Combat.flat(knock)
+	if not journey_mode or push.length() < 1.0 or not (model is BoyModel) or not is_on_floor():
+		return
+	var hard := push.length() >= STRUCK_HARD or hitstun_time >= 0.8
+	push = push.normalized()
+	var from := rad_to_deg(_forward().signed_angle_to(-push, Vector3.UP))      # (to his left +)
+	var way := push
+	if absf(from) <= STRUCK_ASIDE.x:
+		struck = "StruckBack"
+		way = -push
+	elif absf(from) >= STRUCK_ASIDE.y:
+		struck = "StruckFore"
+	elif from > 0.0:
+		struck = "StruckRight"
+		way = push.rotated(Vector3.UP, PI * 0.5)
+	else:
+		struck = "StruckLeft"
+		way = push.rotated(Vector3.UP, -PI * 0.5)
+	if hard:
+		struck += "Hard"
+	if (model as BoyModel).struck_way(struck).is_empty():
+		struck = ""
+		return
+	_struck_yaw = Combat.yaw_for(way)
+	hitstun_time = maxf(hitstun_time, STRUCK_STUN.y if hard else STRUCK_STUN.x)
+	knock_velocity = Vector3.ZERO
+
+
+## The way of the move he is in: what it went in this step (m/s).
+func _struck_along(delta: float) -> Vector3:
+	rotation.y = lerp_angle(rotation.y, _struck_yaw, 1.0 - exp(-20.0 * delta))
+	var way := (model as BoyModel).struck_way(struck)
+	var at := func(t: float) -> Vector2:
+		var u := clampf(t * STRUCK_PACE * 60.0, 0.0, way.size() - 1.0)
+		var i := mini(int(u), way.size() - 2)
+		return way[i].lerp(way[i + 1], u - i)
+	var d: Vector2 = (at.call(state_time) - at.call(maxf(state_time - delta * _struck_pace, 0.0))) / delta
+	# (the move looks along +z with its left at +x)
+	return Basis(Vector3.UP, _struck_yaw) * Vector3(-d.x, 0.0, -d.y)
 
 
 func _spend(amount: float) -> void:
@@ -2301,7 +2387,46 @@ func _face_target_or(dir: Vector3, delta: float, rate: float) -> void:
 		if th:
 			look = Combat.flat(th.global_position - global_position)
 	if look.length() > 0.05:
-		rotation.y = lerp_angle(rotation.y, Combat.yaw_for(look), 1.0 - exp(-rate * delta))
+		if journey_mode and (lock_target != null or dir.length() <= 0.1):
+			_comes_round(Combat.yaw_for(look), delta)
+		else:
+			rotation.y = lerp_angle(rotation.y, Combat.yaw_for(look), 1.0 - exp(-rate * delta))
+
+
+## Round to the one he looks at he goes on his feet: no quicker than they carry
+## him (rad/s), setting off (rad/s2) and ending (s) softly. (He was round in a
+## quarter of a second, whether by 40 degrees or by 180, and one foot was
+## dragged 60 cm over the sand.)
+const ROUND_MOST := 4.8
+const ROUND_STARTS := 34.0
+const ROUND_ENDS := 0.12
+var _round_v := 0.0
+var _round_at := -1.0
+## What is still to go of such a turn (rad, + to his left): his feet go ahead.
+var round_rest := 0.0
+
+
+func _comes_round(yaw: float, delta: float) -> void:
+	if now - _round_at > 0.05:
+		_round_v = 0.0
+	_round_at = now
+	var to := angle_difference(rotation.y, yaw)
+	# (one right behind him: he goes on round the way he has begun)
+	if absf(to) > 2.6 and absf(_round_v) > 0.5 and signf(to) != signf(_round_v):
+		to += TAU * signf(_round_v)
+	round_rest = to
+	# (a spring that just does not swing over)
+	var w := 2.0 / ROUND_ENDS
+	var x := -clampf(to, -ROUND_MOST * ROUND_ENDS, ROUND_MOST * ROUND_ENDS)
+	var c := (_round_v + w * x) * delta
+	var e := exp(-w * delta)
+	var goes := (x + c) * e - x
+	var v := (_round_v - w * c) * e
+	if absf(v) > absf(_round_v) + ROUND_STARTS * delta:
+		v = signf(v) * (absf(_round_v) + ROUND_STARTS * delta)
+		goes = v * delta
+	_round_v = v
+	rotation.y = wrapf(rotation.y + goes, -PI, PI)
 
 
 const FOCUS_RANGE := 6.0
@@ -2395,6 +2520,9 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		"move": clampf(horizontal.length() / (move_speed * sprint_mult), 0.0, 1.0),
 		"state": anim_state,
 		"since": state_time,
+		"struck": struck if state == State.HITSTUN else "",
+		"round": round_rest if now - _round_at < 0.03 else 0.0,
+		"struck_pace": STRUCK_PACE * _struck_pace,
 		"t": t,
 		"combo": combo_step,
 		"charge": charge_progress(),

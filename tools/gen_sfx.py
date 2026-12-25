@@ -228,6 +228,28 @@ def main():
     x += 1.1 * (lowpass(z, 0.80) - lowpass(z, 0.30)) * drops * np.exp(-((tf - 0.30) / 0.16) ** 2)
     x = np.tanh(x / np.max(np.abs(x)) * 2.4)
     save("fall", x * np.minimum(1, (sec - tf) / 0.08), 0.95)
+
+    # He is struck himself: a light blow, a hard one. ("hurt" is a short
+    # falling whistle.) A dull blow on a body in thick cloth, the slap of the
+    # cloth on it, and the breath that is driven out of him.
+    srng = np.random.default_rng(59)
+    for k, (sec, f0, f1, dies, breath) in enumerate([(0.55, 190, 78, 0.070, 0.10), (0.85, 170, 62, 0.110, 0.15)]):
+        tk = t(sec)
+        n = tk.size
+        turns = 2 * np.pi * np.cumsum(f1 + (f0 - f1) * np.exp(-tk / 0.030)) / SR
+        thud = np.tanh((np.sin(turns) + 0.45 * np.sin(2 * turns + 0.4)) * np.exp(-tk / dies) * (2.0 + 0.8 * k)) * np.minimum(1, tk * 700)
+        z = srng.uniform(-1, 1, n)
+        slap = (lowpass(z, 0.42) - lowpass(z, 0.10)) * np.exp(-tk / 0.018) * np.minimum(1, tk * 1500)
+        flaps = np.clip(tk - 0.05, 0, None)
+        z = srng.uniform(-1, 1, n)
+        beats = 0.5 + 0.5 * np.sin(2 * np.pi * (15 * flaps - 9 * flaps ** 2))
+        cloth = (lowpass(z, 0.30) - lowpass(z, 0.08)) * beats ** 2 * (flaps > 0) * np.exp(-flaps / 0.13)
+        z = srng.uniform(-1, 1, n)
+        out = np.clip(tk - 0.025, 0, None)
+        breathes = (lowpass(z, 0.24) - lowpass(z, 0.12)) * np.minimum(1, out / 0.02) * np.exp(-(out / breath) ** 2)
+        x = thud * 0.9 + slap * 2.4 + cloth * (0.7 + 0.3 * k) + breathes * 1.5
+        x = np.tanh(x / np.max(np.abs(x)) * (2.2 + 0.4 * k))
+        save("struck%d" % (k + 1), x * np.minimum(1, (sec - tk) / 0.05), 0.95)
     print("wrote", len(os.listdir(OUT)), "files to", os.path.abspath(OUT))
 
 

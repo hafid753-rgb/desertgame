@@ -170,7 +170,9 @@ func step(dt: float) -> void:
 				_next("meet")
 		"meet":                                                              # off the sword and straight at the nearest of them
 			var l: Array = foes.living()
-			if not l.is_empty():
+			if player.stats.hits_taken < int(play.A.get("takes", "0")):
+				_next("fight")
+			elif not l.is_empty():
 				l.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))
 				var d: Vector3 = l[0].global_position - player.global_position
 				var near := float(play.A.get("near", "2.9")) + 0.35 * (float(l[0].visual_scale) / 0.75 - 1.0)
@@ -315,6 +317,18 @@ func _fight(_dt: float, _him: Vector2) -> void:
 			_cuts = 0
 			return
 	if t < _through - 0.3:
+		return
+	if player.stats.hits_taken < int(play.A.get("takes", "0")):                    # (takes=N[,metres]: he only watches them, from so far, until he has been struck so many times)
+		player._set_lock(l[0])
+		var gap: float = far.call(l[0])
+		var from := float((String(play.A.takes) + ",1.75").get_slice(",", 1))
+		var quiet_: bool = player.state == Player.State.MOVE and (player.now - player.last_struck > 1.2)
+		play.stick = Vector2(_side * 0.35, clampf((gap - from) * 0.8, -0.5, 0.6)) if quiet_ else Vector2.ZERO
+		_tap_at = t + 0.45
+		_cuts = 0
+		return
+	if player.now - player.last_struck < 0.70:                                    # (he has to catch himself first)
+		play.stick = Vector2.ZERO
 		return
 	# whoever is about to strike, not only the one he looks at
 	for k: Node3D in l:

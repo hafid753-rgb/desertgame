@@ -38,6 +38,9 @@ func _ready() -> void:
 	await _jinn_limbs()
 	await _combo_follows()
 	await _has_weight()
+	await _is_struck()
+	await _steps_round()
+	await _steps_in()
 	await _blow_from_run()
 	await _skids_off()
 	await _turns_round()
@@ -684,6 +687,209 @@ func _has_weight() -> void:
 			jn.queue_free()
 		await _frames(2)
 	_check("a heavy one is held longer", held["heavy"] > held["first"] + 3, "%d ticks, %d" % [held["heavy"], held["first"]])
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+
+
+## A blow that meets him throws him the way it goes, and his feet catch him.
+## (He used to duck on the spot, whichever side it came from, and his feet were
+## pushed up to 90 cm along the sand.)
+func _is_struck() -> void:
+	var p: Player = j.player
+	var yaw: float = p.camera_rig.yaw
+	var t: JourneyTerrain = j.terrain
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var m := p.model as BoyModel
+	var over := func(at: Vector3) -> float:                                    # (how high over the sand, as his feet find it: the physics' ground)
+		var hit := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at - Vector3.UP * 3.0, Combat.LAYER_WORLD))
+		return at.y - (hit["position"] as Vector3).y if not hit.is_empty() else 9.9
+	for c: Array in [["ahead", 0.0, false, "Back"], ["ahead", 0.0, true, "Back"], ["his left", 90.0, true, "Right"], ["his right", -90.0, true, "Left"], ["behind", 180.0, false, "Fore"]]:
+		p.respawn()
+		p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
+		p.rotation.y = 0.0
+		var jn: Jinn = j.director._spawn("shade")
+		jn.ai_enabled = false
+		var off := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(c[1])) * 1.6
+		jn.global_position = Vector3(60, t.height(60, -110), -110)              # (so far off he does not turn to it)
+		await _frames(60)
+		var now := {}
+		var see := func() -> void:
+			for b: String in ["LeftFoot", "RightFoot"]:
+				now[b] = (m.skel.global_transform * m.skel.get_bone_global_pose(m.skel.find_bone(b))).origin
+		m.skel.skeleton_updated.connect(see)
+		await _frames(2)
+		var at := p.global_position
+		var was := now.duplicate()
+		var slid := {"LeftFoot": 0.0, "RightFoot": 0.0}
+		var low := {}                                                          # (how high each ankle is over the sand as he stands)
+		for f: String in slid:
+			low[f] = over.call(now[f])
+		var free := -1
+		var hard: bool = c[2]
+		jn.global_position = at + off
+		p.receive_attack({"damage": 1.0, "knockback": 6.0 if hard else 3.0, "stun": 0.5 if hard else 0.35}, jn)
+		var clip := ""
+		var held := jn.held
+		for i in 60:
+			await _frames(1)
+			if i == 3:
+				clip = m.anim_name
+			for f: String in slid:                                            # (as long as he reels: then he turns to it)
+				if free < 0 and over.call(now[f]) < low[f] + 0.02:
+					slid[f] += Combat.flat(now[f] - was[f]).length() if was.has(f + "low") else 0.0
+					was[f + "low"] = true
+				else:
+					was.erase(f + "low")
+				was[f] = now[f]
+			if free < 0 and p.state == Player.State.MOVE:
+				free = i
+		m.skel.skeleton_updated.disconnect(see)
+		var way := Combat.flat(p.global_position - at)
+		var what: String = "%s blow from %s" % ["a hard" if hard else "a light", c[0]]
+		_check("%s throws him away from it" % what, clip == "moves/Struck" + String(c[3]) + ("Hard" if hard else "") and way.normalized().dot(-off.normalized()) > 0.95 and way.length() > (0.55 if hard else 0.20) and way.length() < (1.0 if hard else 0.5), "%s, %.2f m" % [clip, way.length()])
+		_check("... and his feet catch him, they are not pushed along the sand", maxf(slid["LeftFoot"], slid["RightFoot"]) < 0.25, "%.2f m and %.2f m, at rest %.3f and %.3f over it" % [slid["LeftFoot"], slid["RightFoot"], low["LeftFoot"], low["RightFoot"]])
+		_check("... he answers again soon", free > 20 and free < (52 if hard else 34), "%d ticks" % free)
+		if c[1] == 0.0:
+			_check("... and it holds both of them where it meets him", held > (0.09 if hard else 0.04), "%.2f s" % held)
+			# once more while he still reels: it begins anew
+			p.receive_attack({"damage": 1.0, "knockback": 3.0, "stun": 0.35}, jn)
+			await _frames(16)
+			var first := m.anim.current_animation_position
+			p.receive_attack({"damage": 1.0, "knockback": 3.0, "stun": 0.35}, jn)
+			await _frames(4)
+			_check("... struck again he is thrown again", m.anim_name == "moves/StruckBack" and m.anim.current_animation_position < first - 0.05, "%.2f s, then %.2f s" % [first, m.anim.current_animation_position])
+			await _frames(30)
+			GameInput.touch_move = Vector2(0, 1)
+			await _frames(8)
+			_check("... and as soon as he wants to go on he goes", not m.anim_name.begins_with("moves/Struck") and Combat.flat(p.velocity).length() > 0.4, "%s, %.1f m/s" % [m.anim_name, Combat.flat(p.velocity).length()])
+			GameInput.touch_move = Vector2.ZERO
+		jn.queue_free()
+		await _frames(2)
+	p.camera_rig.yaw = yaw
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+
+
+## Round to a jinn that is suddenly beside or behind him he goes on his feet, one
+## after the other. (His hips spun at 1200 degrees a second, he was round in a
+## quarter of a second, and one foot was dragged 63 cm over the sand.)
+func _steps_round() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var m := p.model as BoyModel
+	var over := func(at: Vector3) -> float:
+		var hit := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at - Vector3.UP * 3.0, Combat.LAYER_WORLD))
+		return at.y - (hit["position"] as Vector3).y if not hit.is_empty() else 9.9
+	for deg: float in [90.0, -90.0, 180.0]:
+		p.respawn()
+		p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
+		p.rotation.y = 0.0
+		var jn: Jinn = j.director._spawn("shade")
+		jn.ai_enabled = false
+		jn.global_position = Vector3(60, t.height(60, -172.6), -172.6)
+		await _frames(90)
+		var now := {}
+		var see := func() -> void:
+			for b: String in ["Hips", "LeftFoot", "RightFoot"]:
+				now[b] = m.skel.global_transform * m.skel.get_bone_global_pose(m.skel.find_bone(b))
+		m.skel.skeleton_updated.connect(see)
+		await _frames(3)
+		var from := p.rotation.y
+		var off := Vector3.FORWARD.rotated(Vector3.UP, from + deg_to_rad(deg)) * 2.6
+		jn.global_position = Vector3(p.global_position.x + off.x, t.height(p.global_position.x + off.x, p.global_position.z + off.z), p.global_position.z + off.z)
+		var was := now.duplicate()
+		var low := {}
+		var slid := {"LeftFoot": 0.0, "RightFoot": 0.0}
+		var steps := {"LeftFoot": 0, "RightFoot": 0}
+		var up := {}
+		for f: String in slid:
+			low[f] = over.call(now[f].origin)
+		var both := 0
+		var most := 0.0
+		var there := -1
+		for i in 90:
+			await _frames(1)
+			most = maxf(most, absf(rad_to_deg(angle_difference((was["Hips"].basis as Basis).get_euler().y, (now["Hips"].basis as Basis).get_euler().y))) * 60.0)
+			if there < 0 and absf(rad_to_deg(angle_difference(from, p.rotation.y))) > absf(deg) * 0.95:
+				there = i
+			for f: String in slid:
+				if over.call(now[f].origin) < low[f] + 0.012:
+					slid[f] += Combat.flat(now[f].origin - was[f].origin).length()
+					up[f] = false
+				elif not up.get(f, false):
+					up[f] = true
+					steps[f] += 1
+			both += 1 if up["LeftFoot"] and up["RightFoot"] else 0
+			was = now.duplicate()
+		m.skel.skeleton_updated.disconnect(see)
+		_check("round by %d degrees he goes on his feet" % int(deg), steps["LeftFoot"] >= 1 and steps["RightFoot"] >= 1 and both == 0 and maxf(slid["LeftFoot"], slid["RightFoot"]) < 0.14, "%d and %d steps, slides %.2f and %.2f m, both off the sand %d ticks" % [steps["LeftFoot"], steps["RightFoot"], slid["LeftFoot"], slid["RightFoot"], both])
+		_check("... no quicker than they carry him, and soon enough", most < 330.0 and there > 0 and there < (36 if absf(deg) < 100.0 else 54), "%.0f degrees a second at most, there after %d ticks" % [most, there])
+		jn.queue_free()
+		await _frames(2)
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+
+
+## Into a cut he steps: the foot that carries him to the jinn is off the sand and
+## comes down with the blow. (It glided there flat, 2 m long.)
+func _steps_in() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var m := p.model as BoyModel
+	for n in 3:
+		p.respawn()
+		p.global_position = Vector3(23, t.height(23, 319) + 0.05, 319)
+		p.rotation.y = 0.0
+		p.stamina = p.max_stamina
+		var jn: Jinn = j.director._spawn("shade")
+		jn.ai_enabled = false
+		jn.max_hp = 500.0
+		jn.hp = 500.0
+		jn.global_position = Vector3(23, t.height(23, 316.1), 316.1)
+		await _frames(60)
+		var now := {}
+		var see := func() -> void:
+			for b: String in ["LeftFoot", "RightFoot"]:
+				now[b] = (m.skel.global_transform * m.skel.get_bone_global_pose(m.skel.find_bone(b))).origin
+		m.skel.skeleton_updated.connect(see)
+		await _frames(3)
+		var space := p.get_world_3d().direct_space_state
+		var over := func(at: Vector3) -> float:
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 3.0, at - Vector3.UP * 3.0, Combat.LAYER_WORLD))
+			return at.y - (hit["position"] as Vector3).y if not hit.is_empty() else 9.9
+		p.combo_step = n
+		p._start_attack(Player.COMBO[n], false)
+		var was := now.duplicate()
+		var low := {"LeftFoot": over.call(now["LeftFoot"]), "RightFoot": over.call(now["RightFoot"])}
+		var slid := {"LeftFoot": 0.0, "RightFoot": 0.0}
+		var went := {"LeftFoot": 0.0, "RightFoot": 0.0}
+		var high := 0.0
+		for i in 80:
+			await _frames(1)
+			for f: String in slid:
+				var go := Combat.flat(now[f] - was[f]).length()
+				var h: float = over.call(now[f]) - low[f]
+				went[f] += go
+				if h < 0.012:
+					slid[f] += go
+				if f == "RightFoot":
+					high = maxf(high, h)
+			was = now.duplicate()
+		m.skel.skeleton_updated.disconnect(see)
+		_check("into cut %d he steps, no foot glides there" % (n + 1), went["RightFoot"] > 1.0 and maxf(slid["LeftFoot"], slid["RightFoot"]) < 0.35 and high > 0.04, "his right foot goes %.2f m, up to %.0f cm high; on the sand slide %.2f and %.2f m" % [went["RightFoot"], high * 100.0, slid["LeftFoot"], slid["RightFoot"]])
+		jn.queue_free()
+		await _frames(2)
 	p.respawn()
 	p.global_position = keep_pos
 	p.rotation = keep_rot

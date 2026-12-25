@@ -174,6 +174,21 @@ func footprint(at_: Vector3, fwd: Vector3, depth := 1.0) -> void:
 	land.press(land.new_print(p, atan2(-f.x, -f.y), side), clampf(0.8 * depth, 0.4, 1.3) * loose(at_))
 
 
+## a foot that catches him, when he is struck: it goes in deep and pushes the sand up before it
+func dig(at_: Vector3, fwd: Vector3, go: Vector3, hard: float) -> void:
+	footprint(at_, fwd, 1.0 + 0.5 * hard)
+	var p := to_film(at_)
+	if still or wet(p) or spray == null:
+		return
+	var v := to_film(Vector3(go.x, 0.0, go.z))
+	if v.length() < 0.2:
+		return
+	v = v.normalized()
+	var s := loose(at_)
+	land.trough(p - v * 0.10 * hard, p + v * 0.04, 0.11 * K, 0.030 * hard * K * s, 0.012 * hard * K)
+	spray.kick(p + v * 0.06, Vector3(v.x, v.y, 0.0) * (0.5 + 0.9 * hard) + Vector3(0, 0, 0.5 + 0.7 * hard), int(16.0 + 60.0 * hard * s), 0.07, 0.05 + 0.13 * hard)
+
+
 func groove(a: Vector3, b: Vector3, width := 0.22, depth := 0.8) -> void:
 	if wet(to_film(b)):
 		_splash(to_film(b), 1.6)

@@ -7,7 +7,7 @@ const SOUNDS := [
 	"swing", "hit", "parry", "block", "dodge", "perfect", "hurt", "tier1", "tier2", "tier3",
 	"fire", "wind", "jump", "land", "glide", "grab", "tel_swipe", "tel_lunge", "tel_burst", "banish",
 	"step1", "step2", "step3", "wade1", "wade2", "wade3", "dip", "skid",
-	"cut1", "cut2", "cut3", "fall",
+	"cut1", "cut2", "cut3", "fall", "struck1", "struck2",
 ]
 const POOL_SIZE := 12
 

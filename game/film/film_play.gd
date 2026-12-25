@@ -536,7 +536,7 @@ func _sky() -> void:
 	slot = 8 - slot if state == SIT else (slot + 1) % 6                 # sitting: 3 and 5 in turn, whose places the film needs last
 	FilmNight.EV[slot] = e
 	scene.look.learn(slot)
-	_play("star_%d" % (dice.randi() % 3), -8.0 + 3.0 * strong)
+	_play("star_%d" % (dice.randi() % 3), -8.0 + 3.0 * strong - 10.0 * hush)
 	var gap := str(A.get("fires", "4.0,9.0")).split(",")
 	next_fire = night + (dice.randf_range(3.6, 6.5) if state == SIT else dice.randf_range(float(gap[0]), float(gap[1])))
 
@@ -548,7 +548,7 @@ func fall_there(way: float) -> void:
 	slot = (slot + 1) % 6
 	FilmNight.EV[slot] = {"t": night + 1.3, "d": 2.0, "a": Vector2(-w + side * 13.0, 34.0), "b": Vector2(-w, 4.5), "c": FilmNight.GOLD, "p": 4.2, "soft": 0.045, "mine": true}
 	scene.look.learn(slot)
-	_play("star_%d" % (dice.randi() % 3), -3.0)
+	_play("star_%d" % (dice.randi() % 3), -3.0 - 10.0 * hush)
 	next_fire = maxf(next_fire, night + 6.0)
 
 
@@ -640,6 +640,11 @@ func tick(dt: float) -> void:
 			again.call_deferred(false)
 	var g := scene.gust_ if state == WALK else FilmScene.lerp_table(film, FilmScene.GUST[0], FilmScene.GUST[1])
 	_air_heard(g, scene.look.fade)
+	# in a fight the film's own track (the rumble of its great meteor) steps back behind the blows
+	var fights: bool = state == WALK and hero != null and not hero.foes.all.is_empty()
+	hush = move_toward(hush, float(fights), dt * (1.2 if fights else 0.3))
+	if snd.has("stand"):
+		snd.stand.volume_db = -16.0 * hush
 
 
 ## how loud the wind is, and the sand it carries
@@ -926,6 +931,7 @@ func _sink(dt: float) -> void:
 var snd := {}
 var heard: Array = []                ## when it plays by itself: what was heard when, how loud, how high (tools/play_mix.py lays it under the pictures)
 var last_step := 0
+var hush := 0.0                      ## 1: a fight
 
 
 func _sounds() -> void:
