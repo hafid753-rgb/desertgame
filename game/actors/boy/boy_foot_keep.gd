@@ -19,6 +19,10 @@ extends BoyLayer
 ## Foot IK in production rigs does the same (a "foot roll" target aligned to
 ## the ground under a planted foot). Runs right after the leg IK, only while
 ## BoyFootPlant is active (the board and the flute seat pose the feet).
+##
+## Another body can be drawn over the same bones (the film's boy). His soles are
+## level where the skeleton rests: laid by the bind of this mesh he stood, ran and
+## rode on the balls of his feet, the heels 3 cm in the air. (`level_at_rest`)
 
 ## Steepest slope the sole follows (rad).
 const MAX_TILT := 0.45
@@ -41,11 +45,22 @@ var board_up := Vector3.UP
 var board_nose := Vector3.FORWARD
 const BOARD_TURN := [deg_to_rad(62.0), deg_to_rad(80.0)]
 var _ready_binds := false
+var level_at_rest := false:
+	set(on):
+		level_at_rest = on
+		_ready_binds = false
+var _toe := [-1, -1]
 
 
 func _find_binds(sk: Skeleton3D) -> void:
 	_feet = [sk.find_bone("LeftFoot"), sk.find_bone("RightFoot")]
 	_hips = sk.find_bone("Hips")
+	if level_at_rest:
+		_toe = [sk.find_bone("LeftToes"), sk.find_bone("RightToes")]
+		for i in 2:
+			_bind[i] = sk.get_bone_global_rest(_feet[i]).basis.get_rotation_quaternion().inverse()
+		_ready_binds = true
+		return
 	var found := 0
 	for mi in sk.find_children("*", "MeshInstance3D", true, false):
 		var skin := (mi as MeshInstance3D).skin
@@ -64,7 +79,7 @@ func _find_binds(sk: Skeleton3D) -> void:
 
 
 func _moves(_sk: Skeleton3D) -> Array:
-	return _feet
+	return _feet + _toe if level_at_rest else _feet
 
 
 func _layer(_dt: float) -> void:
@@ -84,6 +99,9 @@ func _layer(_dt: float) -> void:
 			continue
 		var g := skq * sk.get_bone_global_pose(fb).basis.get_rotation_quaternion()
 		var s := (g * _bind[i]).normalized()
+		if level_at_rest and _toe[i] >= 0:
+			# and his toes lie as his sole does (the recordings bend them up to 35 deg)
+			sk.set_bone_pose_rotation(_toe[i], sk.get_bone_pose_rotation(_toe[i]).slerp(sk.get_bone_rest(_toe[i]).basis.get_rotation_quaternion(), clampf(w, 0.0, 1.0)))
 		if on_board:
 			# his chest is to the right of the way he goes
 			var fb_dir := board_nose.rotated(board_up, -BOARD_TURN[i])

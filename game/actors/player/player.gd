@@ -951,7 +951,7 @@ func _on_jump_pressed() -> void:
 			Juice.play("jump", global_position)
 		State.MOVE:
 			if now - last_floor_time <= COYOTE_TIME:
-				_jump()
+				_push_off()
 		State.AIR:
 			# Celeste: a wall within reach (not touching) still gives a kick
 			if not _wall_kick():
@@ -977,6 +977,7 @@ func _enter(s: int) -> void:
 	state = s
 	state_time = 0.0
 	_held = 0.0
+	_dip = -1.0
 	if s != State.ATTACK:
 		critical_target = null
 	if s == State.MOVE:
@@ -1000,6 +1001,11 @@ func _tick_move(delta: float) -> Vector3:
 		air_horizontal = Combat.flat(velocity)
 		_enter(State.AIR)
 		return air_horizontal
+	if _dip >= 0.0:
+		_dip += delta
+		if _dip >= JUMP_DIP:
+			_jump()
+			return air_horizontal
 	if not journey_mode and _can_surf(dir):
 		_start_surf()
 		return surf_vel
@@ -1020,7 +1026,7 @@ func _tick_move(delta: float) -> Vector3:
 	if sprinting:
 		_spend(SPRINT_COST * delta)
 	land_lag = maxf(0.0, land_lag - delta)
-	if land_lag > 0.0:
+	if land_lag > 0.0 or _dip >= 0.0:
 		spd *= 0.3
 	var want := dir * spd
 	heading_for = spd * input.length()
@@ -1851,6 +1857,26 @@ func _tick_defense() -> Vector3:
 
 # --- Traversal --------------------------------------------------------------
 
+## A jump on the spot, in the journey: he goes into his knees first and pushes
+## himself off (s; the beginning of the boy's move "JumpUp", up to its "push").
+## On the run the step does that, and he is off at once.
+const JUMP_DIP := 0.30
+const DIPS_BELOW := 2.0                   # (m/s)
+var _dip := -1.0                          # how long he has been at it (< 0: he is not)
+
+
+## He is in his knees, about to jump.
+func dips() -> bool:
+	return _dip >= 0.0
+
+
+func _push_off() -> void:
+	if not journey_mode or not (model is BoyModel) or not is_on_floor() or Combat.flat(velocity).length() > DIPS_BELOW:
+		_jump()
+	elif _dip < 0.0:
+		_dip = 0.0
+
+
 func _jump() -> void:
 	jump_requested = true
 	air_horizontal = _move_vector() * move_speed * (sprint_mult if sprinting else 1.0)
@@ -1895,7 +1921,7 @@ func _land(fall_speed: float) -> void:
 		if now - buffered_jump_t <= JUMP_BUFFER:
 			buffered_jump_t = -10.0
 			last_floor_time = now
-			_jump()
+			_push_off()
 			return
 	if fall_speed > 7.5:
 		land_lag = LAND_LAG
@@ -2545,6 +2571,7 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		"want": _move_vector() if state == State.MOVE else Vector3.ZERO,
 		"heading_for": heading_for if state == State.MOVE else 0.0,
 		"rising": velocity.y > 0.5,
+		"dips": _dip if state == State.MOVE else -1.0,
 		"windup_frac": _phase_frac(0) if state == State.ATTACK else 0.25,
 		"active_frac": _phase_frac(1) if state == State.ATTACK else 0.45,
 		"hold_frac": _phase_frac(2) if state == State.ATTACK else 0.0,

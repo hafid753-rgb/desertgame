@@ -51,6 +51,7 @@ func _ready() -> void:
 	await _stabs_from_behind()
 	await _throws_his_fire()
 	await _stops_running()
+	await _jumps_with_weight()
 	await _guiding_wind()
 	await _climb_walker()
 	await _no_jolts()
@@ -1305,6 +1306,60 @@ func _stops_running() -> void:
 	sk.skeleton_updated.disconnect(see)
 	_check("he lets go at a run: he sinks over the braking foot while he still goes (> 0.8 m/s)", slowest > 0.8, "%.1f m/s" % slowest)
 	_check("... and not on to his haunches (> 0.76 of his height)", deepest > 0.76, "%.2f" % deepest)
+
+
+## On the spot he goes into his knees and pushes himself off, and when he comes
+## down he gives deep and gets up slowly; on the run the step does that, he is off
+## at once. (He was in the air in one step, hung there in one pose and stood upright
+## again .15 s after he had touched down, as if he weighed nothing.)
+func _jumps_with_weight() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var sk := (p.model as BoyModel).skel
+	var now := {"hips": 0.0}
+	var see := func() -> void:
+		now["hips"] = (sk.global_transform * sk.get_bone_global_pose(sk.find_bone("Hips")).origin).y - p.global_position.y
+	sk.skeleton_updated.connect(see)
+	p.respawn()
+	p.global_position = Vector3(23, t.height(23, 319) + 0.05, 319)
+	p.rotation.y = 0.0
+	await _frames(60)
+	var stood: float = now["hips"]
+	GameInput.press("jump")
+	var dip := INF
+	var waits := 0
+	while p.state != Player.State.AIR and waits < 60:
+		await _frames(1)
+		waits += 1
+		dip = minf(dip, now["hips"])
+	GameInput.release("jump")
+	var flew := 0
+	while p.state == Player.State.AIR and flew < 120:
+		await _frames(1)
+		flew += 1
+	var low := INF
+	var down := 0
+	for i in 90:
+		await _frames(1)
+		low = minf(low, now["hips"])
+		if float(now["hips"]) < stood - 0.10:
+			down = i
+	_check("on the spot he goes into his knees (> 12 cm) and pushes himself off (.3 s)", stood - dip > 0.12 and waits >= 15 and waits <= 22, "%.0f cm, %.2f s" % [(stood - dip) * 100.0, waits / 60.0])
+	_check("... comes down, gives deep (> 15 cm) and is not up again at once (> .4 s)", flew > 20 and stood - low > 0.15 and down > 24, "%.0f cm, %.2f s" % [(stood - low) * 100.0, down / 60.0])
+	p.respawn()
+	p.global_position = Vector3(23, t.height(23, 319) + 0.05, 319)
+	p.rotation.y = 0.0
+	p.stamina = p.max_stamina
+	await _frames(20)
+	GameInput.touch_move = Vector2(0, -1)
+	await _frames(70)
+	GameInput.press("jump")
+	await _frames(2)
+	GameInput.release("jump")
+	_check("on the run he leaps at once", p.state == Player.State.AIR, "%s, %.1f m/s" % [p.state_name(), Combat.flat(p.velocity).length()])
+	GameInput.touch_move = Vector2.ZERO
+	sk.skeleton_updated.disconnect(see)
+	await _frames(90)
 
 
 ## Out of a run into a roll to every side: he keeps his speed while the key is

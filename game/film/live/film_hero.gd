@@ -8,6 +8,7 @@ const K := FilmMirror.K
 const CALM := 1.45                               ## film metres a second: slower than this he walks as in the film
 const STROLL := 0.6                              ## ... if the stick is not pushed farther than this
 const CALMER := 0.9                              ## s from the game's way of standing into the film's ...
+const DIPS := 0.12                               ## ... when he goes into his knees to jump
 const SETS_OFF := 0.36                           ## ... and out of it when he runs off (it was .16: he snapped into the run)
 var play: Control                                ## film_play.gd
 var player: Player
@@ -47,6 +48,7 @@ func _init(p: Control) -> void:
 	player.was_struck.connect(_struck)
 	Juice.camera = eye
 	mirror = FilmMirror.new(play.scene.rig, player.model)
+	(player.model as BoyModel).foot_keep.level_at_rest = true                    # (his soles are level where the skeleton rests, not where the old figure's were)
 	mirror.shift = Vector3(0, 0, -FilmGround.UP * K)
 	cut = load("res://game/film/live/film_cut.gd").new(play, mirror)
 	foes = load("res://game/film/live/film_foes.gd").new(play, self)
@@ -141,12 +143,12 @@ func step(dt: float) -> Array:
 	var at := Vector2(p.x, -p.z) * K
 	var go := Vector2(player.velocity.x, -player.velocity.z) * K
 	var way := wrapf(xf.basis.get_euler().y + PI, -PI, PI)
-	if player.state != Player.State.MOVE or player.lock_target != null or not player.is_on_floor() and calm < 1.0 or player.now < player.busy_until:
+	if player.state != Player.State.MOVE or player.lock_target != null or not player.is_on_floor() and calm < 1.0 or player.now < player.busy_until or player.dips():
 		busy = player.now
 	# (on the run he is slow for a moment in every turn: the film's quiet pose has no place there)
 	var quiet := player.now - busy > 2.2 and go.length() < CALM and GameInput.get_move().length() < STROLL
 	var was := calm
-	calm = move_toward(calm, 1.0 if quiet else 0.0, dt / (CALMER if quiet else (0.16 if player.state != Player.State.MOVE or player.now - busy < 0.1 else SETS_OFF)))
+	calm = move_toward(calm, 1.0 if quiet else 0.0, dt / (CALMER if quiet else (DIPS if player.dips() else 0.16 if player.state != Player.State.MOVE or player.now - busy < 0.1 else SETS_OFF)))
 	if was <= 0.0 or was >= 1.0:
 		_ways.clear()
 	var walk: FilmWalk = play.walk

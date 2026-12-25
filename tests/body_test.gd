@@ -494,6 +494,23 @@ func _sole_pitch(i: int) -> float:
 
 func _feet_test() -> void:
 	boy.set_armed(false)
+	# another body can be drawn over these bones (the film's boy), with its soles
+	# level where the skeleton rests: laid by the bind of this mesh he stood on the
+	# balls of his feet, 31 deg toe-down
+	boy.foot_keep.level_at_rest = true
+	var tip := [0.0, 0]
+	_cb = func() -> void:
+		for n: String in ["LeftFoot", "RightFoot", "LeftToes", "RightToes"]:
+			var fwd := boy.skel.global_basis * (boy.skel.get_bone_global_pose(_bone(n)).basis * _rest_g(n).basis.inverse() * Vector3(0, 0, 1))
+			tip[0] = maxf(tip[0], rad_to_deg(asin(clampf(absf(fwd.normalized().y), 0.0, 1.0))))
+			tip[1] += 1
+	await _settle(40, {"state": "MOVE", "move": 0.0})
+	tip[0] = 0.0
+	await _settle(60, {"state": "MOVE", "move": 0.0})
+	_cb = Callable()
+	_check("feet: a body whose soles are level at rest stands on flat feet (< 2 deg)", tip[0] < 2.0 and tip[1] > 100, "%.1f deg" % tip[0])
+	boy.foot_keep.level_at_rest = false
+	await _settle(30, {"state": "MOVE", "move": 0.0})
 	# a 12 deg ramp rising ahead (+Z of the ramp = -Z of the boy), clear of
 	# the flat floor: where it dipped under that, the foot behind him stood on
 	# the floor and was judged by the ramp

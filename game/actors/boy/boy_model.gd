@@ -1220,18 +1220,17 @@ func animate(delta: float, info: Dictionary) -> void:
 				_fall_v = minf(_fall_v, vel.y)
 				if entered:
 					_air_t = 0.0
-					_leap_v = maxf(vel.y, 3.5) if prev in ["MOVE", "DODGE"] and info.get("rising", false) and Vector2(vel.x, vel.z).length() > LEAP_FROM else 0.0
+					_leap_v = maxf(vel.y, 3.5) if prev in ["MOVE", "DODGE"] and info.get("rising", false) else 0.0
+					_leap_clip = ("moves/Leap" if Vector2(vel.x, vel.z).length() > LEAP_FROM else JUMP_CLIP) + ("Sword" if armed else "")
 				_air_t += delta
 				if _leap_v > 0.0 and _fall_v > -_leap_v * 1.35:
-					# a running leap, read by the phase of the flight: the clip has
-					# the push-off at v0, the tuck at the top, the legs reaching
-					# for the ground at -v0
-					var lc := "moves/LeapSword" if armed else "moves/Leap"
-					_scrub(lc, clampf((_leap_v - vel.y) / (2.0 * _leap_v), 0.0, 1.0) * anim.get_animation(lc).length, 0.05)
-				elif entered and prev in ["MOVE", "DODGE"] and info.get("rising", false):
-					anim_name = ""
-					_play("Jump", 0.05, 1.0)
-				elif anim_name != "Jump" or not anim.is_playing():
+					# a jump, read by the phase of the flight: the clip has the
+					# push-off at v0, the tuck at the top, the legs reaching for
+					# the ground at -v0 (on the spot he goes into his knees and
+					# off first: "dips")
+					var lc := anim.get_animation(_leap_clip)
+					_scrub(_leap_clip, lerpf(lc.get_meta("push", 0.0), lc.length, clampf((_leap_v - vel.y) / (2.0 * _leap_v), 0.0, 1.0)), 0.05)
+				else:
 					_play("HeavyFalling" if armed else "LightFalling", 0.2)
 			"CLIMB":
 				_play("Ladder_Climbing02", 0.15, clampf(absf(t) * 0.7, 0.0, 1.4))
@@ -1243,22 +1242,38 @@ func animate(delta: float, info: Dictionary) -> void:
 					_off_t = SKID_REACH
 					_rig_from = RIG_HOME
 					_want_armed = armed
+				var goes: bool = (info.get("want", Vector3.ZERO) as Vector3).length() > 0.15
 				if entered and prev in ["AIR", "GLIDE"]:
+					var fast := Vector2(vel.x, vel.z).length()
 					_land_t = 0.35
-					_land_clip = "LandHard" if _fall_v < -9.0 else "LandSoft"
-					if _fall_v < -2.0 and Vector2(vel.x, vel.z).length() > LEAP_FROM:
+					_land_clip = "LandSoft"
+					if _fall_v < -2.0 and goes and fast > LEAP_FROM:
 						# he comes down running: knees, then the next step
-						_land_clip = "moves/LandRunSword" if armed else "moves/LandRun"
+						_land_clip = "moves/LandRun"
+					elif _fall_v < -LANDS_DEEP:
+						# he stays where he lands: he gives deep in the knees, on
+						# both feet or, out of a run, over the next step, and comes
+						# up slowly. (He stood upright again after .15 s, as if he
+						# had weighed nothing.)
+						_land_clip = "moves/LandStop" if fast > LANDS_STILL else "moves/LandDeep"
+					if _land_clip.begins_with("moves/"):
+						_land_clip += "Sword" if armed else ""
 						_land_t = anim.get_animation(_land_clip).length / LAND_RATE
+					_landed_t = 0.0
 					_fall_v = 0.0
 					anim_name = ""
 				_land_t = maxf(0.0, _land_t - delta)
+				_landed_t += delta
 				var landing := _land_t > 0.0 and (move < 0.5 or _land_clip.begins_with("moves/"))
-				if landing and _land_clip.begins_with("moves/") and move < 0.2:
-					landing = false         # he stops where he lands
+				if landing and (move < 0.2 if _land_clip.begins_with("moves/LandRun") else goes and _landed_t > LANDS_LEAST and _land_clip.begins_with("moves/")):
+					landing = false         # he stops where he lands; or he runs on
 					_land_t = 0.0
-				if landing:
-					_play(_land_clip, 0.04, LAND_RATE if _land_clip.begins_with("moves/") else 1.15)
+				if float(info.get("dips", -1.0)) >= 0.0:
+					# into his knees and off (the clip's beginning, up to its "push")
+					_land_t = 0.0
+					_scrub(JUMP_CLIP + ("Sword" if armed else ""), float(info["dips"]), 0.045)
+				elif landing:
+					_play(_land_clip, 0.05, LAND_RATE if _land_clip.begins_with("moves/") else 1.15)
 					_set_stride(1.0 if move < 0.5 else clampf(Vector2(vel.x, vel.z).length() / 4.0, 0.9, 1.35), vel)
 				elif _turns_back(delta, vel, info.get("want", Vector3.ZERO)):
 					pass
@@ -2185,6 +2200,14 @@ const FIRST_STEP := 0.16
 ## Faster than this he leaps and lands running, and brakes when he lets go.
 const LEAP_FROM := 2.0
 const LAND_RATE := 0.95
+const JUMP_CLIP := "moves/JumpUp"
+var _leap_clip := ""
+## Falling faster than this (m/s) he lands deep in his knees; slower than that
+## he goes, on both feet; and he runs on out of it after so long at the earliest (s).
+const LANDS_DEEP := 3.0
+const LANDS_STILL := 1.2
+const LANDS_LEAST := 0.10
+var _landed_t := 0.0
 const STOP_FROM := 2.6
 const BRAKES_FROM := 8.0               # m/s2
 const STOP_AT := Vector2(0.24, 0.32)   # s into the clip: the braking foot is on its way out / comes down

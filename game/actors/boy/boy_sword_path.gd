@@ -10,8 +10,8 @@ extends SkeletonModifier3D
 ## turn of each joint, which is down through his own legs and the sand
 ## (measured: 10 cm inside the thigh, the tip .86 m under ground).
 ##
-## So a change that turns the blade by more than FROM is made in the hand's
-## space instead. With C the chest's frame, S0 the sword as it was last shown
+## So a change that turns the blade by more than FROM (or carries the hand farther
+## than FAR) is made in the hand's space instead. With C the chest's frame, S0 the sword as it was last shown
 ## and S1(t) the sword as the new clip holds it (both seen from C), the blade
 ## d and the grip p go by way of a third pose (dv, pv):
 ##   d(u) = |(1-u)^2 d0 + 3u(1-u) dv + u^2 d1|,   p(u) = (1-u)^2 p0 + 2u(1-u) pv + u^2 p1
@@ -46,6 +46,9 @@ extends SkeletonModifier3D
 enum Phase { AWAY, REACH, HELD, HOME, DOWN }
 
 const FROM := deg_to_rad(62.0)
+## ... or one that carries his hand this far (m): out of a held heavy blow into
+## a jump the blade turned by 60 degrees only, and went 4 cm into his head.
+const FAR := 0.40
 const TAU_V := 0.06
 ## The blade beyond the hand (m).
 const LONG := 1.25
@@ -401,7 +404,7 @@ func _begin(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 		_straight = false
 	elif _straight:
 		_goal = _ahead(sk, _clip, clampf(_clip_at, 0.0, _clip.length))
-	if turn < FROM and phase != Phase.HOME and _force < 0 and _t < 0.0 and not _straight:
+	if turn < FROM and _shown.origin.distance_to(to.origin) < FAR and phase != Phase.HOME and _force < 0 and _t < 0.0 and not _straight:
 		for k in 3:                            # the inertializer does the small ones
 			sk.set_bone_pose_rotation(_ids[k], keep[k])
 		return
