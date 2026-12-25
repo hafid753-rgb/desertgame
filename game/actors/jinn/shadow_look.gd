@@ -7,12 +7,23 @@ extends RefCounted
 ## attack tells. Same skeletal animation pipeline as the player.
 ##
 ## build() returns {"visual", "rig", "skel", "anim", "smoke_mat", "ring_mat",
-## "rings", "wisps", "emitters", "eyes", "eye_mat", "pool", "pool_mat", "exag"}.
+## "rings", "wisps", "emitters", "eyes", "eye_mat", "pool", "pool_mat", "exag",
+## "inertia"}.
 
 const PATH := "res://game/art/rig/shadow.glb"
+## Its own moves, out of recordings of people (CMU): the sad walk, the run, the
+## blow of a man being a bear, a pitcher's throw. "ink/..." in the player.
+const MOVES := "res://game/art/jinn/moves.res"
 const LOOPS: Array[String] = ["Unarmed_Idle", "Idle", "Walking_A", "Walking_B", "Walking_C", "Running_A",
 	"Running_Strafe_Left", "Running_Strafe_Right", "Sit_Floor_Idle", "Spellcasting", "Blocking"]
+const BONES: Array[String] = ["hips", "spine", "chest", "head",
+	"upperarm.l", "lowerarm.l", "wrist.l", "hand.l", "upperarm.r", "lowerarm.r", "wrist.r", "hand.r",
+	"upperleg.l", "lowerleg.l", "foot.l", "upperleg.r", "lowerleg.r", "foot.r"]
 
+## Both stay in memory once a jinn has risen: whatever nobody holds any more is
+## read from the disk again for the next one (35 ms, in the middle of the play).
+static var _rig: PackedScene
+static var _moves: AnimationLibrary
 static var _smoke_tex: GradientTexture2D
 static var _pool_tex: GradientTexture2D
 
@@ -53,13 +64,17 @@ static func build(parent: Node3D, scale: float, ring_count: int, ring_color: Col
 	var visual := Node3D.new()
 	visual.name = "Visual"
 	parent.add_child(visual)
-	var rig: Node3D = (load(PATH) as PackedScene).instantiate()
+	if _rig == null:
+		_rig = load(PATH)
+		_moves = load(MOVES)
+	var rig: Node3D = _rig.instantiate()
 	visual.add_child(rig)
 	# KayKit rigs face +Z; jinn face -Z. ~2.3 m tall at scale 1.
 	rig.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * scale * 0.85), Vector3.ZERO)
 	var skel: Skeleton3D = rig.find_children("*", "Skeleton3D", true, false)[0]
 	var anim: AnimationPlayer = rig.find_children("*", "AnimationPlayer", true, false)[0]
 	skel.reset_bone_poses()
+	anim.add_animation_library("ink", _moves)
 	for n in LOOPS:
 		if anim.has_animation(n):
 			anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
@@ -75,11 +90,16 @@ static func build(parent: Node3D, scale: float, ring_count: int, ring_color: Col
 		if str(mi.name).contains("Head"):
 			head_aabb = (mi as MeshInstance3D).get_aabb()
 
+	# first of all the change from one clip to the next (as the boy's): an attack
+	# used to begin with a jump of up to 100 degrees in one tick
+	var inertia := BoyInertia.new()
+	inertia.bones = BONES
+	skel.add_child(inertia)
 	var prop := ShadowProportions.new()
 	skel.add_child(prop)
 	var exag := Exaggerate.new()
 	skel.add_child(exag)
-	exag.setup(anim, "Unarmed_Idle")
+	exag.setup(anim, "ink/InkStand")
 
 	# Eyes: deep in the hood, pure white with a soft halo.
 	var head_att := _attach(skel, "head")
@@ -195,4 +215,4 @@ static func build(parent: Node3D, scale: float, ring_count: int, ring_color: Col
 
 	return {"visual": visual, "rig": rig, "skel": skel, "anim": anim, "smoke_mat": mat, "ring_mat": ring_mat,
 		"rings": rings, "wisps": emitters[1], "emitters": emitters, "eyes": eyes, "eye_mat": eye_mat,
-		"pool": pool, "pool_mat": pool_mat, "exag": exag, "prop": prop}
+		"pool": pool, "pool_mat": pool_mat, "exag": exag, "prop": prop, "inertia": inertia}

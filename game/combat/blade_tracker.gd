@@ -22,6 +22,7 @@ var _hits: Array = []
 ## First contact of the live blade with the world this swing (cleared when
 ## disarmed); "fresh" until the player has reacted to it.
 var world_hit := {}
+var _chest := Vector3.ZERO
 var _hand := -1
 
 
@@ -88,6 +89,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 	t0 = t1
 	b1 = xf * base_local
 	t1 = xf * tip_local
+	_chest = sk.global_transform.origin + Vector3.UP * 1.1
 	valid = mini(valid + 1, 2)
 	history.append([b1, t1])
 	if history.size() > 12:
@@ -96,9 +98,16 @@ func _process_modification_with_delta(_delta: float) -> void:
 		var space := sk.get_world_3d().direct_space_state
 		_hits.append_array(BladeSweep.sweep(space, b0, t0, b1, t1, _delta, exclude, Combat.LAYER_WORLD))
 		# the blade meeting the world (sand under a chop, a wall in the way):
-		# the first contact of each live window, grip -> tip
+		# the first contact of each live window, grip -> tip. A rising cut
+		# that starts low scrapes the sand first (BoyBladeGround holds its
+		# tip in it); that must not hide the wall it then strikes, so after
+		# a ground contact the window still looks for a steep face
 		if world_hit.is_empty():
 			world_hit = _world_contact(space, _delta)
+		elif world_hit.get("ground", false) and not world_hit.get("fresh", false):
+			var c := _world_contact(space, _delta)
+			if not c.is_empty() and not c["ground"]:
+				world_hit = c
 	elif not armed:
 		world_hit = {}
 
@@ -108,22 +117,57 @@ func _process_modification_with_delta(_delta: float) -> void:
 ## (s = 0.5, 0.75, 1: a chop coming down flat crosses the sand between two
 ## ticks without the blade's own line ever touching the surface).
 func _world_contact(space: PhysicsDirectSpaceState3D, dt: float) -> Dictionary:
-	var segs := [[b1, t1, -1.0]]
+	# chest -> grip first: a lunge that carries the hands into a wall puts
+	# the whole blade inside it, where no ray along the blade can see it
+	var segs := [[_chest, b1, 0.3], [b1, t1, -1.0]]
 	for sp in [1.0, 0.75, 0.5]:
 		segs.append([b0.lerp(t0, sp), b1.lerp(t1, sp), sp])
+	# every ray this tick: a face hit from behind (a ray starting inside the
+	# sand meets its underside) is not a contact; a steep face beats the
+	# ground (a rising cut whose tip is in the sand as it meets a wall
+	# strikes the wall)
+	var best := {}
 	for seg in segs:
 		var q := PhysicsRayQueryParameters3D.create(seg[0], seg[1], Combat.LAYER_WORLD)
 		q.exclude = exclude
 		var r := space.intersect_ray(q)
 		if r.is_empty():
 			continue
+		var n: Vector3 = r["normal"]
+		if n.dot((seg[1] as Vector3) - (seg[0] as Vector3)) > 0.0:
+			continue
 		var p: Vector3 = r["position"]
 		var sv: float = seg[2]
 		if sv < 0.0:
 			sv = b1.distance_to(p) / maxf(b1.distance_to(t1), 1e-3)
 		var v := (b1.lerp(t1, sv) - b0.lerp(t0, sv)) / maxf(dt, 1e-4)
-		return {"point": p, "normal": r["normal"], "s": sv, "v": v, "dir": (t1 - b1).normalized(), "fresh": true}
-	return {}
+		var ground := n.y > 0.55
+		if not ground and not _stands_tall(space, p, n):
+			# the edge of a low step or a ripple: the blade bites it as sand
+			ground = true
+			n = Vector3.UP
+		var c := {"point": p, "normal": n, "s": sv, "v": v, "dir": (t1 - b1).normalized(), "fresh": true, "ground": ground}
+		if not ground:
+			return c
+		if best.is_empty():
+			best = c
+	return best
+
+
+## A wall rebounds the blade only if the face stands taller than a bite:
+## probe the same face WALL_MIN above the contact.
+const WALL_MIN := 0.15
+
+
+func _stands_tall(space: PhysicsDirectSpaceState3D, p: Vector3, n: Vector3) -> bool:
+	var flat := Vector3(n.x, 0.0, n.z)
+	if flat.length() < 1e-3:
+		return false
+	flat = flat.normalized()
+	var o := p + Vector3.UP * WALL_MIN + flat * 0.06
+	var q := PhysicsRayQueryParameters3D.create(o, o - flat * 0.16, Combat.LAYER_WORLD)
+	q.exclude = exclude
+	return not space.intersect_ray(q).is_empty()
 
 
 func ready_to_sweep() -> bool:

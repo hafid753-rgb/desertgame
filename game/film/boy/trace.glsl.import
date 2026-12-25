@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c6l0p5nggwkdp"
+path="res://.godot/imported/trace.glsl-7bba600faf49c5413ad412972b0badf7.res"
+
+[deps]
+
+source_file="res://game/film/boy/trace.glsl"
+dest_files=["res://.godot/imported/trace.glsl-7bba600faf49c5413ad412972b0badf7.res"]
+
+[params]
+

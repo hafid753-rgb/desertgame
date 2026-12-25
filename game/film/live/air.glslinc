@@ -1,0 +1,33 @@
+// The air on robe and scarf, and where a point would be a small step on if no thread held it. cloth.glsl and lines.glsl have the same buffers and numbers for it (X, T, A, weave, quad, rest, W; pc.since, pc.dt)
+#define WIND W[1]
+#define TAIL W[2]                     // how strong, where the scarf hangs free, how long, how wide
+#define DRAG W[3].x
+#define FASTEST W[3].y
+#define CLOCK W[3].z
+#define PACE W[6].w                   // how much faster its ripples run when he moves through the air
+#define GO vec3(W[12].w, W[14].w, W[16].w)     // his own speed
+#define PAST W[10].w                  // how fast the air goes past him
+#define AT(i) uint(W[7][i])           // where in weave: squares, beside - and in sa
+#define WAVE(i) W[9 + (i)]
+const float WAKE = 0.76;
+
+void facing(uint i) {                                          // how the cloth faces there, and the wind it feels
+	vec3 n = vec3(0.0); uint o = AT(1); for (uint k = weave[i]; k < weave[i + 1u]; k++) { uvec4 f = quad[weave[o + k]]; n += cross(X[f.z].xyz - X[f.x].xyz, X[f.w].xyz - X[f.y].xyz); }
+	n /= length(n) + 1e-15; float s = length(WIND.xyz); vec3 a = vec3(0.0); vec3 p = X[i].xyz - WIND.xyz * (0.62 * pc.since);
+	for (int m = 0; m < 8; m++) { a += WAVE(m * 2 + 1).xyz * sin(dot(WAVE(m * 2).xyz, p) + WAVE(m * 2).w); }
+	vec3 w = WIND.xyz + a * (s * WIND.w); float h = rest[i].x - TAIL.y;
+	if (rest[i].z > 0.5) { w.z += WAKE * GO.z; }                                              // (his body takes the air at his neck along with it as he jumps and falls: the scarf slid up over his head and stood a metre above him)
+	if (rest[i].z > 0.5 && h > -0.02 && TAIL.x > 0.0) {                                       // the gauze is a feather: its loose end rides the same breeze higher than the robe does, and ripples run down it
+		float t = CLOCK + pc.since * PACE; float v = rest[i].y / TAIL.w; w += TAIL.x * pow(clamp(h / TAIL.z, 0.15, 1.0), 0.6) * vec3(0.62 + 0.10 * sin(t * 1.7), 0.60 + 0.14 * sin(t * 1.1 + 2.0), 0.20 + 0.13 * sin(t * 2.3 + 1.0));
+		float fl = 0.9 * sin(6.2832 * (h / 0.80 - 1.1 * t) + 0.5 * v + 2.6) + 1.0 * sin(6.2832 * (h / 0.46 - 1.9 * t) + 1.6 * v) + 0.75 * sin(6.2832 * (h / 0.27 - 3.1 * t) - 2.3 * v + 1.7) + 0.40 * sin(6.2832 * (h / 0.17 - 4.6 * t) + 3.1 * v + 4.0);
+		w += n * (0.50 * (TAIL.x + 0.75 * max(s, PAST)) * h / TAIL.z * fl);
+	}
+	A[i * 2u] = vec4(n, 0.0); A[i * 2u + 1u] = vec4(w, 0.0);
+}
+
+vec4 ahead(uint i) {
+	vec3 v = T[i].xyz; vec3 m = vec3(0.0); uint a = weave[AT(2) + i]; uint b = weave[AT(2) + i + 1u]; for (uint k = a; k < b; k++) { m += T[weave[AT(3) + k]].xyz; }
+	v += (1.0 - exp(-8.692 * pc.dt)) * (m / float(max(b - a, 1u)) - v); vec3 n = A[i * 2u].xyz; vec3 r = A[i * 2u + 1u].xyz - v; float s = length(r); if (s > 5.0) { r *= (5.0 + 0.25 * (s - 5.0)) / s; s = 5.0 + 0.25 * (s - 5.0); } v += pc.dt * (n * (5.0 * s * dot(r, n)) + r * (0.14 * s + DRAG) + vec3(0.0, 0.0, -9.81));
+	s = length(v - GO); if (s > FASTEST) { v = GO + (v - GO) * (FASTEST / s); }                  // (as fast as that beside him, not over the ground: he rides faster)
+	return vec4(X[i].xyz + pc.dt * v, X[i].w);
+}

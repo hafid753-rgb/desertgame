@@ -117,9 +117,10 @@ Sobel normals in the fragment shader. Added here: decay, wind, displaced rims,
 moving toroidal windows, slope prominence, sword carving and a far field.
 
 - **Near field.** 24 m at 2.3 cm, RGBA16F, ping-pong SubViewports. It displaces
-  a 640² patch (3.75 cm). The patch rebuilds the terrain bicubically from the
-  bake and blends to the base mesh's exact triangles at its rim, so there is no
-  crack. The base terrain discards fragments under it.
+  a patch of 2 m tiles: 3.6 cm squares where he and the camera stand, 7 and 14 cm
+  toward the rim. The patch rebuilds the terrain bicubically from the bake and
+  meets the base mesh's exact triangles at its rim, so there is no crack. Only
+  the blocks it lies in carry the shader with the hole (`sand_dunes_hole`).
 - **Far field.** 160 m at 16 cm. It shades the base terrain only (Sobel
   normals, disturbed sand), so long trails stay readable.
 - **Kernels** (volume-conserving):

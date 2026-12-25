@@ -1,0 +1,9 @@
+"""light before the finish, part by part: cmpall.py raw frame [exposure out.jpg]  (raw made with look=0 dbg=0)"""
+import sys, numpy as np, cv2
+sys.path.insert(0, __file__.rsplit("/", 1)[0]); from cmp import raw, film, S
+sys.path.insert(0, S + "/tz/src"); import passes
+a = raw(sys.argv[1]); f = int(sys.argv[2]); H, W = a.shape[:2]; d = film(f); full, z = passes.join({k: v for k, v in d.items()}, dry=(.30, .07)); env = d["env"][..., :3]; full = full - env; r = lambda x, i=cv2.INTER_AREA: cv2.resize(x, (W, H), interpolation=i); T = r(full); ix = r(d["ix.V"], cv2.INTER_NEAREST); zz = r(d["z.V"], cv2.INTER_NEAREST); ix = np.where(np.abs(ix - np.rint(ix)) < .01, np.rint(ix), -1); c = r(d["dcol"][..., :3])
+for n, m in (("sand <3m", (ix == 4) & (zz < 3)), ("sand 60-400", (ix == 4) & (zz >= 60) & (zz < 400)), ("sand >400", (ix == 4) & (zz >= 400) & (zz < 1e6)), ("robe", (ix == 3) & (c[..., 2] > c[..., 0] * 1.3)), ("scarf", (ix == 3) & (c[..., 2] < c[..., 0])), ("skin", ix == 1), ("hands,feet", ix == 6), ("hair", ix == 2), ("sword", ix == 5)):
+    if m.sum() > 20: A, B = a[m][:, :3], T[m]; l = B.sum(1); k, q = l > np.percentile(l, 70), l < np.percentile(l, 30); print("%-11s %6d px  engine %s film %s  ratio %s | bright %s dark %s" % (n, m.sum(), A.mean(0).round(5), B.mean(0).round(5), (A.mean(0) / np.maximum(B.mean(0), 1e-6)).round(2), (A[k].mean(0) / np.maximum(B[k].mean(0), 1e-6)).round(2), (A[q].mean(0) / np.maximum(B[q].mean(0), 1e-6)).round(2)))
+if len(sys.argv) > 4:
+    e = float(sys.argv[3]); tm = lambda x: (np.clip(x * e, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)[..., ::-1]; m = (ix > 0) & (ix != 4); y, x = np.where(m); y0, y1, x0, x1 = max(y.min() - 8, 0), y.max() + 8, max(x.min() - 8, 0), x.max() + 8; k = max(1, int(round(700 / (y1 - y0)))); g = lambda q: cv2.resize(tm(q[y0:y1, x0:x1, :3]), None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC); cv2.imwrite(sys.argv[4], np.concatenate([g(T), g(a)], 1), [1, 92])

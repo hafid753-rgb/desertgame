@@ -34,7 +34,9 @@ func _ready() -> void:
 	vp.positional_shadow_atlas_size = 0
 	vp.transparent_bg = true      # alpha marks reflected objects; sky stays stylised
 	add_child(vp)
+	process_priority = 100          # after the camera has moved in this picture
 	cam = Camera3D.new()
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # (moved once a picture, like the eye itself)
 	cam.cull_mask = REFLECT_LAYER
 	cam.far = max_distance
 	var env := Environment.new()

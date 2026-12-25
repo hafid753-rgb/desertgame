@@ -24,22 +24,51 @@ const BONES: Array[String] = ["Hips", "Spine", "Chest", "UpperChest", "Neck", "H
 	"RightShoulder", "RightUpperArm", "RightLowerArm", "RightHand",
 	"LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot"]
 
+## He gets up no faster than this (m/s, his head): struck down in a deep lunge
+## he stood upright a tenth of a second later.
+const RISES := 1.7
+
+var bones: Array[String] = BONES      # (the hips first; the jinn have their own names for theirs)
 var halflife := 0.1
 var _ids: PackedInt32Array = []
-# per bone: rotation offset (quat) + angular velocity offset (scaled axis/s)
-var _off_q: Array[Quaternion] = []
+var _head := -1
+var _head_was := 0.0         # how high it was shown a step ago
+# per bone: rotation offset + angular velocity offset (scaled axis, scaled axis/s)
+var _off_r: PackedVector3Array = []
 var _off_w: PackedVector3Array = []
 # hips translation offset + velocity
 var _off_p := Vector3.ZERO
 var _off_v := Vector3.ZERO
-# last output (for the source of the next transition) and its velocity
+# the last two outputs: the source of the next transition and its velocity
 var _out_q: Array[Quaternion] = []
-var _out_w: PackedVector3Array = []
+var _was_q: Array[Quaternion] = []
 var _out_p := Vector3.ZERO
-var _out_v := Vector3.ZERO
+var _was_p := Vector3.ZERO
+var _out_dt := 0.0           # the time between the two (0: there is only one)
 var _pending := false
 var _ready_out := false
+var _asleep := true          # nothing is carried any more: the clip is the pose
+var _fresh: PackedByteArray = []      # bones whose clip began a step ago: how fast it goes is known only now
+var _fresh_p := false
+var _clip_p := Vector3.ZERO
 var debug_offset := 0.0      # largest remaining offset angle (rad), for tests
+var _clip_q: Array[Quaternion] = []      # the clip's own pose, before the offsets (BoySwordPath)
+
+
+## A bone's rotation as the clip has it in this frame.
+func clip_pose(bone: int) -> Quaternion:
+	var k := _ids.find(bone)
+	return _clip_q[k] if k >= 0 and k < _clip_q.size() else Quaternion.IDENTITY
+
+
+## These bones are carried over by something else: their offsets go.
+func drop(ids: Array) -> void:
+	for b: int in ids:
+		var k := _ids.find(b)
+		if k >= 0:
+			_off_r[k] = Vector3.ZERO
+			_off_w[k] = Vector3.ZERO
+			_fresh[k] = 0
 
 
 static func halflife_to_damping(h: float) -> float:
@@ -52,6 +81,20 @@ static func decay(x: Vector3, v: Vector3, h: float, dt: float) -> Array:
 	var j1 := v + x * y
 	var eydt := exp(-y * dt)
 	return [eydt * (x + j1 * dt), eydt * (v - j1 * y * dt)]
+
+
+## A difference may fade, or turn, as fast as it likes, but it grows by a fifth
+## at most (and by `free` more, so that one that begins at nothing can grow at
+## all): two moves that go against each other bent a knee past the thigh.
+const GROWS_R := 0.15        # rad
+const GROWS_P := 0.03        # m
+func held(x: Vector3, v: Vector3, free: float) -> Vector3:
+	var far := x.length()
+	if far < 1e-5:
+		return v.limit_length(free * halflife_to_damping(halflife) / 2.0)
+	var along := v.dot(x) / far
+	var most := (far + free) * halflife_to_damping(halflife) / 2.0
+	return v - x / far * (along - most) if along > most else v
 
 
 static func to_scaled_axis(q: Quaternion) -> Vector3:
@@ -75,15 +118,19 @@ func _ready() -> void:
 	var sk := get_skeleton()
 	if sk == null:
 		return
-	for n in BONES:
+	for n in bones:
 		var i := sk.find_bone(n)
 		if i >= 0:
 			_ids.append(i)
+			if n.to_lower() == "head":
+				_head = i
 	for i in _ids.size():
-		_off_q.append(Quaternion.IDENTITY)
+		_off_r.append(Vector3.ZERO)
 		_off_w.append(Vector3.ZERO)
 		_out_q.append(Quaternion.IDENTITY)
-		_out_w.append(Vector3.ZERO)
+		_was_q.append(Quaternion.IDENTITY)
+		_clip_q.append(Quaternion.IDENTITY)
+		_fresh.append(0)
 
 
 ## The clip just changed: carry the difference from here on.
@@ -98,34 +145,80 @@ func _process_modification_with_delta(dt: float) -> void:
 		return
 	var hips := _ids[0]
 	if _pending and _ready_out:
-		# inertialize_transition with the destination velocity taken as zero
-		# (the new clip's first frame): off = src_out * inv(dst_in)
+		# inertialize_transition: off = src_out * inv(dst_in). How fast the new
+		# clip goes shows only in the next step: taken off then
 		for k in _ids.size():
-			var dst := sk.get_bone_pose_rotation(_ids[k])
-			_off_q[k] = (_out_q[k] * dst.inverse()).normalized()
-			_off_w[k] = _out_w[k]
+			_off_r[k] = to_scaled_axis(_out_q[k] * sk.get_bone_pose_rotation(_ids[k]).inverse())
+			_off_w[k] = to_scaled_axis(_out_q[k] * _was_q[k].inverse()) / _out_dt if _out_dt > 0.0 else Vector3.ZERO
+			_fresh[k] = 1
 		_off_p = _out_p - sk.get_bone_pose_position(hips)
-		_off_v = _out_v
+		_off_v = (_out_p - _was_p) / _out_dt if _out_dt > 0.0 else Vector3.ZERO
+		if _head >= 0:
+			# (such a spring is at its fastest at .51 of its way in a halflife)
+			halflife = clampf(maxf(halflife, 0.51 * (sk.get_bone_global_pose(_head).origin.y - _head_was) / RISES), 0.03, 0.3)
+		_fresh_p = true
+		_asleep = false
+	elif _fresh_p:
+		# the difference goes as fast as he went less what the new clip does
+		# itself. (Taken for standing still, a clip that begins in full motion
+		# had that motion twice, and a foot was flung 40 cm in a step.)
+		for k in _ids.size():
+			if _fresh[k]:
+				var w := to_scaled_axis(sk.get_bone_pose_rotation(_ids[k]) * _clip_q[k].inverse()) / dt
+				_off_w[k] = held(_off_r[k], _off_w[k] - from_scaled_axis(_off_r[k]) * w, GROWS_R)
+				_fresh[k] = 0
+		_off_v = held(_off_p, _off_v - (sk.get_bone_pose_position(hips) - _clip_p) / dt, GROWS_P)
+		_fresh_p = false
 	_pending = false
-	var worst := 0.0
-	for k in _ids.size():
-		var b := _ids[k]
-		var r := decay(to_scaled_axis(_off_q[k]), _off_w[k], halflife, dt)
-		_off_q[k] = from_scaled_axis(r[0])
-		_off_w[k] = r[1]
-		worst = maxf(worst, (r[0] as Vector3).length())
-		var out := (_off_q[k] * sk.get_bone_pose_rotation(b)).normalized()
-		if _ready_out:
-			_out_w[k] = to_scaled_axis(out * _out_q[k].inverse()) / dt
-		_out_q[k] = out
-		sk.set_bone_pose_rotation(b, out)
-	var rp := decay(_off_p, _off_v, halflife, dt)
-	_off_p = rp[0]
-	_off_v = rp[1]
-	var pos := sk.get_bone_pose_position(hips) + _off_p
-	if _ready_out:
-		_out_v = (pos - _out_p) / dt
-	_out_p = pos
-	sk.set_bone_pose_position(hips, pos)
+	var last := _was_q
+	_was_q = _out_q
+	_out_q = last
+	_was_p = _out_p
+	_out_dt = dt if _ready_out else 0.0
 	_ready_out = true
+	if _asleep:
+		for k in _ids.size():
+			var q := sk.get_bone_pose_rotation(_ids[k])
+			_clip_q[k] = q
+			_out_q[k] = q
+		_out_p = sk.get_bone_pose_position(hips)
+		_clip_p = _out_p
+		_note_head(sk)
+		return
+	var y := halflife_to_damping(halflife) / 2.0
+	var e := exp(-y * dt)
+	var worst := 0.0
+	var fastest := 0.0
+	for k in _ids.size():
+		var j := _off_w[k] + _off_r[k] * y
+		var x := (_off_r[k] + j * dt) * e
+		var w := (_off_w[k] - j * (y * dt)) * e
+		var ang := x.length()
+		worst = maxf(worst, ang)
+		fastest = maxf(fastest, w.length())
+		var q := sk.get_bone_pose_rotation(_ids[k])
+		_clip_q[k] = q
+		if ang > 1e-6:
+			q = (Quaternion(x / ang, ang) * q).normalized()
+			sk.set_bone_pose_rotation(_ids[k], q)
+			if ang > PI:                       # (from here on the other way round is shorter)
+				x *= 1.0 - TAU / ang
+		_out_q[k] = q
+		_off_r[k] = x
+		_off_w[k] = w
+	var jp := _off_v + _off_p * y
+	_off_p = (_off_p + jp * dt) * e
+	_off_v = (_off_v - jp * (y * dt)) * e
+	_clip_p = sk.get_bone_pose_position(hips)
+	_out_p = _clip_p + _off_p
+	sk.set_bone_pose_position(hips, _out_p)
+	if worst < 0.0006 and fastest < 0.006 and _off_p.length() < 0.0002 and _off_v.length() < 0.002:
+		_asleep = true
+		worst = 0.0
 	debug_offset = worst
+	_note_head(sk)
+
+
+func _note_head(sk: Skeleton3D) -> void:
+	if _head >= 0:
+		_head_was = sk.get_bone_global_pose(_head).origin.y

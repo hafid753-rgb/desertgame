@@ -1,0 +1,21 @@
+"""how his lids close, from the film's own face: open, half closed, closed -> data/boy/lids.buf (what each point of his head does), lash.tex (the lashes in all three).   lids.py  (bpyenv, after face_parts.py)"""
+import os, sys, json, struct, numpy as np
+S = os.environ["FILM_WORK"]; C = S + "/tz/cache/"; O = S + "/gm/proj/game/film/data/boy/"; sys.path.insert(0, S + "/tz/src")
+import bpy, face, head_bl as H; from hair_sim import anchor; from scipy.spatial import cKDTree
+bpy.ops.wm.read_factory_settings(use_empty=True); h = H.Head(n_hair=0, n_fuzz=0, hair=False, subd=0, maps=C + "skin"); kid = h.k; S_, T_, hb = anchor(); B = np.array([[1., 0, 0], [0, 0, -1], [0, 1, 0]]); man = json.load(open(O + "boy.json"))
+t = 440 / 24.; a = face.acting(t, None); print("open:", {k: round(float(v), 3) for k, v in a["w"].items()}, a["gaze"]); st = []
+for b in (0., .5, 1.):
+    w = dict(a["w"]); w["eyeBlink"] = w["eyeBlink"] + (1.02 - w["eyeBlink"]) * b; w["eyeWide"] *= 1 - b; w["eyeSquint"] += .10 * b; w["browDown"] += .06 * b; Vc, V, vn = h.eval(w, (a["gaze"][0], a["gaze"][1] - .05 * b), 0.); st.append((V.copy(), vn.copy(), [p.copy() for p, _ in h.lash.eval(Vc, V)])); print("blink", b, "opening", [round(float(kid.opening(Vc, e)), 3) for e in "LR"])
+sk = np.fromfile(O + "skin.buf", np.float32).reshape(-1, 12); nh, nl = man["parts"]["head"]["fine"][1], man["parts"]["low"]["fine"][1]; q = ((sk[-nl - nh:-nl, :3].astype(float) - T_) / S_) @ B; qn = sk[-nl - nh:-nl, 4:7].astype(float) @ B
+tr = cKDTree(st[0][0]); d, i = tr.query(q, k=12); same = np.einsum("ij,ikj->ik", qn, st[0][1][i]); w = 1 / (d + 2e-3) ** 3 * np.clip(same, .02, 1) ** 4; w[:, 4:] *= (d[:, :1] > .004); w /= w.sum(1, keepdims=True); print("head points to the film's face, cm:", d[:, 0].mean().round(4), d[:, 0].max().round(3), "whose sides agree", (same[:, 0] > .8).mean().round(3))
+f = lambda A: np.einsum("nk,nkj->nj", w, A[i]); D5, D1 = f(st[1][0] - st[0][0]), f(st[2][0] - st[0][0]); A, Q = 4 * D5 - D1, 2 * D1 - 4 * D5; near = np.minimum(*(np.linalg.norm(q - c[:3], axis=1) for c in (kid.eyeL, kid.eyeR))); k = np.clip((3.4 - near) / .8, 0, 1); k = k * k * (3 - 2 * k); A, Q = A * k[:, None], Q * k[:, None]; Nn = f(st[2][1]); Nn /= np.linalg.norm(Nn, axis=1, keepdims=True); Nn = qn + (Nn - f(st[0][1])) * k[:, None]; Nn /= np.linalg.norm(Nn, axis=1, keepdims=True)
+print("moves", (np.linalg.norm(D1, axis=1) > .02).sum(), "points, at most", np.linalg.norm(D1, axis=1).max().round(3), "cm; left out farther off", np.linalg.norm(D1 * (1 - k[:, None]), axis=1).max().round(3)); F = B.T        # head's centimetres (x, y, z) -> film (x, -z, y)
+e = Nn @ F; o = e[:, [0, 2]] / np.abs(e).sum(1, keepdims=True); o = np.where(e[:, 1:2] > 0, (1 - np.abs(o[:, ::-1])) * np.where(o >= 0, 1., -1.), o)      # facing when closed, folded into two numbers (straight ahead, film -y, is the middle)
+np.concatenate([(A @ F) * S_, o[:, :1], (Q @ F) * S_, o[:, 1:]], 1).astype(np.float32).tofile(O + "lids.buf")
+# the lashes: the same ones as in lash.hair (face_parts.py), three rows of places for each
+R = np.load(S + "/gm/data/f0440.npz"); rng = np.random.default_rng(5); P = []; W = []; keep = .5; kinds = [(o["e"], o["band"]) for o in h.lash.items]; print(kinds)
+for j, n in enumerate(("lash_up", "lash_lo", "lash_up.001", "lash_lo.001")):
+    c = R[n + "|P"].shape[0]; e, band = ("L" if "." not in n else "R"), n[5:7]; m = kinds.index((e, band)); assert st[0][2][m].shape[0] == c; s = np.sort(rng.permutation(c)[:int(c * keep)]); P.append(np.stack([x[2][m][s][:, ::2] for x in st], 1)); W.append(np.broadcast_to(R[n + "|R"] / S_, R[n + "|P"].shape[:2])[s][:, ::2] / keep ** .95)
+P, W = np.concatenate(P), np.concatenate(W); old = np.fromfile(O + "lash.hair", np.float32, offset=12).reshape(*P[:, 0].shape[:2], 4); print("lashes", P.shape, "off the film's frame by", np.abs(P[:, 0] - old[..., :3]).max().round(4), "cm")
+A, Q = 4 * (P[:, 1] - P[:, 0]) - (P[:, 2] - P[:, 0]), 2 * (P[:, 2] - P[:, 0]) - 4 * (P[:, 1] - P[:, 0]); n, m = P.shape[0], P.shape[2]; im = np.zeros((m * 3, n, 4), np.float32); im[:m, :, :3] = old[..., :3].transpose(1, 0, 2); im[:m, :, 3] = W.T; im[m:2 * m, :, :3] = A.transpose(1, 0, 2); im[2 * m:, :, :3] = Q.transpose(1, 0, 2)
+with open(O + "lash.tex", "wb") as b: b.write(struct.pack("<III", n, m * 3, 4)); im.astype(np.float16).tofile(b)

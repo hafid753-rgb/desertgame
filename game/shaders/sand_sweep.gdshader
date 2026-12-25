@@ -1,6 +1,6 @@
-// Swept sand plume sheet (SandSweep): a curved ribbon swept along the
-// board's path. UV.x runs across the profile (0 at the blade, 1 at the
-// plume's crest), UV.y is distance along the path; COLOR.a is the age fade.
+// Swept sand plume sheet (SandSpray): a curved ribbon swept along the
+// board's path (PathSheet). UV.x runs across the profile (0 at the blade, 1 at
+// the plume's crest), UV.y is distance along the path; COLOR.a is the age fade.
 // Grainy fbm noise scrolls out along the profile so the sheet reads as
 // streaming sand rather than a solid card; soft edges + depth fade.
 shader_type spatial;
@@ -12,6 +12,30 @@ uniform float opacity = 0.75;
 uniform float grain_scale = 7.0;
 uniform float flow = 2.4;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
+
+#include "res://game/shaders/path_sheet.gdshaderinc"
+
+// The plume out of the blade, up and over to the outside of the turn; it
+// rises, spreads and falls back with age. Lower on the inside.
+void vertex() {
+	int i = point(VERTEX.x);
+	float u = VERTEX.y;
+	float side = VERTEX.z;
+	float scale = side > 0.0 ? 1.0 : 0.45;
+	float age = age_of(i);
+	float much = u_side[i].w;
+	float carve = u_way[i].w;
+	// capped at sizes the cushion can actually throw sand to: unbounded, at
+	// boost speed the sheet ballooned to ~10 m and its edges swept past the
+	// chase camera as bright beams
+	float reach = min((0.25 + 1.5 * carve + 0.6 * much) * scale * (1.0 + age * 1.3), 2.2 * scale);
+	float lift = min((0.2 + 0.9 * carve + 0.55 * much) * scale * (1.0 + age * 0.9), 1.4 * scale);
+	VERTEX = u_where[i].xyz + u_side[i].xyz * side * (0.08 + u * reach) - u_way[i].xyz * min(age * u_more[i].x * 0.12, 1.5) * u;
+	VERTEX.y += lift * sin(u * PI * 0.62) - 4.9 * age * age * u * 0.6;
+	NORMAL = vec3(0.0, 1.0, 0.0);
+	UV = vec2(u, u_more[i].z);
+	COLOR = vec4(1.0 - age, 1.0, 1.0, (1.0 - age) * begun(i) * (much > 0.0 ? clamp(0.45 + much * 1.6, 0.0, 1.0) : 0.0));
+}
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {

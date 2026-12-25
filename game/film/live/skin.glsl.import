@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://lphd3gptsquc"
+path="res://.godot/imported/skin.glsl-01f29abb018f3f11ff71d876ef22e23b.res"
+
+[deps]
+
+source_file="res://game/film/live/skin.glsl"
+dest_files=["res://.godot/imported/skin.glsl-01f29abb018f3f11ff71d876ef22e23b.res"]
+
+[params]
+

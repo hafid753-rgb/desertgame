@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://rw867rbo3v4m"
+path="res://.godot/imported/fit.glsl-e2e4d43c59b8cda7477d9769b1839150.res"
+
+[deps]
+
+source_file="res://game/film/boy/fit.glsl"
+dest_files=["res://.godot/imported/fit.glsl-e2e4d43c59b8cda7477d9769b1839150.res"]
+
+[params]
+

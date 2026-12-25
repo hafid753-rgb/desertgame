@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://capk5sqebxja0"
+path="res://.godot/imported/guide.glsl-2bce628660bfdbfd82d088ba1bbf0883.res"
+
+[deps]
+
+source_file="res://game/film/boy/guide.glsl"
+dest_files=["res://.godot/imported/guide.glsl-2bce628660bfdbfd82d088ba1bbf0883.res"]
+
+[params]
+

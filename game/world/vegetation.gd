@@ -14,6 +14,7 @@ const LEAF_SHADER := preload("res://game/shaders/leaf_fall.gdshader")
 ## Olive foliage under the warm orange light (keeps palms from going lime).
 const FOLIAGE_TINT := Color(0.74, 0.8, 0.64)
 
+static var _sway_cache := {}
 static var _card_cache: Dictionary = {}
 ## Journey look: painterly textures (game/art/painterly, same atlas layouts)
 ## with smooth-filtered shaders; the plant geometry is unchanged.
@@ -29,26 +30,42 @@ static func tex_path(path: String) -> String:
 	return path
 
 
-## Subdivided card: width `w`, height `hgt`, `cols` x `rows` quads, root at
-## the origin (bottom centre), UV.y = 1 at the root.
-static func card(w: float, hgt: float, cols: int, rows: int) -> ArrayMesh:
-	var key := "%s_%s_%d_%d" % [w, hgt, cols, rows]
+## Card for a blade or a leaf: width `w`, height `hgt`, `rows` pieces one above
+## the other (only grass bends along its length: for all else one is enough),
+## root at the origin (bottom centre), UV.y = 1 at the root.
+static func card(w: float, hgt: float, rows: int) -> ArrayMesh:
+	var key := "%s_%s_%d" % [w, hgt, rows]
 	if _card_cache.has(key):
 		return _card_cache[key]
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for r in rows:
-		for c in cols:
-			var pts: Array[Vector2] = [Vector2(c, r), Vector2(c + 1, r), Vector2(c + 1, r + 1), Vector2(c, r + 1)]
-			var idx := [0, 1, 2, 0, 2, 3]
-			for i in idx:
-				var g: Vector2 = pts[i]
-				var u := g.x / cols
-				var v := 1.0 - g.y / rows
-				st.set_normal(Vector3(0, 0, 1))
-				st.set_uv(Vector2(u, v))
-				st.add_vertex(Vector3((u - 0.5) * w, g.y / rows * hgt, 0.0))
-	var m := st.commit()
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	var pts := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var nrm := PackedVector3Array()
+	for r in rows + 1:
+		for c in 2:
+			pts.append(Vector3((c - 0.5) * w, float(r) / rows * hgt, 0.0))
+			uvs.append(Vector2(c, 1.0 - float(r) / rows))
+			nrm.append(Vector3(0, 0, 1))
+	arrays[Mesh.ARRAY_VERTEX] = pts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_NORMAL] = nrm
+	var strip := func(every: int) -> PackedInt32Array:
+		var idx := PackedInt32Array()
+		for r in range(0, rows, every):
+			var d := r * 2
+			var u := (r + every) * 2
+			idx.append_array([d, d + 1, u + 1, d, u + 1, u])
+		return idx
+	arrays[Mesh.ARRAY_INDEX] = strip.call(1)
+	# a blade in the wind is a parabola: so far it stands off from its straight pieces
+	var lods := {}
+	var every := 2
+	while rows % every == 0 and every < rows:
+		lods[0.07 * hgt * pow(float(every) / rows, 2.0)] = strip.call(every)
+		every *= 2
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
 	_card_cache[key] = m
 	return m
 
@@ -139,8 +156,14 @@ static func uv_material(tex_path: String, tint: Color = Color.WHITE) -> ShaderMa
 ## Imported plant meshes (CC0 palms, shrubs): swap each surface's material for
 ## prop_sway.gdshader (same wind field, root bend + frond flutter), keeping the
 ## original colour/texture.
+## (All plants of a kind share one: only then the engine draws them in one go.)
 static func sway_material(src: Material, local_height: float, sway: float, flutter: float) -> ShaderMaterial:
+	var key := "%d %.3f %.3f %.3f" % [src.get_instance_id() if src else 0, local_height, sway, flutter]
+	var known := _sway_cache.get(key) as WeakRef
+	if known and known.get_ref():
+		return known.get_ref()
 	var m := ShaderMaterial.new()
+	_sway_cache[key] = weakref(m)
 	m.shader = load("res://game/shaders/prop_sway.gdshader")
 	if src is BaseMaterial3D:
 		var b := src as BaseMaterial3D
@@ -166,6 +189,41 @@ static func sway_mesh(mesh: Mesh, local_height: float, sway: float, flutter: flo
 	for si in m.get_surface_count():
 		m.surface_set_material(si, sway_material(mesh.surface_get_material(si), local_height, sway, flutter))
 	return m
+
+
+## The same mesh with coarser versions for the distance: all points within a
+## cube of `cells` metres become one, and what has no area left goes. For things
+## the importer makes none for (the bare branches: many thin tubes): a twig is
+## gone where it is thinner than a pixel anyway.
+static func with_levels(mesh: Mesh, cells: Array[float]) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	for si in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(si)
+		var pts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var tri: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(pts.size()))
+		arrays[Mesh.ARRAY_INDEX] = tri
+		var lods := {}
+		for cell in cells:
+			var one := {}
+			var to := PackedInt32Array()
+			to.resize(pts.size())
+			for i in pts.size():
+				var key := Vector3i((pts[i] / cell).round())
+				if not one.has(key):
+					one[key] = i
+				to[i] = one[key]
+			var few := PackedInt32Array()
+			for i in range(0, tri.size(), 3):
+				var a := to[tri[i]]
+				var b := to[tri[i + 1]]
+				var c := to[tri[i + 2]]
+				if a != b and b != c and c != a:
+					few.append_array([a, b, c])
+			if few.size() > 0:
+				lods[cell * 1.4] = few
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
+		out.surface_set_material(si, mesh.surface_get_material(si))
+	return out
 
 
 static func set_sway(mat: ShaderMaterial, root: Vector3, height: float, amount: float) -> void:
@@ -237,7 +295,7 @@ static func date_palm(parent: Node3D, base: Vector3, height: float, lean: Vector
 				basis = basis.scaled(Vector3(0.55, leaflet_len, 1.0))
 				var cell := 2 if dry else (rng.randi() % 2)
 				items.append([Transform3D(basis, p), cell, rng.randf_range(0.8, 1.2), t])
-	var lmesh := card(6.0 / PPM, 1.0, 1, 4)
+	var lmesh := card(6.0 / PPM, 1.0, 1)
 	var lmat := card_material("res://game/art/pixel/veg_palm_leaflet.png", 3.0, 1.0, 2, 1.0, 0.8, 0.7)
 	lmat.set_shader_parameter("tint", FOLIAGE_TINT)
 	set_sway(lmat, gpos, height, 0.35)
@@ -325,7 +383,7 @@ static func acacia(parent: Node3D, base: Vector3, scale: float, rng: RandomNumbe
 					items.append([Transform3D(basis, pos), cell, rng.randf_range(0.8, 1.3), 1.0])
 				if rng.randf() < 0.012:
 					shed.append(pos)
-	var lmesh := card(6.0 / PPM, 6.0 / PPM, 1, 2)
+	var lmesh := card(6.0 / PPM, 6.0 / PPM, 1)
 	var lmat := card_material("res://game/art/pixel/veg_leaf_fine.png", 8.0, 1.0, 1, 6.0 / PPM, 0.6, 1.4)
 	lmat.set_shader_parameter("tint", FOLIAGE_TINT)
 	set_sway(lmat, base, h * 2.0, 0.08)
@@ -385,7 +443,7 @@ static func _palm_boots(root: Node3D, spine: PackedVector3Array, height: float, 
 			var pos := c + out * (radius + float(k % 2) * 0.006) - up * hgt * 0.15
 			var cell := rng.randi() % 4 if t > 0.25 else 2 + rng.randi() % 2
 			items.append([Transform3D(b, pos), cell, 9.0, 0.0])
-	var mesh := card(w, hgt, 1, 1)
+	var mesh := card(w, hgt, 1)
 	var mat := card_material("res://game/art/pixel/veg_palm_boot.png", 4.0, 1.0, 3, hgt, 0.0, 0.0)
 	set_sway(mat, sway_base, height, 0.35)
 	instances(root, mesh, mat, items, 4, rng, 90.0, true)
@@ -403,7 +461,7 @@ static func _palm_dates(root: Node3D, crown: Vector3, sway_base: Vector3, height
 		var b := Basis(Vector3.UP, a + PI * 0.5)
 		items.append([Transform3D(b, pos), rng.randi() % 2, 9.0, 0.0])
 		items.append([Transform3D(b.rotated(Vector3.UP, PI * 0.5), pos), rng.randi() % 2, 9.0, 0.0])
-	var mesh := card(8.0 / PPM, 12.0 / PPM, 1, 1)
+	var mesh := card(8.0 / PPM, 12.0 / PPM, 1)
 	var mat := card_material("res://game/art/pixel/veg_dates.png", 2.0, 1.0, 3, 12.0 / PPM, 0.0, 0.0)
 	set_sway(mat, sway_base, height, 0.35)
 	instances(root, mesh, mat, items, 2, rng, 60.0, true)
@@ -419,7 +477,7 @@ static func falling_leaves(parent: Node3D, spawns: Array, tex_path: String, cols
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
-	mm.mesh = card(w, hgt, 1, 1)
+	mm.mesh = card(w, hgt, 1)
 	mm.instance_count = spawns.size()
 	for i in spawns.size():
 		mm.set_instance_transform(i, Transform3D(Basis(), spawns[i]))

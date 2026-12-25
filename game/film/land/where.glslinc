@@ -1,0 +1,67 @@
+// the land as it is drawn: two fine sheets round him, four wide ones where he is far from the middle of the rings, rings out to the horizon. (a set of its own: LAND_SET)
+layout(set = LAND_SET, binding = 0) uniform sampler2D sheet0;
+layout(set = LAND_SET, binding = 1) uniform sampler2D sheet1;
+layout(set = LAND_SET, binding = 2) uniform sampler2D rings;
+layout(set = LAND_SET, binding = 3, std430) restrict readonly buffer Where { vec4 win[2]; vec4 mid; float radius_[1345]; };        // win: corner x, y, cell, cells; mid: middle of the sheets, how far they reach
+
+float ring_height(vec2 p) {
+	float r = length(p); float v = r < 60.0 ? (r - 0.05) / 0.15 : r < 420.0 ? 400.0 + log(r / 60.0) / log(1.0034) : 973.0 + log(r / 420.0) / log(1.0068); int j = clamp(int(v), 0, 1343);
+	if (r < radius_[j]) { j = max(j - 1, 0); } else if (r >= radius_[j + 1]) { j = min(j + 1, 1343); }
+	float f = clamp((r - radius_[j]) / (radius_[j + 1] - radius_[j]), 0.0, 1.0); float u = fract(atan(p.y, p.x) / 6.28318530718 + 1.0) * 3904.0; int i = int(u); float e = u - float(i); i = i % 3904; int i1 = (i + 1) % 3904;
+	return mix(mix(texelFetch(rings, ivec2(i, j), 0).x, texelFetch(rings, ivec2(i1, j), 0).x, e), mix(texelFetch(rings, ivec2(i, j + 1), 0).x, texelFetch(rings, ivec2(i1, j + 1), 0).x, e), f);
+}
+
+vec2 sheet_height(sampler2D s, vec4 w, vec2 p) {
+	vec2 q = clamp((p - w.xy) / w.z, vec2(0.0), vec2(w.w - 0.001)); ivec2 i = ivec2(q); vec2 f = q - vec2(i);
+	return mix(mix(texelFetch(s, i, 0).xy, texelFetch(s, i + ivec2(1, 0), 0).xy, f.x), mix(texelFetch(s, i + ivec2(0, 1), 0).xy, texelFetch(s, i + ivec2(1, 1), 0).xy, f.x), f.y);
+}
+
+float land_ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+
+layout(set = LAND_SET, binding = 4) uniform sampler2DArray wide_;          // the wide sheets, each twice: one is seen while the other is drawn up
+layout(set = LAND_SET, binding = 5, std430) restrict readonly buffer Wide { vec4 wide_win[4]; vec4 wide_mid[4]; vec4 solid_win; vec4 solid_as; vec4 close_win; };        // win: corner x, y, cell, cells; mid: middle x, y, how far it reaches (0: not there), where it lies in wide_
+
+layout(set = LAND_SET, binding = 6) uniform sampler2D solids;               // how high houses and rocks stand (far below the ground: nothing). solid_win: corner x, y, 1 / size, 1: there are some; solid_as: how high anything stands, how wide a point of it is
+
+layout(set = LAND_SET, binding = 7) uniform sampler2D close_;               // the same round him, finer. close_win: corner x, y, 1 / size (0: there is none), the height it counts from
+const float POINTS_ = 2048.0;
+bool is_close(vec2 p) { vec2 q = (p - close_win.xy) * close_win.z; return close_win.z > 0.0 && all(greaterThan(q, vec2(0.002))) && all(lessThan(q, vec2(0.998))); }
+
+float solid(vec2 p) {
+	if (solid_win.w <= 0.0) { return -1e4; } if (is_close(p)) { vec2 c = (p - close_win.xy) * close_win.z; return textureLod(close_, vec2(c.x, 1.0 - c.y), 0.0).x + close_win.w; } vec2 q = (p - solid_win.xy) * solid_win.z; if (any(lessThan(q, vec2(0.0))) || any(greaterThan(q, vec2(1.0)))) { return -1e4; }
+	return textureLod(solids, vec2(q.x, 1.0 - q.y), 0.0).x;
+}
+
+float wide_at(int l, vec2 p) {
+	vec4 w = wide_win[l]; vec2 q = clamp((p - w.xy) / w.z, vec2(0.0), vec2(w.w - 0.001)); ivec3 i = ivec3(ivec2(q), int(wide_mid[l].w + 0.5)); vec2 f = q - vec2(i.xy);
+	return mix(mix(texelFetch(wide_, i, 0).x, texelFetch(wide_, i + ivec3(1, 0, 0), 0).x, f.x), mix(texelFetch(wide_, i + ivec3(0, 1, 0), 0).x, texelFetch(wide_, i + ivec3(1, 1, 0), 0).x, f.x), f.y);
+}
+
+// beyond the fine sheets (no loop: one inside another is too much for some drivers)
+bool wide_has(int l, vec2 p) { vec2 d = abs(p - wide_mid[l].xy); return max(d.x, d.y) < wide_mid[l].z - 2.0 * wide_win[l].z; }
+float land_far(vec2 p) { return wide_has(0, p) ? wide_at(0, p) : wide_has(1, p) ? wide_at(1, p) : wide_has(2, p) ? wide_at(2, p) : wide_has(3, p) ? wide_at(3, p) : ring_height(p); }
+
+float land(vec2 p) {
+	vec2 d = abs(p - mid.xy); float m = max(d.x, d.y);
+	if (m < win[0].w * win[0].z * 0.5 - 0.02) { return sheet_height(sheet0, win[0], p).x; }
+	if (m < mid.z - 0.03) { vec2 h = sheet_height(sheet1, win[1], p); return mix(h.x, h.y, land_ss(mid.z - 1.0, mid.z - 0.2, m)); }
+	return land_far(p);
+}
+
+float land_bare(vec2 p) {
+	vec2 d = abs(p - mid.xy); float m = max(d.x, d.y);
+	if (m < win[0].w * win[0].z * 0.5 - 0.02) { return sheet_height(sheet0, win[0], p).y; }
+	return m < mid.z - 0.03 ? sheet_height(sheet1, win[1], p).y : land_far(p);
+}
+
+// how much of a far lamp stands clear of the dunes, seen from o: the highest the land rises on the way there. j: 0..1, another place to look each picture
+// most: what stands farther off than that is no matter (the lamp is nearer)
+float clear_land_to(vec3 o, vec3 l, float half_angle, float first, float j, float most) {
+	float flat_ = length(l.xy); if (flat_ < 1e-4) { return 1.0; }
+	vec2 d = l.xy / flat_; float el = asin(clamp(l.z, -1.0, 1.0)); float up = tan(el - half_angle); float top = (solid_win.w > 0.0 ? solid_as.x : 24.0) - o.z; if (up <= 0.001) { up = 0.001; }
+	float last = clamp(min(top / up, most), first * 4.0, 5000.0); const int N = 44; float k = pow(last / first, 1.0 / float(N - 1)); float s = first * pow(k, j - 0.5); float m = -1.0;
+	float near = is_close(o.xy) ? 2.0 / (POINTS_ * close_win.z) : 2.0 * solid_as.y; bool under = near < 0.1 && solid(o.xy) > o.z + 0.05 && land(o.xy) < o.z - 0.05;          // (under a brim, under a jar's belly: what is seen from above there is above it, and counts only when the way has come out from under it)
+	for (int i = 0; i < N; i++) { vec2 q = o.xy + d * s; float h = land(q); if (s > near) { float t = solid(q); if (under && s < 0.6) { if (t < o.z) { under = false; } t = -1e4; } h = max(h, t); } m = max(m, (h - o.z) / s); s *= k; }
+	float x = clamp((el - atan(m)) / half_angle, -1.0, 1.0); return 0.5 + (x * sqrt(1.0 - x * x) + asin(x)) / 3.14159265;
+}
+float clear_land(vec3 o, vec3 l, float half_angle, float first, float j) { return clear_land_to(o, l, half_angle, first, j, 1e5); }

@@ -1,0 +1,4 @@
+# the cloth solver runs in an environment of its own
+numba==0.68.1
+numpy==2.5.5
+scipy==1.18.1

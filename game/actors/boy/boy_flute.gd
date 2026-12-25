@@ -7,7 +7,7 @@ extends Node3D
 ## arm IK puts the hands on the flute. The flute hangs from the MOUTH, which
 ## is found in the head bone's own frame (its face-forward and up axes are
 ## picked from the rest pose), so it follows every turn and nod of the head.
-## seat_k and flute_k blend the pose in and out (IK influence).
+## seat_k and flute_k blend the pose in and out (the IK's share).
 
 var bm: BoyModel
 var seat_k := 0.0
@@ -130,7 +130,7 @@ func _process(_delta: float) -> void:
 	if seat_k > 0.0:
 		bm.foot_plant = false
 		bm._ik.active = true
-		bm._ik.influence = seat_k
+		bm._ik.share = seat_k
 		bm._foot_l.global_position = mt * Vector3(0.15, 0.07, -0.3)
 		bm._foot_r.global_position = mt * Vector3(-0.14, 0.07, -0.38)
 		bm._knee_l.global_position = mt * Vector3(-0.8, 0.45, -0.45)
@@ -142,7 +142,7 @@ func _process(_delta: float) -> void:
 	var r: Vector3 = md[4]
 	flute.visible = flute_k > 0.5
 	arm_ik.active = flute_k > 0.0
-	arm_ik.influence = flute_k
+	arm_ik.share = flute_k
 	# the left hand high on the flute, the right lower (a player's grip).
 	# The IK end is the WRIST: it sits a palm's length (PALM) back along the
 	# forearm from the grip point, so the closed hand wraps the flute itself.

@@ -8,7 +8,8 @@ config_version=5
 
 config/name="Hafid - The Room"
 config/description="North: a journey through the Mauritanian Sahara (The Room combat prototype: res://game/main.tscn)."
-run/main_scene="res://game/journey/journey.tscn"
+run/main_scene="res://game/film/play.tscn"
+run/main_scene.mobile="res://game/journey/journey.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
 
@@ -25,6 +26,7 @@ Wind="*res://game/autoload/wind.gd"
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/size/mode.mac_app=3
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4

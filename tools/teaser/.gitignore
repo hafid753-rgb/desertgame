@@ -1,0 +1,8 @@
+# downloads, everything the build makes, rendered frames
+dl/
+cache/
+out/
+ref/
+frames*/
+__pycache__/
+*.exr

@@ -177,13 +177,13 @@ func _build_grass_and_flowers() -> void:
 				flowers.append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * 0.6), Vector3(p.x, 0, p.y)),
 					rng.randi() % 2, 1.0, 0.0])
 		x += step
-	var mesh := Vegetation.card(0.5, 1.0, 2, 8)
+	var mesh := Vegetation.card(0.5, 1.0, 8)
 	var mat := Vegetation.card_material("res://game/art/pixel/veg_grass.png", 6.0, 2.0, 0, 1.0, 0.9, 1.0)
 	for key in chunks:
 		var items: Array = chunks[key]
 		grass_count += items.size()
 		Vegetation.instances(self, mesh, mat, items, 12, rng, 55.0, false)
-	var fmesh := Vegetation.card(0.5, 0.5, 1, 4)
+	var fmesh := Vegetation.card(0.5, 0.5, 4)
 	var fmat := Vegetation.card_material("res://game/art/pixel/veg_flower.png", 2.0, 1.0, 0, 0.5, 0.7, 1.1)
 	Vegetation.instances(self, fmesh, fmat, flowers, 2, rng, 45.0, false)
 
@@ -206,7 +206,7 @@ func _build_reeds() -> void:
 			var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.12, 0.12))
 			items.append([Transform3D(b, Vector3(q.x, 0.0, q.y)), rng.randi() % 3, rng.randf_range(1.6, 2.4), 0.0])
 	var mat := Vegetation.card_material("res://game/art/pixel/veg_reed.png", 3.0, 1.0, 0, 1.0, 0.5, 0.8)
-	Vegetation.instances(self, Vegetation.card(0.25, 1.0, 1, 8), mat, items, 3, rng, 70.0, true)
+	Vegetation.instances(self, Vegetation.card(0.25, 1.0, 8), mat, items, 3, rng, 70.0, true)
 	WaterReflection.tag(get_child(get_child_count() - 1))
 
 
@@ -243,9 +243,9 @@ func _build_scatter() -> void:
 				var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, rng.randf_range(-0.25, 0.25))
 				tufts.append([Transform3D(b.scaled(Vector3(hh, hh, hh)), Vector3(q.x, 0, q.y)), rng.randi() % 6, rng.randf_range(0.8, 1.3), 0.0])
 	var tmat := Vegetation.card_material("res://game/art/pixel/veg_twig.png", 3.0, 1.0, 0, 0.5, 0.25, 0.6)
-	Vegetation.instances(self, Vegetation.card(0.5, 0.5, 1, 4), tmat, twigs, 3, rng, 60.0, true)
+	Vegetation.instances(self, Vegetation.card(0.5, 0.5, 4), tmat, twigs, 3, rng, 60.0, true)
 	var gmat := Vegetation.card_material("res://game/art/pixel/veg_grass.png", 6.0, 2.0, 0, 1.0, 0.9, 1.0)
-	Vegetation.instances(self, Vegetation.card(0.5, 1.0, 2, 8), gmat, tufts, 12, rng, 50.0, false)
+	Vegetation.instances(self, Vegetation.card(0.5, 1.0, 8), gmat, tufts, 12, rng, 50.0, false)
 	set_meta("scatter", [twigs.size() / 2, tufts.size()])
 
 
@@ -256,10 +256,10 @@ func _build_shrubs() -> void:
 		Vegetation.shrub_items(c, rng.randf_range(0.7, 1.1), rng, blades, leaves)
 	var bmat := Vegetation.card_material("res://game/art/pixel/veg_grass.png", 6.0, 2.0, 0, 1.0, 0.4, 0.8)
 	bmat.set_shader_parameter("tint", Color(0.62, 0.52, 0.42))
-	Vegetation.instances(self, Vegetation.card(0.5, 1.0, 2, 8), bmat, blades, 12, rng, 70.0, false)
+	Vegetation.instances(self, Vegetation.card(0.5, 1.0, 8), bmat, blades, 12, rng, 70.0, false)
 	var lmat := Vegetation.card_material("res://game/art/pixel/veg_leaf.png", 6.0, 1.0, 1, 0.25, 0.5, 1.4)
 	lmat.set_shader_parameter("tint", Color(0.85, 0.85, 0.8))
-	Vegetation.instances(self, Vegetation.card(0.25, 0.25, 1, 2), lmat, leaves, 6, rng, 70.0, true)
+	Vegetation.instances(self, Vegetation.card(0.25, 0.25, 1), lmat, leaves, 6, rng, 70.0, true)
 	leaf_count += leaves.size()
 
 

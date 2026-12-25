@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cqgmqgms8s4bc"
+path="res://.godot/imported/move.glsl-20f6cdf0f557ed96e9ac560f3c3e4e39.res"
+
+[deps]
+
+source_file="res://game/film/smoke/move.glsl"
+dest_files=["res://.godot/imported/move.glsl-20f6cdf0f557ed96e9ac560f3c3e4e39.res"]
+
+[params]
+

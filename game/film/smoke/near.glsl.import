@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c1kqo56vf5dli"
+path="res://.godot/imported/near.glsl-69b2b6499fc4f69694b9d9026ebd2263.res"
+
+[deps]
+
+source_file="res://game/film/smoke/near.glsl"
+dest_files=["res://.godot/imported/near.glsl-69b2b6499fc4f69694b9d9026ebd2263.res"]
+
+[params]
+

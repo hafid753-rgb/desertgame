@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://h7ul5i415sfg"
+path="res://.godot/imported/keep.glsl-da2be3c5742bf36e513909dc9721f5ea.res"
+
+[deps]
+
+source_file="res://game/film/look/keep.glsl"
+dest_files=["res://.godot/imported/keep.glsl-da2be3c5742bf36e513909dc9721f5ea.res"]
+
+[params]
+

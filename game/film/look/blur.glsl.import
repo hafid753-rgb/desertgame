@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://sidj60174byx"
+path="res://.godot/imported/blur.glsl-1acd48084b0cf3a18909ac06ca2c6200.res"
+
+[deps]
+
+source_file="res://game/film/look/blur.glsl"
+dest_files=["res://.godot/imported/blur.glsl-1acd48084b0cf3a18909ac06ca2c6200.res"]
+
+[params]
+

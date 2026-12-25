@@ -19,6 +19,8 @@ var _scale := 1.0
 
 
 static func spawn(parent: Node, at: Vector3, s: float = 1.0) -> FireBurst:
+	if Fx.unseen(parent):
+		return null
 	var b := FireBurst.new()
 	b._scale = s
 	parent.add_child(b)
