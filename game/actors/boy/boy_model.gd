@@ -307,6 +307,7 @@ func build(_data: Dictionary = {}) -> void:
 	# the ride's pose stands in for the clip's, before the inertialization
 	ride = BoyRide.new()
 	ride.model = self
+	ride.feet = [_foot_l, _foot_r]
 	ride.take(anim, skel)
 	skel.add_child(ride)
 	skel.move_child(ride, 1)
@@ -2128,10 +2129,15 @@ func _surf_pose(delta: float, info: Dictionary) -> void:
 		want = want.lerp(Vector2(clampf(atan2(-to.x, -to.z), -1.1, 1.1), clampf(atan2(to.y - 1.2, Vector2(to.x, to.z).length()), -0.4, 0.3)), 0.8)
 	_look = _look.lerp(want, 1.0 - exp(-5.0 * delta))
 	ride.look = _look
+	ride.on = smoothstep(0.0, 1.0, _on_blade)
 	# --- his feet are on the blade; the whole body leans about them
 	var edge_b := rel * Basis(Vector3(0, 0, 1), -_bank * 0.7)
 	var centre := Vector3(0, BOARD_AT.y + _dip, 0)
-	var board_x := Transform3D(edge_b * Basis(Vector3.RIGHT, -_fa * 0.15) * Basis(Vector3.RIGHT, -PI / 2), centre + edge_b * Vector3(0, 0, BOARD_AT.z))
+	# (the blade as it lies: its nose comes up as he leans back, turning about the
+	# place between his feet, and they go with it. It turned about its grip, and
+	# his feet did not: the front one hung up to 6 cm over it)
+	var flat_b := edge_b * Basis(Vector3.RIGHT, -_fa * 0.15)
+	var board_x := Transform3D(flat_b * Basis(Vector3.RIGHT, -PI / 2), centre + flat_b * Vector3(0, 0, BOARD_AT.z))
 	# (on his way up he leans with it by and by: all at once, as he landed, it
 	# threw his hips 11 cm forward)
 	var with := 1.0 if _mount_t < 0.0 else smoothstep(0.1, MOUNT_LAND, _mount_t)
@@ -2149,13 +2155,13 @@ func _surf_pose(delta: float, info: Dictionary) -> void:
 	else:
 		rig.transform = Transform3D(tilt * RIG_HOME.basis, Vector3(0, RIDE_FLOOR + _dip, 0))
 		sword.transform = _flown(board_x, 0.1, delta) if _fly_t >= 0.0 and _fly_t < MOUNT_LAND / MOUNT_RATE else board_x
-	_foot_l.position = centre + edge_b * Vector3(FOOT_X, FOOT_Y - BOARD_AT.y, -STANCE)
-	_foot_r.position = centre + edge_b * Vector3(FOOT_X, FOOT_Y - BOARD_AT.y, STANCE)
+	_foot_l.position = centre + flat_b * Vector3(FOOT_X, FOOT_Y - BOARD_AT.y, -STANCE)
+	_foot_r.position = centre + flat_b * Vector3(FOOT_X, FOOT_Y - BOARD_AT.y, STANCE)
 	# the knees go the way the skater's do, a little apart
 	_knee_l.position = _knee_at("LeftLowerLeg") + Vector3(0.35, 0.05, -0.12)
 	_knee_r.position = _knee_at("RightLowerLeg") + Vector3(0.35, 0.05, 0.10)
-	foot_keep.board_up = global_basis.orthonormalized() * edge_b.y
-	foot_keep.board_nose = global_basis.orthonormalized() * -edge_b.z
+	foot_keep.board_up = global_basis.orthonormalized() * flat_b.y
+	foot_keep.board_nose = global_basis.orthonormalized() * -flat_b.z
 	rider_debug = {"a_fwd": a_fwd, "a_right": a_right, "load": load, "fa": _fa, "fa_goal": _fa_goal, "bank": _bank, "knee": _knee, "air": ride.air, "arms": _arms, "down": down, "dip": _dip}
 	_tick_glow(delta, speed)
 	_tick_streak(delta, speed)

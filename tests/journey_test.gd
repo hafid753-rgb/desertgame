@@ -328,8 +328,26 @@ func _player_and_sand() -> void:
 	await _frames(6)
 	_check("SPECIAL drops the sword under the feet (surf)", p.state == Player.State.SURF, p.state_name())
 	before = d.stamps_sent
+	# both his feet stay on the blade, down the slope as well. (He leaned back
+	# from it, and the front one hung in the air at the end of a straight leg)
+	var m := p.model as BoyModel
+	var feet := {"off": 0.0, "n": 0, "on": 0}
+	var see := func() -> void:
+		if m._mount_t >= 0.0 or m._on_blade < 1.0:
+			return
+		feet["on"] += 1
+		if feet["on"] < 12:                        # (he has just come down on it and gives in his knees)
+			return
+		var flat: Vector3 = m.foot_keep.board_up
+		for n: String in ["LeftFoot", "RightFoot"]:
+			var at := (m.skel.global_transform * m.skel.get_bone_global_pose(m.skel.find_bone(n))).origin
+			feet["off"] = maxf(feet["off"], absf((at - m.sword.global_position).dot(flat) - (BoyModel.FOOT_Y - BoyModel.BOARD_AT.y)))
+			feet["n"] += 1
+	m.skel.skeleton_updated.connect(see)
 	await _frames(60)
+	m.skel.skeleton_updated.disconnect(see)
 	_check("the sword carves a continuous trail", d.stamps_sent - before >= 8, "%d segments" % (d.stamps_sent - before))
+	_check("both feet stay on the blade as he rides down (< 1.5 cm off it)", feet["off"] < 0.015 and feet["n"] > 40, "%.1f cm, %d looks" % [feet["off"] * 100.0, feet["n"]])
 	GameInput.press("dodge")
 	await _frames(20)
 	var braking: bool = p.surf.braking

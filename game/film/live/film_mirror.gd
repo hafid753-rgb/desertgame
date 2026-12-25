@@ -8,6 +8,7 @@ const K := 0.90
 const TRUNK := {"pelvis_R": "Hips", "chest_R": "UpperChest", "head_R": "Head"}
 const SIDE := {"L": "Left", "R": "Right"}
 const BLADE := 0.41                    ## the middle of the film's blade, from the middle of its grip
+const LIES := K * (BoyModel.FOOT_Y - BoyModel.BOARD_AT.y - BoyFootPlant.ANKLE_H) - 0.0026          ## the game's blade is thick; this one is 5 mm: so much higher it lies right under his soles
 
 var rig: FilmRig
 var skel: Skeleton3D
@@ -244,6 +245,9 @@ func _sword(q: Dictionary) -> void:
 	var turn := Basis(e, d.cross(e), d)
 	if model.get("loose") or not model.get("in_hand"):
 		hold = Transform3D(turn, FilmBoy.to_film(_sw * _middle) * K + shift - d * BLADE)
+		var on: float = smoothstep(0.0, 1.0, float(model.get("_on_blade"))) if model.get("loose") else 0.0
+		if on > 0.0:
+			hold.origin += turn.y * (signf(turn.y.z) * LIES * on)
 		# (this blade is the shorter one: under his feet it lies as its middle does, in his hand by its grip. On its way from the one to the other it goes over by and by: it skipped by 22 cm when he threw it and by 30 when he caught it)
 		var near: float = model.handed() if model.has_method("handed") else 0.0
 		if near > 0.0:

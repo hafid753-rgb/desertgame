@@ -14,7 +14,9 @@ extends SkeletonModifier3D
 ##   * air 0..1 and air_u read the jump by the phase of the flight
 ## On top, what depends on this turn and this slope: the hips go in on a turn
 ## towards his toes and sit back on one towards his heels, the trunk folds
-## against the lean, the head keeps level and looks where he is going.
+## against the lean, the head keeps level and looks where he is going. And he
+## sits down into his knees until both feet reach the blade: down a slope it falls
+## away from under the front one, which hung 5 cm over it at the end of a straight leg.
 ## The skeleton looks along the way he goes (+Z); he stands sideways in it,
 ## left foot in front, chest to his right (-X).
 
@@ -33,6 +35,12 @@ var fa := 0.0                 # the trunk pitched towards the nose (rad)
 var bank := 0.0               # the whole body's lean, already on the rig (rad, + = to his right)
 var look := Vector2.ZERO      # yaw (+ = left), pitch (+ = up) from straight ahead
 var swing := 0.0              # the arms wind up against a change of turn (rad)
+var feet: Array[Node3D] = []  # where they stand on the blade, left and right ...
+var on := 0.0                 # ... and how much they do, 0..1
+## No leg is stretched farther than this, as a share of its length; and he sits
+## down for it by so much at most (m).
+const REACH := 0.93
+const SITS := 0.24
 
 var _lib := {}
 var _ids: PackedInt32Array = []
@@ -114,6 +122,9 @@ func _process_modification_with_delta(dt: float) -> void:
 	# back stays long, all the more the deeper the recorded tuck folds him)
 	var long := toe * (0.35 + 0.45 * d)
 	_rot(sk, _bone["Hips"], NOSE, -0.45 * long)
+	if on > 0.0 and feet.size() == 2:
+		h.y -= _sits(sk) * on
+		sk.set_bone_pose_position(_bone["Hips"], h)
 	_rot(sk, _bone["Spine"], NOSE, 0.30 * heel - 0.40 * long)
 	_rot(sk, _bone["Chest"], NOSE, -bank * 0.22 - 0.25 * long)
 	_rot(sk, _bone["UpperChest"], Vector3.UP, look.x * 0.28)
@@ -129,3 +140,19 @@ func _process_modification_with_delta(dt: float) -> void:
 	_rot(sk, _bone["Neck"], PITCH, -fa * 0.35 - look.y * 0.4)
 	_rot(sk, _bone["Head"], PITCH, -fa * 0.35 - look.y * 0.6)
 
+
+## How far his hips have to come down so that both feet reach the blade (m).
+func _sits(sk: Skeleton3D) -> float:
+	var inv := sk.global_transform.affine_inverse()
+	var most := 0.0
+	for i in 2:
+		var side: String = ["Left", "Right"][i]
+		var hip := sk.get_bone_global_pose(_bone[side + "UpperLeg"]).origin
+		var knee := sk.get_bone_global_pose(_bone[side + "LowerLeg"]).origin
+		var ankle := sk.get_bone_global_pose(_bone[side + "Foot"]).origin
+		var leg := (hip.distance_to(knee) + knee.distance_to(ankle)) * REACH
+		var to := inv * feet[i].global_position - hip
+		var across := Vector2(to.x, to.z).length()
+		var by := -to.y - sqrt(maxf(leg * leg - across * across, 0.0))
+		most = maxf(most, 0.5 * (by + sqrt(by * by + 0.0009)))        # (it sets in softly)
+	return minf(most, SITS)
