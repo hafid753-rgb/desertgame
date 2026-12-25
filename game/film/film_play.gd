@@ -1114,7 +1114,11 @@ func _auto() -> void:
 		plan.append([float(q[0]), Vector2(float(v[0]), float(v[1])), float(v[2]) > 0.0, float(v[3]) if v.size() > 3 else 0.0])
 	running = true
 	dry = A.has("dry")
+	var timed: RefCounted = load("res://game/film/tests/timed.gd").new(self, A.timed) if A.has("timed") else null
 	seed(int(A.get("seed", "1")))
+	if A.has("fine"):                                                 # (as fine as in play, see FINE; without it every point is worked out for every picture)
+		fixed = true
+		_level_to(int(A.fine))
 	if A.has("skip"):
 		_standing()
 	elif _has_face():
@@ -1144,9 +1148,11 @@ func _auto() -> void:
 			q[1] += 1
 			q[2] = maxi(q[2], s)
 		var draw := n / fps > from - 0.6 and not dry and (peek == 0 or n % peek == 0 or n % peek > peek - 3)
-		scene.boy.every = 1 if draw else 48
+		scene.boy.every = (FINE[level][3] if A.has("fine") else 1) if draw else 48
 		vp.render_target_update_mode = SubViewport.UPDATE_ONCE if draw else SubViewport.UPDATE_DISABLED
 		await RenderingServer.frame_post_draw
+		if timed and timed.note(n / fps):
+			break
 		_heard_in_game()
 		if n / fps >= from and n % every == 0 and not dry and (peek == 0 or n % peek == 0):
 			var im := vp.get_texture().get_image()

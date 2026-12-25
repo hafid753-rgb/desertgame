@@ -118,7 +118,10 @@ func _run(n: String, us: Array, groups: Vector3i, push := PackedFloat32Array(), 
 		rd.compute_list_bind_uniform_set(cl, more, 1)
 	if push.size() > 0:
 		rd.compute_list_set_push_constant(cl, push.to_byte_array(), push.size() * 4)
-	rd.compute_list_dispatch(cl, groups.x, groups.y, groups.z)
+	for k in FilmClock.times():
+		rd.compute_list_dispatch(cl, groups.x, groups.y, groups.z)
+		if FilmClock.times() > 1:
+			rd.compute_list_add_barrier(cl)
 	rd.compute_list_end()
 
 

@@ -580,7 +580,10 @@ func mask(data: RenderData) -> void:
 	rd.compute_list_bind_uniform_set(cl, sets["mask%d" % land_on], 0)
 	rd.compute_list_bind_uniform_set(cl, one, 1)
 	rd.compute_list_bind_uniform_set(cl, sets["land%d" % land_on], 2)
-	rd.compute_list_dispatch(cl, ceili(size.x / 8.0), ceili(size.y / 8.0), 1)
+	for k in FilmClock.times():
+		rd.compute_list_dispatch(cl, ceili(size.x / 8.0), ceili(size.y / 8.0), 1)
+		if FilmClock.times() > 1:
+			rd.compute_list_add_barrier(cl)
 	rd.compute_list_end()
 	FilmClock.mark(rd, "drawn: colour")
 
@@ -764,12 +767,14 @@ func _run(cl: int, n: String, count: int, push := PackedInt32Array(), set1 := RI
 		rd.compute_list_bind_uniform_set(cl, set1, 1)
 	if push.size() > 0:
 		rd.compute_list_set_push_constant(cl, push.to_byte_array(), push.size() * 4)
-	rd.compute_list_dispatch(cl, ceili(count / 64.0), 1, 1)
-	rd.compute_list_add_barrier(cl)
+	for k in FilmClock.times():
+		rd.compute_list_dispatch(cl, ceili(count / 64.0), 1, 1)
+		rd.compute_list_add_barrier(cl)
 
 
 func _mark(cl: int, what: String) -> int:
 	if not FilmClock.on:
+		FilmClock.mark(rd, what)
 		return cl
 	rd.compute_list_end()
 	FilmClock.mark(rd, what)

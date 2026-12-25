@@ -115,7 +115,7 @@ func plan(dt: float) -> Dictionary:
 	var go := (root - _root) / dt if dt > 0.0 and _root != Vector3.INF and from == "" else Vector3.ZERO
 	_root = root
 	_go = _go.lerp(go, 1.0 - exp(-dt / 0.05)) if dt > 0.0 else _go
-	_past = lerpf(_past, minf((wind - go).length(), 9.0), 1.0 - exp(-dt / 0.15)) if _past > 0.0 else wind.length()
+	_past = lerpf(_past, minf((wind - Vector3(go.x, go.y, 0.38 * go.z)).length(), 9.0), 1.0 - exp(-dt / 0.15)) if _past > 0.0 else wind.length()
 	var pace := clampf(_past / 4.5, 1.0, 2.0)
 	clock += dt * pace
 	var shift := Vector3.ZERO
@@ -257,7 +257,7 @@ func record(cl: int, p: Dictionary) -> void:
 		return
 	for k in 8 if p.first or p.switch else (looks if looks > 0 else clampi(ceili(p.dt * 48.0 - 0.01), 1, 8)):          # (all of it within a sixth of a second, however slowly the pictures come)
 		_do(cl, LOOK, np, ceili(np / 8.0), 0.0, 1.0, 0.0, 0.0, p.turn + k)
-	var n: int = p.steps
+	var n: int = p.steps * FilmClock.times()
 	for s in n:
 		var c: int = p.count + s
 		var a := float(s) / n

@@ -1,0 +1,37 @@
+# Plays the game on one of GitHub's Macs (an Apple chip, Metal) and says how long each part of a picture takes there.
+name: apple
+on:
+  push:
+    branches: [claude/determined-mayer-cymfrr]
+    paths: [".github/workflows/apple.yml", "tools/apple/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.7.2
+jobs:
+  timed:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: What kind of Mac this is
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          sw_vers
+          system_profiler SPDisplaysDataType
+      - name: Godot
+        run: |
+          curl -sSL --retry 3 -o godot.zip https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_macos.universal.zip
+          unzip -q godot.zip -d "$RUNNER_TEMP" && rm godot.zip
+          "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" --version
+      - name: What the project is made of, as the engine wants it
+        run: |
+          time "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" --headless --path . --import > import.txt 2>&1 || true
+          grep -i "error" import.txt | head -20 || true
+          ls .godot/imported | wc -l
+      - name: Timed
+        run: bash tools/apple/timed.sh "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
