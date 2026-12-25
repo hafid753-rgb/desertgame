@@ -2,6 +2,7 @@
 
 Everything in this folder was written or made for Hafid, except what the data packs (`data/film_1..4.pack`) contain of the
 following. The same sources made the teaser film (`tools/teaser`).
+`look/wait.jpg`, seen while the game gets ready, is one picture of that film.
 
 | What | From | Terms |
 | --- | --- | --- |

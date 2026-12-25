@@ -128,11 +128,16 @@ func _ready() -> void:
 		box.add_child(vp)
 		vp.use_debanding = true
 		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		still = TextureRect.new()                                           # (while everything is made ready one sees the film's own picture of him, waiting)
+		still.texture = load("res://game/film/look/wait.jpg")
+		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		still.mouse_filter = MOUSE_FILTER_IGNORE
+		frame.add_child(still)
 		signs = Control.new()
 		signs.set_anchors_preset(PRESET_FULL_RECT)
 		signs.mouse_filter = MOUSE_FILTER_IGNORE
 		signs.draw.connect(_draw_signs)
-		signs.modulate.a = 0.3
+		signs.modulate.a = 0.5
 		sign_ = "wait"
 		add_child(signs)
 		marks = Control.new()
@@ -152,7 +157,7 @@ func _ready() -> void:
 		info.visible = false
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	if not A.has("auto"):
-		for i in 3:                                                         # (a small star is seen while everything is made ready)
+		for i in 3:
 			await get_tree().process_frame
 	FilmPipes.begin(A.has("place"))
 	cam = Camera3D.new()
@@ -175,16 +180,20 @@ func _ready() -> void:
 		scene.place = load("res://game/film/live/film_place.gd").new(float(q[0]), float(q[1]), str(A.place) == NORTH)
 		scene.place.build(self, A.has("bare"))
 		FilmClock.stage("place built")
+		await _breathe()
 		await scene.place.measure(self)
 		FilmClock.stage("place measured")
+		await _breathe()
 	vp.add_child(scene)
 	_own_night()
 	scene.face_later = true
 	scene.build(cam)
 	FilmClock.stage("scene built")
+	await _breathe()
 	if scene.place:
 		await scene.place.show_in(scene)
 	FilmClock.stage("place shown in it")
+	await _breathe()
 	scene.look.fade = 1.0 if A.has("auto") else 0.0                     # nothing is seen of it before it is ready
 	if box and A.get("own", "1") != "0":                                 # (own=0, a test: the engine itself spreads the picture over the screen, grain and all)
 		scene.look.own = true
@@ -220,9 +229,11 @@ func _ready() -> void:
 		if A.has("bot"):
 			bot = load("res://game/film/live/film_bot.gd").new(self, hero)
 	FilmClock.stage("player, journey, fire")
+	await _breathe()
 	if _has_face() and not (north and north.home != Vector3.INF):       # (whoever goes on from a well does not see that shot)
 		scene.face_there(true)
 		FilmClock.stage("his face")
+		await _breathe()
 	FilmData.done()
 	_sounds()
 	FilmClock.stage("sounds")
@@ -263,6 +274,19 @@ func _ready() -> void:
 	running = true
 	if A.has("try"):
 		add_child(FilmTry.new(self))
+
+
+var still: TextureRect               ## the picture one sees while everything is made ready ...
+var loading := true                  ## ... and under it how far it is
+
+## Lets the screen be drawn once in between, so that one sees how far it has got.
+func _breathe() -> void:
+	if still:
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		signs.queue_redraw()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 
 ## What the game itself would draw is never seen here: its own world is not shown at all (film_hero.gd, film_place.gd). The engine would get all of it ready even so, a
@@ -599,6 +623,12 @@ func _light_up() -> void:
 	if dark:
 		dark = false
 		_shown_early()
+		if still:
+			var t := create_tween()
+			t.tween_property(still, "modulate:a", 0.0, 1.1).set_trans(Tween.TRANS_SINE)
+			t.tween_callback(still.queue_free)
+			still = null
+			FilmClock.share = 1.0
 		if state == SIT:
 			since = 0.0
 			seen = 0.0
@@ -1182,9 +1212,10 @@ func _words(dt: float) -> void:
 	marks.modulate.a = 0.55 * marks_a
 	if marks_a > 0.0:
 		marks.queue_redraw()
-	signs.modulate.a = move_toward(signs.modulate.a, 0.0 if on != sign_ else 0.3 if on == "wait" else 0.42, dt * 0.6)
+	signs.modulate.a = move_toward(signs.modulate.a, 0.0 if on != sign_ else (0.5 if loading else 0.3) if on == "wait" else 0.42, dt * 0.6)
 	if signs.modulate.a <= 0.0 and on != sign_:
 		sign_ = on
+		loading = false
 	signs.queue_redraw()
 
 
@@ -1255,13 +1286,16 @@ func _draw_signs() -> void:
 			row.call([["press the left stick", "drink"]] if pad else [["F", "drink"]])
 		"sky":
 			row.call([["press the left stick", "read the sky"]] if pad else [["F", "read the sky"]])
+		"wait" when loading:                                               # how far it is
+			var w := Vector2(168.0, 0.0) * u
+			signs.draw_line(mid - w / 2.0, mid + w / 2.0, Color(1.0, 1.0, 1.0, 0.25), maxf(1.0, 1.6 * u))
+			signs.draw_line(mid - w / 2.0, mid + w * (clampf(FilmClock.share, 0.0, 1.0) - 0.5), Color.WHITE, maxf(1.0, 1.6 * u))
+			signs.draw_string(ThemeDB.fallback_font, mid + Vector2(-300.0, 25.0) * u, "getting the night ready; the first start takes longer", HORIZONTAL_ALIGNMENT_CENTER, 600.0 * u, maxi(8, roundi(12.0 * u)))
 		"wait":                                                            # one small star
 			var p := PackedVector2Array()
 			for k in 8:
 				p.append(size / 2.0 + Vector2.from_angle(k * PI / 4.0) * (9.0 if k % 2 == 0 else 1.9) * u)
 			signs.draw_colored_polygon(p, Color.WHITE)
-			if dark:
-				signs.draw_string(ThemeDB.fallback_font, size / 2.0 + Vector2(-300.0, 46.0) * u, "getting the night ready; the first time this can take a minute or two", HORIZONTAL_ALIGNMENT_CENTER, 600.0 * u, maxi(8, roundi(12.0 * u)))
 		"bar":
 			if pad:
 				signs.draw_arc(mid, 15.0 * u, 0.0, TAU, 48, Color.WHITE, 1.4 * u, true)

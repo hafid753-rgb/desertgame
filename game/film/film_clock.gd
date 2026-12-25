@@ -42,8 +42,12 @@ static func collect(rd: RenderingDevice) -> void:
 
 ## tests (stages=1): how far the scene has got since the program began, how long this step took, and what is in memory after it
 static var stages := false
+static var share := 0.0              ## of all that is to be done before one can play; how much is done after which step:
+const PARTS := {"the engine runs, the scene is read": 0.08, "place built": 0.18, "place measured": 0.26, "scene built": 0.42, "place shown in it": 0.52, "player, journey, fire": 0.66, "his face": 0.76,
+	"sounds": 0.77, "the desert is drawn up": 0.86, "all is ready": 0.96}
 static var _t := 0
 static func stage(what: String) -> void:
+	share = PARTS.get(what, share)
 	if not stages:
 		return
 	var now := Time.get_ticks_usec()

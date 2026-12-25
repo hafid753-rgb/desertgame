@@ -15,7 +15,11 @@ env:
   GODOT_VERSION: 4.7.2
 jobs:
   made:
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-26]                                                             # (whichever is free first; the programs themselves are for macOS 15 and later either way)
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
@@ -27,12 +31,12 @@ jobs:
           unzip -q godot.zip -d "$RUNNER_TEMP" && rm godot.zip
           T="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"; mkdir -p "$T"
           unzip -q -j templates.zip templates/macos.zip templates/version.txt -d "$T" && rm templates.zip; ls -la "$T"
-          sw_vers; xcodebuild -version; xcrun metal --version
+          sw_vers; xcodebuild -version; xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain; xcrun metal --version; }
           python3 -m pip install --quiet --break-system-packages zstandard
       - name: Made ready, and tried
         run: bash tools/apple/made.sh "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" "$RUNNER_TEMP/made"
       - uses: actions/upload-artifact@v4
         with:
-          name: made-for-apple
+          name: made-for-apple-${{ matrix.mac }}
           path: ${{ runner.temp }}/made/made
           retention-days: 60
