@@ -178,6 +178,7 @@ var _land_t := 0.0
 var _land_clip := "LandSoft"
 var _react_t := 0.0
 var _react_clip := ""
+var _react_held := 0.0
 var _emote_t := 0.0
 var _flash := 0.0
 var _flash_color := Color.WHITE
@@ -1125,6 +1126,10 @@ func animate(delta: float, info: Dictionary) -> void:
 		_react_t = 0.0
 		_react_clip = ""
 		reels = false
+	# a blow caught or thrown back is over when he goes on his way (he slid along
+	# in it until it was)
+	elif _react_t > 0.0 and state == "MOVE" and _react_clip in BLOCKS and (info.get("want", Vector3.ZERO) as Vector3).length() > 0.1 and _react_t < anim.get_animation(_react_clip).length - BLOCK_SEEN:
+		_react_t = 0.0
 	_stand_t += delta
 	var stood := _stand_t
 	_stand_t = 0.0                   # (_stand() gives it back)
@@ -1160,7 +1165,13 @@ func animate(delta: float, info: Dictionary) -> void:
 		else:
 			_duck_t = 0.0
 			_brace_t = 0.0
-			_play(_react_clip, 0.08)
+			# (the blow stays on his blade for a moment before he gives way)
+			var pace := 1.0
+			if _react_held > 0.0:
+				_react_held -= delta
+				pace = Player.STRUCK_HELD_PACE
+				_react_t += delta * (1.0 - pace)
+			_play(_react_clip, 0.08, pace)
 	else:
 		match state:
 			"ATTACK", "HEAVY":
@@ -1474,6 +1485,7 @@ func _watch_reactions() -> void:
 			# a blade rebounding off a wall plays the being-deflected recoil
 			_react_clip = {"parries": "moves/Parry", "blocks": BLOCKED_CLIP + _block_side, "wall_bounces": "Parried"}[key]
 			_react_t = 0.6 if key == "wall_bounces" else anim.get_animation(_react_clip).length
+			_react_held = Jinn.CAUGHT if key == "blocks" and Juice.enabled_hitstop else 0.0
 			anim_name = ""
 		_last_stats[key] = v
 
@@ -2288,6 +2300,7 @@ func _brakes(delta: float, speed: float) -> bool:
 # run he brakes into it with the recorded hard stop (StopBlock), or he slid along
 # on his knees; and he walks with the sword up (BlockWalk).
 const BLOCKS: Array[String] = ["moves/Block", "moves/BlockR", "moves/Blocked", "moves/BlockedR", "moves/Parry", "moves/StopBlockL", "moves/StopBlockR", "moves/BlockWalk"]
+const BLOCK_SEEN := 0.30                     # s: so much of a caught blow is always seen
 const BLOCK_WALKS := Vector2(0.25, 0.40)     # m/s: he stops, he sets off
 const BLOCK_STEP := 0.10                     # where in the walk his right foot leaves the sand behind him
 const PALM_OFF := Vector2(0.12, 0.22)        # s into the parry: the palm leaves the blade, on its way to the hilt

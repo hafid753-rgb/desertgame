@@ -36,6 +36,7 @@ func _ready() -> void:
 	_astronomy()
 	await _jinn()
 	await _jinn_limbs()
+	await _jinn_rakes()
 	await _combo_follows()
 	await _has_weight()
 	await _is_struck()
@@ -565,6 +566,69 @@ func _jinn_limbs() -> void:
 	await _frames(3)
 	_check("a jinn's swipe lands on the boy in front of it", results[0] >= 1, "%d hits" % results[0])
 	_check("and never on him out of its reach", results[1] == 0, "%d hits" % results[1])
+
+
+## A jinn that means to rake him comes near enough first and has a step in the
+## blow: it used to rake the air before a boy who only stood there. And a blade
+## held up to it stops the claws: they went through blade and boy.
+func _jinn_rakes() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	for size: float in [0.75, 1.05]:
+		for guards in [false, true]:
+			var c := Vector3(60, 0, -170)
+			p.respawn()
+			p.global_position = Vector3(c.x, t.height(c.x, c.z) + 0.05, c.z)
+			p.rotation.y = 0.0
+			var jn := Jinn.new()
+			jn.ai_enabled = false
+			jn.visual_scale = size
+			jn.max_hp = 500.0
+			j.add_child(jn)
+			var at := c + Vector3(0, 0, -3.2)
+			jn.global_position = Vector3(at.x, t.height(at.x, at.z) + 0.05, at.z)
+			jn.rotation.y = Combat.yaw_for(Vector3(0, 0, 1))
+			jn.target = p
+			await _frames(5)
+			if guards:
+				p._set_lock(jn)
+				GameInput.press("dodge")
+				await _frames(35)
+			var hits0: int = p.stats["hits_taken"]
+			var blocks0: int = p.stats["blocks"]
+			jn._enter(Jinn.S.CIRCLE)
+			jn.go_for("swipe")
+			var goes_first := jn.means == "swipe" and jn.state == Jinn.S.CIRCLE
+			var from := -1.0
+			var through := 9.0
+			for f in 240:
+				await _frames(1)
+				if jn.state == Jinn.S.TELEGRAPH and from < 0.0:
+					from = Combat.flat(jn.global_position - p.global_position).length()
+				if from >= 0.0 and (jn.state == Jinn.S.ATTACK or jn.state == Jinn.S.RECOVER):
+					var claws: Vector3 = jn._limb_segment(Jinn.LIMBS_ARMS[1])[1]
+					through = minf(through, (claws - p.global_position).dot(p._forward()))
+				if jn.state == Jinn.S.RECOVER and jn.state_time > 0.35:
+					break
+			var how := "%.2f high, it struck from %.2f m, %s" % [size / 0.75, from, jn.last_result]
+			_check("a jinn comes near enough before it rakes", goes_first and from > 0.5 and from <= jn.blow_from("swipe") + 0.05, how)
+			if not guards:
+				_check("and its claws reach a boy who only stands there", int(p.stats["hits_taken"]) == hits0 + 1, how)
+			else:
+				_check("a raised blade takes the claws", int(p.stats["blocks"]) == blocks0 + 1 and int(p.stats["hits_taken"]) == hits0 and not jn.clash.is_empty(), how)
+				_check("they stop there and do not come out behind him", through > 0.1, "%.2f m before his middle" % through)
+				var line: Array = p.blade_in_the_way()
+				_check("they meet on the steel", not line.is_empty() and jn.clash.size() == 4 and Geometry3D.get_closest_point_to_segment(jn.clash[0], line[0], line[1]).distance_to(jn.clash[0]) < 0.45, "")
+				GameInput.release("dodge")
+			p._set_lock(null)
+			jn.queue_free()
+			await _frames(10)
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
 
 
 ## A cut throws a jinn back by almost a metre. The second and the third go

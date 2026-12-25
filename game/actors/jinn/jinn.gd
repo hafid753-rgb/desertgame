@@ -46,6 +46,20 @@ const STRIKES := {"ink/InkRake": [0.417, 0.650, 0.850, 1.58],
 	"ink/InkSlam": [0.667, 0.850, 1.000, 1.58],
 	"Unarmed_Melee_Attack_Kick": [0.242, 0.325, 0.367, 0.80],
 	"ink/InkHurl": [0.900, 1.140, 1.417, 2.15]}
+## A rake with the claws has a step in it: [how far in front of it the claws are
+## at their fastest, the longest step it takes (both in lengths of its skeleton,
+## 0.85 m x visual_scale), the recording's moments between which the foot behind
+## comes forward]. The body goes in WITH the arm and stands when the claws arrive.
+## (It used to stand until the arm was through and slide in then, by how far an arm
+## stuck out to any side. And it struck from the ring it keeps round the boy, 2.6 to
+## 3.4 m: of thirteen rakes at a boy who only stood there none touched him.)
+const STEPS_IN := {"ink/InkRake": [1.74, 1.25, 0.42, 0.65]}
+const INTO_HIM := 0.15                    # so far the claws go past the middle of him (m)
+const TO_BLADE := 0.16                    # so far before him they end when his blade is up (m)
+## Before that it comes near enough: so fast (m/s), so long at the most (s); who
+## keeps away from it that long is leapt at.
+const CLOSES_IN := 2.5
+const CLOSES_FOR := 1.5
 ## How it gets about: [clip, how far its feet carry it in a second], in lengths
 ## of its own skeleton (0.85 m x visual_scale). All begin with the left foot ahead.
 const GAITS := {"walk": ["ink/InkWalk", 0.69], "heavy": ["ink/InkHeavy", 0.63], "lope": ["ink/InkLope", 2.76],
@@ -554,6 +568,8 @@ func _enter(s: int) -> void:
 		_strike_exception = false
 	state = s
 	state_time = 0.0
+	means = ""
+	_caught_at = -1.0
 	if s != S.TELEGRAPH and s != S.ATTACK and s != S.RECOVER and s != S.STAGGER:
 		_release_token()
 	_ring.visible = s == S.TELEGRAPH
@@ -588,6 +604,15 @@ func _tick_circle(delta: float) -> Vector3:
 	var to := Combat.flat(target.global_position - global_position)
 	var dist := to.length()
 	_face(to, 1.0 - exp(-8.0 * delta))
+	if means != "":
+		_means_t += delta
+		if dist <= blow_from(means):
+			_begin_telegraph(means)
+			return Vector3.ZERO
+		if _means_t > CLOSES_FOR:
+			_begin_telegraph("lunge" if attacks.has("lunge") else means)
+			return Vector3.ZERO
+		return to.normalized() * CLOSES_IN * chill_multiplier
 	var tangent := Vector3(-to.z, 0, to.x).normalized() * circle_dir
 	# waiting for the token: hold a wider ring and drift around the boy
 	var waiting := not _has_token()
@@ -613,7 +638,7 @@ func _tick_circle(delta: float) -> Vector3:
 		if _brain != null:
 			pass       # JinnBrain decides when and what to attack
 		elif _take_token():
-			_begin_telegraph(_choose_attack(dist))
+			go_for(_choose_attack(dist))
 		else:
 			# feint now and then while waiting: a step in, then back to the ring
 			_wait_time += delta
@@ -700,8 +725,57 @@ func _choose_attack(dist: float) -> String:
 	return pick
 
 
+## What it has in mind while it still goes nearer for it ("" = nothing), how long.
+var means := ""
+var _means_t := 0.0
+var _step := -1.0                         # this blow's step (m; below 0: not decided yet)
+
+
+## The farthest it strikes this blow from (m); 0 = from anywhere.
+func blow_from(name: String) -> float:
+	var s: Array = STEPS_IN.get((CLIPS.get(name, CLIPS["swipe"]) as Array)[0], [])
+	return 0.0 if s.is_empty() else (float(s[0]) + float(s[1])) * 0.85 * visual_scale - INTO_HIM
+
+
+## It strikes, or goes where it can strike from first.
+func go_for(name: String) -> void:
+	var from := blow_from(name)
+	if state == S.CIRCLE and from > 0.0 and target and Combat.flat(target.global_position - global_position).length() > from:
+		means = name
+		_means_t = 0.0
+	else:
+		_begin_telegraph(name)
+
+
+## The moment of the recording that is shown so long after the wind-up began.
+func _blow_at(t: float) -> float:
+	var clip: String = (CLIPS.get(current, CLIPS["swipe"]) as Array)[0]
+	var tel := telegraph_time(current)
+	var act: float = attacks[current]["active"]
+	# it lands in the middle of the live time; the fire leaves the hand at its beginning
+	var lands := tel if current == "fireball" else tel + act * 0.5
+	return BoyBlow.at(t, lands, tel + act + float(attacks[current]["recovery"]), PackedFloat32Array(STRIKES[clip]))
+
+
+## The way the blow's own step carries it in this tick (m/s). How long the step is
+## is settled as the foot leaves the ground: who is out of reach by then is out of it.
+func _steps_in(delta: float) -> Vector3:
+	var s: Array = STEPS_IN.get((CLIPS.get(current, CLIPS["swipe"]) as Array)[0], [])
+	if s.is_empty() or target == null or attack_hit_done or delta <= 0.0:
+		return Vector3.ZERO
+	var t := state_time + (telegraph_time(current) if state == S.ATTACK else 0.0)
+	var now := smoothstep(float(s[2]), float(s[3]), _blow_at(t))
+	if now <= 0.0:
+		return Vector3.ZERO
+	var gap := Combat.flat(target.global_position - global_position).length() - float(s[0]) * 0.85 * visual_scale + (INTO_HIM if _his_blade().is_empty() else -TO_BLADE)
+	if _step < 0.0:
+		_step = clampf(gap, 0.0, float(s[1]) * 0.85 * visual_scale)
+	return _forward() * clampf(_step * (now - smoothstep(float(s[2]), float(s[3]), _blow_at(t - delta))), 0.0, maxf(gap, 0.0)) / delta
+
+
 func _begin_telegraph(name: String) -> void:
 	_limb_prev.clear()
+	_step = -1.0
 	if target:
 		_token[target.get_instance_id()] = self
 	current = name
@@ -733,6 +807,8 @@ func _tick_telegraph(delta: float) -> Vector3:
 	var h := Vector3.ZERO
 	if current == "lunge":
 		h = -_forward() * 0.8 * (1.0 - p)  # pull back
+	else:
+		h = _steps_in(delta)
 	if current == "vanish":
 		_smoke_mat.set_shader_parameter("dissolve", smoothstep(0.35, 1.0, p))
 	if _delay > 0.0 and not _delay_cued and state_time >= tel - DELAY_CUE:
@@ -746,7 +822,7 @@ func _tick_telegraph(delta: float) -> Vector3:
 	return h
 
 
-func _tick_attack(_delta: float) -> Vector3:
+func _tick_attack(delta: float) -> Vector3:
 	var atk: Dictionary = attacks[current]
 	var active: float = atk["active"]
 	var h := Vector3.ZERO
@@ -755,7 +831,7 @@ func _tick_attack(_delta: float) -> Vector3:
 			if _limbs_reach_target():
 				if state_time <= delta_guard():
 					Fx.burst(fx_parent, global_position + _forward() * 1.3 + Vector3(0, 1.0, 0), Color(0.2, 0.1, 0.3, 0.7), 1.4, 0.2, Vector3(1.5, 0.4, 1))
-				h = _limb_lunge(atk, LIMBS_ARMS)
+				h = _steps_in(delta)
 				_sweep_limbs(atk, LIMBS_ARMS)
 			elif not attack_hit_done:
 				attack_hit_done = true
@@ -856,6 +932,7 @@ func _set_hidden(on: bool) -> void:
 const LIMBS_ARMS := [["lowerarm.l", "hand.l", 1.25], ["lowerarm.r", "hand.r", 1.25]]
 const LIMBS_LEGS := [["lowerleg.l", "foot.l", 1.3], ["lowerleg.r", "foot.r", 1.3]]
 const CLAW_RADIUS := 0.14
+const HAND := 0.20                        # the claws spread: so near the blade they are on it (m)
 var _limb_prev := {}
 var _strike_exception := false
 
@@ -925,6 +1002,7 @@ func _sweep_limbs(atk: Dictionary, limbs: Array) -> void:
 		_strike_exception = true
 	var space := get_world_3d().direct_space_state
 	var dt := 1.0 / Engine.physics_ticks_per_second
+	var blade := _his_blade()
 	for spec in limbs:
 		var seg := _limb_segment(spec)
 		if seg.is_empty():
@@ -932,9 +1010,22 @@ func _sweep_limbs(atk: Dictionary, limbs: Array) -> void:
 		var key := String(spec[1])
 		var prev: Array = _limb_prev.get(key, seg)
 		_limb_prev[key] = seg
+		# he holds his blade in its way: that is what it meets first
+		for k in 4 if not blade.is_empty() else 0:
+			var u := (k + 1) / 4.0
+			var g := Geometry3D.get_closest_points_between_segments((prev[0] as Vector3).lerp(seg[0], u), (prev[1] as Vector3).lerp(seg[1], u), blade[0], blade[1])
+			if g[0].distance_to(g[1]) < HAND and Combat.in_arc(global_position, _forward(), target.global_position, float(atk["range"]) + 2.0, float(atk["arc"])):
+				attack_hit_done = true
+				clash_at = g[1]
+				last_result = target.receive_attack(atk, self)
+				_resolve_hit_result()
+				return
 		var chest := global_position + Vector3.UP * 0.9 * visual_scale / DEFAULT_VISUAL_SCALE
 		for hit in BladeSweep.sweep(space, prev[0], prev[1], seg[0], seg[1], dt, [], Combat.LAYER_WORLD, chest, CLAW_RADIUS):
 			if (hit["hurtbox"] as Hurtbox).target != target:
+				continue
+			# (his left arm is up beside the blade: the blade takes it, not the elbow)
+			if not blade.is_empty() and (hit["hurtbox"] as Hurtbox).region == "arm":
 				continue
 			attack_hit_done = true
 			last_result = target.receive_attack(atk, self)
@@ -954,9 +1045,15 @@ func _try_hit(atk: Dictionary) -> void:
 
 ## How the boy met the blow decides what the jinn does next.
 func _resolve_hit_result() -> void:
+	if last_result in ["blocked", "parried"]:
+		clash = [clash_at if clash_at != Vector3.INF else _meets_him(), _forward(), last_result, Engine.get_physics_frames()]
+	clash_at = Vector3.INF
 	if last_result in ["blocked", "parried", "dodged", "perfect_dodge", "deflected", "ice_block"]:
 		retreat_t = 1.1
 	match last_result:
+		"blocked":
+			if STRIKES.has(CLIPS.get(current, CLIPS["swipe"])[0]) and not current in ["fireball", "burst"] and visual_scale < REEL_BIG.y:
+				_springs_back()
 		"parried":
 			_stagger(STAGGER_PARRIED)
 			riposte_open = true
@@ -967,6 +1064,57 @@ func _resolve_hit_result() -> void:
 			knock_velocity = -_forward() * 5.0
 		"perfect_dodge":
 			pass
+
+
+## Its blow has been caught on his blade. (The claws used to go on through blade
+## and boy and came out behind him.) They stay on it for a moment, then the arm
+## flies back the way it came, and the foot that had come forward goes back with
+## it: the recording runs backwards, fast at first and slower and slower.
+const CAUGHT := 0.07                      # so long the two hold each other (s)
+const SPRINGS := Vector2(0.42, 0.85)      # so long it takes (s), so much of the way back to where the arm set off
+const THROWN_BACK := 2.4                  # m/s
+var clash := []                           # the last one: [where, which way the blow went, "blocked" or "parried", the tick]
+var clash_at := Vector3.INF
+var _caught_at := -1.0                    # the moment of the recording it was stopped at (below 0: nothing did)
+
+
+func _springs_back() -> void:
+	var at := _blow_at(state_time + telegraph_time(current))
+	_enter(S.RECOVER)
+	_caught_at = at
+	hold(CAUGHT)
+	knock_velocity = -_forward() * THROWN_BACK * clampf(pow(60.0 / mass, 1.0 / 3.0), 0.5, 1.2)
+
+
+## His blade, if he holds it between himself and this one.
+func _his_blade() -> Array:
+	if target == null or target._forward().dot(Combat.flat(global_position - target.global_position).normalized()) < 0.35:
+		return []
+	return target.blade_in_the_way()
+
+
+## The raking arm goes for the blade that is held up to it (ClawAim).
+const AIMS := Vector2(0.50, 0.59)         # between these moments of the recording it is drawn to it
+
+
+func _aims(delta: float) -> void:
+	if _aim == null:
+		return
+	var w := 0.0
+	if CLIPS.get(current, CLIPS["swipe"])[0] == "ink/InkRake":
+		if state == S.TELEGRAPH or state == S.ATTACK:
+			var blade := _his_blade()
+			if not blade.is_empty():
+				_aim.line = blade
+				w = smoothstep(AIMS.x, AIMS.y, _blow_at(state_time + (telegraph_time(current) if state == S.ATTACK else 0.0)))
+		elif state == S.RECOVER and _caught_at >= 0.0:
+			w = 1.0 - smoothstep(0.0, 0.5, state_time / SPRINGS.x)
+	_aim.share = move_toward(_aim.share, w, delta / 0.07)
+
+
+## Where the two of them touch, when nothing better is known: before his chest.
+func _meets_him() -> Vector3:
+	return target.global_position + (global_position - target.global_position).normalized() * 0.35 + Vector3.UP * 0.95
 
 
 func add_posture(amount: float) -> void:
@@ -1250,19 +1398,24 @@ func _jscrub(clip: String, frac: float) -> void:
 func _drive_anim(delta: float) -> void:
 	if _anim == null:
 		return
+	_aims(delta)
 	# (what was recorded needs no exaggerating)
 	var ex := 0.0
 	var clip_info: Array = CLIPS.get(current, CLIPS["swipe"])
 	var clip: String = clip_info[0]
 	var imp: float = clip_info[1]
+	if state == S.RECOVER and _caught_at >= 0.0:
+		var p := clampf(state_time / SPRINGS.x, 0.0, 1.0)
+		if p >= 1.0:
+			_go(delta)
+			return
+		_jscrub(clip, lerpf(_caught_at, minf(float(STRIKES[clip][0]), _caught_at), SPRINGS.y * (1.0 - pow(1.0 - p, 2.2))) / _anim.get_animation(clip).length)
+		_gait = ""
+		return
 	if state in [S.TELEGRAPH, S.ATTACK, S.RECOVER] and STRIKES.has(clip):
 		var tel := telegraph_time(current)
-		var act: float = attacks[current]["active"]
-		var rec: float = attacks[current]["recovery"]
-		var t := state_time + (0.0 if state == S.TELEGRAPH else (tel if state == S.ATTACK else tel + act))
-		# it lands in the middle of the live time; the fire leaves the hand at its beginning
-		var lands := tel if current == "fireball" else tel + act * 0.5
-		_jscrub(clip, BoyBlow.at(t, lands, tel + act + rec, PackedFloat32Array(STRIKES[clip])) / _anim.get_animation(clip).length)
+		var t := state_time + (0.0 if state == S.TELEGRAPH else (tel if state == S.ATTACK else tel + float(attacks[current]["active"])))
+		_jscrub(clip, _blow_at(t) / _anim.get_animation(clip).length)
 		_gait = ""
 		if _exag:
 			_exag.amount = lerpf(_exag.amount, ex, 1.0 - exp(-12.0 * delta))
@@ -1315,6 +1468,7 @@ func _drive_anim(delta: float) -> void:
 var mass := 60.0
 var resistance := 0.0
 var _flinch: Flinch
+var _aim: ClawAim
 
 
 ## [bone, child bone, radius (m, in the model's scale), region, damage x]
@@ -1354,6 +1508,8 @@ func _build_visual() -> void:
 	mass = CombatMath.mass_for_scale(visual_scale / DEFAULT_VISUAL_SCALE)
 	_flinch = Flinch.new()
 	_skel.add_child(_flinch)
+	_aim = ClawAim.new()
+	_skel.add_child(_aim)
 	head_anchor = BoneAttachment3D.new()
 	(head_anchor as BoneAttachment3D).bone_name = "head"
 	_skel.add_child(head_anchor)

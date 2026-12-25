@@ -313,6 +313,9 @@ func step(dt: float) -> void:
 		if play.spray and play.fire:
 			for n: Array in ink.news:
 				_lands(ink, n)
+			if j and "clash" in j and not j.clash.is_empty() and int(j.clash[3]) != int(ink.get_meta("clash", -1)):
+				ink.set_meta("clash", j.clash[3])
+				_clashes(j.clash)
 			_slides(ink, j, dt)
 		if j and not j.ai_enabled and ink.formed >= 0.97 and not j.is_dead():
 			j.ai_enabled = true
@@ -368,6 +371,26 @@ func _lands(ink: Node3D, n: Array) -> void:
 		fire.ember(p + (up * d.randf_range(-0.12, 0.12) + deep * d.randf_range(-0.12, 0.12)) * s, v, d.randf_range(0.8, 3.2), d.randf_range(0.15, 0.9), d.randf_range(0.22, 0.85), d.randf() * 0.03)
 	if hard > 1.2:
 		play.spray.ring(Vector2(ink._feet.x, ink._feet.y), 0.24 * s, 1.1 + 0.3 * hard, int(60.0 * hard), 0.10)
+
+
+## A blow of one of them is caught on his blade: sparks spring off the steel, it lights the two of them up for a moment, and the sand gives way under his heels.
+## Thrown back it is the same and more of it.
+func _clashes(c: Array) -> void:
+	var fire: RefCounted = play.fire
+	var d: RandomNumberGenerator = fire.dice
+	var h: Transform3D = play.scene.boy.hold
+	var p := Geometry3D.get_closest_point_to_segment(fire.film(c[0]), h * Vector3(0, 0, 0.10), h * Vector3(0, 0, 0.93))
+	var steel := h.basis.z.normalized()
+	var way := FilmBoy.to_film(c[1]).normalized()                                     # (the way the blow went)
+	var side := way.cross(steel).normalized()
+	var hard := 1.0 if c[2] == "blocked" else 1.7
+	for i in int(46.0 * hard):
+		var v := (way * d.randf_range(-0.9, 0.3) + side * d.randfn(0.0, 0.8) + steel * d.randfn(0.1, 0.7) + Vector3(0, 0, 0.3)).normalized() * d.randf_range(0.6, 5.0) * (0.7 + 0.3 * hard)
+		fire.ember(p + steel * d.randf_range(-0.05, 0.05), v, d.randf_range(1.0, 3.4), d.randf_range(0.15, 0.8), d.randf_range(0.14, 0.6), d.randf() * 0.02)
+	fire.bursts.append([p - way * 0.10, 0.0, 3.4 * hard, 0.16 + 0.06 * hard, 0.25])
+	var back := Vector3(way.x, way.y, 0.0).normalized()
+	for s: float in [-0.11, 0.11]:
+		play.spray.kick(play.him + Vector2(-back.y, back.x) * s, back * (0.7 + 0.4 * hard) + Vector3(0, 0, 0.6), int(22.0 * hard), 0.07, 0.08)
 
 
 ## Thrown back, it does not float: its feet go through the sand and leave their furrows.

@@ -75,13 +75,13 @@ godot --path . --fixed-fps 60 res://tests/<name>_test.tscn
 | Suite | Checks | Covers |
 | --- | --- | --- |
 | combat | 132 | rules, hitstop, parry, guard counter |
-| journey | 57 | terrain, surf, day/night, footprints, blade on walls and sand, how he stands at the start |
-| blade | 41 | grip, swing plane, two hands, one continuous blow, ground stops the blade |
+| journey | 143 | terrain, surf, day/night, footprints, blade on walls and sand, how he stands at the start, a jinn's claws reach him and stop on a raised blade |
+| blade | 47 | grip, swing plane, two hands, one continuous blow, ground stops the blade |
 | locomotion | 24 | foot locking, cadence, posture, flat soles, lean |
-| village / town / crawler / light / jinn_ai | 29 / 14 / 13 / 16 / 10 | world and enemies |
-| body | 45 | the five pillars: skeleton, locomotion, upper body, feet, weapon; scarf and blade light sit on him |
-| camera | 26 | the player's hand first, both fighters in the picture, never in sand or walls, no jerk |
-| graphics | 24 | the setting Graphics and the resolution that keeps the pace |
+| village / town / crawler / light / jinn_ai | 29 / 16 / 17 / 16 / 10 | world and enemies |
+| body | 81 | the five pillars: skeleton, locomotion, upper body, feet, weapon; scarf and blade light sit on him |
+| camera | 39 | the player's hand first, both fighters in the picture, never in sand or walls, no jerk |
+| graphics | 39 | the setting Graphics and the resolution that keeps the pace |
 
 CI (`.github/workflows/build.yml`) runs every suite, then builds the APK.
 

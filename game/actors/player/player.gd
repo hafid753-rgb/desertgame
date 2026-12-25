@@ -285,6 +285,8 @@ const STRUCK_TURN := Vector2(20.0, 8.0)    # how quickly it turns him (1/s): sta
 var _struck_turn := 20.0
 var _struck_pace := 1.0
 var knock_velocity: Vector3 = Vector3.ZERO
+var _braced := 0.0                        # s: a blow is on his blade and has not moved him yet
+var _braced_by := Vector3.ZERO
 var counter_window: float = 0.0
 var element_cooldown: float = 0.0
 var last_input_usec: int = 0
@@ -518,7 +520,10 @@ func receive_attack(atk: Dictionary, attacker: Node3D) -> String:
 			_spend(cost)
 			stats["blocks"] += 1
 			guard_counter_until = now + GUARD_COUNTER_WINDOW
-			knock_velocity = -to_attacker * 2.5
+			# (blade and claws hold each other for a moment; then it moves him)
+			_braced = Jinn.CAUGHT if journey_mode and Juice.enabled_hitstop else 0.0
+			_braced_by = -to_attacker * 2.5
+			knock_velocity = Vector3.ZERO if _braced > 0.0 else _braced_by
 			Fx.burst(fx_parent, global_position + _forward() * 0.5 + Vector3(0, 0.8, 0), Color(1, 1, 1, 0.6), 0.6, 0.15)
 			Juice.play("block", global_position)
 			Juice.shake(0.12)
@@ -534,6 +539,17 @@ func receive_attack(atk: Dictionary, attacker: Node3D) -> String:
 		return "hyperarmour"
 	_take_damage(dmg, -to_attacker * float(atk.get("knockback", 3.0)), float(atk.get("stun", 0.4)), attacker)
 	return "hit"
+
+
+## His blade while he holds it in the way of a blow, from its pommel to its point
+## (what a jinn's claws meet first); empty when he does not.
+func blade_in_the_way() -> Array:
+	if state != State.GUARD or not (model is BoyModel):
+		return []
+	var tr: BladeTracker = model.get("blade")
+	if tr == null or tr.valid < 1:
+		return []
+	return [tr.b1 - (tr.t1 - tr.b1) * 0.35, tr.t1]
 
 
 func toggle_lock() -> void:
@@ -696,6 +712,10 @@ func _physics_process(delta: float) -> void:
 	if state == State.CLIMB:
 		velocity = climb_velocity
 	else:
+		if _braced > 0.0:
+			_braced -= delta
+			if _braced <= 0.0 and state != State.HITSTUN:
+				knock_velocity = _braced_by
 		knock_velocity = knock_velocity.lerp(Vector3.ZERO, 1.0 - exp(-8.0 * delta))
 		velocity.x = horizontal.x + knock_velocity.x
 		velocity.z = horizontal.z + knock_velocity.z

@@ -32,6 +32,7 @@ var _said := ""
 var _giant := ""
 var _thumb := Vector2.ZERO
 var _seen := {}
+var _sky: Array = []
 var answers := ["parry", "parry", "roll", "roll"]        ## what he does about a blow while so many of them stand (last one: parry)
 var _answered := 0
 var _parried := -9.0
@@ -176,7 +177,10 @@ func step(dt: float) -> void:
 				l.sort_custom(func(a: Node3D, b: Node3D) -> bool: return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))
 				var d: Vector3 = l[0].global_position - player.global_position
 				var near := float(play.A.get("near", "2.9")) + 0.35 * (float(l[0].visual_scale) / 0.75 - 1.0)
-				if d.length() > near:
+				if play.A.has("waits") and d.length() < 4.6:                     # (he lets it come)
+					player._set_lock(l[0])
+					_next("fight")
+				elif d.length() > near:
 					_toward(Vector2(d.x, -d.z))
 				elif player.state == Player.State.MOVE:                          # the first cut comes straight out of the run
 					player._set_lock(l[0])
@@ -222,6 +226,28 @@ func step(dt: float) -> void:
 		if is_ != _giant and not (is_.begins_with("CIRCLE") or is_.begins_with("CHASE") and _giant.begins_with("CIRCLE")):
 			_giant = is_
 			print("      %.2f s: the giant at (%.1f, %.1f), %.1f m from him: %s; he has %.0f" % [t, g.x, g.y, g.distance_to(him), is_, player.hp])
+	if play.A.has("sky"):                                                       # (sky="4.2:ICE;9.3:GOLD": the film's own stars stay away, these fall)
+		if _sky.is_empty():
+			for i in FilmNight.EV.size():
+				FilmNight.EV[i] = {"t": -99.0, "d": 1.0, "a": Vector2.ZERO, "b": Vector2.ONE, "c": FilmNight.ICE, "p": 0.0}
+				play.scene.look.learn(i)
+			_sky = Array(str(play.A.sky).split(";")) + [""]
+			play.next_fire = 1e9
+		if _sky[0] != "" and t >= float(str(_sky[0]).get_slice(":", 0)):
+			var c: Vector3 = {"ICE": FilmNight.ICE, "GOLD": FilmNight.GOLD, "ROSE": FilmNight.ROSE, "VIOLET": FilmNight.VIOLET}[str(_sky[0]).get_slice(":", 1)]
+			var right := _sky.size() % 2 == 0
+			var from: float = rad_to_deg(play._view_heading()) + (-9.0 if right else 12.0)
+			var a := Vector2(-from, 25.0)
+			play.slot = (play.slot + 1) % 6
+			FilmNight.EV[play.slot] = {"t": play.night + 0.05, "d": 1.05, "a": a, "b": a + Vector2((1.0 if right else -1.0) * 21.0, -15.0), "c": c, "p": 2.9, "soft": 0.045, "mine": true}
+			play.scene.look.learn(play.slot)
+			play._play("star_%d" % (_sky.size() % 3), -7.0)
+			_sky.pop_front()
+	for w: String in ["blocks", "parries", "guard_counters", "hits_taken"]:
+		var n := int(player.stats.get(w, 0))
+		if n != int(_seen.get(w, 0)):
+			print("      %.2f s: %s %d, he plays %s" % [t, w, n, player.model.anim_name if player.get("model") else ""])
+			_seen[w] = n
 	if part != _said:
 		_said = part
 		print("%.2f s: %s, he is at (%.1f, %.1f)" % [t, part, him.x, him.y])
@@ -349,7 +375,7 @@ func _fight(_dt: float, _him: Vector2) -> void:
 			if kd > 4.4 or player.state == Player.State.ATTACK:
 				continue
 			player._set_lock(k)
-			play.stick = Vector2(_side * 0.55, 0.5) if kd > 2.6 else Vector2(_side * 0.5, 0.0)
+			play.stick = Vector2(_side * 0.55, 0.5) if kd > float(play.A.get("gap", "2.6")) else Vector2(_side * 0.5, 0.0)
 			if now_ == "TELEGRAPH" and left < 0.42 or now_ == "ATTACK" and k.state_time < 0.05:
 				play.stick = Vector2.ZERO
 				_tap("dodge", maxf(left, 0.0) + 0.75)
@@ -387,6 +413,13 @@ func _fight(_dt: float, _him: Vector2) -> void:
 			return
 	if t - _roll_at < 0.40 and _parried < _roll_at:
 		play.stick = Vector2(_side, 0.6).normalized()
+		return
+	if _answered < int(play.A.get("waits", "0")) and player.state == Player.State.MOVE:      # (waits=N: he lets the other one strike so many times before he does)
+		if j == null:
+			player._set_lock(l[0])
+		var gap_: float = far.call(l[0])
+		play.stick = Vector2(_side * 0.6, clampf((gap_ - float(play.A.get("gap", "2.7"))) * 0.8, -0.5, 0.6))
+		_cuts = 0
 		return
 	if player.stamina < 18.0:
 		_breath = t + 0.5
