@@ -10,3 +10,4 @@ tools/garment/*.blend1
 tools/garment/__pycache__/
 tools/__pycache__/
 tools/blender/__pycache__/
+__pycache__/

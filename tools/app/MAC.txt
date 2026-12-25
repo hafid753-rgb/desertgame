@@ -8,7 +8,8 @@ Your Mac blocks it at first, because it is not registered with Apple. The quicke
 Or without Terminal: double-click it, click Done (not Move to Trash), open System Settings, then Privacy & Security, scroll down to Security, and click Open Anyway.
 Either is needed only once.
 
-The screen is black with one small star for up to two minutes the first time, while it gets ready and finds out how fine a picture your Mac can draw.
+First you see him from behind on the dune, with a thin line under the picture that fills while the game gets everything ready and finds out how fine a picture your Mac can draw.
+The first start takes longest, later ones are quicker.
 If your Mac is too slow for it, everything moves in slow motion; nothing is broken. Press 3 for the quickest picture.
 
 What happens
@@ -38,6 +39,6 @@ whole screen or window               F11
 
 What helps me most: press fn + F3 while he runs and tell me the first two numbers, and which Mac you have.
 
-If the screen stays black for more than three minutes, open Terminal and type:
+If the thin line does not get any further for more than three minutes, open Terminal and type:
   "/Applications/Hafid - North.app/Contents/MacOS/Hafid - North" --rendering-driver vulkan
 (put the place where the app is, if it is not in Applications)

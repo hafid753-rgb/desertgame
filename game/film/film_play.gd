@@ -1290,7 +1290,7 @@ func _draw_signs() -> void:
 			var w := Vector2(168.0, 0.0) * u
 			signs.draw_line(mid - w / 2.0, mid + w / 2.0, Color(1.0, 1.0, 1.0, 0.25), maxf(1.0, 1.6 * u))
 			signs.draw_line(mid - w / 2.0, mid + w * (clampf(FilmClock.share, 0.0, 1.0) - 0.5), Color.WHITE, maxf(1.0, 1.6 * u))
-			signs.draw_string(ThemeDB.fallback_font, mid + Vector2(-300.0, 25.0) * u, "getting the night ready; the first start takes longer", HORIZONTAL_ALIGNMENT_CENTER, 600.0 * u, maxi(8, roundi(12.0 * u)))
+			signs.draw_string(ThemeDB.fallback_font, mid + Vector2(-300.0 * u, maxf(25.0 * u, 18.0)), "getting the night ready; the first start takes longer", HORIZONTAL_ALIGNMENT_CENTER, 600.0 * u, maxi(8, roundi(12.0 * u)))
 		"wait":                                                            # one small star
 			var p := PackedVector2Array()
 			for k in 8:
