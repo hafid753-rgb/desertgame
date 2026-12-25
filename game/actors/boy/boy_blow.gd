@@ -59,6 +59,13 @@ const HURRY := 1.3
 const GOING := 0.2
 const SPEED := 17.5
 const LONG := Vector2(0.34, 0.56)
+## The wind-up goes by the way his body goes (`rise`: the moments of the
+## recording at equal shares of it): out of rest, evenly, and nearly to rest at
+## the top, where he gathers. This is how fast it begins and how fast it ends, of
+## its mean. (By the recording's own clock he was down in the crouch before the
+## second cut in a tenth of a second: he sank faster than he struck.)
+const RISE_IN := 0.3
+const RISE_OUT := 0.15
 
 
 ## How long before the hit the cut begins (s of the attack).
@@ -71,6 +78,11 @@ static func lead_of(w: float, c: PackedFloat32Array, way := PackedFloat32Array()
 ## The share of the way after the share x of the cut's time.
 static func gone(x: float) -> float:
 	return (1.0 - GOING / 3.0) * x * x * (6.0 - 8.0 * x + 3.0 * x * x) + GOING * x * (1.0 - x + x * x / 3.0)
+
+
+## The share of the wind-up's way after the share x of its time.
+static func risen(x: float) -> float:
+	return (((RISE_IN + RISE_OUT - 2.0) * x + 3.0 - 2.0 * RISE_IN - RISE_OUT) * x + RISE_IN) * x
 
 
 ## `way` = [metres, the first moment of the recording that is shown, then the
@@ -92,19 +104,25 @@ static func thrown(w: float, c: PackedFloat32Array, way: PackedFloat32Array) -> 
 
 ## The moment of the recording at the share s of the way.
 static func along(way: PackedFloat32Array, s: float) -> float:
-	var n := way.size() - 3
+	return _of_shares(way.slice(2), s)
+
+
+## The moment at the share s, of moments at equal shares.
+static func _of_shares(m: PackedFloat32Array, s: float) -> float:
+	var n := m.size() - 1
 	var f := clampf(s, 0.0, 1.0) * n
 	var i := mini(int(f), n - 1)
-	var a := way[i + 2]
-	var b := way[i + 3]
-	return cubic_interpolate(a, b, way[i + 1] if i > 0 else a - (b - a), way[i + 4] if i < n - 1 else b + (b - a), f - i)
+	var a := m[i]
+	var b := m[i + 1]
+	return cubic_interpolate(a, b, m[i - 1] if i > 0 else a - (b - a), m[i + 2] if i < n - 1 else b + (b - a), f - i)
 
 
 ## Seconds into the recording at `t` seconds into the attack: `w` its wind-up,
-## `whole` its whole length; `c` = [c0, ci, c1, end] (BoyModel.cut_of).
-static func at(t: float, w: float, whole: float, c: PackedFloat32Array, way := PackedFloat32Array()) -> float:
+## `whole` its whole length; `c` = [c0, ci, c1, end] (BoyModel.cut_of), `way`
+## and `rise` of the boy's blows (BoyModel.way_of, rise_of).
+static func at(t: float, w: float, whole: float, c: PackedFloat32Array, way := PackedFloat32Array(), rise := PackedFloat32Array()) -> float:
 	if way.size() > 0:
-		return _thrown_at(t, w, whole, c, way)
+		return _thrown_at(t, w, whole, c, way, rise)
 	var lead := lead_of(w, c)
 	var t1 := w - lead
 	if t < t1:
@@ -125,11 +143,13 @@ static func at(t: float, w: float, whole: float, c: PackedFloat32Array, way := P
 	return c[2] + r * q + (CUT - r) * LOOSE * (1.0 - exp(-q / LOOSE)) + (1.0 - r) * back * (y * y * y - 0.5 * y * y * y * y)
 
 
-static func _thrown_at(t: float, w: float, whole: float, c: PackedFloat32Array, way: PackedFloat32Array) -> float:
+static func _thrown_at(t: float, w: float, whole: float, c: PackedFloat32Array, way: PackedFloat32Array, rise: PackedFloat32Array) -> float:
 	var cut := thrown(w, c, way)
 	if t < cut.x:
 		var x := clampf(t / maxf(cut.x, 1e-3), 0.0, 1.0)
 		var b := maxf(way[2] - HURRY * cut.x, way[1])
+		if rise.size() > 1 and b <= way[1] + 1e-4:
+			return _of_shares(rise, risen(x))
 		return b + (way[2] - b) * ((2.0 - TOP) * x - (1.0 - TOP) * x * x)
 	if t < cut.x + cut.y:
 		return along(way, gone((t - cut.x) / cut.y))
@@ -174,5 +194,5 @@ static func _curve(a: float, va: float, b: float, vb: float, long: float, q: flo
 
 
 ## How fast the recording runs at that moment (1 = as recorded).
-static func pace(t: float, w: float, whole: float, c: PackedFloat32Array, way := PackedFloat32Array()) -> float:
-	return (at(t + 0.004, w, whole, c, way) - at(t - 0.004, w, whole, c, way)) / 0.008
+static func pace(t: float, w: float, whole: float, c: PackedFloat32Array, way := PackedFloat32Array(), rise := PackedFloat32Array()) -> float:
+	return (at(t + 0.004, w, whole, c, way, rise) - at(t - 0.004, w, whole, c, way, rise)) / 0.008

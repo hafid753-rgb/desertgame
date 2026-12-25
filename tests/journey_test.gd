@@ -41,6 +41,7 @@ func _ready() -> void:
 	await _is_struck()
 	await _steps_round()
 	await _steps_in()
+	await _gathers()
 	await _blow_from_run()
 	await _skids_off()
 	await _turns_round()
@@ -890,6 +891,58 @@ func _steps_in() -> void:
 		_check("into cut %d he steps, no foot glides there" % (n + 1), went["RightFoot"] > 1.0 and maxf(slid["LeftFoot"], slid["RightFoot"]) < 0.35 and high > 0.04, "his right foot goes %.2f m, up to %.0f cm high; on the sand slide %.2f and %.2f m" % [went["RightFoot"], high * 100.0, slid["LeftFoot"], slid["RightFoot"]])
 		jn.queue_free()
 		await _frames(2)
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+
+
+## Three cuts in a row: he gathers for each slower than he strikes. (Into the
+## first he folded up at 3.5 m/s, his head over his hips, into the second at 2.8,
+## and struck at 2.)
+func _gathers() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var m := p.model as BoyModel
+	p.respawn()
+	p.global_position = Vector3(23, t.height(23, 319) + 0.05, 319)
+	p.rotation.y = 0.0
+	var jn: Jinn = j.director._spawn("shade")
+	jn.ai_enabled = false
+	jn.max_hp = 900.0
+	jn.hp = 900.0
+	jn.global_position = Vector3(23, t.height(23, 317.3), 317.3)
+	await _frames(90)
+	var now := [Vector3.ZERO]
+	var see := func() -> void:
+		now[0] = m.skel.global_basis * (m.skel.get_bone_global_pose(m.skel.find_bone("Head")).origin - m.skel.get_bone_global_pose(m.skel.find_bone("Hips")).origin)
+	m.skel.skeleton_updated.connect(see)
+	await _frames(3)
+	p.combo_step = 0
+	p.stamina = p.max_stamina
+	p._start_attack(Player.COMBO[0], false)
+	var most := [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]]          # each cut: before it, in it
+	var was: Vector3 = now[0]
+	for i in 240:
+		if p.state == Player.State.ATTACK and p.state_time > float(p.current_attack["windup"]) + float(p.current_attack["active"]) and p.combo_step < 2:
+			p.queued_attack = true
+			p.stamina = p.max_stamina
+		await _frames(1)
+		var v: float = (now[0] - was).length() * 60.0
+		was = now[0]
+		if p.state != Player.State.ATTACK:
+			continue
+		var clip := m.attack_clip(false, p.combo_step)
+		var cut := BoyBlow.thrown(float(p.current_attack["windup"]), m.cut_of(clip), m.way_of(clip))
+		if p.state_time < cut.x:
+			most[p.combo_step][0] = maxf(most[p.combo_step][0], v)
+		elif p.state_time < cut.x + cut.y:
+			most[p.combo_step][1] = maxf(most[p.combo_step][1], v)
+	m.skel.skeleton_updated.disconnect(see)
+	_check("before a cut he gathers, slower than he strikes", most[0][0] < 1.7 and most[1][0] < 2.0 and most[2][0] < 2.4 and most[0][0] > 0.2 and most[2][0] > 0.2 and most[0][0] < most[0][1] and most[1][0] < most[1][1], "his head over his hips goes %.1f / %.1f / %.1f m/s before the cuts, %.1f / %.1f / %.1f in them" % [most[0][0], most[1][0], most[2][0], most[0][1], most[1][1], most[2][1]])
+	jn.queue_free()
 	p.respawn()
 	p.global_position = keep_pos
 	p.rotation = keep_rot

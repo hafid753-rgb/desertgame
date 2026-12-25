@@ -57,12 +57,20 @@ const BLOWS := {
 ## the hardest pressed, the blade (30 degrees a tick), his shoulders (20) or his
 ## hips (17), so none of them snaps round while the others wait. The spinning cut's recording begins
 ## with 130 degrees of turning round in .12 s: the way there is left to
-## BoyInertia, which has the whole wind-up for it.
+## BoyInertia, which has the whole wind-up for it. So is the first picture of the
+## first cut (his hips are thrown 10 cm ahead in it).
 const BLOW_WAYS := {
-	"ual2/Cut_A": [8.3, 0.0, 0.1542, 0.1769, 0.1890, 0.1986, 0.2066, 0.2136, 0.2202, 0.2265, 0.2328, 0.2392, 0.2457, 0.2525, 0.2598, 0.2680, 0.2778, 0.2900, 0.3083],
-	"ual2/Cut_B": [10.1, 0.0, 0.1708, 0.1852, 0.1978, 0.2076, 0.2156, 0.2229, 0.2296, 0.2361, 0.2423, 0.2484, 0.2545, 0.2610, 0.2681, 0.2763, 0.2863, 0.2998, 0.3333],
-	"ual2/Sword_Dash_RM": [10.3, 0.125, 0.2333, 0.2463, 0.2583, 0.2695, 0.2787, 0.2867, 0.2941, 0.3011, 0.3078, 0.3143, 0.3207, 0.3274, 0.3347, 0.3430, 0.3527, 0.3658, 0.4000],
+	"ual2/Cut_A": [7.5, 0.0333, 0.1542, 0.1763, 0.1881, 0.1975, 0.2055, 0.2128, 0.2195, 0.2260, 0.2324, 0.2388, 0.2454, 0.2522, 0.2596, 0.2678, 0.2777, 0.2899, 0.3083],
+	"ual2/Cut_B": [10.1, 0.0, 0.1708, 0.1852, 0.1978, 0.2076, 0.2157, 0.2229, 0.2297, 0.2361, 0.2423, 0.2484, 0.2545, 0.2610, 0.2681, 0.2763, 0.2863, 0.2998, 0.3333],
+	"ual2/Sword_Dash_RM": [10.4, 0.125, 0.2333, 0.2464, 0.2581, 0.2689, 0.2781, 0.2862, 0.2937, 0.3008, 0.3075, 0.3140, 0.3205, 0.3273, 0.3345, 0.3428, 0.3526, 0.3657, 0.4000],
 	"HeavyRelease": [4.8, 0.0, 0.3875, 0.4030, 0.4145, 0.4238, 0.4313, 0.4377, 0.4433, 0.4485, 0.4535, 0.4585, 0.4637, 0.4690, 0.4746, 0.4807, 0.4873, 0.4954, 0.5083]}
+## Their wind-ups: the moments of the recording at equal shares of the way his
+## body goes in it (BoyBlow.risen; whichever goes furthest, his head, his hips or
+## one of his shoulders; read off at 960 pictures a second).
+const BLOW_RISES := {
+	"ual2/Cut_A": [0.0333, 0.0469, 0.0612, 0.0743, 0.0868, 0.0998, 0.1143, 0.1314, 0.1542],
+	"ual2/Cut_B": [0.0, 0.0345, 0.0529, 0.0744, 0.0985, 0.1241, 0.1443, 0.1597, 0.1708],
+	"ual2/Sword_Dash_RM": [0.125, 0.1325, 0.1460, 0.1662, 0.2023, 0.2128, 0.2206, 0.2273, 0.2333]}
 const HEAVY_CLIP := "HeavyRelease"
 ## A blow that lands on his guard: UAL2's block meets it and turns it aside
 ## (holding the guard keeps the souls-like stance, which sits close to the
@@ -342,10 +350,15 @@ static func _ual2_library() -> AnimationLibrary:
 				if a.track_get_type(t) == Animation.TYPE_SCALE_3D:
 					a.remove_track(t)
 			_lib_ual2.add_animation(n, a)
+		var sk := src.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+		var bones := {}                              # (where each bone of his back sits on the one before it)
+		for n in BACK:
+			bones[n] = sk.get_bone_rest(sk.find_bone(n)).origin
 		src.free()
 		_lib_ual2.add_animation("Cut_A", _join(_lib_ual2.get_animation("Sword_Regular_A"), _lib_ual2.get_animation("Sword_Regular_A_Rec")))
 		_lib_ual2.add_animation("Cut_B", _join(_lib_ual2.get_animation("Sword_Regular_B"), _lib_ual2.get_animation("Sword_Regular_B_Rec")))
 		for n in ATTACK_CLIPS:
+			_calm(_lib_ual2.get_animation(n.get_file()), n, bones)
 			_round_cut(_lib_ual2.get_animation(n.get_file()), n)
 	return _lib_ual2
 
@@ -365,6 +378,58 @@ static func _join(a: Animation, b: Animation) -> Animation:
 			if when > 1e-4:
 				j.track_insert_key(at, a.length + when, b.track_get_key_value(t, k))
 	return j
+
+
+## The cuts are drawn by hand, and before each of them he folds up sideways, by 42
+## to 53 degrees within .15 s: his head went down at 5 m/s, more than twice as
+## fast as in the blow itself. What he leans out beyond LEANS.x (degrees) before
+## the cut comes only by the share LEANS.y; with the blow it all comes back.
+const LEANS := Vector2(14.0, 0.4)
+const BACK: Array[String] = ["Spine", "Chest", "UpperChest", "Neck"]
+
+
+## `bones`: where each of BACK sits on the one before it. (The recording has no
+## track for the lowest of them: the two above it straighten him.)
+static func _calm(a: Animation, clip: String, bones: Dictionary) -> void:
+	var top: float = BLOW_WAYS[clip][2]
+	var hit: float = BLOWS[clip][1]
+	var tracks := {}
+	for t in a.get_track_count():
+		if a.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+			tracks[String(a.track_get_path(t)).get_slice(":", 1)] = t
+	var step := 1.0 / 120.0
+	var n := int(hit / step)
+	var made := {"Chest": [], "UpperChest": []}
+	for i in n + 1:
+		var x := i * step
+		var hips := a.rotation_track_interpolate(tracks["Hips"], x).normalized()
+		var chest := hips * a.rotation_track_interpolate(tracks["Chest"], x).normalized()
+		var upper := chest * a.rotation_track_interpolate(tracks["UpperChest"], x).normalized()
+		var foot := hips * ((bones["Spine"] as Vector3) + (bones["Chest"] as Vector3))
+		var one := chest * (bones["UpperChest"] as Vector3)
+		var two := upper * (bones["Neck"] as Vector3)
+		var at := foot + one + two
+		var lean := at.angle_to(Vector3.UP)
+		var out := maxf(lean - deg_to_rad(LEANS.x), 0.0) * (1.0 - LEANS.y) * (1.0 - smoothstep(top, hit, x))
+		var axis := at.cross(Vector3.UP).normalized()
+		var by := out
+		for k in 6:
+			if out < 1e-4:
+				break
+			var now := foot + Quaternion(axis, by * 0.6) * one + Quaternion(axis, by) * two
+			by += now.angle_to(Vector3.UP) - (lean - out)
+		if out >= 1e-4:
+			chest = Quaternion(axis, by * 0.6) * chest
+			upper = Quaternion(axis, by) * upper
+		(made["Chest"] as Array).append((hips.inverse() * chest).normalized())
+		(made["UpperChest"] as Array).append((chest.inverse() * upper).normalized())
+	for k: String in made:
+		var t: int = tracks[k]
+		for i in range(a.track_get_key_count(t) - 1, -1, -1):
+			if a.track_get_key_time(t, i) < n * step + 1e-4:
+				a.track_remove_key(t, i)
+		for i in n + 1:
+			a.rotation_track_insert_key(t, i * step, made[k][i])
 
 
 static func _clean_library() -> AnimationLibrary:
@@ -881,6 +946,10 @@ func way_of(clip: String) -> PackedFloat32Array:
 	return PackedFloat32Array(BLOW_WAYS.get(clip, []))
 
 
+func rise_of(clip: String) -> PackedFloat32Array:
+	return PackedFloat32Array(BLOW_RISES.get(clip, []))
+
+
 ## Which way the blade points as it passes the enemy: the middle of its way
 ## through the moment of the hit.
 func _measure_cut(clip: String) -> void:
@@ -1069,7 +1138,7 @@ func animate(delta: float, info: Dictionary) -> void:
 				_blow_t = t * _blow_whole
 				if entered and anim_name == clip:     # (the same cut once more)
 					anim_name = ""
-				_scrub(clip, BoyBlow.at(_blow_t, _windup, _blow_whole, _blow, _blow_way), 0.11 if _blow_way.size() > 1 and _blow_way[1] > 0.0 else 0.07)
+				_scrub(clip, BoyBlow.at(_blow_t, _windup, _blow_whole, _blow, _blow_way, rise_of(clip)), 0.11 if _blow_way.size() > 1 and _blow_way[1] > 0.1 else 0.07)
 				attack_trail(t > w * 0.6 and t < a + 0.1)
 				_bring_back(clip)
 			"HEAVY_CHARGE":

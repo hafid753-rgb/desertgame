@@ -555,7 +555,21 @@ func _carry(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 	# (the hand goes by the time itself: led by how far the blade has turned, it
 	# ran 24 cm in one tick wherever the blade hardly turns)
 	var hand := _place(p0, a + _pv, to.origin, u) - hb * hand_mount.origin
+	# (given time, his fist went by 15 cm from his own shoulder)
+	var off := hand - a
+	hand = a + off * lerpf(1.0, _clear_of(off.length()) / maxf(off.length(), 0.01), 4.0 * u * (1.0 - u))
 	_solve(sk, chest, a, Transform3D(hb, hand), _elbow_at((hand - a).normalized(), e1))
+
+
+## How far from his shoulder his hand goes by on the way, instead of `l` (m).
+const ROOM := Vector2(0.20, 0.08)
+
+
+static func _clear_of(l: float) -> float:
+	if l >= ROOM.x + ROOM.y:
+		return l
+	var x := maxf(l - ROOM.x + ROOM.y, 0.0)
+	return ROOM.x + x * x / (4.0 * ROOM.y)
 
 
 ## Where the elbow stands off the line `d` from shoulder to hand, at `u`; `e1`

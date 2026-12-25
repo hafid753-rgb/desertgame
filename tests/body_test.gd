@@ -626,7 +626,7 @@ func _weapon_test() -> void:
 			await get_tree().physics_frame
 		label[0] = "attack %d (%s) from the guard" % [k, boy.ATTACK_CLIPS[k]]
 		var c: Dictionary = Player.COMBO[k]
-		var wind: float = c["windup"] * Player.ATTACK_SLOW["windup"]
+		var wind: float = Player.slowly(c)["windup"]
 		var live: float = c["active"] * Player.ATTACK_SLOW["active"]
 		var whole: float = wind + live + c["recovery"] * Player.ATTACK_SLOW["recovery"] + Player.ATTACK_HOLD
 		for i in int(whole * 60.0):
@@ -679,7 +679,7 @@ func _standing_test() -> void:
 ## rest, its tip at 15 and 17 m/s.)
 func _put_down_test() -> void:
 	var dt := 1.0 / 60.0
-	for c: Array in [["the finishing blow", "HEAVY", 0, Player.FINISH_WINDUP, Player.RIPOSTE], ["the last cut", "ATTACK", 2, Player.COMBO[2]["windup"] * Player.ATTACK_SLOW["windup"], Player.COMBO[2]]]:
+	for c: Array in [["the finishing blow", "HEAVY", 0, Player.FINISH_WINDUP, Player.RIPOSTE], ["the last cut", "ATTACK", 2, Player.slowly(Player.COMBO[2])["windup"], Player.COMBO[2]]]:
 		var wind: float = c[3]
 		var live: float = c[4]["active"] * Player.ATTACK_SLOW["active"]
 		var whole: float = wind + live + c[4]["recovery"] * Player.ATTACK_SLOW["recovery"] + Player.ATTACK_HOLD + (Player.FINISH_REST if c[1] == "HEAVY" else 0.0)
@@ -717,7 +717,7 @@ func _gets_up_test() -> void:
 	var y := [0.0, INF]
 	for c: String in ["hit in a lunge", "after the finishing blow"]:
 		var hit := c.begins_with("hit")
-		var wind: float = Player.COMBO[1]["windup"] * Player.ATTACK_SLOW["windup"] if hit else Player.FINISH_WINDUP
+		var wind: float = Player.slowly(Player.COMBO[1])["windup"] if hit else Player.FINISH_WINDUP
 		var from: Dictionary = Player.COMBO[1] if hit else Player.RIPOSTE
 		var live: float = from["active"] * Player.ATTACK_SLOW["active"]
 		var whole: float = wind + live + from["recovery"] * Player.ATTACK_SLOW["recovery"] + Player.ATTACK_HOLD + (0.0 if hit else Player.FINISH_REST)
@@ -756,7 +756,7 @@ func _swing_test() -> void:
 	var cuts := PackedFloat32Array()
 	for k in 3:
 		var c: Dictionary = Player.COMBO[k]
-		var wind: float = c["windup"] * Player.ATTACK_SLOW["windup"]
+		var wind: float = Player.slowly(c)["windup"]
 		var live: float = c["active"] * Player.ATTACK_SLOW["active"]
 		var rest: float = c["recovery"] * Player.ATTACK_SLOW["recovery"] + Player.ATTACK_HOLD
 		var whole := wind + live + rest

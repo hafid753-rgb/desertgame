@@ -75,6 +75,8 @@ const JOURNEY_FACE := 0.65             # how quickly he comes round, of the Room
 ## Journey attacks: every phase this much longer, and the final pose held. (A
 ## light cut comes once a second: a greatsword's pace, see COMBO.)
 const ATTACK_SLOW: Dictionary = {"windup": 1.45, "active": 1.65, "recovery": 1.4}
+## (The light cuts of a row `gathers` a little longer still: he sank into the
+## second one faster than he struck.)
 const FINISH_WINDUP := 0.72            # (s; the finishing blow in the journey, and the one from behind: he raises the sword over the jinn)
 const FINISH_REST := 0.3               # (s; and stays down over him so much longer, before he gets up)
 ## How much longer it was when the strength of the blows was balanced (_blade_hit).
@@ -147,16 +149,16 @@ const SURF_STEER := 2.2
 ## the oversized takouba sits between them (~0.8 s per light attack).
 const COMBO: Array[Dictionary] = [
 	# horizontal sweep
-	{"windup": 0.28, "active": 0.14, "recovery": 0.36, "damage": 10.0, "range": 2.3, "arc": 110.0, "cost": 16.0,
+	{"windup": 0.28, "gathers": 1.15, "active": 0.14, "recovery": 0.36, "damage": 10.0, "range": 2.3, "arc": 110.0, "cost": 16.0,
 		"root": 0.45, "combo_open": 0.45, "cancel_open": 0.5, "turn": [540.0, 240.0, 45.0, 120.0],
 		"mv": 1.0, "posture": 1.0, "hyper": [], "lunge": 0.0, "stagger": 0},
 	# thrust: narrow, long reach
-	{"windup": 0.30, "active": 0.10, "recovery": 0.45, "damage": 11.0, "range": 3.2, "arc": 50.0, "cost": 18.0, "thrust": true,
+	{"windup": 0.30, "gathers": 1.2, "active": 0.10, "recovery": 0.45, "damage": 11.0, "range": 3.2, "arc": 50.0, "cost": 18.0, "thrust": true,
 		"root": 0.7, "combo_open": 0.45, "cancel_open": 0.5, "turn": [540.0, 200.0, 30.0, 120.0],
 		"mv": 1.15, "posture": 1.2, "hyper": [], "lunge": 0.0, "stagger": 0},
 	# spinning cut (he has to turn half round before it: in .32 s his body and the
 	# sword whirled round once at the speed of the cut itself)
-	{"windup": 0.42, "active": 0.16, "recovery": 0.50, "damage": 18.0, "range": 2.7, "arc": 360.0, "cost": 20.0,
+	{"windup": 0.42, "gathers": 1.2, "active": 0.16, "recovery": 0.50, "damage": 18.0, "range": 2.7, "arc": 360.0, "cost": 20.0,
 		"root": 0.4, "combo_open": 0.5, "cancel_open": 0.55, "turn": [480.0, 180.0, 60.0, 100.0],
 		"mv": 1.2, "posture": 1.5, "hyper": [], "lunge": 0.0, "stagger": 1},
 ]
@@ -835,7 +837,7 @@ func _try_critical() -> bool:
 			# (what was left of the run into some earlier blow pushed him off at 3.9 m/s
 			# from where he stood)
 			_runs = Combat.flat(velocity)
-			current_attack = _slowly(current_attack)
+			current_attack = slowly(current_attack)
 			current_attack["recovery"] = float(current_attack["recovery"]) + FINISH_REST
 			current_attack["windup"] = FINISH_WINDUP
 			if j.has_method("await_blow"):
@@ -1185,6 +1187,7 @@ func _heavy_release(held: float) -> Dictionary:
 var _aim_node: Node3D = null
 
 
+const BITES_SAND := 6.0                  # (m/s, the blade where it meets the sand)
 var _bite_c := 0.0
 var _bite_t := 0.0
 var guard_counter_until := -10.0
@@ -1201,7 +1204,9 @@ func _blade_meets_world(h: Dictionary, swinging: bool) -> bool:
 	var dir: Vector3 = h["dir"]
 	if n.y > 0.55:
 		var speed := (h["v"] as Vector3).length()
-		if speed < 2.0:
+		if speed < BITES_SAND:
+			# (it only lies on the sand yet: it bites as the cut sweeps through)
+			(model.get("blade") as BladeTracker).world_hit = {}
 			return false
 		if model and model.has_method("puff"):
 			model.puff(at, clampi(int(speed * 1.4), 6, 20))
@@ -2817,17 +2822,18 @@ func _heavy_sword(atk: Dictionary) -> Dictionary:
 	# (the table's second blow is a stab; the boy's is a cut across. Counted as a
 	# stab, along the blade, it hardly scratched: 2 of its 20)
 	a["thrust"] = false
-	return _slowly(a)
+	return slowly(a)
 
 
 ## Owner: slower (ATTACK_SLOW), and the follow-through held 0.3 s at the end of
 ## the swing (a chained attack still cuts in before the hold). The finishing
 ## blow and the stab in the back as well: they had been forgotten, and the
 ## heaviest cut of all landed 0.28 s after the button.
-func _slowly(atk: Dictionary) -> Dictionary:
+static func slowly(atk: Dictionary) -> Dictionary:
 	var a := atk.duplicate()
 	for k: String in ATTACK_SLOW:
 		a[k] = float(atk[k]) * float(ATTACK_SLOW[k])
+	a["windup"] = float(a["windup"]) * float(atk.get("gathers", 1.0))
 	a["recovery"] = float(a["recovery"]) + ATTACK_HOLD
 	a["hold"] = ATTACK_HOLD
 	return a
