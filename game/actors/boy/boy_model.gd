@@ -656,6 +656,9 @@ func _set_off_hand(w: float, wanted := false) -> void:
 const TWO_HANDED: Array[String] = ["moves/Guard", "moves/GuardWalk", "moves/GuardStrafeR", "moves/GuardStrafeL"]
 
 
+var _hop_clip := "moves/HopBack"
+
+
 func _off_hand_want(state: String) -> float:
 	if not armed or surfing:
 		return 0.0
@@ -664,6 +667,8 @@ func _off_hand_want(state: String) -> float:
 			return 1.0
 		"GUARD":                                  # (it lies behind the blade: BLOCKS)
 			return 1.0 if anim_name == "moves/Parry" and anim.current_animation_position > PALM_OFF.y else 0.0
+		"DODGE":
+			return 1.0 if anim_name == _hop_clip else 0.0
 		"MOVE":
 			return 1.0 if anim_name in TWO_HANDED else 0.0
 	return 0.0
@@ -1217,7 +1222,16 @@ func animate(delta: float, info: Dictionary) -> void:
 					elif sword_path.phase == BoySwordPath.Phase.HOME:
 						armed = true
 						sword_path.draw(hang.place if hang else BACK_SWORD)
-				_play("Roll", 0.08, _roll_pace())
+				if info.get("hops", false):
+					# (off the foot that is ahead)
+					if entered:
+						_hop_clip = "moves/HopBack" + _foot_ahead()
+						if _plant:
+							_plant.stance = Vector2.ONE
+						_set_stride(1.0, Vector3.ZERO)
+					_play(_hop_clip, 0.10)
+				else:
+					_play("Roll", 0.08, _roll_pace())
 			"HITSTUN":
 				if entered:
 					_hit_flip = not _hit_flip
@@ -1314,7 +1328,7 @@ func animate(delta: float, info: Dictionary) -> void:
 		swing.strength = lerpf(swing.strength, 1.0 if state in ["ATTACK", "HEAVY"] else 0.0, 1.0 - exp(-8.0 * delta))
 	# grounded: plant the feet on the sand (slopes, dune crests); the same
 	# two-bone IK carries the feet on the board while surfing
-	var grounded := foot_plant and not surfing and (_off_t < 0.0 or _off_t > OFF_LAND) and state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"]
+	var grounded := foot_plant and not surfing and (_off_t < 0.0 or _off_t > OFF_LAND) and (state in ["MOVE", "ATTACK", "HEAVY", "GUARD", "HITSTUN", "CAST", "DEFENSE", "HEAVY_CHARGE"] or state == "DODGE" and anim_name == _hop_clip)
 	# (ducking on the run he is on his way into the roll: held to the sand for
 	# those few steps, his feet let go of it again one after the other)
 	if state == "GUARD" and _duck_t > 0.0 and anim_name == "Roll" and Vector2(vel.x, vel.z).length() > 1.5:
@@ -1378,7 +1392,7 @@ func animate(delta: float, info: Dictionary) -> void:
 			_plough(Vector2(vel.x, vel.z).length())
 		else:
 			skids = false
-		_plant.lock_feet = (state in LOCK_STATES or state == "HITSTUN" and anim_name.begins_with("moves/Struck")) and not skids
+		_plant.lock_feet = (state in LOCK_STATES or state == "HITSTUN" and anim_name.begins_with("moves/Struck") or anim_name == _hop_clip) and not skids
 		_plant.hurries = 0.85 if anim_name.begins_with("moves/Struck") else 0.0
 		_plant.steps_over = move_toward(_plant.steps_over, 1.0 if state in ["ATTACK", "HEAVY", "GUARD", "DEFENSE"] and _brace_t <= 0.0 else 0.0, delta / 0.1)
 		_plant.standing = _stand_t
@@ -2954,6 +2968,8 @@ func _carry_sword(clip: String, at: float, rate: float) -> void:
 		return
 	elif clip in ["Parried", "Guarding"]:
 		t = 0.22
+	elif clip == _hop_clip:
+		t = GUARD_UP                             # (between them when he lands)
 	elif clip in ["Hurt1", "Hurt2"] or clip.begins_with("moves/Leap"):
 		t = 0.34
 	elif clip in KEEP_STEP:

@@ -48,6 +48,7 @@ func _ready() -> void:
 	await _skids_off()
 	await _turns_round()
 	await _rolls_on()
+	await _hops_back()
 	await _runs_into_the_roll()
 	await _stabs_from_behind()
 	await _throws_his_fire()
@@ -1498,6 +1499,59 @@ func _runs_into_the_roll() -> void:
 ## Rolled on the run with the stick held he comes up running (he stood dead
 ## still at the end of every roll), and neither foot is thrown round for a single
 ## picture. Out of breath he runs on, he does not twitch into a sprint and out.
+## The key alone, with no way given: he used to fly round by 180 degrees in a
+## tenth of a second and roll off with his back to the enemy. He hops back on
+## his feet, looks where he looked, and his feet stand where they come down.
+func _hops_back() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var m := p.model as BoyModel
+	GameInput.touch_move = Vector2.ZERO
+	p.respawn()
+	p.global_position = Vector3(60, t.height(60, -170) + 0.05, -170)
+	p.rotation.y = 0.4
+	p.stamina = p.max_stamina
+	p.last_combat_time = p.now
+	await _frames(70)
+	var from := p.global_position
+	var ahead := -p.global_transform.basis.z
+	var foot := [Vector3.INF, Vector3.INF, 0.0]
+	var see := func() -> void:
+		for i in 2:
+			var at: Vector3 = m.skel.global_transform * m.skel.get_bone_global_pose(m.skel.find_bone(["LeftFoot", "RightFoot"][i])).origin
+			at.y = 0.0
+			if p.state == Player.State.DODGE and p.state_time > 0.50 and foot[i] != Vector3.INF:
+				foot[2] = maxf(foot[2], (foot[i] as Vector3).distance_to(at))
+			foot[i] = at
+	m.skel.skeleton_updated.connect(see)
+	GameInput.press("dodge")
+	await _frames(3)
+	GameInput.release("dodge")
+	var turned := 0.0
+	var clips := []
+	for f in 50:
+		await _frames(1)
+		turned = maxf(turned, absf(angle_difference(m.global_rotation.y, p.rotation.y)) + absf(angle_difference(p.rotation.y, 0.4)))
+		if p.state == Player.State.DODGE and not m.anim_name in clips:
+			clips.append(m.anim_name)
+	m.skel.skeleton_updated.disconnect(see)
+	var back := (from - p.global_position).dot(ahead)
+	_check("the dodge key alone: he hops back, his face to the enemy", back > 1.1 and back < 1.6 and turned < 0.1 and clips.size() == 1 and str(clips[0]).begins_with("moves/HopBack"), "%.2f m back, turned %.0f degrees, %s" % [back, rad_to_deg(turned), clips])
+	_check("... and once they are down his feet stand", foot[2] < 0.012, "%.1f cm in a step" % (foot[2] * 100.0))
+	# (let go of the stick on the run and tapped the key: he rolls on, not back)
+	GameInput.touch_move = Vector2(0, -0.9)
+	await _frames(50)
+	var way := Combat.flat(p.velocity).normalized()
+	GameInput.touch_move = Vector2.ZERO
+	GameInput.press("dodge")
+	await _frames(3)
+	GameInput.release("dodge")
+	await _frames(20)
+	_check("... but on the run he rolls on the way he went", p.state == Player.State.DODGE and m.anim_name == "Roll" and Combat.flat(p.velocity).normalized().dot(way) > 0.95, "%s, %.1f m/s" % [m.anim_name, Combat.flat(p.velocity).dot(way)])
+	await _frames(70)
+	p.respawn()
+
+
 func _rolls_on() -> void:
 	var p: Player = j.player
 	var t: JourneyTerrain = j.terrain

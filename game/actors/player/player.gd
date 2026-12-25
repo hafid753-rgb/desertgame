@@ -47,6 +47,17 @@ const DODGE_COST := 18.0
 ## (owner: "dodge is too fast", "Kid animations are too fast"). A second at half
 ## the burst's speed covers the same ~3 m (distance = v T 2/3; BoyModel.ROLL_TIME).
 const JOURNEY_ROLL_TIME := 1.0
+## With no way given, or an eye on somebody and straight away from him, he does
+## not turn his back on him to roll: he hops back on his feet, the sword between
+## them (moves/HopBack is made for exactly this pace; tools: hop.py). He flew
+## round by 180 degrees in a tenth of a second before every such roll.
+const HOP_TIME := 0.70
+const HOP_V := 3.2                          # m/s, 1.3 m in all
+const HOP_PUSH := 0.12                      # s: he is off
+const HOP_LAND := 0.34                      # ... down again
+const HOP_STILL := 0.60                     # ... and stands
+const HOP_AWAY := 0.8                       # (so much of the way he is given leads away from where he looks)
+var hops := false
 ## The boy's tempo in the journey (owner: "Kid animations are too fast"). At a
 ## sprint his legs made 4.9 steps a second, where the runner his steps were
 ## recorded from makes 3.1, he had his full speed within three pictures, and
@@ -1631,7 +1642,15 @@ func _start_dodge() -> void:
 	dodge_dir = dir.normalized() if dir.length() > 0.2 else -_forward()
 	dodge_started_at = now
 	perfect_used = false
+	hops = false
 	if journey_mode:
+		var runs := _went.dot(_forward()) > HOP_V * 0.5
+		if dir.length() <= 0.2 and runs:
+			dodge_dir = _forward()            # (he is still on his way: he rolls on)
+		elif dodge_dir.dot(-_forward()) > HOP_AWAY and (dir.length() <= 0.2 or lock_target) and not runs:
+			hops = true
+			dodge_dir = -_forward()
+	if journey_mode and not hops:
 		# the boy rolls the way he dodges (the roll clip is a forward roll)
 		_face(Combat.yaw_for(dodge_dir))
 	_enter(State.DODGE)
@@ -1641,6 +1660,10 @@ func _start_dodge() -> void:
 var _groove_from := Vector3.INF
 
 func _tick_dodge() -> Vector3:
+	if hops:
+		if state_time >= HOP_TIME:
+			_enter(State.MOVE)
+		return dodge_dir * HOP_V * smoothstep(0.0, HOP_PUSH, state_time) * (1.0 - smoothstep(HOP_LAND, HOP_STILL, state_time))
 	var dodge_time := JOURNEY_ROLL_TIME if journey_mode else DODGE_TIME
 	var k := clampf(1.0 - state_time / dodge_time, 0.0, 1.0)
 	# the roll ploughs a short groove through the sand
@@ -2377,9 +2400,7 @@ func emote(pose: String, seconds: float = 1.6) -> void:
 
 
 func _update_armed() -> void:
-	# (a tap on the key is a roll, no block: he does not reach for the sword)
-	var blocks := state == State.GUARD and (state_time > TAP_MAX or guard_absorbed)
-	if blocks or state in [State.ATTACK, State.HEAVY_CHARGE, State.CAST, State.DEFENSE, State.HITSTUN] or lock_target:
+	if state in [State.ATTACK, State.HEAVY_CHARGE, State.GUARD, State.CAST, State.DEFENSE, State.HITSTUN] or lock_target:
 		last_combat_time = now
 	var near := false
 	for j in _jinn_in_reach():
@@ -2581,6 +2602,7 @@ func _animate(delta: float, horizontal: Vector3) -> void:
 		"move": clampf(horizontal.length() / (move_speed * sprint_mult), 0.0, 1.0),
 		"state": anim_state,
 		"since": state_time,
+		"hops": hops and state == State.DODGE,
 		"struck": struck if state == State.HITSTUN else "",
 		"round": round_rest if now - _round_at < 0.03 else 0.0,
 		"struck_pace": STRUCK_PACE * _struck_pace,
