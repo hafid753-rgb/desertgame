@@ -56,11 +56,12 @@ func _rows() -> void:
 	rows.append(["picture:  " + fine, func() -> void:
 		_finer()
 		_rows()])
-	rows.append(["whole screen" if get_window().mode != Window.MODE_FULLSCREEN else "in a window", func() -> void:
-		var w := get_window()
-		w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
-		_rows()])
-	rows.append(["leave", func() -> void: get_tree().quit()])
+	if not OS.has_feature("mobile"):                                         # (a phone has one size, and its own way to leave)
+		rows.append(["whole screen" if get_window().mode != Window.MODE_FULLSCREEN else "in a window", func() -> void:
+			var w := get_window()
+			w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+			_rows()])
+		rows.append(["leave", func() -> void: get_tree().quit()])
 	at = mini(at, rows.size() - 1)
 
 
@@ -92,6 +93,15 @@ func _u() -> float:
 
 func _line(i: int) -> Vector2:
 	return size / 2.0 + Vector2(0.0, (-8.0 + 30.0 * i) * _u())
+
+
+## a finger on one of its lines
+func touched(p: Vector2) -> void:
+	for i in rows.size():
+		if absf(p.y - _line(i).y) < 15.0 * _u() and absf(p.x - size.x / 2.0) < 170.0 * _u():
+			at = i
+			(rows[i][1] as Callable).call()
+			return
 
 
 ## what it does with a key, a button, the mouse; true: it was meant for the menu

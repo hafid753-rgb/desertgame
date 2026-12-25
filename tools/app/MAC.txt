@@ -1,0 +1,43 @@
+HAFID: NORTH - the whole journey in the teaser's look
+
+Opening it the first time
+Your Mac blocks it at first, because it is not registered with Apple. The quickest way: open Terminal (Command + Space, type Terminal, Return), paste this line, press Return:
+
+  xattr -cr ~/Downloads/Hafid-North-Night-Mac/"Hafid - North.app" && open ~/Downloads/Hafid-North-Night-Mac/"Hafid - North.app"
+
+Or without Terminal: double-click it, click Done (not Move to Trash), open System Settings, then Privacy & Security, scroll down to Security, and click Open Anyway.
+Either is needed only once.
+
+The screen is black with one small star for up to two minutes the first time, while it gets ready and finds out how fine a picture your Mac can draw.
+If your Mac is too slow for it, everything moves in slow motion; nothing is broken. Press 3 for the quickest picture.
+
+What happens
+First his face, close, while the lights change (Space goes on). Then he sits on the crest. Press Space: he takes his sword and stands up.
+From there the desert is his. The way goes north: past the fortress on its rock and the empty village, through the gorge in the cliffs, to the houses with
+the lantern at the well, the pond with the palms, and far behind it the lights of the village he looks for.
+On open sand the jinn come up, figures of smoke. They do not come near a well with a lantern: drink there and he is whole again, and there he wakes when he has fallen.
+When you do not know the way, stand still and press F: he reads the sky, and a star falls where he has to go.
+
+Playing                         keyboard                    controller
+run                             W A S D or arrows           left stick
+look round                      mouse, trackpad             right stick
+strike                          J or click (hold: heavy)    X
+roll                            K                           B
+guard, throw a blow back        hold K just before it hits  hold B
+ride the sword, get off         L or Shift                  RB
+faster while he rides           E                           Y
+jump                            Space                       A
+drink; read the sky             F                           press the left stick
+keep your eyes on one of them   Tab (Q: another one)        LB
+nearer, farther                 two fingers, mouse wheel
+pause, finer or quicker picture Esc                         Start
+from the beginning              Backspace
+finest, middle, quickest picture     1  2  3   (0: it chooses by itself again)
+how fast it runs                     fn + F3
+whole screen or window               F11
+
+What helps me most: press fn + F3 while he runs and tell me the first two numbers, and which Mac you have.
+
+If the screen stays black for more than three minutes, open Terminal and type:
+  "/Applications/Hafid - North.app/Contents/MacOS/Hafid - North" --rendering-driver vulkan
+(put the place where the app is, if it is not in Applications)

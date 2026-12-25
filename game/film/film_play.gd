@@ -138,6 +138,10 @@ func _ready() -> void:
 		add_child(marks)
 		menu = FilmMenu.new(self)
 		add_child(menu)
+		if OS.has_feature("mobile") and DisplayServer.is_touchscreen_available() or A.has("touch"):
+			touch = FilmTouch.new(self)
+			add_child(touch)
+			move_child(touch, menu.get_index())                         # (under the menu)
 		info = _label(14, 0.6)
 		info.position = Vector2(12, 8)
 		info.visible = false
@@ -401,6 +405,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 var menu: FilmMenu
+var touch: FilmTouch                 ## where there is a touch screen
 
 
 func _pause() -> void:
@@ -473,6 +478,9 @@ func _hands(dt: float) -> void:
 	var k := func(a: Key, b: Key) -> float: return 1.0 if Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b) else 0.0
 	stick = Vector2(k.call(KEY_D, KEY_RIGHT) - k.call(KEY_A, KEY_LEFT), k.call(KEY_W, KEY_UP) - k.call(KEY_S, KEY_DOWN)).limit_length(1.0)
 	quick = Input.is_physical_key_pressed(KEY_SHIFT)
+	if touch and touch.push() != Vector2.ZERO:
+		stick = touch.push()
+		quick = stick.length() > 0.96
 	for p in Input.get_connected_joypads():
 		var s := Vector2(Input.get_joy_axis(p, JOY_AXIS_LEFT_X), -Input.get_joy_axis(p, JOY_AXIS_LEFT_Y))
 		if s.length() > 0.18:
@@ -571,6 +579,8 @@ func _process(delta: float) -> void:
 	var real := (Time.get_ticks_usec() - _clock) / 1e6
 	_clock = Time.get_ticks_usec()
 	menu.step(minf(real, 0.1))
+	if touch:
+		touch.step(minf(real, 0.1))
 	if menu.on:
 		return
 	if vp.size.x != wide_:
@@ -1064,6 +1074,10 @@ func _draw_signs() -> void:
 			signs.draw_string(f, Vector2(x + a + 16.0 * u, mid.y + 4.3 * u), q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, s)
 			x += a + f.get_string_size(q[1], HORIZONTAL_ALIGNMENT_LEFT, -1, s).x + 58.0 * u
 	match sign_:
+		"ride", "fight", "boost", "drink", "sky", "arrows" when touch != null:
+			pass                                                         # (on a phone the words stand beside the rings, see live/film_touch.gd)
+		"bar" when touch != null:
+			signs.draw_string(ThemeDB.fallback_font, mid + Vector2(-150.0, 4.3) * u, "touch the night", HORIZONTAL_ALIGNMENT_CENTER, 300.0 * u, maxi(8, roundi(15.0 * u)))
 		"ride":
 			row.call([["RB", "ride the sword"], ["A", "jump"]] if pad else [["L", "ride the sword"], ["Space", "jump"]])
 		"fight":

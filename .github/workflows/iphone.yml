@@ -1,0 +1,39 @@
+# Builds the game in the teaser's look for the iPhone on one of GitHub's Macs, unsigned: to see that it can be built, and how large it gets.
+name: iphone
+on:
+  push:
+    branches: [claude/determined-mayer-cymfrr]
+    paths: [".github/workflows/iphone.yml", "tools/app/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.7.2
+jobs:
+  iphone:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: The newest Xcode that is here
+        run: |
+          ls -d /Applications/Xcode*.app
+          X=$(ls -d /Applications/Xcode_[0-9]*.app | grep -vi beta | sort -V | tail -1); echo "$X"; sudo xcode-select -s "$X"
+          xcodebuild -version; xcodebuild -showsdks | grep -i ios
+      - name: Godot and what it needs to build for the iPhone
+        run: |
+          U=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable
+          curl -sSL --retry 3 -o godot.zip ${U}_macos.universal.zip && unzip -q godot.zip -d "$RUNNER_TEMP" && rm godot.zip
+          T="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"; mkdir -p "$T"
+          curl -sSL --retry 3 -o t.tpz ${U}_export_templates.tpz && unzip -q -j t.tpz templates/ios.zip templates/version.txt -d "$T" && rm t.tpz
+          ls -la "$T"
+      - name: The Xcode project
+        run: bash tools/app/app.sh iphone "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" "$RUNNER_TEMP/app"
+      - name: The app
+        run: |
+          cd "$RUNNER_TEMP/app/iphone"
+          xcodebuild -project HafidNorth.xcodeproj -scheme HafidNorth -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath ../dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > ../xcode.txt 2>&1 || { grep -n "error" ../xcode.txt | head -40; tail -40 ../xcode.txt; exit 1; }
+          tail -3 ../xcode.txt; A=$(find ../dd -name "*.app" -type d | head -1); du -sm "$A"; ls -la "$A" "$A/Frameworks"; plutil -p "$A/Info.plist" | head -60
