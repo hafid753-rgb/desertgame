@@ -236,6 +236,10 @@ func _ready() -> void:
 	pace.screen = hz if hz > 0.0 else 60.0
 	pace.goal = maxf(1.0 / 60.0, 1.0 / pace.screen)
 	pace.enough = MODEST
+	if OS.has_feature("mobile"):                                        # (in the hand: an even thirty, but finer, and it does not get hot)
+		pace.goal = 1.0 / 30.0
+		pace.enough = FINE.size() - 1
+		level = MODEST
 	pace.look(level)
 	_level_to(level)
 	FilmClock.stage("all is ready")
@@ -410,7 +414,7 @@ func _unhandled_input(e: InputEvent) -> void:
 				var w := get_window()
 				w.mode = Window.MODE_WINDOWED if w.mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 			KEY_F3:
-				info.visible = not info.visible
+				show_speed()
 			KEY_R:
 				if hero == null:                                              # (in the game R is his fire sign)
 					again()
@@ -418,6 +422,13 @@ func _unhandled_input(e: InputEvent) -> void:
 				again()
 			KEY_ESCAPE, KEY_P:
 				_pause()
+
+
+## F3, or the menu: how fast it runs, in small letters
+func show_speed() -> void:
+	info.visible = not info.visible
+	info.add_theme_font_size_override("font_size", maxi(14, roundi(size.y / 46.0)))
+	info.position = Vector2(size.x * 0.07, size.y * 0.03) if touch else Vector2(12, 8)
 
 
 var menu: FilmMenu
@@ -452,12 +463,20 @@ func _level_to(k: int) -> void:
 		Engine.max_fps = 0 if fixed else pace.cap()
 
 
+var black := 0.0                     ## s of looking for the right fineness, unseen
+
+
 ## while the screen is still black it finds out how fine a picture this computer can draw; later it gives way when that turns out to be too much
 func _judge(dt: float) -> void:
 	if fixed:
 		_light_up()
 		return
 	if pace.feed(dt):
+		_level_to(pace.level)
+	black = black + dt if dark else 0.0
+	if black > 12.0 and pace.looking:                                   # (so slow that it cannot even be measured: then the quickest picture, but he is seen)
+		pace.looking = false
+		pace.level = FINE.size() - 1
 		_level_to(pace.level)
 	if not pace.looking:
 		_light_up()

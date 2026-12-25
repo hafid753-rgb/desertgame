@@ -52,9 +52,12 @@ func _rows() -> void:
 		rows.append(["from the beginning", func() -> void:
 			shut()
 			play.again()])
-	var fine: String = "as fine as this computer can" if not play.fixed else {0: "finest", 3: "middle", 6: "quickest"}.get(play.level, "")
+	var fine: String = "as fine as this %s can" % ("phone" if OS.has_feature("mobile") else "computer") if not play.fixed else {0: "finest", 3: "middle", 6: "quickest"}.get(play.level, "")
 	rows.append(["picture:  " + fine, func() -> void:
 		_finer()
+		_rows()])
+	rows.append(["how fast it runs:  " + ("shown" if play.info.visible else "hidden"), func() -> void:
+		play.show_speed()
 		_rows()])
 	if not OS.has_feature("mobile"):                                         # (a phone has one size, and its own way to leave)
 		rows.append(["whole screen" if get_window().mode != Window.MODE_FULLSCREEN else "in a window", func() -> void:
