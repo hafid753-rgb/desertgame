@@ -24,7 +24,8 @@ float torn(vec3 q, vec3 x, vec3 whole, inout vec4 m) {
 	vec4 a = mix(textureLod(curl, (o - v * (g - 0.5) * T) * 0.80 + e, 0.0), textureLod(curl, (o - v * (f - 0.5) * T) * 0.80 + e.zxy, 0.0), w);
 	m = textureLod(smoke, q + a.xyz * (0.042 * TALL) / whole, 0.0); if (m.r < 0.004) { return 0.0; }                       // (it curls also where a cell is too wide to show it)
 	vec3 o2 = o + a.xyz * 0.030; vec4 b = mix(textureLod(curl, (o2 - v * (g - 0.5) * T) * 2.3 + e, 0.0), textureLod(curl, (o2 - v * (f - 0.5) * T) * 2.3 + e.yzx, 0.0), w);
-	float n = 0.58 * a.a + 0.42 * b.a; float d = m.r; float core = ss(0.42, 0.80, d); return d * mix(ss(0.44, 0.78, n + 0.42 * d), 1.0, core);
+	float n = 0.58 * a.a + 0.42 * b.a; float d = m.r; float core = ss(0.42, 0.80, d);
+	float thin = max(DOWN, ss(0.0, 0.15, TORN)) * (1.0 - ss(0.10, 0.50, d)); return d * mix(mix(ss(0.44, 0.78, n + 0.42 * d), 0.55 * ss(0.24, 1.0, n + 0.42 * d), thin), 1.0, core);          // (what is left of one that is beaten goes softly, not in shreds with edges)
 }
 
 vec3 sky_(vec3 n) {

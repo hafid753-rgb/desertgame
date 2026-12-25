@@ -235,6 +235,7 @@ func _flies(delta: float) -> void:
 		_skid = Combat.flat(_flung) * 0.7
 		_tipped = wrapf(_tipped, -PI, PI)
 		Fx.ring(get_parent(), g + Vector3.UP * 0.05, Color(0.05, 0.04, 0.05, 0.5), 1.0, 0.3)
+		Juice.play("fall", global_position, 1.45, -4.0)
 		mode = C.RECOVER
 		_t = 0.0
 		if hp <= 0.0:

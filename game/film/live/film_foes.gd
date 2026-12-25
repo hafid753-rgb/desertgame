@@ -318,7 +318,6 @@ func _lands(ink: Node3D, n: Array) -> void:
 	var s: float = ink.size
 	if n[0] == "down":                                                              # it comes down on its back: a crown of sand, and what it was made of leaps up
 		play.spray.ring(Vector2(p.x, p.y), 0.42 * s, 1.9, 190, 0.26)
-		Juice.play("land", FilmBoy.from_film(p + Vector3(0, 0, FilmGround.UP * K)) / K, 0.62, 5.0)
 		for i in 60:
 			fire.ember(p + Vector3(d.randfn(0, 0.22), d.randfn(0, 0.22), 0.05) * s, Vector3(d.randfn(0, 0.8), d.randfn(0, 0.8), d.randf_range(0.6, 3.2)), d.randf_range(0.7, 2.2), d.randf_range(0.2, 0.8), d.randf_range(0.5, 1.3))
 		return

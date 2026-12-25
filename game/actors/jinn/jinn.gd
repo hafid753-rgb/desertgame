@@ -1043,7 +1043,9 @@ func _reel(info: Dictionary, stagger: int) -> void:
 
 ## The blow that fells it throws it on its back, the way the blade went.
 const HURLED := 3.4                       # (m/s: the best part of a metre)
-const HURLED_IN := 0.15                   # so far into its fall it begins (the blow has already bent it): it lies .45 s later
+const HURLED_IN := 0.15                   # so far into its fall it begins (the blow has already bent it)
+const COMES_DOWN := 0.45                  # and it lies on its back so much later (s, by its own clock)
+var _down := false
 
 
 func _hurled(info: Dictionary, push: Vector3) -> void:
@@ -1060,7 +1062,10 @@ func _hurled(info: Dictionary, push: Vector3) -> void:
 func _flies(delta: float, pace: float) -> void:
 	rotation.y = rotate_toward(rotation.y, _way_yaw, 9.0 * delta)
 	_anim.speed_scale = pace                                               # (the blade still holds it)
-	knock_velocity = knock_velocity.lerp(Vector3.ZERO, 1.0 - exp(-(2.2 if state_time < 0.45 else 9.0) * delta))
+	knock_velocity = knock_velocity.lerp(Vector3.ZERO, 1.0 - exp(-(2.2 if state_time < COMES_DOWN else 9.0) * delta))
+	if state_time >= COMES_DOWN and not _down:
+		_down = true
+		Juice.play("fall", global_position, clampf(1.10 - 0.12 * visual_scale, 0.75, 1.05), 2.0)
 	velocity = knock_velocity * pace
 	move_and_slide()
 	if is_instance_valid(target) and target.hover_ground:

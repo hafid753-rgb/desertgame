@@ -208,6 +208,26 @@ def main():
         x = thud * 0.8 + knock * 0.75 + dull * 3.4 + bright * (0.85 + 0.15 * k) + deep * ground
         x = np.tanh(x / np.max(np.abs(x)) * (2.4 + 0.5 * k))          # (dense, as a blow is: its peak alone would leave the rest faint)
         save("cut%d" % (k + 1), x * np.minimum(1, (sec - tc) / 0.05), 0.95)
+
+    # A body that is thrown on its back in the sand: the shoulders first, the
+    # legs a moment after them, each a dull blow; the sand is pressed out from
+    # under it, and rains down again.
+    frng = np.random.default_rng(53)
+    sec = 1.1
+    tf = t(sec)
+    n = tf.size
+    x = np.zeros(n)
+    for at, much, f0, f1, dies in [(0.0, 1.0, 175, 62, 0.105), (0.085, 0.55, 150, 58, 0.080)]:
+        u = np.maximum(tf - at, 0)
+        turns = 2 * np.pi * np.cumsum(np.where(tf >= at, f1 + (f0 - f1) * np.exp(-u / 0.036), 0.0)) / SR
+        x += 0.9 * much * np.tanh((np.sin(turns) + 0.5 * np.sin(2 * turns + 0.5)) * np.exp(-u / dies) * 2.4) * np.minimum(1, u * 700)
+    z = frng.uniform(-1, 1, n)
+    x += 3.0 * (lowpass(z, 0.34) - lowpass(z, 0.06)) * np.minimum(1, tf / 0.008) * np.exp(-tf / 0.085)
+    z = frng.uniform(-1, 1, n)
+    drops = frng.uniform(0, 1, n // 18 + 1).repeat(18)[:n] ** 3
+    x += 1.1 * (lowpass(z, 0.80) - lowpass(z, 0.30)) * drops * np.exp(-((tf - 0.30) / 0.16) ** 2)
+    x = np.tanh(x / np.max(np.abs(x)) * 2.4)
+    save("fall", x * np.minimum(1, (sec - tf) / 0.08), 0.95)
     print("wrote", len(os.listdir(OUT)), "files to", os.path.abspath(OUT))
 
 
