@@ -240,7 +240,7 @@ func _ready() -> void:
 	_face_yaw = rotation.y
 	if cam:
 		cam.exclude = [get_rid()]
-	if not autopilot and DisplayServer.get_name() != "headless":
+	if not autopilot and DisplayServer.get_name() != "headless" and not ShooterTouch.wanted():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -253,6 +253,9 @@ func _unhandled_input(e: InputEvent) -> void:
 		cam.add_look((e as InputEventMouseMotion).relative * 0.0022)
 	if e is InputEventKey and (e as InputEventKey).pressed and (e as InputEventKey).keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+var touch: ShooterTouch            # a phone's controls
 
 
 func _read_input() -> void:
@@ -283,6 +286,8 @@ func _read_input() -> void:
 	ctl["walk"] = Input.is_key_pressed(KEY_CTRL)      # IA_Walk
 	ctl["light"] = Input.is_key_pressed(KEY_F)
 	ctl["weapon"] = 1 if Input.is_key_pressed(KEY_1) else (2 if Input.is_key_pressed(KEY_2) else (3 if Input.is_key_pressed(KEY_3) else 0))      # IA_FastEquip
+	if touch:
+		touch.read(ctl)
 
 
 func _pressed(k: String) -> bool:

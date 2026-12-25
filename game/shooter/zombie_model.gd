@@ -42,20 +42,25 @@ var _limb_meshes := {}             # limb -> [mesh, skin, materials]: each once 
 var _loose: Array = []             # cut this frame, thrown once the pose is drawn
 var coat: ScavCoat
 var swing: ScavSwing
+var stand_in := false             # not his own body (ZombieStandIn): it stays whole
 
 
 static func available() -> bool:
-	return AglsZombieCore.available() and ResourceLoader.exists(AglsBlendStack.MMDB % "zombie") and ResourceLoader.exists(BODY % WHO[0])
+	return AglsZombieCore.available() and ResourceLoader.exists(AglsBlendStack.MMDB % "zombie") and (ResourceLoader.exists(BODY % WHO[0]) or ResourceLoader.exists(ZombieStandIn.BODY))
 
 
 func build(who: String) -> void:
-	rig = (load(BODY % who) as PackedScene).instantiate()
+	stand_in = not ResourceLoader.exists(BODY % who)
+	rig = (load(ZombieStandIn.BODY if stand_in else BODY % who) as PackedScene).instantiate()
 	add_child(rig)
 	rig.transform = Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO)       # glTF faces +Z, the body -Z
 	skel = rig.find_children("*", "Skeleton3D", true, false)[0]
 	for a in rig.find_children("*", "AnimationPlayer", true, false):
 		a.queue_free()
-	ZombieLook.apply(rig)
+	if stand_in:
+		ZombieStandIn.dress(rig, skel, who)
+	else:
+		ZombieLook.apply(rig)
 	for m: MeshInstance3D in rig.find_children("Zombie_piece_*", "MeshInstance3D", true, false):
 		var mats := []
 		for i in m.mesh.get_surface_count():
@@ -298,7 +303,7 @@ func fall(v: Vector3, at := Vector3.INF, punch := 0.0) -> void:
 func sever(bone: String, v: Vector3) -> bool:
 	var side := "Left" if bone.begins_with("Left") else "Right" if bone.begins_with("Right") else ""
 	var c: Array = CUTS.get(bone.trim_prefix(side), [])
-	if c.is_empty() or ragdoll or gone.has(bone):
+	if c.is_empty() or ragdoll or stand_in or gone.has(bone):
 		return false
 	var limb: int = int(c[0]) + (1 if side == "Right" else 0)
 	var to: float = ends[limb]

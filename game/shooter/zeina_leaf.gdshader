@@ -30,7 +30,13 @@ void fragment() {
 	vec4 c = textured ? texture(diff, UV) : vec4(1.0);
 	if (textured) {
 		// keep the cover the texture loses in its smaller mips
-		float a = c.a * (1.0 + max(0.0, textureQueryLod(diff, UV).x) * 0.22);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		vec2 px = fwidth(UV) * vec2(textureSize(diff, 0));
+		float lod = log2(max(max(px.x, px.y), 1.0));
+#else
+		float lod = max(0.0, textureQueryLod(diff, UV).x);
+#endif
+		float a = c.a * (1.0 + lod * 0.22);
 		if (a < cut) {
 			discard;
 		}
