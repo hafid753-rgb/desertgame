@@ -3,7 +3,7 @@ name: apple
 on:
   push:
     branches: [claude/determined-mayer-cymfrr]
-    paths: [".github/workflows/apple.yml", "tools/apple/**"]
+    paths: [".github/workflows/apple.yml", "tools/apple/played.sh", "tools/apple/timed.sh", "tools/apple/card.swift"]
   workflow_dispatch:
 permissions:
   contents: read

@@ -3,8 +3,9 @@ class_name FilmPipes
 ## handed to it at once when the game starts, on every core, while the desert is being built; whoever needs one waits for that one only.
 
 const H := "res://game/film/"
+const MADE := "res://game/film/made/"                                                                          ## those Apple's compiler has been through already, in the finished app for Macs (tools/apple/bake.py)
 const FACE := ["face/face"]
-const LOOK := ["keep", "blur", "lens", "air", "pool", "join", "disc", "print", "grain"]                      ## (sparks, freckle and cut are drawn: film_look.gd)
+const LOOK := ["keep", "blur", "lens", "air", "pool", "join", "disc", "print", "grain", "spread"]                      ## (sparks, freckle and cut are drawn: film_look.gd)
 const SMOKE := ["seed", "near", "move", "ground", "light", "most", "draw"]
 const CLOTH := 17                                                                                              ## so many kinds of steps the cloth has (WHAT in live/cloth.glsl)
 const LINES := 4                                                                                               ## ... and its lines (WAY in live/lines.glsl)
@@ -42,10 +43,35 @@ static func begin(place: bool) -> void:
 static func shader(name: String, version := "") -> RID:
 	var k := _key(name, version, -1)
 	if not _shaders.has(k):
-		_shaders[k] = RenderingServer.get_rendering_device().shader_create_from_spirv((load(H + name + ".glsl") as RDShaderFile).get_spirv(version), name)
+		_shaders[k] = ready_made(RenderingServer.get_rendering_device(), name, version, (load(H + name + ".glsl") as RDShaderFile).get_spirv(version))
 		if not (_shaders[k] as RID).is_valid():
 			push_error("film: %s did not compile" % k)
 	return _shaders[k]
+
+
+## a program out of its text, or as Apple's compiler has left it (then that has half the work behind it)
+static func ready_made(rd: RenderingDevice, name: String, version: String, code: RDShaderSPIRV) -> RID:
+	var s := RID()
+	if RenderingServer.get_current_rendering_driver_name() == "metal":
+		var f := "%s_%s.metal" % [(name + " " + version).strip_edges().replace("/", "_").replace(" ", "_"), _sum(code)]
+		if FileAccess.file_exists(MADE + f):
+			s = rd.shader_create_from_bytecode(FileAccess.get_file_as_bytes(MADE + f))
+		if OS.has_environment("FILM_MAKE"):                           # (a folder: there the texts go that bake.py wants)
+			var o := FileAccess.open(OS.get_environment("FILM_MAKE").path_join(f), FileAccess.WRITE)
+			if o:
+				o.store_buffer(rd.shader_compile_binary_from_spirv(code, name))
+	return s if s.is_valid() else rd.shader_create_from_spirv(code, name)
+
+
+## what tells one text of a program from another
+static func _sum(code: RDShaderSPIRV) -> String:
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_SHA1)
+	for i in RenderingDevice.SHADER_STAGE_COMPUTE + 1:
+		var b := code.get_stage_bytecode(i)
+		if not b.is_empty():
+			h.update(b)
+	return h.finish().hex_encode().left(16)
 
 
 ## number: what its one constant is set to (-1: it has none)

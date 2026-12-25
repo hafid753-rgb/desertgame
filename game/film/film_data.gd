@@ -57,7 +57,7 @@ static func _card(e: Dictionary, parts: Array[PackedByteArray]) -> PackedByteArr
 		_rd = RenderingServer.create_local_rendering_device()
 		if _rd == null:                                                       # no graphics card (tests that only reckon): small things still go by hand
 			return _by_hand(e, parts[0])
-		_sh = _rd.shader_create_from_spirv((load("res://game/film/pack/unpack.glsl") as RDShaderFile).get_spirv())
+		_sh = FilmPipes.ready_made(_rd, "pack/unpack", "", (load("res://game/film/pack/unpack.glsl") as RDShaderFile).get_spirv())
 		_pipe = _rd.compute_pipeline_create(_sh)
 	var a := parts[0]
 	if e.has("webp"):                                                          # the picture itself, in eight bits

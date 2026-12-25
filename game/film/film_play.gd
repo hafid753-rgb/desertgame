@@ -186,6 +186,14 @@ func _ready() -> void:
 		await scene.place.show_in(scene)
 	FilmClock.stage("place shown in it")
 	scene.look.fade = 1.0 if A.has("auto") else 0.0                     # nothing is seen of it before it is ready
+	if box and A.get("own", "1") != "0":                                 # (own=0, a test: the engine itself spreads the picture over the screen, grain and all)
+		scene.look.own = true
+		scene.look.open_most = 0.6                                         # (a film's half and a little)
+		last_ = ShaderMaterial.new()
+		last_.shader = load("res://game/film/look/screen.gdshader")
+		last_.set_shader_parameter("pic", scene.look.screen)
+		last_.set_shader_parameter("grain", scene.look.speck)
+		box.material = last_
 	scene.film_camera(T0, true)
 	scene.land.alone = A.has("auto")
 	scene.land.exact = A.has("bot") and not A.has("tiles")
@@ -252,6 +260,8 @@ func _ready() -> void:
 	_show_early()
 	FilmClock.stage("all is ready")
 	running = true
+	if A.has("try"):
+		add_child(FilmTry.new(self))
 
 
 ## What the game itself would draw is never seen here: its own world is not shown at all (film_hero.gd, film_place.gd). The engine would get all of it ready even so, a
@@ -500,9 +510,16 @@ func _level_to(k: int) -> void:
 		wide_ = vp.size.x
 		pace.steps.assign(FINE.map(func(q: Array) -> float: return minf(float(q[0]) / wide_, 1.0)))
 	var s := minf((f[0] + 0.5) / wide_, 1.0)
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if s == 1.0 or f[0] >= 1600 else Viewport.SCALING_3D_MODE_FSR      # (a fine picture is only spread over the screen, as a film would be)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if s == 1.0 or f[0] >= 1600 or (scene.look and scene.look.own) else Viewport.SCALING_3D_MODE_FSR      # (a fine picture is only spread over the screen, as a film would be)
 	vp.scaling_3d_scale = s
-	scene.boy.fits(Vector2i(vp.get_visible_rect().size * vp.scaling_3d_scale))
+	var drawn := Vector2i(vp.get_visible_rect().size * vp.scaling_3d_scale)
+	scene.boy.fits(drawn)
+	if scene.look and scene.look.own:                                    # what is finished and shown has up to twice as many points each way (look/keep.glsl)
+		var w := mini(mini(int(drawn.x * float(A.get("finer", "1.5" if OS.has_feature("mobile") else "2"))), FINE[0][0]), vp.size.x)
+		scene.look.drawn = drawn.x
+		scene.look.full = Vector2i(w, roundi(float(w) * vp.size.y / vp.size.x)) if w > drawn.x else drawn
+		if last_:
+			last_.set_shader_parameter("each", maxf(float(vp.size.x) / FINE[0][0], 1.0))
 	scene.boy.rays = f[1]
 	scene.boy.edge = f[2]
 	scene.boy.every = f[3]
@@ -515,6 +532,7 @@ func _level_to(k: int) -> void:
 		Engine.max_fps = 0 if fixed else pace.cap()
 
 
+var last_: ShaderMaterial            ## shows the finished picture, and adds the grain (look/screen.gdshader)
 var black := 0.0                     ## s of looking for the right fineness, unseen
 
 
@@ -678,8 +696,10 @@ func _process(delta: float) -> void:
 	_judge(delta)                                                       # (before anything is worked out for this picture: all of it has to know how large it will be)
 	_hands(delta)
 	tick(minf(delta, 0.25 if state == FACE else LONGEST))
+	if last_:
+		last_.set_shader_parameter("now", Vector4(scene.look.grain, (scene.look.frame * 197 + 31) % 512, (scene.look.frame * 331 + 77) % 512, scene.look.gone))
 	if info.visible:
-		info.text = "%d pictures a second (%s)   %.1f ms   %d x %d (%s %d)   cloth: %d small steps   %.1f million triangles   %s, %s" % [Engine.get_frames_per_second(), "as many as it can" if fixed else "aims at %d" % roundi(1.0 / pace.due()), delta * 1000.0, int(vp.size.x * vp.scaling_3d_scale), int(vp.size.y * vp.scaling_3d_scale), "by hand" if fixed else "by itself", level + 1, scene.live.steps, RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6, RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name()]
+		info.text = "%d pictures a second (%s)   %.1f ms   %d x %d for %d (%s %d)   cloth: %d small steps   %.1f million triangles   %s, %s" % [Engine.get_frames_per_second(), "as many as it can" if fixed else "aims at %d" % roundi(1.0 / pace.due()), delta * 1000.0, int(vp.size.x * vp.scaling_3d_scale), int(vp.size.y * vp.scaling_3d_scale), int(vp.size.x * vp.scaling_3d_scale * scene.look.finer()), "by hand" if fixed else "by itself", level + 1, scene.live.steps, RenderingServer.viewport_get_render_info(vp.get_viewport_rid(), RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE, RenderingServer.VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME) / 1e6, RenderingServer.get_video_adapter_name(), RenderingServer.get_current_rendering_driver_name()]
 		if touch:                                                       # (a phone is not as wide)
 			info.text = "%d pictures a second (%s)   %.1f ms   %d x %d (%s %d)" % [Engine.get_frames_per_second(), "as many as it can" if fixed else "aims at %d" % roundi(1.0 / pace.due()), delta * 1000.0, int(vp.size.x * vp.scaling_3d_scale), int(vp.size.y * vp.scaling_3d_scale), "by hand" if fixed else "by itself", level + 1]
 	_words(delta)
@@ -1239,6 +1259,7 @@ func _auto() -> void:
 	seed(int(A.get("seed", "1")))
 	if A.has("fine"):                                                 # (as fine as in play, see FINE; without it every point is worked out for every picture)
 		fixed = true
+		scene.look.own = A.has("finer")                                    # (the finished picture as it is in play, before the screen's grain)
 		_level_to(int(A.fine))
 	if A.has("skip"):
 		_standing()
@@ -1276,7 +1297,7 @@ func _auto() -> void:
 			break
 		_heard_in_game()
 		if n / fps >= from and n % every == 0 and not dry and (peek == 0 or n % peek == 0):
-			var im := vp.get_texture().get_image()
+			var im := scene.look.finished() if scene.look and scene.look.own else vp.get_texture().get_image()
 			var o := FileAccess.open(A.auto + "_%04d.raw" % (n / every), FileAccess.WRITE)
 			o.store_32(im.get_width())
 			o.store_32(im.get_height())

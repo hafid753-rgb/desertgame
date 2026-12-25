@@ -514,7 +514,7 @@ func _cut() -> void:
 		look.close = close
 		look.exposure = 4.0 if close else 6.0
 		for s in face.mats:
-			s.set_shader_parameter("u_finer", -0.8 if look.keep > 1.0 else 0.0)
+			s.set_shader_parameter("u_finer", -0.8 - log(look.finer()) / log(2.0) if look.keep > 1.0 else 0.0)
 
 
 ## what stands still while his face is shown, and what does after the cut
@@ -655,7 +655,7 @@ func _close(t: float, dt: float) -> void:
 		look.dust = 1.0 - FilmNight.ss(9.9, 11.3, t)
 		look.wall = [face.col3("wall"), face.col3("wall", 1)]
 		look.up = FilmNight.ss(0.0, 0.55, t)
-		look.dots = face.dots(t, cam.get_viewport().get_visible_rect().size.x * cam.get_viewport().scaling_3d_scale)
+		look.dots = face.dots(t, cam.get_viewport().get_visible_rect().size.x * cam.get_viewport().scaling_3d_scale * look.finer())
 
 
 ## each picture looks through its pixels at another spot (Halton's row), so that a few of them together see what the film's rays see
@@ -663,7 +663,7 @@ func _nudge() -> void:
 	look.looked_at = look.looks_at
 	look.looks_at = Vector2.ZERO
 	if look.keep > 1.0:
-		_turn = _turn % 16 + 1
+		_turn = _turn % (16 if look.finer() < 1.01 else 64) + 1
 		look.looks_at = Vector2(_halton(_turn, 2) - 0.5, _halton(_turn, 3) - 0.5)
 	var vp := cam.get_viewport()
 	var px := cam.size / (vp.get_visible_rect().size.x * vp.scaling_3d_scale)

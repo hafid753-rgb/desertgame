@@ -37,9 +37,9 @@ void main() {
 		for (int i = 0; i < N; i++) { float a = float(i) * 2.39996323; s += sky(normalize(ray(at + vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / float(N)) * R)), lod); }
 		c += s / float(N) * m * U[6].w;
 	}
-	vec3 d = normalize(r); float z = min(metres(texelFetch(depth_tex, px, 0).r), 1e5); float far = (1.0 - exp(-z / 900.0)) * (1.0 - m);
+	vec3 d = normalize(r); float z = min(metres(texelFetch(depth_tex, ivec2(at * vec2(textureSize(depth_tex, 0)) / SIZE), 0).r), 1e5); float far = (1.0 - exp(-z / 900.0)) * (1.0 - m);
 	c += glow_(d, m, far);
-	vec2 h = floor(SIZE * 0.5); vec4 a = vec4(0.0); float tot = 0.0;                                     // the half-size air, softened as it is brought up
+	vec2 h = vec2(textureSize(air_tex, 0)); vec4 a = vec4(0.0); float tot = 0.0;                                     // the half-size air, softened as it is brought up
 	for (int j = -1; j <= 1; j++) { for (int i = -1; i <= 1; i++) { float w = exp(-float(i * i + j * j) / 1.28); a += textureLod(air_tex, (at / SIZE * h + vec2(i, j)) / h, 0.0) * w; tot += w; } }
 	a /= tot; c = max(c * a.a + a.rgb, vec3(0.0)) * FADE;
 	if (WALL0.w > 0.002) {                                                                                // behind him hangs dust that takes the colour of each light

@@ -6,7 +6,7 @@ extends CompositorEffect
 
 const D := "res://game/film/data/"
 const N_STAR := 8
-const LOOK := ["keep", "blur", "lens", "air", "pool", "join", "disc", "sparks", "print", "grain", "freckle", "cut"]
+const LOOK := ["keep", "blur", "lens", "air", "pool", "join", "disc", "sparks", "print", "grain", "freckle", "cut", "spread"]
 
 const POWER := 1.02                 # the print of the close-up (tools/teaser/src/tone.py)
 const SAT := 1.12
@@ -38,6 +38,7 @@ var land_on := 0                    # which pair of the land's sheets is seen
 var high_at := Vector2(-20.48, -20.48)
 var mica_at := Vector2(0.0, 1.4)
 var shutter := 0.5                  # share of a 24th of a second the film sees
+var open_most := 9.0                # ... but no more than so much of the time between two pictures: at sixty a second half a 24th is longer than a whole picture lasts, and whatever moves would smear over itself
 var step := 0.0                     # seconds since the last picture; 0 right after a cut: no smear
 var after := false                  # the film itself, just after the cut: the last light on his face is still there
 var close := false                  # the film's close-up: his face, the air behind him, the stars under his skin
@@ -47,6 +48,10 @@ var wall := [Vector3.ZERO, Vector3.ZERO]
 var up := 1.0                       # the picture comes up from black
 var dots := PackedFloat32Array()    # the lights under his skin: sixteen numbers each (look/freckle.glsl)
 var smoke: FilmSmoke                # the jinn (film_smoke.gd)
+var own := false                    # in play: the finished picture goes to `screen`, and what shows it adds the grain at the screen's own fineness (look/screen.gdshader). Else it goes back to the engine, as the films do
+var full := Vector2i.ZERO           # ... and it may have more points than the one the engine draws: up to twice as many each way (look/keep.glsl)
+var screen := Texture2DRD.new()
+var speck := Texture2DRD.new()      # the grain itself
 var stage := 0                      # 0: the finished picture; 1: before the print; 2: before the lens (for measuring)
 
 var rd: RenderingDevice
@@ -78,8 +83,20 @@ func _init() -> void:
 	RenderingServer.call_on_render_thread(_prepare)
 
 
+## how many times as many points each way the finished picture has as the drawn one (`drawn`: that one's width)
+func finer() -> float:
+	return maxf(full.x / drawn, 1.0) if own and drawn > 0.0 and keep > 1.0 else 1.0
+
+
+var drawn := 0.0
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE and rd:
+		screen.texture_rd_rid = RID()
+		speck.texture_rd_rid = RID()
+		if sheet.has("img"):
+			rd.free_rid(sheet.img)
 		for r in sh.values() + buf.values() + tex.values() + past[0].values() + past[1].values() + [linear, nearest, wrap, turned, far_]:
 			if r is RID and r.is_valid():
 				rd.free_rid(r)
@@ -133,11 +150,12 @@ func _prepare() -> void:
 	_numbers("mica", 8)
 	_numbers("pour", 12)
 	_numbers("chart", 8)
-	for q: Array in [["know", 16 * 84], ["dots", 64 * 96], ["spray", 48 * FilmSpray.GRAINS], ["puffs", 16 + 48 * FilmSpray.PUFFS], ["cut", 64 * CUTS]]:
+	for q: Array in [["know", 16 * 84], ["know_too", 16 * 84], ["dots", 64 * 96], ["spray", 48 * FilmSpray.GRAINS], ["puffs", 16 + 48 * FilmSpray.PUFFS], ["cut", 64 * CUTS]]:
 		buf[q[0]] = rd.storage_buffer_create(q[1])
 		rd.buffer_clear(buf[q[0]], 0, q[1])
 	tex.noise = _picture(D + "wind_n.tex")
 	tex.grain = _picture(D + "grain.tex")
+	speck.texture_rd_rid = tex.grain
 	var s := FilmData.bytes(D + "sky.rgbe")
 	var f := RDTextureFormat.new()
 	f.width = 8192
@@ -223,6 +241,28 @@ func _made(b: RenderSceneBuffersRD, n: String, size: Vector2i, format := Renderi
 			RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_COLOR_ATTACHMENT_BIT,
 			RenderingDevice.TEXTURE_SAMPLES_1, size, 1, 1, true, false)
 	return b.get_texture_slice("film", n, 0, 0, 1, 1)
+
+
+var sheet := {}                     # the finished picture in play
+
+func _sheet(size: Vector2i) -> RID:
+	if sheet.get("size") != size:
+		var was: RID = sheet.get("img", RID())
+		var t := RDTextureFormat.new()
+		t.width = size.x
+		t.height = size.y
+		t.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
+		t.usage_bits = RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_FROM_BIT
+		sheet = {img = rd.texture_create(t, RDTextureView.new()), size = size}
+		screen.texture_rd_rid = sheet.img
+		if was.is_valid():
+			rd.free_rid(was)
+	return sheet.img
+
+
+## the finished picture as it is, for tests
+func finished() -> Image:
+	return Image.create_from_data(sheet.size.x, sheet.size.y, false, Image.FORMAT_RGBAH, rd.texture_get_data(sheet.img, 0))
 
 
 ## What the averaging keeps from one picture to the next is not the engine's, which forgets everything when the picture gets finer or coarser: so that is not seen as a jerk.
@@ -387,7 +427,26 @@ func _know(size: Vector2i, sd: RenderSceneData) -> float:
 	_was = here
 	var by := U.to_byte_array()
 	rd.buffer_update(buf.know, 0, by.size(), by)
+	known = U
 	return r
+
+
+var known := PackedFloat32Array()
+
+## the same for the finished picture, k times as large as the drawn one: only what is reckoned in its points is another -> k
+func _know_too(big: Vector2i, k: float) -> float:
+	var U := known
+	U[0] = big.x
+	U[1] = big.y
+	U[2] *= k
+	U[3] = big.x / 1440.0
+	U[20] *= k
+	U[280] = widest(big.x)
+	U[281] *= k
+	U[319] *= k
+	var by := U.to_byte_array()
+	rd.buffer_update(buf.know_too, 0, by.size(), by)
+	return k
 
 
 var _was := []                      # where the lens stood one picture ago, how long it was, which way were right and up
@@ -424,6 +483,11 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		return
 	var r := _know(size, data.get_render_scene_data())
 	var K := _b(0, buf.know)
+	var big := full if own and stage == 0 and keep > 1.0 and full.x > size.x else size          # how large the finished picture is
+	var KB := K                                                                                  # and what a step has to know that works on it
+	if big != size:
+		r *= _know_too(big, float(big.x) / size.x)
+		KB = _b(0, buf.know_too)
 	var high: RID = land.img["high%d" % land_on] if land else tex.noise           # (no land: nothing lies there, and nothing is asked)
 	var colour := b.get_color_layer(0)
 	var depth := b.get_depth_layer(0)
@@ -432,12 +496,12 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		rd.buffer_update(buf.dots, 0, db.size(), db)
 	if absf(lut_r - r) > 0.01:
 		lut_r = r
-		_run("disc", [K, _i(1, tex.lut)], Vector2i(256, 16))
+		_run("disc", [KB, _i(1, tex.lut)], Vector2i(256, 16))
 	var ts := Vector2i(ceili(size.x / 8.0), ceili(size.y / 8.0))
 	var h := size / 2
 	var tile := _made(b, "tile", ts)
 	var air := _made(b, "air", h)
-	var img := _made(b, "img", size)
+	var img := _made(b, "img", big)
 	var geo := colour
 	var vel := b.get_velocity_layer(0)
 	var glass := _made(b, "glass", size) if wet_ else _made(b, "glass0", Vector2i(8, 8))
@@ -468,12 +532,12 @@ func _render_callback(_type: int, data: RenderData) -> void:
 	_run("lens", [K, _t(1, vel, nearest), _t(2, depth, nearest), _t(3, tile, nearest), _i(4, reach)], size, PackedFloat32Array([3, 0, 1 if stage != 2 else 0, 0]))
 	if keep > 1.0:
 		var had: bool = not (past[turn_] as Dictionary).is_empty()
-		var old := past[turn_] if had else _past(turn_, size)
+		var old := past[turn_] if had else _past(turn_, big)
 		turn_ = 1 - turn_
-		var now := _past(turn_, size)
+		var now := _past(turn_, big)
 		_run("keep", [K, _t(1, geo, nearest), _t(2, reach, nearest), _t(4, old.keep), _t(5, old.many, nearest), _i(6, now.keep), _i(7, now.many),
-			_t(8, old.top), _t(9, old.low), _i(10, now.top), _i(11, now.low)], size,
-			PackedFloat32Array([looks_at.x, looks_at.y, looked_at.x, looked_at.y, 0.0 if had and step > 1e-5 else 1.0, keep, 1.25, 0.0]))
+			_t(8, old.top), _t(9, old.low), _i(10, now.top), _i(11, now.low)], big,
+			PackedFloat32Array([looks_at.x, looks_at.y, looked_at.x, looked_at.y, 0.0 if had and step > 1e-5 else 1.0, keep * big.x / size.x, 1.25, 0.0]))
 		geo = now.keep
 	if stage == 2:
 		_run("print", _stack(K, geo, [geo, geo, geo, geo, geo, geo, geo, geo, geo], colour), size, PackedFloat32Array([9, 0, 0, 0, size.x, size.y, 0, 0]))
@@ -482,23 +546,30 @@ func _render_callback(_type: int, data: RenderData) -> void:
 		var sq := maxi(8, int(20.0 * smear * size.x / 1920.0))
 		var vs := Vector2i(ceili(size.x / float(sq)), ceili(size.y / float(sq)))
 		var d := looks_at - looked_at
-		var push := PackedFloat32Array([0, shutter / 24.0 / step, float(sq), sq, d.x, d.y, float(moments), 0])
+		var push := PackedFloat32Array([0, minf(shutter / 24.0 / step, open_most), float(sq), sq, d.x, d.y, float(moments), 0])
 		var va := _made(b, "va", vs)
 		var vb := _made(b, "vb", vs)
 		var bl := _made(b, "blur", size)
+		var fine := geo
+		if big != size:
+			geo = _made(b, "small", size)
+			_run("spread", [_t(1, fine), _t(2, fine), _t(4, fine), _i(5, geo)], size, PackedFloat32Array([0, sq, size.x, size.y]))
 		_run("blur", [K, _t(1, geo, nearest), _t(2, reach, nearest), _t(4, air, nearest), _i(5, va)], vs, push)
 		push[0] = 1
 		_run("blur", [K, _t(1, geo, nearest), _t(2, reach, nearest), _t(4, va, nearest), _i(5, vb)], vs, push)
 		push[0] = 2
 		_run("blur", [K, _t(1, geo, nearest), _t(2, reach, nearest), _t(4, vb, nearest), _i(5, bl)], size, push)
 		geo = bl
+		if big != size:
+			geo = _made(b, "mixed", big)
+			_run("spread", [_t(1, fine, nearest), _t(2, bl), _t(4, vb), _i(5, geo)], big, PackedFloat32Array([1, sq, size.x, size.y]))
 	_run("air", [K, _t(1, depth, nearest), _t(2, high), _t(3, tex.noise, wrap), _i(4, air), _b(5, buf.puffs), _b(6, land.buf["horizon%d" % land_on] if land else buf.know)], h)
-	_run("join", [K, _t(1, geo, nearest), _t(2, depth, nearest), _t(3, air), _t(4, tex.sky_face if close else tex.sky, far_ if close else turned), _i(5, img), _t(6, tex.noise, wrap), _b(7, land.buf["horizon%d" % land_on] if land else buf.know)], size)
-	_points(img, geo, air, depth, K, high, glass)
+	_run("join", [KB, _t(1, geo, nearest), _t(2, depth, nearest), _t(3, air), _t(4, tex.sky_face if close else tex.sky, far_ if close else turned), _i(5, img), _t(6, tex.noise, wrap), _b(7, land.buf["horizon%d" % land_on] if land else buf.know)], big)
+	_points(img, geo, air, depth, KB, high, glass)
 	if stage == 1:
 		_run("print", _stack(K, img, [tile, tile, tile, tile, tile, tile, tile, tile, tile], colour), size, PackedFloat32Array([9, 0, 0, 0, size.x, size.y, 0, 0]))
 		return
-	_print(b, size, K, img, colour, _dots(b, size, K, depth, air) if close else [])
+	_print(b, size, K, img, colour, _dots(b, big, KB, depth, air) if close else [], big, KB)
 	FilmClock.mark(rd, "rest")
 
 
@@ -625,7 +696,11 @@ static func _sg(s: float, n: float) -> float:
 	return sqrt(maxf(s * s - n * n * 0.25, 0.04 * n * n)) / n
 
 
-func _print(b: RenderSceneBuffersRD, size: Vector2i, K: RDUniform, img: RID, colour: RID, his: Array) -> void:
+func _print(b: RenderSceneBuffersRD, size: Vector2i, K: RDUniform, whole: RID, colour: RID, his: Array, big: Vector2i, KB: RDUniform) -> void:
+	var img := whole
+	if big != size:                                                  # (what shines and glows round things is soft: worked out from the picture made small)
+		img = _made(b, "img_small", size)
+		_run("spread", [_t(1, whole), _t(2, whole), _t(4, whole), _i(5, img)], size, PackedFloat32Array([0, 0, size.x, size.y]))
 	var k := size.x / 1440.0
 	var S := [size]
 	for i in 5:
@@ -647,8 +722,10 @@ func _print(b: RenderSceneBuffersRD, size: Vector2i, K: RDUniform, img: RID, col
 	var b4 := _half(b, K, img, b3, "b4", S[4])
 	var b5 := _half(b, K, img, b4, "b5", S[5])
 	var gl := [_soft(b, K, img, b1, "g1", S[1], _sg(2.2 * k, 2.0)), _soft(b, K, img, b2, "g2", S[2], _sg(6.0 * k, 4.0)), _soft(b, K, img, b3, "g3", S[3], _sg(16.0 * k, 8.0)), _soft(b, K, img, b4, "g4", S[4], _sg(44.0 * k, 16.0)), _soft(b, K, img, b5, "g5", S[5], _sg(110.0 * k, 32.0))]
-	var fin := _made(b, "fin", size)
-	_run("print", _stack(K, img, [warm] + halo + gl, fin, his), size, PackedFloat32Array([5, 0, 0, 0, size.x, size.y, 0, 0]))
+	var fin := _sheet(big) if own else _made(b, "fin", size)
+	_run("print", _stack(KB, whole, [warm] + halo + gl, fin, his), big, PackedFloat32Array([5, 0, 0, 0, big.x, big.y, 0, 0]))
+	if own:
+		return
 	var x := (frame * 197 + 31) % 512
 	var y := (frame * 331 + 77) % 512
 	_run("grain", [K, _t(1, fin, nearest), _t(2, tex.grain, nearest), _i(3, colour)], size, PackedFloat32Array([grain, x, y, gone]))

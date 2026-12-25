@@ -16,7 +16,7 @@ void main() {
 	float c = dot(n, -normalize(P)); float seen = ss(0.03, 0.20, c); if (seen <= 0.0) { return; }
 	float a = D[i].w * FOC / q.z; float r = 0.38 * R_INF * abs(q.z - FOCUS) / q.z; float near = FOC / q.z / 100.0 * 1440.0 / SIZE.x; vec2 mv = D[i + 3].xy; float b = max(r, 0.5 * length(mv));
 	int k = clamp(int(round(0.8 * a)), 1, 6); int st = max(k / 2, 1); float s = 0.0; float t = 0.0;
-	for (int y = -k; y <= k; y += st) { for (int x = -k; x <= k; x += st) { float z = metres(texelFetch(depth_tex, clamp(ivec2(q.xy) + ivec2(x, y), ivec2(0), ivec2(SIZE) - 1), 0).r); s += ss(-0.011, -0.004, z - q.z); t += 1.0; } }
+	for (int y = -k; y <= k; y += st) { for (int x = -k; x <= k; x += st) { float z = metres(texelFetch(depth_tex, ivec2(vec2(clamp(ivec2(q.xy) + ivec2(x, y), ivec2(0), ivec2(SIZE) - 1)) * vec2(textureSize(depth_tex, 0)) / SIZE), 0).r); s += ss(-0.011, -0.004, z - q.z); t += 1.0; } }
 	seen *= s / t; if (seen < 0.01) { return; }
 	light = D[i + 2].rgb * (D[i + 1].w > 0.5 ? 0.42 + 0.58 * ss(9.0, 34.0, near) : 0.05 + 0.95 * ss(14.0, 44.0, near)) * seen; vec2 m = vec2(dot(n, RIGHT), -dot(n, UP)); shape = vec4(a, c, m / max(length(m), 1e-6)); blur = vec3(r, mv);
 	at = corner * (6.5 * max(a, 0.4) + b + 1.5); gl_Position = vec4((q.xy + at) / SIZE * 2.0 - 1.0, 0.5, 1.0);

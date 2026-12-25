@@ -1,7 +1,8 @@
 #!/bin/bash
 # app.sh mac|iphone GODOT OUT [LIBRARY]   Hafid: North in the teaser's look as an app of its own, from this repository: puts its project together in OUT/project (always anew), and makes
 # OUT/Hafid-North-Mac.zip or OUT/iphone/HafidNorth.xcodeproj of it. Needs the engine's export templates (macos.zip, ios.zip). LIBRARY: which of LimboAI's libraries the engine
-# that runs here loads (default: by the system)
+# that runs here loads (default: by the system). MADE=FOLDER: with these programs in it, ready for
+# Apple's graphics cards (tools/apple/made.sh); without them the first start on a Mac takes a minute or more
 set -e
 WHAT=$1; G=$2; O=$3; R=$(cd "$(dirname "$0")/../.." && pwd); mkdir -p "$O"; O=$(cd "$O" && pwd); M=$O/project
 [ -e "$M" ] && { echo "$M is there already"; exit 1; }
@@ -14,6 +15,7 @@ cp game/art/character_art.gd* "$M/game/art/"; for d in rig garment pixel painter
 cp game/art/boy/{boy2.glb,takouba2.glb,face_paint.png}* game/art/boy/moves.res "$M/game/art/boy/"; cp game/art/jinn/moves.res "$M/game/art/jinn/"; cp game/art/characters/jinn.glb* "$M/game/art/characters/"
 for d in ual2 souls_like polygonal_mind flo_bit; do cp -r "game/art/third_party/$d" "$M/game/art/third_party/"; done
 mkdir -p "$M/tools" && cp -r tools/import "$M/tools/"                                          # (takes the maps nobody looks at out of plants and rocks)
+cp -r tools/app/addon "$M/addons/made"; [ -n "$MADE" ] && cp -r "$MADE" "$M/made" && touch "$M/made/.gdignore"      # (MADE: the folder of programs that tools/apple/made.sh has made ready for Apple's cards)
 A=addons/limboai; cp -r $A/LICENSE.md $A/version.txt $A/icons "$M/$A/"; cp $A/bin/limboai.gdextension* "$M/$A/bin/"
 here=${4:-$([ "$(uname)" = Darwin ] && echo macos.editor || echo linux.editor)}
 for l in $here $([ "$WHAT" = mac ] && echo macos.template_release macos.editor || echo ios.template_release); do for f in $A/bin/liblimboai.$l*; do [ -e "$M/$f" ] || cp -r "$f" "$M/$A/bin/"; done; done

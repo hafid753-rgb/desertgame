@@ -82,13 +82,13 @@ void main() {
 		vec3 N = v3(o + 4); vec3 E = -q / D; float h = max(dot(N, normalize(E + U[7].xyz)), 0.0); vec3 L = h > 0.985 ? pow(h, 1500.0) * U[8].xyz : vec3(0.0);
 		for (int j = 0; j < NEV; j++) { if (EV(j, 3).w > 0.0) { h = max(dot(N, normalize(E + EV(j, 3).xyz)), 0.0); if (h > 0.985) { L += pow(h, 1500.0) * EV(j, 4).xyz; } } }
 		w = L * V[o + 3] * 2.6 * K * K * min(1.0, pow(3.2 / D, 1.2)); if (max(w.r, max(w.g, w.b)) < 1e-5) { return; }
-		float zb = metres(texelFetch(depth_tex, ivec2(xyz.xy), 0).r); if (abs(zb - xyz.z) > 0.02 * xyz.z + 0.012) { return; }
+		float zb = metres(texelFetch(depth_tex, ivec2(xyz.xy * vec2(textureSize(depth_tex, 0)) / SIZE), 0).r); if (abs(zb - xyz.z) > 0.02 * xyz.z + 0.012) { return; }
 		sg = 0.42 * K + 0.12; sg = max(sg, 0.45); reach = 3.3 * sg; light = vec4(w / (2.0 * PI * sg * sg), 0.5 / (sg * sg));
 	} else if (kind == 4) {                                                                                 // sand off the blade: heavy grains drop, dust goes with the wind
 		int o = (i / 6) * 12; float e_ = (float(i % 6) - 2.5) * 0.00348; float s = TIME + e_ - V[o + 3]; bool mine = p.ev > 0.5; if (s <= 0.0 || s > (mine ? V[o + 11] : 1.31)) { return; }
 		vec3 X = grain(o, s); if (X.z <= hgt(X.xy)) { return; }
 		vec3 d = X - CAM; xyz = onto(d); if (xyz.z < 0.2 || xyz.x < 1.0 || xyz.y < 1.0 || xyz.x > SIZE.x - 2.0 || xyz.y > SIZE.y - 2.0) { return; }
-		if (xyz.z >= metres(texelFetch(depth_tex, ivec2(xyz.xy), 0).r) * 1.01) { return; }
+		if (xyz.z >= metres(texelFetch(depth_tex, ivec2(xyz.xy * vec2(textureSize(depth_tex, 0)) / SIZE), 0).r) * 1.01) { return; }
 		vec3 a_ = onto_then(grain(o, max(s - 0.00174, 0.0)), e_ - 0.00174); vec3 b_ = onto_then(grain(o, s + 0.00174), e_ + 0.00174); vec2 run = vec2(1.0, 0.0);
 		if (min(a_.z, b_.z) > 0.12) { run = b_.xy - a_.xy; half_ = min(0.5 * length(run), 160.0); run = half_ > 0.05 ? normalize(run) : vec2(1.0, 0.0); xyz.xy = 0.5 * (a_.xy + b_.xy); }
 		d = normalize(d); float mu = dot(d, U[7].xyz); vec3 L = (0.70 * hg(mu, 0.55) + 0.30 * hg(mu, -0.1)) * U[8].xyz * (mine ? clear_of(X.xy, U[7].xyz) : 1.0); for (int j = 0; j < NEV; j++) { if (EV(j, 3).w > 0.0) { mu = dot(d, EV(j, 3).xyz); L += (0.70 * hg(mu, 0.55) + 0.30 * hg(mu, -0.1)) * EV(j, 4).xyz * (mine ? clear_of(X.xy, EV(j, 3).xyz) : 1.0); } }
@@ -128,7 +128,7 @@ void main() {
 	float g; if (light.a < 0.0) { float row = -light.a - 1.0; g = textureLod(lut_tex, vec2(min(length(at) / (R_INF + 4.2 * (0.50 + 0.10 * row)) * 255.0, 255.0) + 0.5, row + 0.5) / vec2(256.0, 16.0), 0.0).r; }
 	else if (half_ > 0.15) { float s = sqrt(0.5 / light.a); g = exp(-at.y * at.y * light.a) * 2.5066283 * s / (2.0 * half_) * (up_to((at.x + half_) / s) - up_to((at.x - half_) / s)); }      // (end to end the six pieces make one line, without beads)
 	else { g = exp(-dot(at, at) * light.a); }
-	float k = 1.0; if (p.cols > 0.5) { k = texelFetch(glass_tex, ivec2(gl_FragCoord.xy), 0).r; } else if (kind <= 2 || kind == 5) { k = clamp(1.0 - texelFetch(geo_tex, ivec2(gl_FragCoord.xy), 0).a, 0.0, 1.0); }
+	float k = 1.0; if (p.cols > 0.5) { k = texelFetch(glass_tex, ivec2(gl_FragCoord.xy * vec2(textureSize(glass_tex, 0)) / SIZE), 0).r; } else if (kind <= 2 || kind == 5) { k = clamp(1.0 - texelFetch(geo_tex, ivec2(gl_FragCoord.xy), 0).a, 0.0, 1.0); }
 	if (kind <= 3) { k *= textureLod(air_tex, gl_FragCoord.xy / SIZE, 0.0).a * FADE; } else { k *= kind == 4 ? FADE : LAST; }
 	col = vec4(max(light.rgb, vec3(0.0)) * g * k, 0.0);
 }

@@ -1,0 +1,38 @@
+# Makes the programs the game draws with ready for Apple's graphics cards on one of GitHub's Macs, and tries the finished app with them: how long its first start takes (tools/apple/made.sh).
+# What comes out (nothing but those programs) goes into the Mac app: MADE=FOLDER tools/app/app.sh mac ...
+name: made
+on:
+  push:
+    branches: [claude/determined-mayer-cymfrr]
+    paths: [".github/workflows/made.yml", "tools/apple/made.sh", "tools/apple/bake.py"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: made-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GODOT_VERSION: 4.7.2
+jobs:
+  made:
+    runs-on: macos-15
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - name: Godot and what it makes Mac apps of
+        run: |
+          B=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
+          curl -sSL --retry 3 -o godot.zip $B/Godot_v${GODOT_VERSION}-stable_macos.universal.zip
+          curl -sSL --retry 3 -o templates.zip $B/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          unzip -q godot.zip -d "$RUNNER_TEMP" && rm godot.zip
+          T="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"; mkdir -p "$T"
+          unzip -q -j templates.zip templates/macos.zip templates/version.txt -d "$T" && rm templates.zip; ls -la "$T"
+          sw_vers; xcodebuild -version; xcrun metal --version
+          python3 -m pip install --quiet --break-system-packages zstandard
+      - name: Made ready, and tried
+        run: bash tools/apple/made.sh "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot" "$RUNNER_TEMP/made"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: made-for-apple
+          path: ${{ runner.temp }}/made/made
+          retention-days: 60

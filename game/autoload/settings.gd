@@ -15,8 +15,19 @@ const QUALITY_NAMES: Array[String] = ["Low", "Balanced", "High"]
 var quality: int = 1
 
 
+## The first apps for Macs kept their things in a folder of the engine's, the later ones have one of their own: what was saved there comes along.
+static func bring_along() -> void:
+	if OS.has_feature("editor") or not ProjectSettings.get_setting("application/config/use_custom_user_dir", false):
+		return
+	var old := OS.get_data_dir().path_join("Godot/app_userdata").path_join(ProjectSettings.get_setting("application/config/name"))
+	for f: String in ["settings.cfg", "hafid_north.json"]:
+		if FileAccess.file_exists(old.path_join(f)) and not FileAccess.file_exists("user://" + f):
+			DirAccess.copy_absolute(old.path_join(f), OS.get_user_data_dir().path_join(f))
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	bring_along()
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) == OK:
 		left_handed = cfg.get_value("controls", "left_handed", left_handed)

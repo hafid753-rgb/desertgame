@@ -43,7 +43,7 @@ float one(vec2 x) { return fract(sin(dot(x, vec2(91.3458, 47.853))) * 4745.5453)
 float streaks(vec2 x) { vec2 i = floor(x); vec2 f = x - i; f = f * f * (3.0 - 2.0 * f); return mix(mix(one(i), one(i + vec2(1.0, 0.0)), f.x), mix(one(i + vec2(0.0, 1.0)), one(i + vec2(1.0, 1.0)), f.x), f.y); }
 
 void main() {
-	float z = metres(texelFetch(depth_tex, ivec2(gl_FragCoord.xy), 0).r); float seen = clamp((z - at.w) / 0.05 + 0.5, 0.0, 1.0); if (seen <= 0.0 || at.z <= 0.0) { discard; }
+	float z = metres(texelFetch(depth_tex, ivec2(gl_FragCoord.xy * vec2(textureSize(depth_tex, 0)) / SIZE), 0).r); float seen = clamp((z - at.w) / 0.05 + 0.5, 0.0, 1.0); if (seen <= 0.0 || at.z <= 0.0) { discard; }
 	float u = at.x; float t = at.y; float s = light.a; float left = clamp(1.0 - t / KEPT, 0.0, 1.0);
 	float tip = line.z < 0.5 ? 0.0 : exp(-line.x * line.x) * line.y * exp(-t / 0.070) * (0.55 + 0.75 * streaks(vec2(3.7, s * 2.3)));
 	float n = streaks(vec2(u * 34.0, s * 1.5)); float m = streaks(vec2(u * 96.0 + 9.0, s * 2.6 + 5.0));
