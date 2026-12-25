@@ -41,6 +41,10 @@ var _was_drift := 0.0
 var _was_level := 0.0
 var _arm := Vector3.ZERO                 ## how far the film left his left hand from where it would hang; wears off
 var ankle := 0.0
+var _led := false                       ## the game says where he is: he is at his pace and stands again within a few hundredths of a second ...
+var _sets := 0.0                        ## ... so his first step is a quick one (1, until that foot is down) ...
+const BEHIND := Vector2(0.14, 0.42)     ## ... and a foot left this far behind (metres) follows ...
+const FOLLOWS := 1.7                    ## ... this quickly (steps of a foot a second)
 
 
 func _init(r: FilmRig, l: FilmLand) -> void:
@@ -160,6 +164,7 @@ func take(p: Vector2, way: float, v: Vector2, ankles: Dictionary, hip: float) ->
 
 ## he is led by something else that knows where he is
 func led(p: Vector2, way: float, v: Vector2, dt: float) -> void:
+	_led = true
 	var k := 1.0 - exp(-dt / 0.12)
 	at = at.lerp(p, k)
 	go = go.lerp(v, k)
@@ -220,7 +225,13 @@ func _step(dt: float) -> Dictionary:
 				back = b
 				side = sd
 		phase = LIFT - 0.01 + (0.0 if side == "L" else 0.5)
-	var rate := maxf(v / stride, 0.62 if busy or need else 0.0)
+		_sets = 1.0 if _led else 0.0
+	var least := 0.62
+	if _led:                                                                                     # (his hips went down by 30 cm to reach a foot half a metre behind him)
+		for sd: String in SIDES:
+			if not feet[sd].moves:
+				least = maxf(least, lerpf(0.62, FOLLOWS, _ss(BEHIND.x, BEHIND.y, _home(sd).distance_to(feet[sd].a))))
+	var rate := maxf(v / stride * (1.0 + _sets), least if busy or need else 0.0)
 	var was := phase
 	phase += rate * dt
 	amount = move_toward(amount, 1.0 if (busy or need) and v > 0.03 else 0.0, dt / (0.45 if v > 0.03 else 0.6))
@@ -238,6 +249,7 @@ func _step(dt: float) -> Dictionary:
 			f.na = f.nb
 			f.ya = f.yb
 			f.moves = false
+			_sets = 0.0
 			landed.append([f.a, f.ya, 1.0 if sd == "L" else -1.0])
 		if p0 < LIFT and p >= LIFT and p0 < p and (need or _home(sd).distance_to(f.a) > 0.05):
 			f.moves = true
