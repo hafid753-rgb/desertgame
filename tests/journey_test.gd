@@ -1613,6 +1613,27 @@ func _rolls_on() -> void:
 	GameInput.release("dodge")
 	m.skel.skeleton_updated.disconnect(see)
 	_check("into the block his feet go, they do not jump", foot[2] < 0.09, "%.0f cm in a step" % (foot[2] * 100.0))
+	# ... and his sword hand: it sprang 8 cm aside as the blade was up, and once
+	# more as he let it down
+	var at_ := {"hand": Vector3.ZERO}
+	var look := func() -> void:
+		at_.hand = m.skel.get_bone_global_pose(m.skel.find_bone("RightHand")).origin - m.skel.get_bone_global_pose(m.skel.find_bone("Hips")).origin
+	m.skel.skeleton_updated.connect(look)
+	var hands := PackedVector3Array()
+	for f in 200:
+		p.last_combat_time = p.now
+		if f == 70:
+			GameInput.press("dodge")
+		if f == 130:
+			GameInput.release("dodge")
+		await _frames(1)
+		if f > 60:
+			hands.append(at_.hand)
+	m.skel.skeleton_updated.disconnect(look)
+	var aside_ := 0.0
+	for i in range(3, hands.size()):
+		aside_ = maxf(aside_, (hands[i] - 3.0 * hands[i - 1] + 3.0 * hands[i - 2] - hands[i - 3]).length())
+	_check("... and his hand does not spring aside when the blade is up or comes down", aside_ < 0.07, "%.1f cm" % (aside_ * 100.0))
 	# a key held down (a full stick) from standing: a run first, then the sprint
 	GameInput.touch_move = Vector2.ZERO
 	await _frames(60)

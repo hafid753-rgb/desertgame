@@ -376,11 +376,15 @@ func _to_grip(sk: Skeleton3D, chest: Transform3D, inv: Transform3D, k: float, dt
 	return there
 
 
-func _solve(sk: Skeleton3D, chest: Transform3D, a: Vector3, hand: Transform3D, elbow: Vector3) -> void:
+## `gives`: how far his hand may leave its place for that. At the two ends of a
+## way it stands where the clips have it: in the block that is .19 m from his
+## shoulder, and every time he let the blade down his hand first sprang aside
+## by 8 cm.
+func _solve(sk: Skeleton3D, chest: Transform3D, a: Vector3, hand: Transform3D, elbow: Vector3, gives := 1.0) -> void:
 	# (close by the shoulder joint the arm would turn over at once: his hand
 	# goes round it)
 	var off := hand.origin - a
-	var near := 1.0 - smoothstep(0.10, 0.24, off.length())
+	var near := (1.0 - smoothstep(0.10, 0.24, off.length())) * gives
 	hand.origin += (Vector3(-0.8, 0.1, 0.5) * 0.20 - off * 0.3) * near
 	var e := elbow if elbow.length() > 0.05 else Vector3(-0.6, -0.7, -0.3)
 	BoyLimbIK._solve(sk, _ids[0], _ids[1], _ids[2], chest * hand.origin, chest * (a.lerp(hand.origin, 0.5) + e.normalized()))
@@ -606,7 +610,7 @@ func _carry_out(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 	var off := hand - a
 	hand = a + off * lerpf(1.0, _clear_of(off.length()) / maxf(off.length(), 0.01), 4.0 * u * (1.0 - u))
 	var way_ := inv.basis * (hand - a).normalized()
-	_solve(sk, chest, inv * a, Transform3D(inv.basis * hb, inv * hand), _elbow_at(way_, inv.basis * OUT_ELBOW.normalized()))
+	_solve(sk, chest, inv * a, Transform3D(inv.basis * hb, inv * hand), _elbow_at(way_, inv.basis * OUT_ELBOW.normalized()), _between())
 
 
 func _carry(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
@@ -636,7 +640,12 @@ func _carry(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 	# (given time, his fist went by 15 cm from his own shoulder)
 	var off := hand - a
 	hand = a + off * lerpf(1.0, _clear_of(off.length()) / maxf(off.length(), 0.01), 4.0 * u * (1.0 - u))
-	_solve(sk, chest, a, Transform3D(hb, hand), _elbow_at((hand - a).normalized(), e1))
+	_solve(sk, chest, a, Transform3D(hb, hand), _elbow_at((hand - a).normalized(), e1), _between() if phase != Phase.HOME else smoothstep(0.0, 0.3, u))
+
+
+## 0 at both ends of the way, 1 between them.
+func _between() -> float:
+	return smoothstep(0.0, 0.3, u) * (1.0 - smoothstep(0.7, 1.0, u))
 
 
 ## How far from his shoulder his hand goes by on the way, instead of `l` (m).
