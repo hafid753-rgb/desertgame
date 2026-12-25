@@ -72,6 +72,7 @@ func build(material: ShaderMaterial, sky: PackedVector3Array, near_map: Texture2
 	mat.set_shader_parameter("u_rings", pic.far_h)
 	mat.set_shader_parameter("u_rings_n", pic.far_n)
 	mat.set_shader_parameter("u_rings_c", pic.far_c)
+	mat.set_shader_parameter("u_plain", place != null)
 	mat.set_shader_parameter("u_wide_h", pic.wide_h)
 	mat.set_shader_parameter("u_wide_n", pic.wide_n)
 	_tell_wide()
@@ -246,7 +247,7 @@ func _follow_wide(all: bool, dt: float) -> void:
 					var k: int = 1 - wide_on[l - 2]
 					for y in range(0, CELLS + 1, 128):
 						wide_todo.append(_make.bind(k, l, Rect2i(0, y, CELLS + 1, mini(128, CELLS + 1 - y)), 6, want))
-					for what: int in [7, 3]:
+					for what: int in [3] if place else [7, 3]:
 						for y in range(0, CELLS + 1, 512):
 							wide_todo.append(_make.bind(k, l, Rect2i(0, y, CELLS + 1, mini(512, CELLS + 1 - y)), what, want))
 					break
@@ -340,25 +341,27 @@ func _samp(linear: bool, wrap: bool) -> RID:
 
 
 func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) -> void:
-	for n in ["make", "around"]:
-		var version := ("place" if place else "film") if n == "make" else ""             # (the game's desert has no use for the film's endless dunes)
-		sh[n] = FilmPipes.shader("land/" + n, version)
-		if not (sh[n] as RID).is_valid():
+	for q: Array in [["make", "make", "place" if place else "film"], ["wide", "make", "wide" if place else "film"], ["around", "around", ""]]:       # (the game's desert has no use for the film's endless dunes)
+		sh[q[0]] = FilmPipes.shader("land/" + q[1], q[2])
+		if not (sh[q[0]] as RID).is_valid():
 			return
-		pipe[n] = FilmPipes.pipe("land/" + n, version)
+		pipe[q[0]] = FilmPipes.pipe("land/" + q[1], q[2])
+	const RGBA := RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT
+	const RGBA_N := RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
 	_image("far_h", Vector2i(COLS, RINGS), RenderingDevice.DATA_FORMAT_R32_SFLOAT)
 	_image("far_n", Vector2i(COLS, RINGS), RenderingDevice.DATA_FORMAT_R16G16_SFLOAT)
-	_image("far_c", Vector2i(COLS / 2, (RINGS + 1) / 2), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
-	_image("wide_h", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT, 2 * WIDE)
-	_image("wide_n", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT, 2 * WIDE)
-	_image("apart", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
+	_image("far_c", Vector2i.ONE if place else Vector2i(COLS / 2, (RINGS + 1) / 2), RGBA)
+	_image("wide_h", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R32_SFLOAT if place else RGBA, 2 * WIDE)
+	_image("wide_n", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R16G16_SFLOAT if place else RGBA_N, 2 * WIDE)
+	_image("apart", Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R32G32_SFLOAT if place else RGBA)
+	_image("none", Vector2i.ONE, RenderingDevice.DATA_FORMAT_R32_SFLOAT)
 	for i in 2 * WIDE:                                                        # (each of them on its own, to be drawn into)
 		for n: String in ["h", "n"]:
 			img["%s%d%d" % [n, i / WIDE, 2 + i % WIDE]] = rd.texture_create_shared_from_slice(RDTextureView.new(), img["wide_" + n], i, 0)
 	for k in 2:
 		for l in 2:
-			_image("h%d%d" % [k, l], Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
-			_image("n%d%d" % [k, l], Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
+			_image("h%d%d" % [k, l], Vector2i.ONE * (CELLS + 1), RenderingDevice.DATA_FORMAT_R32G32_SFLOAT if place else RGBA)
+			_image("n%d%d" % [k, l], Vector2i.ONE * (CELLS + 1), RGBA_N)
 		_image("ground%d" % k, Vector2i(640, 480), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
 		_image("sky%d" % k, Vector2i(640, 480), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
 		_image("high%d" % k, HIGH, RenderingDevice.DATA_FORMAT_R32_SFLOAT)
@@ -385,8 +388,8 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 	buf.wide = rd.storage_buffer_create(32 * WIDE + 48)
 	rd.buffer_clear(buf.wide, 0, 32 * WIDE + 48)
 	if place and place.solids():
-		img.solids = RenderingServer.texture_get_rd_texture(place.solids().get_rid())
-		img.close = RenderingServer.texture_get_rd_texture(place.close().get_rid())
+		img.solids = place.solids().use
+		img.close = place.close().use
 		rd.buffer_update(buf.wide, 32 * WIDE, 32, place.solid_window())
 		rd.buffer_update(buf.wide, 32 * WIDE + 32, 16, place.close_window())
 	else:
@@ -404,8 +407,8 @@ func _prepare(sky: PackedFloat32Array, near_map: Texture2D, far_map: Texture2D) 
 		rd.buffer_clear(buf["where%d" % k], 0, 48 + RINGS * 4)
 		for l in 2 + WIDE:
 			var sheet: RID = img["h%d%d" % [k, l]]
-			for way in [["make", sheet, img.apart], ["look", img.apart, sheet]]:        # drawn into the sheet | the sheet looked at, drawn apart
-				sets["%s%d%d" % [way[0], k, l]] = rd.uniform_set_create([uni(I, 0, [img.far_h]), uni(I, 1, [img.far_n]), uni(I, 2, [way[1]]), uni(I, 3, [img["n%d%d" % [k, l]]]), uni(I, 4, [img.far_c]), uni(T, 5, [near_s, way[2]])], sh.make, 1)
+			for way in [["make", sheet, img.apart], ["look", img.none if place and l > 1 else img.apart, sheet]]:        # drawn into the sheet | the sheet looked at, drawn apart
+				sets["%s%d%d" % [way[0], k, l]] = rd.uniform_set_create([uni(I, 0, [img.far_h]), uni(I, 1, [img.far_n]), uni(I, 2, [way[1]]), uni(I, 3, [img["n%d%d" % [k, l]]]), uni(I, 4, [img.far_c]), uni(T, 5, [near_s, way[2]])], sh.wide if l > 1 else sh.make, 1)
 		sets["land%d" % k] = bind(sh.around, 1, k)
 		sets["around%d" % k] = rd.uniform_set_create([uni(I, 0, [img["ground%d" % k]]), uni(I, 1, [img["sky%d" % k]]), uni(B, 2, [buf["horizon%d" % k]]), uni(T, 3, [_samp(true, false), RenderingServer.texture_get_rd_texture(near_map.get_rid())]), uni(T, 4, [_samp(true, true), RenderingServer.texture_get_rd_texture(far_map.get_rid())]), uni(B, 5, [buf.sky]), uni(I, 6, [img["high%d" % k]])], sh.around, 0)
 
@@ -436,15 +439,15 @@ func _make(k: int, l: int, at_: Rect2i, what: int, m: Vector2, a := PackedFloat3
 	p.append_array(PackedFloat32Array([m.x - CELLS / 2.0 * c, m.y - CELLS / 2.0 * c, c, 0]).to_byte_array())
 	p.append_array(a.to_byte_array())
 	p.append_array(PackedInt32Array([what, CELLS + 1, more, 0]).to_byte_array())
-	_draw_up("look%d%d" % [k, l] if what == 3 or what in CHANGES else "make%d%d" % [k, l], p, at_)
+	_draw_up("look%d%d" % [k, l] if what == 3 or what in CHANGES else "make%d%d" % [k, l], p, at_, l > 1)
 	if what in CHANGES:
 		p.encode_s32(64, 10)
-		_draw_up("make%d%d" % [k, l], p, at_)
+		_draw_up("make%d%d" % [k, l], p, at_, l > 1)
 
 
-func _draw_up(into: String, p: PackedByteArray, at_: Rect2i) -> void:
+func _draw_up(into: String, p: PackedByteArray, at_: Rect2i, wide_ := false) -> void:
 	var cl := rd.compute_list_begin()
-	rd.compute_list_bind_compute_pipeline(cl, pipe.make)
+	rd.compute_list_bind_compute_pipeline(cl, pipe.wide if wide_ else pipe.make)
 	rd.compute_list_bind_uniform_set(cl, sets.tab, 0)
 	rd.compute_list_bind_uniform_set(cl, sets[into], 1)
 	rd.compute_list_set_push_constant(cl, p, p.size())
@@ -483,7 +486,7 @@ func _plan(k: int, m: Vector2, first: bool, at_: Vector2) -> void:
 		for y in range(0, RINGS, 96):
 			todo.append(_make.bind(0, 0, Rect2i(0, y, COLS, mini(96, RINGS - y)), 0, m))
 		todo.append(_make.bind(0, 0, Rect2i(0, 0, COLS, RINGS), 1, m))
-		for y in range(0, (RINGS + 1) / 2, 96):
+		for y in range(0, 0 if place else (RINGS + 1) / 2, 96):
 			todo.append(_make.bind(0, 0, Rect2i(0, y, COLS / 2, mini(96, (RINGS + 1) / 2 - y)), 9, m))
 	todo.append(_place.bind(k, m))
 	for l in 2:

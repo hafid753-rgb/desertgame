@@ -34,7 +34,7 @@ float solid(vec2 p) {
 
 float wide_at(int l, vec2 p) {
 	vec4 w = wide_win[l]; vec2 q = clamp((p - w.xy) / w.z, vec2(0.0), vec2(w.w - 0.001)); ivec3 i = ivec3(ivec2(q), int(wide_mid[l].w + 0.5)); vec2 f = q - vec2(i.xy);
-	return mix(mix(texelFetch(wide_, i, 0).y, texelFetch(wide_, i + ivec3(1, 0, 0), 0).y, f.x), mix(texelFetch(wide_, i + ivec3(0, 1, 0), 0).y, texelFetch(wide_, i + ivec3(1, 1, 0), 0).y, f.x), f.y);
+	return mix(mix(texelFetch(wide_, i, 0).x, texelFetch(wide_, i + ivec3(1, 0, 0), 0).x, f.x), mix(texelFetch(wide_, i + ivec3(0, 1, 0), 0).x, texelFetch(wide_, i + ivec3(1, 1, 0), 0).x, f.x), f.y);
 }
 
 // beyond the fine sheets (no loop: one inside another is too much for some drivers)

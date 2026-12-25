@@ -145,15 +145,6 @@ func _prepare() -> void:
 	f.format = RenderingDevice.DATA_FORMAT_E5B9G9R9_UFLOAT_PACK32
 	f.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
 	tex.sky = rd.texture_create(f, RDTextureView.new(), [s])
-	s = FilmData.bytes(D + "sky_face.rgbe")                                            # width, height, how many ever smaller copies, where it lies (degrees); then all of them
-	f = RDTextureFormat.new()
-	f.width = s.decode_u32(0)
-	f.height = s.decode_u32(4)
-	f.mipmaps = s.decode_u32(8)
-	f.format = RenderingDevice.DATA_FORMAT_E5B9G9R9_UFLOAT_PACK32
-	f.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
-	tex.sky_face = rd.texture_create(f, RDTextureView.new(), [s.slice(28)])
-	sky_at = Vector4(deg_to_rad(s.decode_float(12)), deg_to_rad(s.decode_float(16)), deg_to_rad(s.decode_float(20)), deg_to_rad(s.decode_float(24)))
 	var fs := RDSamplerState.new()
 	fs.min_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
 	fs.mag_filter = RenderingDevice.SAMPLER_FILTER_LINEAR
@@ -168,6 +159,26 @@ func _prepare() -> void:
 	f.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_BIT
 	tex.lut = rd.texture_create(f, RDTextureView.new())
 	ready_ = true
+
+
+## the sky behind his face, for the close-up alone (24 MB)
+func sky_there(yes: bool) -> void:
+	if rd == null or yes == tex.has("sky_face"):
+		return
+	if not yes:
+		var old: RID = tex.sky_face
+		tex.erase("sky_face")
+		rd.free_rid(old)
+		return
+	var s := FilmData.bytes(D + "sky_face.rgbe")                                       # width, height, how many ever smaller copies, where it lies (degrees); then all of them
+	var f := RDTextureFormat.new()
+	f.width = s.decode_u32(0)
+	f.height = s.decode_u32(4)
+	f.mipmaps = s.decode_u32(8)
+	f.format = RenderingDevice.DATA_FORMAT_E5B9G9R9_UFLOAT_PACK32
+	f.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
+	tex.sky_face = rd.texture_create(f, RDTextureView.new(), [s.slice(28)])
+	sky_at = Vector4(deg_to_rad(s.decode_float(12)), deg_to_rad(s.decode_float(16)), deg_to_rad(s.decode_float(20)), deg_to_rad(s.decode_float(24)))
 
 
 func _u(type: int, at: int, ids: Array) -> RDUniform:

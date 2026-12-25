@@ -76,15 +76,7 @@ static func bytes(n: String) -> PackedByteArray:
 ## mat: Callable(name) -> ShaderMaterial, for daraa, hawli, serwal, bodyskin, skin_face, skin_head, steel, brass, leather, hair
 func build(mat: Callable, keep := 0.25) -> void:
 	man = JSON.parse_string(FilmData.text(D + "boy.json"))
-	keys = bytes("keys")
-	guides = bytes("guides")
-	boxes = bytes("boxes").to_float32_array()
-	bones = bytes("bones").to_float32_array()
-	swords = bytes("sword").to_float32_array()
-	heads = bytes("head").to_float32_array()
-	first_ = int(man.first)
-	last_ = int(man.last)
-	guide_s = bytes("guides_s").to_float32_array()
+	sits()
 	size_.y = ceili(man.fine / 2048.0)
 	sky_ = FilmMesh.load_tex("res://game/film/data/sky_world.tex")
 	round_map_ = FilmMesh.load_tex("res://game/film/data/round.tex")
@@ -334,13 +326,71 @@ func hair_seen(point: float) -> void:
 	hair_m.set_shader_parameter("u_going", Vector2(hair_used / 2 if t > 0.0 else 1000000, 1.0 - t))
 
 
-## his sitting still is wanted too (before build)
+var _short := true                    ## of what the film recorded only the last frames are there
+var _edition := 0                     ## the graphics card gets them anew when this changes
+
+
+## all of what the film recorded after the cut: he sits, and will stand up
+func sits() -> void:
+	if not _short or close:
+		return
+	_short = false
+	_edition += 1
+	keys = bytes("keys")
+	guides = bytes("guides")
+	boxes = bytes("boxes").to_float32_array()
+	bones = bytes("bones").to_float32_array()
+	swords = bytes("sword").to_float32_array()
+	heads = bytes("head").to_float32_array()
+	guide_s = bytes("guides_s").to_float32_array()
+	first_ = int(man.first)
+	last_ = int(man.last)
+
+
+## he stands, and moves by himself: only the last frames of it are still looked at (the others are 130 MB)
+func stands() -> void:
+	var many := last_ - first_ + 1
+	if _short or close or many < 9:
+		return
+	_short = true
+	_edition += 1
+	var n := many - 4
+	keys = keys.slice(keys.size() / many * n)
+	guides = guides.slice(guides.size() / many * n)
+	boxes = boxes.slice(boxes.size() / many * n)
+	bones = bones.slice(bones.size() / many * n)
+	swords = swords.slice(swords.size() / many * n)
+	heads = heads.slice(heads.size() / many * n)
+	guide_s = guide_s.slice(guide_s.size() / many * n)
+	first_ += n
+
+
+## his sitting still before the cut is wanted too
 func load_early() -> void:
 	early = JSON.parse_string(FilmData.text(E + "early.json"))
 	for n in ["keys", "guides"]:
 		early[n] = FilmData.bytes(E + n + ".buf")
 	for n in ["boxes", "bones", "sword", "head", "guides_s", "frames"]:
 		early[n] = FilmData.bytes(E + n + ".buf").to_float32_array()
+	if ready_:
+		RenderingServer.call_on_render_thread(_early_card)
+
+
+## ... and no more
+func drop_early() -> void:
+	if close or early.is_empty():
+		return
+	early = {}
+	RenderingServer.call_on_render_thread(func() -> void:
+		for n in ["see_f", "see_b"]:
+			(pic[n] as Texture2DRD).texture_rd_rid = none_
+			rd.free_rid(img[n])                                                      # (what is bound to them goes with them)
+			img.erase(n)
+		for n in ["light", "open", "lamps_now"]:
+			rd.free_rid(buf[n])
+			buf.erase(n)
+		for n in ["see_to0", "see_to1", "play_1"]:
+			sets.erase(n))
 
 
 ## the other half of the film: before the cut, after it
@@ -409,6 +459,26 @@ func _image(n: String, size: Vector2i, f: int) -> void:
 	(pic[n] as Texture2DRD).texture_rd_rid = img[n]
 
 
+var none_: RID                        ## a picture of one point, for what is not there
+
+
+## what the graphics card needs of his sitting still
+func _early_card() -> void:
+	const B := RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
+	const I := RenderingDevice.UNIFORM_TYPE_IMAGE
+	for n in ["see_f", "see_b"]:
+		_image(n, size_, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
+	for i in 2:
+		sets["see_to%d" % i] = rd.uniform_set_create([_uni(I, 0, [img["place%d" % i]]), _uni(I, 1, [img.facing]), _uni(I, 2, [img.see_f]), _uni(I, 3, [img.see_b])], sh.shade, 1)
+	for n in ["light", "open"]:
+		var b := FilmData.bytes(E + n + ".buf")
+		b.resize(ceili(b.size() / 4.0) * 4)
+		buf[n] = rd.storage_buffer_create(b.size(), b)
+	buf.lamps_now = rd.storage_buffer_create((3 * int(early.parts) + 3 * int(early.shares) + 36) * 4)
+	rd.buffer_clear(buf.lamps_now, 0, (3 * int(early.parts) + 3 * int(early.shares) + 36) * 4)
+	sets.play_1 = rd.uniform_set_create([_uni(B, 0, [buf.light]), _uni(B, 1, [buf.open]), _uni(B, 2, [buf.lamps_now])], sh.play, 1)
+
+
 static func _uni(type: int, at_: int, ids: Array) -> RDUniform:
 	var u := RDUniform.new()
 	u.uniform_type = type as RenderingDevice.UniformType
@@ -446,8 +516,12 @@ func _prepare() -> void:
 	for i in 2:
 		_image("place%d" % i, size_, RenderingDevice.DATA_FORMAT_R32G32B32A32_SFLOAT)
 		_image("lean%d" % i, Vector2i(int(man.guides[0]), int(man.guides[1])), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
-	for n in ["facing", "front", "back"] + (["see_f", "see_b"] if early else []):
+	for n in ["facing", "front", "back"]:
 		_image(n, size_, RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
+	var one := RDTextureFormat.new()
+	one.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
+	one.usage_bits = RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice.TEXTURE_USAGE_CAN_COPY_TO_BIT
+	none_ = rd.texture_create(one, RDTextureView.new())
 	for n in ["hair_soft", "hair_lamp"]:
 		_image(n, Vector2i(2048, ceili(strands * 10 / 2048.0)), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
 	_image("sword_sees", Vector2i(128, 96), RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT)
@@ -472,17 +546,9 @@ func _prepare() -> void:
 	for i in 2:
 		sets["land%d" % i] = land.bind(sh.mask, 2, i)
 		sets["shade_to%d" % i] = rd.uniform_set_create([_uni(I, 0, [img["place%d" % i]]), _uni(I, 1, [img.facing]), _uni(I, 2, [img.front]), _uni(I, 3, [img.back])], sh.shade, 1)
-		if early:
-			sets["see_to%d" % i] = rd.uniform_set_create([_uni(I, 0, [img["place%d" % i]]), _uni(I, 1, [img.facing]), _uni(I, 2, [img.see_f]), _uni(I, 3, [img.see_b])], sh.shade, 1)
 		sets["guide%d" % i] = rd.uniform_set_create([_uni(B, 0, [buf.guide]), _uni(I, 1, [img["lean%d" % i]]), _uni(B, 2, [buf.leans])], sh.guide, 0)
 	if early:
-		for n in ["light", "open"]:
-			var b := FilmData.bytes(E + n + ".buf")
-			b.resize(ceili(b.size() / 4.0) * 4)
-			buf[n] = rd.storage_buffer_create(b.size(), b)
-		buf.lamps_now = rd.storage_buffer_create((3 * int(early.parts) + 3 * int(early.shares) + 36) * 4)
-		rd.buffer_clear(buf.lamps_now, 0, (3 * int(early.parts) + 3 * int(early.shares) + 36) * 4)
-		sets.play_1 = rd.uniform_set_create([_uni(B, 0, [buf.light]), _uni(B, 1, [buf.open]), _uni(B, 2, [buf.lamps_now])], sh.play, 1)
+		_early_card()
 	var vb := FilmData.bytes(D + "hair_vol.bin")
 	var f := RDTextureFormat.new()
 	f.texture_type = RenderingDevice.TEXTURE_TYPE_3D
@@ -557,8 +623,8 @@ func mask(data: RenderData) -> void:
 	a.append_array(head_rows)
 	a.append_array(vol_)
 	var lace: RID = land.img.solids
-	if land.place and land.place.lace():
-		lace = RenderingServer.texture_get_rd_texture(land.place.lace().get_rid())
+	if land.place and land.place.lace().is_valid():
+		lace = land.place.lace()
 		a.append_array(land.place.lace_window())
 	else:
 		a.append_array(PackedFloat32Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]))
@@ -745,7 +811,7 @@ func at(t: float, dt: float) -> void:
 	var rows := PackedFloat32Array()
 	for q in 3:
 		rows.append_array([hi.basis.x[q], -hi.basis.z[q], hi.basis.y[q], hi.origin[q]])
-	RenderingServer.call_on_render_thread(_work.bind(kn, hn, at_, w, parity, rows, live.plan(dt) if live and not close else {}, land.on, 1 if every < 2 or fresh_ else every, [keys, guides, guide_s, 100000 if close else 0], _lamps_now() if close else PackedByteArray()))
+	RenderingServer.call_on_render_thread(_work.bind(kn, hn, at_, w, parity, rows, live.plan(dt) if live and not close else {}, land.on, 1 if every < 2 or fresh_ else every, [keys, guides, guide_s, 1000 * (2 * _edition + int(close))], _lamps_now() if close else PackedByteArray()))
 
 
 ## what play.glsl adds up: the numbers of the light, then the three lamps of his clothes and of his skin, over PI

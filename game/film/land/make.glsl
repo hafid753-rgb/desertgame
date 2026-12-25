@@ -2,6 +2,7 @@
 
 film = "";
 place = "#define PLACE";
+wide = "#define PLACE\n#define WIDE";
 
 #[compute]
 #version 450
@@ -14,8 +15,18 @@ layout(local_size_x = 8, local_size_y = 8) in;
 #include "land.glslinc"
 layout(set = 1, binding = 0, r32f) uniform restrict image2D far_h;
 layout(set = 1, binding = 1, rg16f) uniform restrict writeonly image2D far_n;
-layout(set = 1, binding = 2, rgba32f) uniform restrict writeonly image2D near_h;    // what is drawn into
-layout(set = 1, binding = 3, rgba16f) uniform restrict writeonly image2D near_n;
+#if defined(WIDE)                                 // the game's desert has no crest a corner would have to move for: its wide sheets keep one height a point, its fine ones two
+#define HEIGHTS r32f
+#define FACINGS rg16f
+#elif defined(PLACE)
+#define HEIGHTS rg32f
+#define FACINGS rgba16f
+#else
+#define HEIGHTS rgba32f
+#define FACINGS rgba16f
+#endif
+layout(set = 1, binding = 2, HEIGHTS) uniform restrict writeonly image2D near_h;    // what is drawn into
+layout(set = 1, binding = 3, FACINGS) uniform restrict writeonly image2D near_n;
 layout(set = 1, binding = 4, rgba32f) uniform restrict writeonly image2D far_c;     // the rings with every second corner (height, place) and with every fourth (height, place)
 layout(set = 1, binding = 5) uniform sampler2D near_was;                               // the sheet as it was (older Apple chips cannot read and write one picture at once)
 layout(push_constant, std430) uniform Push { ivec4 at; vec4 win; vec4 a; vec4 b; int what; int size; int p0; int p1; } pc;       // at: first column, first row, columns, rows; win: corner x, y, cell

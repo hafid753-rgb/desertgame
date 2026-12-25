@@ -36,6 +36,7 @@ uniform vec3 u_mid;                                    // middle of the sheets, 
 uniform sampler2D u_rings_c : filter_nearest, repeat_disable;         // the rings with every second corner (height, place), with every fourth (height, place)
 uniform sampler2DArray u_wide_h : filter_nearest, repeat_disable;     // the wide sheets: see make.glsl, 7
 uniform sampler2DArray u_wide_n : filter_linear, repeat_disable;
+uniform bool u_plain = false;                          // the game's desert: no corner has gone anywhere, the wide sheets hold one height a point, and the bare facing only (x, y)
 uniform vec4 u_wide_win[4];
 uniform vec4 u_wide_mid[4];                            // middle, how far it reaches (0: they are not there), where it lies in the two above
 uniform float u_waves = 4.0;                           // squares of more than 2.3 cm lose the ripples: in the two fine sheets they come from so many times farther off
@@ -59,13 +60,13 @@ Corner corner(int which, ivec2 c, int k) {
 		c = min(c, ivec2(1024)); vec4 w = which == 0 ? u_win0 : u_win1; vec2 h = which == 0 ? texelFetch(u_sheet0, c, 0).xy : texelFetch(u_sheet1, c, 0).xy; o.p = vec3(w.xy + vec2(c) * w.z, h.x);
 		if (which == 1) { o.p.z = mix(h.x, h.y, ss(1.0, 0.2, inside(u_mid, o.p.xy))); }                      // (towards the edge its ripples end)
 	} else if (which < 6) {                                                            // the wide sheets: under the finer one inside it each goes down a little, then well out of the way
-		int l = which - 2; vec4 w = u_wide_win[l]; vec4 h = texelFetch(u_wide_h, ivec3(k < 4 ? c.x : c.x < 1024 ? c.x + 1 : 1023, c.y, int(u_wide_mid[l].w + 0.5)), 0); int n = int(h.w + 0.5);
-		o.g += gone(k == 1 ? n % 4096 : n / 4096) * float(k); o.p = vec3(w.xy + o.g * w.z, k == 1 ? h.x : h.z);
+		int l = which - 2; vec4 w = u_wide_win[l]; vec4 h = texelFetch(u_wide_h, ivec3(k < 4 || u_plain ? c.x : c.x < 1024 ? c.x + 1 : 1023, c.y, int(u_wide_mid[l].w + 0.5)), 0); int n = int(h.w + 0.5);
+		if (!u_plain) { o.g += gone(k == 1 ? n % 4096 : n / 4096) * float(k); } o.p = vec3(w.xy + o.g * w.z, k == 1 || u_plain ? h.x : h.z);
 		if (l == 0) { float i = inside(u_mid, o.p.xy); o.p.z -= 0.02 * ss(0.0, 0.3, i) + 0.5 * ss(0.5, 1.2, i); }
 		else { float i = inside(u_wide_mid[l - 1].xyz, o.p.xy) / w.z; o.p.z -= w.z * (0.16 * ss(4.0, 6.7, i) + 4.1 * ss(8.0, 15.0, i)); }
 	} else {
 		ivec2 at = ivec2(c.y % 3904, c.x); float h;
-		if (k == 1) { h = texelFetch(u_rings, at, 0).x; } else { vec4 t = texelFetch(u_rings_c, at / 2, 0); h = k == 2 ? t.x : t.z; o.g += gone(int((k == 2 ? t.y : t.w) + 0.5)).yx * float(k); }
+		if (k == 1 || u_plain) { h = texelFetch(u_rings, at, 0).x; } else { vec4 t = texelFetch(u_rings_c, at / 2, 0); h = k == 2 ? t.x : t.z; o.g += gone(int((k == 2 ? t.y : t.w) + 0.5)).yx * float(k); }
 		int j = min(int(o.g.x), 1343); float r = mix(radius(j), radius(j + 1), o.g.x - float(j)); float a = 6.28318530718 * o.g.y / 3904.0; o.p = vec3(r * cos(a), r * sin(a), h);
 		if (u_wide_mid[3].z > 0.0) { float i = inside(u_wide_mid[3].xyz, o.p.xy); o.p.z -= 0.3 * ss(20.0, 24.0, i) + 10.0 * ss(30.0, 40.0, i); }
 		else { float i = inside(u_mid, o.p.xy); o.p.z -= 0.06 * ss(0.0, 0.5, i) + 1.5 * ss(1.2, 2.6, i); }
@@ -97,7 +98,7 @@ vec4 facing(vec2 p) {
 		n = textureLod(u_sheet0_n, (grid_ + 0.5) / 1025.0, 0.0); float t = ss(0.86, 0.97, max(abs(p.x - u_mid.x), abs(p.y - u_mid.y)) / (u_win0.w * u_win0.z * 0.5));
 		if (t > 0.0) { n = mix(n, textureLod(u_sheet1_n, ((p - u_win1.xy) / u_win1.z + 0.5) / 1025.0, 0.0), t); }
 	} else if (which == 1) { n = textureLod(u_sheet1_n, (grid_ + 0.5) / 1025.0, 0.0); n.xy = mix(n.xy, n.zw, edge_); }
-	else if (which < 6) { n = textureLod(u_wide_n, vec3((grid_ + 0.5) / 1025.0, floor(u_wide_mid[which - 2].w + 0.5)), 0.0).zwzw; }
+	else if (which < 6) { n = textureLod(u_wide_n, vec3((grid_ + 0.5) / 1025.0, floor(u_wide_mid[which - 2].w + 0.5)), 0.0); n = u_plain ? n.xyxy : n.zwzw; }
 	else { n = textureLod(u_rings_n, vec2((grid_.y + 0.5) / 3904.0, (grid_.x + 0.5) / 1345.0), 0.0).xyxy; }
 	return n;
 }
@@ -138,7 +139,7 @@ vec3 far_facing(vec2 q) {
 	for (int l = 0; l < 4; l++) {
 		if (inside(u_wide_mid[l].xyz, q) > 5.0 * u_wide_win[l].z) {
 			vec2 g = (q - u_wide_win[l].xy) / u_wide_win[l].z; ivec3 i = ivec3(ivec2(floor(g)), int(u_wide_mid[l].w + 0.5)); g -= vec2(i.xy); ivec2 o = ivec2(0, 1);
-			vec2 m = mix(mix(texelFetch(u_wide_n, i, 0).zw, texelFetch(u_wide_n, i + o.yxx, 0).zw, g.x), mix(texelFetch(u_wide_n, i + o.xyx, 0).zw, texelFetch(u_wide_n, i + o.yyx, 0).zw, g.x), g.y); return vec3(m, sqrt(max(1.0 - dot(m, m), 0.0)));
+			vec4 e = mix(mix(texelFetch(u_wide_n, i, 0), texelFetch(u_wide_n, i + o.yxx, 0), g.x), mix(texelFetch(u_wide_n, i + o.xyx, 0), texelFetch(u_wide_n, i + o.yyx, 0), g.x), g.y); vec2 m = u_plain ? e.xy : e.zw; return vec3(m, sqrt(max(1.0 - dot(m, m), 0.0)));
 		}
 	}
 	float r = length(q); int j = int((r < 60.0 ? (r - 0.05) / 0.15 : r < 420.0 ? 400.0 + log(r / 60.0) / log(1.0034) : 973.0 + log(r / 420.0) / log(1.0068)) + 0.5); int i = int(fract(atan(q.y, q.x) / 6.28318530718) * 3904.0 + 0.5) % 3904;

@@ -141,8 +141,8 @@ func build(camera: Camera3D, with_look := true) -> void:
 		add_child(boy)
 		_numbers()
 		FilmClock.stage("  numbers")
-		if on("face") > 0.0 and on("rest") > 0.0 and FilmData.has(D + "early/early.json"):
-			boy.load_early()
+		if on("face") > 0.0 and not face_later:
+			_early()
 			FilmClock.stage("  early")
 		boy.dressed = opt.get("dressed", "0") == "1"
 		boy.build(mat, float(opt.get("hair", "0.25")))
@@ -153,13 +153,16 @@ func build(camera: Camera3D, with_look := true) -> void:
 	if on("face") > 0.0:
 		face = FilmFace.new()
 		add_child(face)
-		face.build(FilmMesh.load_tex(D + "skin_lut.tex", false))
-		FilmClock.stage("  face")
 		face.visible = false
+		if not face_later:
+			face.build(FilmMesh.load_tex(D + "skin_lut.tex", false))
+			FilmClock.stage("  face")
 	var co := Compositor.new()
 	co.compositor_effects = ([shade] if shade else []) as Array[CompositorEffect]
 	if with_look:
 		look = FilmLook.new()
+		if face and face.there:
+			RenderingServer.call_on_render_thread(look.sky_there.bind(true))
 		look.land = land
 		if place:
 			look.pond = place.pond
@@ -177,6 +180,29 @@ func build(camera: Camera3D, with_look := true) -> void:
 			FilmClock.stage("  look and smoke")
 		co.compositor_effects = ([shade, look] if shade else [look]) as Array[CompositorEffect]
 	cam.compositor = co
+
+
+var face_later := false                                                            ## (before build:) face_there() brings it when it is wanted
+
+
+## his face as the film's first shot sees it, and all that only this shot needs: loaded before it, let go after it (some 250 MB on the graphics card, 130 beside it)
+func face_there(yes: bool) -> void:
+	if face == null or yes == face.there or close:
+		return
+	if yes:
+		_early()
+		face.build(FilmMesh.load_tex(D + "skin_lut.tex", false))
+	else:
+		if boy:
+			boy.drop_early()
+		face.let_go()
+	if look:
+		RenderingServer.call_on_render_thread(look.sky_there.bind(yes))
+
+
+func _early() -> void:
+	if on("rest") > 0.0 and FilmData.has(D + "early/early.json"):
+		boy.load_early()
 
 
 static func rows(a: Array, k: float) -> PackedVector3Array:
@@ -243,7 +269,7 @@ static func _falls(t: PackedFloat32Array, a: Array) -> void:
 
 ## the film's own camera at this moment (behind: the one that sees him from there, however early it is)
 func film_camera(t: float, behind := false) -> void:
-	if face and t < CUT and not behind:
+	if face and face.there and t < CUT and not behind:
 		face.read(t)
 		face.lens(cam)
 		if look:
@@ -282,7 +308,7 @@ func at(t: float, dt: float, where_ := Vector2.ZERO, night := -1.0) -> void:
 	time = t
 	if land:
 		land.seen_in(cam.get_viewport())
-	if (face != null and night < 0.0 and t < CUT) != close:
+	if (face != null and face.there and night < 0.0 and t < CUT) != close:
 		_cut()
 	if close:
 		_close(t, dt)

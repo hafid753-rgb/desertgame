@@ -16,7 +16,7 @@ static var _pipes := {}                                                         
 static func begin(place: bool) -> void:
 	if RenderingServer.get_rendering_device() == null:
 		return
-	var all: Array = [["land/make", "place" if place else "film"], ["land/around"], ["live/skin"], ["live/curls"]]
+	var all: Array = ([["land/make", "place"], ["land/make", "wide"]] if place else [["land/make", "film"]]) + [["land/around"], ["live/skin"], ["live/curls"], ["live/piece"]]
 	for n: String in FilmBoy.STEPS:
 		all.append(["boy/" + n])
 	for n: String in LOOK:

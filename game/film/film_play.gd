@@ -33,6 +33,7 @@ var level := 2                       ## see FINE
 var fixed := false                   ## chosen by hand
 var dark := true                     ## the screen stays black until it is known how fine the picture can be
 var holding := false                 ## ... and until his old footprints are gone, when he starts again
+var held := 0                         ## ... for so many pictures
 var pace := Pace.new()               ## how fine a picture this computer draws in time
 var wide_ := 0
 var night := T0                      ## how long the stars have been out, seconds; when he gets up the film's own clock starts again at T0
@@ -176,6 +177,7 @@ func _ready() -> void:
 		FilmClock.stage("place measured")
 	vp.add_child(scene)
 	_own_night()
+	scene.face_later = true
 	scene.build(cam)
 	FilmClock.stage("scene built")
 	if scene.place:
@@ -208,6 +210,9 @@ func _ready() -> void:
 		if A.has("bot"):
 			bot = load("res://game/film/live/film_bot.gd").new(self, hero)
 	FilmClock.stage("player, journey, fire")
+	if _has_face() and not (north and north.home != Vector3.INF):       # (whoever goes on from a well does not see that shot)
+		scene.face_there(true)
+		FilmClock.stage("his face")
 	FilmData.done()
 	_sounds()
 	FilmClock.stage("sounds")
@@ -219,7 +224,7 @@ func _ready() -> void:
 		scene.land.follow(Vector2.ZERO)
 		await get_tree().process_frame
 	FilmClock.stage("the desert is drawn up")
-	if _has_face():                                                     # what his face is made of and what lights it is new to the graphics card: it draws it while nobody sees it, or the shot would begin late
+	if scene.face and scene.face.there:                                 # what his face is made of and what lights it is new to the graphics card: it draws it while nobody sees it, or the shot would begin late
 		for t: float in [0.1, 3.0, 6.0, 9.0, 12.0]:
 			for k in 2:
 				scene.film_camera(t)
@@ -613,7 +618,13 @@ func tick(dt: float) -> void:
 		_face(dt)
 		return
 	night += dt
-	if holding and (dry or not scene.land.bare and not scene.land.busy):
+	held = held + 1 if holding else 0
+	if held == 3 and not at_well:                                       # (the picture is black by now)
+		scene.boy.sits()
+		if _has_face() and not fell:
+			scene.face_there(true)
+		FilmData.done()
+	if held > 3 and (dry or not scene.land.bare and not scene.land.busy):
 		holding = false
 		if at_well:
 			fell = false
@@ -624,6 +635,8 @@ func tick(dt: float) -> void:
 			return
 		fell = false
 	seen = 0.0 if dark or holding else seen + dt
+	if seen > 0.5 and since > 0.5 and scene.face and scene.face.there:   # (its shot is over)
+		scene.face_there(false)
 	_sky()
 	var film := T0
 	var place := Vector2.ZERO
@@ -693,6 +706,7 @@ func _sitting() -> Dictionary:
 func _free() -> void:
 	state = WALK
 	scene.boy.wear(true)                                                    # (his undershirt: from here on the robe may fly open)
+	scene.boy.stands()
 	since = 0.0
 	scene.live.share = 1.0
 	walk.clock = night

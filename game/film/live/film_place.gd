@@ -17,19 +17,20 @@ var heights: ImageTexture
 var bare: ImageTexture                             ## the same without the crest he sits on
 var seat := false                                  ## the film's own crest lies where he sits (land/film_land.gd)
 var pond := Vector4.ZERO                           ## standing water (film metres): its middle, how high it stands, how far from there it may reach (0: none)
-var _solid: ImageTexture
+var _above: FilmPieces                             ## who takes that picture, and
+var _solid: FilmPieces.Whole
 const CLOSE := 2048                                ## points of a finer one round him, and how wide it is (land/where.glslinc knows the first: POINTS_)
 const CLOSE_WIDE := 40.96
-var _close: SubViewport
-var _close_cam: Camera3D
+var _close: FilmPieces.Whole
 var _close_mats: Array[ShaderMaterial] = []
 var _close_mid := Vector3.ZERO                     ## what it shows (its middle, film metres), and the height it counts from
-var _close_next := Vector3.INF                     ## ... and from the next picture on
-var _moon: SubViewport                             ## leaves and twigs as the moon sees them
+var _close_next := Vector3.ZERO                    ## ... and as soon as the next one is whole
+var _from_moon: FilmPieces                         ## leaves and twigs as the moon sees them
+var _moon: FilmPieces.Whole
 const DEEP := 700.0
-const MOON_WIDE := Vector2(400, 176)               ## how much of the land that picture shows, across and up
+const MOON_WIDE := Vector2(400, 175)               ## how much of the land that picture shows, across and up
 var moon_mid := Vector3.ZERO                       ## what it looks at (engine axes)
-var _moon_next := Vector3.INF                      ## ... and from the next picture on
+var _moon_next := Vector3.ZERO                     ## ... and as soon as the next one is whole
 
 
 func _init(x: float, z: float, seat_ := false) -> void:
@@ -95,7 +96,7 @@ func high() -> PackedByteArray:
 	return terrain.heights.to_byte_array()
 
 
-func solids() -> Texture2D:
+func solids() -> FilmPieces.Whole:
 	return _solid
 
 
@@ -420,27 +421,7 @@ func _wears(g: GeometryInstance3D) -> String:
 
 ## seen from straight above: how high it all stands. Once for the whole land, and from then on finer round him
 func measure(game: Node) -> void:
-	var _vp := SubViewport.new()
-	_vp.size = Vector2i.ONE * POINTS
-	_vp.own_world_3d = true
-	_vp.use_hdr_2d = true
-	_vp.positional_shadow_atlas_size = 0
-	_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	game.add_child(_vp)
-	var cam := Camera3D.new()
-	_vp.add_child(cam)
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = side
-	cam.near = 0.1
-	cam.far = 600.0
-	cam.transform = Transform3D(Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP), Vector3(corner.x + side / 2.0, 300.0, -(corner.y + side / 2.0)))
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color.BLACK
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
-	cam.environment = env
-	cam.current = true
+	_above = FilmPieces.new(game, Vector2i.ONE * 1024, 600.0)
 	var m := ShaderMaterial.new()
 	m.shader = load("res://game/film/film_height.gdshader")
 	m.set_shader_parameter("u_place_h", bare)
@@ -453,7 +434,7 @@ func measure(game: Node) -> void:
 			c.material_override = m
 			c.visibility_range_begin = 0.0
 			c.visibility_range_end = 0.0
-			_vp.add_child(c)
+			_above.add(c)
 			n += 1
 	var none := MeshInstance3D.new()                                             # (where nothing stands)
 	var flat := PlaneMesh.new()
@@ -463,44 +444,41 @@ func measure(game: Node) -> void:
 	m_none.set_shader_parameter("u_none", true)
 	none.material_override = m_none
 	none.position = Vector3(corner.x + side / 2.0, -150.0, -(corner.y + side / 2.0))
-	_vp.add_child(none)
+	_above.add(none)
 	FilmClock.stage("  copies made")
-	_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
-	await RenderingServer.frame_post_draw
-	FilmClock.stage("  first picture drawn")
-	await RenderingServer.frame_post_draw
-	FilmClock.stage("  second")
-	var im := _vp.get_texture().get_image()
-	FilmClock.stage("  fetched")
-	im.convert(Image.FORMAT_RGH)
-	_solid = ImageTexture.create_from_image(im)
-	FilmClock.stage("  a picture of it")
-	_close = _vp
-	_close_cam = cam
+	_solid = FilmPieces.Whole.new(Vector2i.ONE * POINTS, Vector2.ONE * side, false)
+	_close = FilmPieces.Whole.new(Vector2i.ONE * CLOSE, Vector2.ONE * CLOSE_WIDE, true)
 	_close_mats = [m, m_none]
-	_close.size = Vector2i.ONE * CLOSE
-	cam.size = CLOSE_WIDE
-	FilmClock.stage("  made smaller")
+	_above.take(_solid, Transform3D(DOWN, Vector3(corner.x + side / 2.0, 300.0, -(corner.y + side / 2.0))))
+	await _whole(_above)
+	FilmClock.stage("  all of it measured")
+	_above.vp.size = Vector2i.ONE * 512
 	_close_over(Vector2.ZERO)
+	await _whole(_above)
 	_close_mid = _close_next
-	_close_next = Vector3.INF
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
 	print("place: %d things stand there" % n)
 
 
-## from the next picture on the finer one shows the land round this place (film metres)
+## (while everything is made ready)
+func _whole(p: FilmPieces) -> void:
+	while not p.step():
+		await RenderingServer.frame_post_draw
+
+
+## the finer one shall show the land round this place (film metres)
 func _close_over(p: Vector2) -> void:
 	p = (p / (CLOSE_WIDE / CLOSE)).round() * (CLOSE_WIDE / CLOSE)                    # (its points keep their places in the world)
 	_close_next = Vector3(p.x, p.y, height(p))
-	_close_cam.position = Vector3(p.x, 300.0, -p.y)
 	for m in _close_mats:
 		m.set_shader_parameter("u_base", _close_next.z)
-	_close.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_above.take(_close, Transform3D(DOWN, Vector3(p.x, 300.0, -p.y)))
 
 
-func close() -> Texture2D:
-	return _close.get_texture()
+const DOWN := Basis(Vector3.RIGHT, Vector3.FORWARD, Vector3.UP)
+
+
+func close() -> FilmPieces.Whole:
+	return _close
 
 
 func close_window() -> PackedByteArray:
@@ -508,8 +486,8 @@ func close_window() -> PackedByteArray:
 
 
 ## film_boy.gd asks: the picture, and its axes: right, up, towards the moon, each with where the middle lies on it; how wide, how deep
-func lace() -> Texture2D:
-	return _moon.get_texture() if _moon else null
+func lace() -> RID:
+	return _moon.use if _moon else RID()
 
 
 func lace_window() -> PackedFloat32Array:
@@ -526,32 +504,8 @@ func lace_window() -> PackedFloat32Array:
 
 ## the moon never moves: what it sees of leaves and twigs is one picture, taken again when he has gone some way. things: copies of them
 func _moonlit(game: Node, things: Array) -> void:
-	_moon = SubViewport.new()
-	_moon.size = Vector2i(2048, int(2048 * MOON_WIDE.y / MOON_WIDE.x / 8.0) * 8)
-	_moon.own_world_3d = true
-	_moon.use_hdr_2d = true
-	_moon.msaa_3d = Viewport.MSAA_4X
-	_moon.positional_shadow_atlas_size = 0
-	_moon.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	game.add_child(_moon)
-	var cam := Camera3D.new()
-	_moon_cam = cam
-	_moon.add_child(cam)
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.keep_aspect = Camera3D.KEEP_WIDTH
-	cam.size = MOON_WIDE.x
-	cam.near = 0.1
-	cam.far = DEEP
-	_moon_over(Vector2.ZERO)
-	moon_mid = _moon_next
-	_moon_next = Vector3.INF
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color.BLACK
-	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
-	cam.environment = env
-	cam.current = true
+	_from_moon = FilmPieces.new(game, Vector2i(512, 448), DEEP, Viewport.MSAA_4X)
+	_moon = FilmPieces.Whole.new(Vector2i(2048, 896), MOON_WIDE, true)
 	var ms := []
 	for card in [false, true]:
 		var m := ShaderMaterial.new()
@@ -563,23 +517,19 @@ func _moonlit(game: Node, things: Array) -> void:
 		c.material_override = ms[1 if q[1] else 0]
 		c.visibility_range_begin = 0.0
 		c.visibility_range_end = 0.0
-		_moon.add_child(c)
+		_from_moon.add(c)
 	FilmClock.stage("  moon ready")
-	_moon.render_target_update_mode = SubViewport.UPDATE_ONCE
-	await RenderingServer.frame_post_draw
-	FilmClock.stage("  moon drawn")
-	await RenderingServer.frame_post_draw
+	_moon_over(Vector2.ZERO)
+	await _whole(_from_moon)
+	moon_mid = _moon_next
 
 
-var _moon_cam: Camera3D
-
-
-## what the picture shows from now on (film metres)
+## what the picture shall show (film metres)
 func _moon_over(p: Vector2) -> void:
 	var l := FilmBoy.from_film(FilmNight.dirn(60, 23))
 	var x := Vector3.UP.cross(l).normalized()
 	_moon_next = Vector3(p.x, height(p), -p.y)
-	_moon_cam.transform = Transform3D(Basis(x, l.cross(x), l), _moon_next + l * DEEP / 2.0)
+	_from_moon.take(_moon, Transform3D(Basis(x, l.cross(x), l), _moon_next + l * DEEP / 2.0))
 
 
 func _all() -> Array[GeometryInstance3D]:
@@ -858,22 +808,19 @@ func _far_light(l: Array, part: float) -> Array:
 	return [Vector4(o.x, o.y, o.z, part * float(l[5]) * area * 0.22), Vector4(l[1].x, l[1].y, l[1].z, area)]
 
 
-## what moves there: rope and bucket; and the moon's picture goes with him. (It is drawn after the picture he is seen in, so that one still has the old.)
+## what moves there: rope and bucket; and the pictures from above and from the moon go with him
 func step(him := Vector2.ZERO, go := Vector2.ZERO) -> void:
-	if _close_next != Vector3.INF:
+	if _above.step():
 		_close_mid = _close_next
-		_close_next = Vector3.INF
 		_scene.land.close_moved()
 		for m in [_scene.mat("sand")] + _scene.solids_():
 			_tell_close(m)
-	elif (him + go.limit_length(20.0) * 0.5).distance_to(Vector2(_close_mid.x, _close_mid.y)) > 6.0 + go.length() * 0.25:
+	elif not _above.busy() and (him + go.limit_length(20.0) * 0.5).distance_to(Vector2(_close_mid.x, _close_mid.y)) > 6.0 + go.length() * 0.25:
 		_close_over(him + go.limit_length(20.0) * 0.5)
-	if _moon_next != Vector3.INF:
+	if _from_moon.step():
 		moon_mid = _moon_next
-		_moon_next = Vector3.INF
-	elif _moon and him.distance_to(Vector2(moon_mid.x, -moon_mid.z)) > 60.0:
+	elif not _from_moon.busy() and him.distance_to(Vector2(moon_mid.x, -moon_mid.z)) > 60.0:
 		_moon_over(him + go.limit_length(30.0) * 1.2)
-		_moon.render_target_update_mode = SubViewport.UPDATE_ONCE
 	for q: Array in moves:
 		(q[0] as Node3D).transform = into_film * (world.global_transform.affine_inverse() * (q[1] as Node3D).global_transform)
 
@@ -1008,11 +955,11 @@ func _tell_close(m: ShaderMaterial) -> void:
 
 
 func tell(m: ShaderMaterial) -> void:
-	m.set_shader_parameter("u_fine", close())
+	m.set_shader_parameter("u_fine", _close.tex)
 	_tell_close(m)
 	m.set_shader_parameter("u_pond", pond)
 	m.set_shader_parameter("u_place_h", heights)
-	m.set_shader_parameter("u_solids", solids())
+	m.set_shader_parameter("u_solids", _solid.tex)
 	m.set_shader_parameter("u_place", Vector4(at.x, at.z, at.y, K))
 	m.set_shader_parameter("u_place_as", Vector3(terrain.n, terrain.half, 1.0))
 	m.set_shader_parameter("u_solid_win", Vector4(corner.x, corner.y, 1.0 / side, 1.0))

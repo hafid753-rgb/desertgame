@@ -22,7 +22,7 @@ func _init() -> void:
 				print("PIPE REFUSED  %s" % k)
 		print("PIPE %.2f s to read them, then %.2f s until all %d were compiled, %d refused; %d cores" % [(t1 - t0) / 1e6, (Time.get_ticks_usec() - t1) / 1e6, n, bad, OS.get_processor_count()])
 	else:
-		var all: Array = [["land/make", "place"], ["land/around"], ["live/skin"], ["live/curls"]]
+		var all: Array = [["land/make", "place"], ["land/make", "wide"], ["land/around"], ["live/piece"], ["live/skin"], ["live/curls"]]
 		for n: String in FilmBoy.STEPS:
 			all.append(["boy/" + n])
 		for n: String in FilmPipes.LOOK:

@@ -31,6 +31,7 @@ var buf := {}
 var img := {}
 var sets := []
 var ready_ := false
+var there := false                   ## it is loaded
 
 
 static func bytes(n: String) -> PackedByteArray:
@@ -69,6 +70,7 @@ static func head_rest() -> Transform3D:
 
 
 func build(lut: Texture2D) -> void:
+	there = true
 	info = JSON.parse_string(bytes("face.json").get_string_from_utf8())
 	rows = bytes("frames.buf").to_float32_array()
 	all_stars = bytes("stars.buf").to_float32_array()
@@ -124,6 +126,29 @@ func build(lut: Texture2D) -> void:
 	RenderingServer.call_on_render_thread(_prepare)
 
 
+## its shot is over: 200 MB of it are given back (build brings it again)
+func let_go() -> void:
+	there = false
+	ready_ = false
+	for c in get_children():
+		c.queue_free()
+	for l: Array in [skin, eyes, hairs, wets, mats]:
+		l.clear()
+	rows = PackedFloat32Array()
+	all_stars = PackedFloat32Array()
+	pic = {}
+	sets = []
+	var old := buf.values() + img.values()
+	buf = {}
+	img = {}
+	for i in 3:                                                                     # (first what shows them goes, then they do)
+		await get_tree().process_frame
+	RenderingServer.call_on_render_thread(func() -> void:
+		for r: RID in old:
+			rd.free_rid(r))
+
+
+var _kept := {}                      ## its shaders stay: the graphics card has made them ready once, and that takes longest
 var _rest := Transform3D()
 
 
@@ -133,7 +158,9 @@ static func _v(a: Array) -> Vector3:
 
 func _mat(n: String, into: Array[ShaderMaterial]) -> ShaderMaterial:
 	var s := ShaderMaterial.new()
-	s.shader = load(H + n + ".gdshader")
+	if not _kept.has(n):
+		_kept[n] = load(H + n + ".gdshader")
+	s.shader = _kept[n]
 	for k: String in pic:
 		s.set_shader_parameter("u_" + k, pic[k])
 	into.append(s)
