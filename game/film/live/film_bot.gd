@@ -24,6 +24,7 @@ var stroll := []
 var _stood := 0.0
 var _tap_at := 0.0
 var _roll_at := -9.0
+var _hops_at := -9.0
 var _dives := Vector2.ZERO
 var _side := 1.0
 var _cuts := 0
@@ -385,6 +386,21 @@ func _fight(_dt: float, _him: Vector2) -> void:
 				_tap_at = t + maxf(left, 0.0) + 0.95
 				_cuts = 0
 			return
+		if does == "hop":                                                          # (he lets go of the stick and hops back out of its reach)
+			if kd > 3.6 or player.state == Player.State.ATTACK:
+				continue
+			player._set_lock(k)
+			play.stick = Vector2(_side * 0.3, 0.4) if kd > 2.0 and left > 0.5 else Vector2.ZERO
+			if now_ == "TELEGRAPH" and left < 0.20 or now_ == "ATTACK" and k.state_time < 0.05:
+				play.stick = Vector2.ZERO
+				_tap("dodge")
+				_roll_at = t
+				_parried = t
+				_hops_at = t
+				_answered += 1
+				_tap_at = t + 0.80
+				_cuts = 0
+			return
 		if does == "parry" or float(k.visual_scale) > 0.9:
 			if kd > 4.4 or player.state == Player.State.ATTACK:
 				continue
@@ -411,6 +427,9 @@ func _fight(_dt: float, _him: Vector2) -> void:
 			_cuts = 0
 			player._set_lock(k)
 			return
+	if t - _hops_at < 0.40:
+		play.stick = Vector2.ZERO
+		return
 	if t - _roll_at < 0.40 and _parried < _roll_at:
 		play.stick = Vector2(_side, 0.6).normalized()
 		return

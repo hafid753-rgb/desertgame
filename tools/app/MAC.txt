@@ -23,7 +23,7 @@ Playing                         keyboard                    controller
 run                             W A S D or arrows           left stick
 look round                      mouse, trackpad             right stick
 strike                          J or click (hold: heavy)    X
-roll                            K                           B
+roll (standing: hop back)       K                           B
 guard, throw a blow back        hold K just before it hits  hold B
 ride the sword, get off         L or Shift                  RB
 faster while he rides           E                           Y
