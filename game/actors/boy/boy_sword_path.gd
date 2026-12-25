@@ -541,9 +541,10 @@ func _carry(sk: Skeleton3D, chest: Transform3D, inv: Transform3D) -> void:
 		to = _grip(sk, inv)
 		e1 = BACK_ELBOW.normalized()
 	elif _straight:
-		# (the recording is nearly there too by now; what is still between the two
-		# is taken up at the end of the way, or the blade starts with a jerk)
-		var near := smoothstep(0.75, 1.0, _t / _len)
+		# (into a blow the recording is nearly there too by now; what is still
+		# between the two is taken up at the end of the way, or the blade starts
+		# with a jerk. After one it is not: it whirls the sword round once more)
+		var near := smoothstep(0.75, 1.0, _t / _len) if _strikes else 0.0
 		to = _goal.interpolate_with(to, near)
 		e1 = _goal_e.lerp(e1, near)
 	var go := TAU_V * (1.0 - exp(-_t / TAU_V))

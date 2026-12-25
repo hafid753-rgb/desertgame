@@ -281,6 +281,8 @@ const STRUCK_REACH := 3.6                 # (m; a fire thrown from farther away 
 signal was_struck(push: Vector3, hard: bool)
 var last_struck := -99.0                   # (player clock)
 var _struck_yaw := 0.0
+const STRUCK_TURN := Vector2(20.0, 8.0)    # how quickly it turns him (1/s): standing, down in a lunge
+var _struck_turn := 20.0
 var _struck_pace := 1.0
 var knock_velocity: Vector3 = Vector3.ZERO
 var counter_window: float = 0.0
@@ -1239,6 +1241,11 @@ func _start_attack(atk: Dictionary, heavy: bool) -> void:
 		announced.emit("Out of stamina", Color(1, 0.6, 0.5))
 		_enter(State.MOVE)
 		return
+	if not heavy:
+		# (struck in the middle of a row, with the next cut already pressed, he
+		# went on counting: the next first cut was shown as the spinning one, half
+		# a second too short for it)
+		combo_step = maxi(COMBO.find(atk), 0)
 	if journey_mode:
 		atk = _heavy_sword(atk)
 	critical_target = null
@@ -2265,13 +2272,14 @@ func _struck_by(knock: Vector3) -> void:
 		struck = ""
 		return
 	_struck_yaw = Combat.yaw_for(way)
+	_struck_turn = lerpf(STRUCK_TURN.x, STRUCK_TURN.y, (model as BoyModel).crouches("moves/" + struck))
 	hitstun_time = maxf(hitstun_time, STRUCK_STUN.y if hard else STRUCK_STUN.x)
 	knock_velocity = Vector3.ZERO
 
 
 ## The way of the move he is in: what it went in this step (m/s).
 func _struck_along(delta: float) -> Vector3:
-	rotation.y = lerp_angle(rotation.y, _struck_yaw, 1.0 - exp(-20.0 * delta))
+	rotation.y = lerp_angle(rotation.y, _struck_yaw, 1.0 - exp(-_struck_turn * delta))
 	var way := (model as BoyModel).struck_way(struck)
 	var at := func(t: float) -> Vector2:
 		var u := clampf(t * STRUCK_PACE * 60.0, 0.0, way.size() - 1.0)

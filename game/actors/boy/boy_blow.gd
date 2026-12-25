@@ -66,6 +66,11 @@ const LONG := Vector2(0.34, 0.56)
 ## second cut in a tenth of a second: he sank faster than he struck.)
 const RISE_IN := 0.3
 const RISE_OUT := 0.15
+## The way back into the guard as well (`home`: by his body and his feet): from
+## the stillness of the follow-through, and it ends in his guard, which goes on.
+## (The recordings pull the hind foot in within three pictures: he hung in the
+## lunge and popped up out of it, the foot at 5.5 m/s.)
+const HOME_OUT := 0.35
 
 
 ## How long before the hit the cut begins (s of the attack).
@@ -82,7 +87,12 @@ static func gone(x: float) -> float:
 
 ## The share of the wind-up's way after the share x of its time.
 static func risen(x: float) -> float:
-	return (((RISE_IN + RISE_OUT - 2.0) * x + 3.0 - 2.0 * RISE_IN - RISE_OUT) * x + RISE_IN) * x
+	return _eased(x, RISE_IN, RISE_OUT)
+
+
+## From 0 to 1, beginning at the pace a and ending at the pace b (of the mean).
+static func _eased(x: float, a: float, b: float) -> float:
+	return (((a + b - 2.0) * x + 3.0 - 2.0 * a - b) * x + a) * x
 
 
 ## `way` = [metres, the first moment of the recording that is shown, then the
@@ -118,11 +128,11 @@ static func _of_shares(m: PackedFloat32Array, s: float) -> float:
 
 
 ## Seconds into the recording at `t` seconds into the attack: `w` its wind-up,
-## `whole` its whole length; `c` = [c0, ci, c1, end] (BoyModel.cut_of), `way`
-## and `rise` of the boy's blows (BoyModel.way_of, rise_of).
-static func at(t: float, w: float, whole: float, c: PackedFloat32Array, way := PackedFloat32Array(), rise := PackedFloat32Array()) -> float:
+## `whole` its whole length; `c` = [c0, ci, c1, end] (BoyModel.cut_of), `way`,
+## `rise` and `home` of the boy's blows (BoyModel.way_of, rise_of, home_of).
+static func at(t: float, w: float, whole: float, c: PackedFloat32Array, way := PackedFloat32Array(), rise := PackedFloat32Array(), home := PackedFloat32Array()) -> float:
 	if way.size() > 0:
-		return _thrown_at(t, w, whole, c, way, rise)
+		return _thrown_at(t, w, whole, c, way, rise, home)
 	var lead := lead_of(w, c)
 	var t1 := w - lead
 	if t < t1:
@@ -143,7 +153,7 @@ static func at(t: float, w: float, whole: float, c: PackedFloat32Array, way := P
 	return c[2] + r * q + (CUT - r) * LOOSE * (1.0 - exp(-q / LOOSE)) + (1.0 - r) * back * (y * y * y - 0.5 * y * y * y * y)
 
 
-static func _thrown_at(t: float, w: float, whole: float, c: PackedFloat32Array, way: PackedFloat32Array, rise: PackedFloat32Array) -> float:
+static func _thrown_at(t: float, w: float, whole: float, c: PackedFloat32Array, way: PackedFloat32Array, rise: PackedFloat32Array, home: PackedFloat32Array) -> float:
 	var cut := thrown(w, c, way)
 	if t < cut.x:
 		var x := clampf(t / maxf(cut.x, 1e-3), 0.0, 1.0)
@@ -159,6 +169,12 @@ static func _thrown_at(t: float, w: float, whole: float, c: PackedFloat32Array, 
 	var s := maxf(whole - cut.x - cut.y, 0.05)
 	var q := clampf(t - cut.x - cut.y, 0.0, s)
 	var hold := _held(s, c)
+	if home.size() > 1:
+		if q < hold:
+			return _curve(rest, 0.0, home[0], 0.0, hold, q)
+		# (with little time left, only a part of the way: BACK_PACE)
+		var part := minf(BACK_PACE * (s - hold) / (home[home.size() - 1] - home[0]), 1.0)
+		return _of_shares(home, part * _eased((q - hold) / (s - hold), 0.0, HOME_OUT))
 	var held := (c[3] - rest) / hold
 	var back := minf(((c[5] if c.size() > 5 else c[3] + 0.4) - c[3]) / (s - hold), BACK_PACE)
 	var mid := 2.0 * held * back / (held + back)
@@ -194,5 +210,5 @@ static func _curve(a: float, va: float, b: float, vb: float, long: float, q: flo
 
 
 ## How fast the recording runs at that moment (1 = as recorded).
-static func pace(t: float, w: float, whole: float, c: PackedFloat32Array, way := PackedFloat32Array(), rise := PackedFloat32Array()) -> float:
-	return (at(t + 0.004, w, whole, c, way, rise) - at(t - 0.004, w, whole, c, way, rise)) / 0.008
+static func pace(t: float, w: float, whole: float, c: PackedFloat32Array, way := PackedFloat32Array(), rise := PackedFloat32Array(), home := PackedFloat32Array()) -> float:
+	return (at(t + 0.004, w, whole, c, way, rise, home) - at(t - 0.004, w, whole, c, way, rise, home)) / 0.008

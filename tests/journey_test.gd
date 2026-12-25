@@ -42,6 +42,7 @@ func _ready() -> void:
 	await _steps_round()
 	await _steps_in()
 	await _gathers()
+	await _begins_anew()
 	await _blow_from_run()
 	await _skids_off()
 	await _turns_round()
@@ -942,6 +943,58 @@ func _gathers() -> void:
 			most[p.combo_step][1] = maxf(most[p.combo_step][1], v)
 	m.skel.skeleton_updated.disconnect(see)
 	_check("before a cut he gathers, slower than he strikes", most[0][0] < 1.7 and most[1][0] < 2.0 and most[2][0] < 2.4 and most[0][0] > 0.2 and most[2][0] > 0.2 and most[0][0] < most[0][1] and most[1][0] < most[1][1], "his head over his hips goes %.1f / %.1f / %.1f m/s before the cuts, %.1f / %.1f / %.1f in them" % [most[0][0], most[1][0], most[2][0], most[0][1], most[1][1], most[2][1]])
+	jn.queue_free()
+	p.respawn()
+	p.global_position = keep_pos
+	p.rotation = keep_rot
+	await _frames(3)
+
+
+## Struck in the middle of a row with the next cut already pressed, he begins
+## again with the first one, in its own time. (He showed the spinning cut in the
+## first one's: 2 s of moving in 1.5.)
+func _begins_anew() -> void:
+	var p: Player = j.player
+	var t: JourneyTerrain = j.terrain
+	var keep_pos := p.global_position
+	var keep_rot := p.rotation
+	var m := p.model as BoyModel
+	p.respawn()
+	p.global_position = Vector3(23, t.height(23, 319) + 0.05, 319)
+	p.rotation.y = 0.0
+	var jn: Jinn = j.director._spawn("shade")
+	jn.ai_enabled = false
+	jn.max_hp = 900.0
+	jn.hp = 900.0
+	jn.global_position = Vector3(23, t.height(23, 317.3), 317.3)
+	await _frames(60)
+	p.combo_step = 0
+	p.stamina = p.max_stamina
+	p._start_attack(Player.COMBO[0], false)
+	for i in 120:
+		await _frames(1)
+		if p.combo_step == 1 and p.state_time > 0.3:
+			break
+		p.queued_attack = p.combo_step == 0
+	var second := m.anim_name
+	p.queued_attack = true
+	p.receive_attack({"damage": 1.0, "knockback": 3.0, "stun": 0.35}, jn)
+	await _frames(3)
+	var struck := p.state == Player.State.HITSTUN
+	for i in 90:
+		await _frames(1)
+		if p.state == Player.State.MOVE:
+			break
+	p.stamina = p.max_stamina
+	GameInput.press("attack")
+	await _frames(1)
+	GameInput.release("attack")
+	for i in 30:
+		await _frames(1)
+		if p.state == Player.State.ATTACK:
+			break
+	await _frames(2)
+	_check("struck in the middle of a row he begins again with the first cut", second == m.attack_clip(false, 1) and struck and p.state == Player.State.ATTACK and m.anim_name == m.attack_clip(false, 0) and p.combo_step == 0, "from %s, struck %s, then %s (step %d)" % [second, struck, m.anim_name, p.combo_step])
 	jn.queue_free()
 	p.respawn()
 	p.global_position = keep_pos

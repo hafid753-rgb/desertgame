@@ -71,6 +71,14 @@ const BLOW_RISES := {
 	"ual2/Cut_A": [0.0333, 0.0469, 0.0612, 0.0743, 0.0868, 0.0998, 0.1143, 0.1314, 0.1542],
 	"ual2/Cut_B": [0.0, 0.0345, 0.0529, 0.0744, 0.0985, 0.1241, 0.1443, 0.1597, 0.1708],
 	"ual2/Sword_Dash_RM": [0.125, 0.1325, 0.1460, 0.1662, 0.2023, 0.2128, 0.2206, 0.2273, 0.2333]}
+## ... and their ways back into the guard, by the way his body and his feet go
+## (read off at 480 pictures a second; slower than 1.35 m/s counts as 1.35, or the
+## recording would race through where he hardly moves).
+const BLOW_HOMES := {
+	"ual2/Cut_A": [0.5800, 0.6239, 0.6501, 0.6731, 0.6947, 0.7159, 0.7370, 0.7589, 0.7832, 0.8127, 0.8659, 0.9329, 1.0000],
+	"ual2/Cut_B": [0.8600, 0.9187, 0.9580, 0.9916, 1.0233, 1.0548, 1.0877, 1.1233, 1.1637, 1.2209, 1.2906, 1.3603, 1.4300],
+	"ual2/Sword_Dash_RM": [1.0300, 1.0907, 1.1280, 1.1468, 1.1627, 1.1823, 1.2046, 1.2382, 1.2761, 1.3124, 1.3457, 1.3770, 1.4200],
+	"HeavyRelease": [1.0000, 1.0405, 1.0700, 1.0953, 1.1199, 1.1454, 1.1737, 1.2096, 1.2509, 1.3014, 1.3609, 1.4205, 1.4800]}
 const HEAVY_CLIP := "HeavyRelease"
 ## A blow that lands on his guard: UAL2's block meets it and turns it aside
 ## (holding the guard keeps the souls-like stance, which sits close to the
@@ -161,6 +169,11 @@ var _since := INF                    # how long he is in it (s), if the player s
 var _hit_flip := false
 const REELS_ON := 0.6                    # (rad)
 const STRUCK_IN := 0.05                   # (a blow does not wait for him)
+## ... but out of a lunge, his hips this much lower than where the blow takes
+## him (m), he comes up only while it throws him. (He was upright in a tenth of
+## a second, as if the fire had pulled him to his feet.)
+const STRUCK_LOW := 0.12
+const STRUCK_UP := 0.17
 var _land_t := 0.0
 var _land_clip := "LandSoft"
 var _react_t := 0.0
@@ -946,8 +959,21 @@ func way_of(clip: String) -> PackedFloat32Array:
 	return PackedFloat32Array(BLOW_WAYS.get(clip, []))
 
 
+## Whether he is down in a lunge (0..1), for a blow that throws him into `clip`.
+func crouches(clip: String) -> float:
+	var a := anim.get_animation(clip) if anim.has_animation(clip) else null
+	var k := a.find_track(NodePath("%GeneralSkeleton:Hips"), Animation.TYPE_POSITION_3D) if a else -1
+	if k < 0:
+		return 0.0
+	return smoothstep(0.02, STRUCK_LOW, a.position_track_interpolate(k, 0.0).y * skel.motion_scale - skel.get_bone_pose_position(skel.find_bone("Hips")).y)
+
+
 func rise_of(clip: String) -> PackedFloat32Array:
 	return PackedFloat32Array(BLOW_RISES.get(clip, []))
+
+
+func home_of(clip: String) -> PackedFloat32Array:
+	return PackedFloat32Array(BLOW_HOMES.get(clip, []))
 
 
 ## Which way the blade points as it passes the enemy: the middle of its way
@@ -996,7 +1022,7 @@ func _bring_back(clip: String) -> void:
 	elif not _brought:
 		_brought = true
 		if sword_path and _blow_whole - _blow_t > 0.12:
-			sword_path.change(_blow_whole - _blow_t, anim.get_animation(clip), BoyBlow.at(_blow_whole, _windup, _blow_whole, _blow, _blow_way), true)
+			sword_path.change(_blow_whole - _blow_t, anim.get_animation(clip), BoyBlow.at(_blow_whole, _windup, _blow_whole, _blow, _blow_way, rise_of(clip), home_of(clip)), true)
 
 
 var _brought := false                    # ... it is on its way
@@ -1120,7 +1146,7 @@ func animate(delta: float, info: Dictionary) -> void:
 			_react_t = anim.get_animation(_react_clip).length / Player.STRUCK_PACE + delta
 		var pace: float = info.get("struck_pace", Player.STRUCK_PACE)
 		_react_t += delta * (1.0 - pace / Player.STRUCK_PACE)
-		_play(_react_clip, STRUCK_IN, pace)
+		_play(_react_clip, lerpf(STRUCK_IN, STRUCK_UP, crouches(_react_clip)) if entered else STRUCK_IN, pace)
 	elif _react_t > 0.0 and reels:
 		_play(_react_clip, STRUCK_IN, Player.STRUCK_PACE)
 	elif _react_t > 0.0 and (state in ["GUARD", "MOVE"] or (state == "HITSTUN" and _react_clip == "Parried")):
@@ -1138,7 +1164,7 @@ func animate(delta: float, info: Dictionary) -> void:
 				_blow_t = t * _blow_whole
 				if entered and anim_name == clip:     # (the same cut once more)
 					anim_name = ""
-				_scrub(clip, BoyBlow.at(_blow_t, _windup, _blow_whole, _blow, _blow_way, rise_of(clip)), 0.11 if _blow_way.size() > 1 and _blow_way[1] > 0.1 else 0.07)
+				_scrub(clip, BoyBlow.at(_blow_t, _windup, _blow_whole, _blow, _blow_way, rise_of(clip), home_of(clip)), 0.11 if _blow_way.size() > 1 and _blow_way[1] > 0.1 else 0.07)
 				attack_trail(t > w * 0.6 and t < a + 0.1)
 				_bring_back(clip)
 			"HEAVY_CHARGE":

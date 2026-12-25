@@ -330,18 +330,18 @@ func _blow_tests() -> void:
 		var way := boy.way_of(c)
 		var wind := _slowed(g, "windup")
 		var whole := wind + _slowed(g, "active") + _slowed(g, "recovery") + Player.ATTACK_HOLD
-		lands = maxf(lands, absf(BoyBlow.at(wind, wind, whole, cut, way, boy.rise_of(c)) - cut[1]))
+		lands = maxf(lands, absf(BoyBlow.at(wind, wind, whole, cut, way, boy.rise_of(c), boy.home_of(c)) - cut[1]))
 		var go := BoyBlow.thrown(wind, cut, way)
 		var back_from := BoyBlow.gets_up(wind, whole, cut, way)
-		var was := BoyBlow.at(0.0, wind, whole, cut, way, boy.rise_of(c))
+		var was := BoyBlow.at(0.0, wind, whole, cut, way, boy.rise_of(c), boy.home_of(c))
 		for i in range(1, int(whole * 240.0) + 1):
-			var now := BoyBlow.at(i / 240.0, wind, whole, cut, way, boy.rise_of(c))
+			var now := BoyBlow.at(i / 240.0, wind, whole, cut, way, boy.rise_of(c), boy.home_of(c))
 			runs = runs and now >= was - 1e-5
 			# (while he holds the blow the recording stands still, however fast it is played)
 			if i / 240.0 < go.x + go.y or i / 240.0 > back_from:
 				step = maxf(step, (now - was) * 240.0)
 			was = now
-		var held := BoyBlow.at(back_from, wind, whole, cut, way, boy.rise_of(c))
+		var held := BoyBlow.at(back_from, wind, whole, cut, way, boy.rise_of(c), boy.home_of(c))
 		back = back and back_from - go.x - go.y > BoyBlow.HOLD - 0.001 and absf(held - cut[3]) < 0.01 and was > lerpf(cut[3], cut[5], 0.75)
 		late += "%s %.2f of the way back; " % [c.get_file(), (was - cut[3]) / (cut[5] - cut[3])]
 	_check("a blow runs through in one piece: never back, never at more than twice its recorded pace", runs and step < 2.1, "at most %.2f times its pace" % step)
@@ -363,7 +363,7 @@ func _blow_tests() -> void:
 		var turned := -1.0
 		var t := go.x - 0.034
 		while t < go.x + go.y + 0.05:
-			boy.anim.seek(BoyBlow.at(t, wind, whole, cut, way, boy.rise_of(c)), true)
+			boy.anim.seek(BoyBlow.at(t, wind, whole, cut, way, boy.rise_of(c), boy.home_of(c)), true)
 			var h := mx * sk.get_bone_global_pose(hand) * boy.HAND_SWORD
 			var d: Vector3 = (h * boy.blade.tip_local - h * boy.blade.base_local).normalized()
 			if was != Vector3.ZERO:
