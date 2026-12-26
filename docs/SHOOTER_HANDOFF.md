@@ -8,6 +8,7 @@ things stand and what to do next.
 
 ## Where it is
 
+- **It is to be an online game** (owner, 2026-12-26): docs/ONLINE.md, a study; nothing built yet.
 - **On the iPhone since 2026-12-26** (iPhone 12 or newer; an Xcode project made by `tools/phone/build.py`): AGENT_HANDOFF.md, "On the iPhone: Saragiphone".
 - **The map is the ruined square of Nouakchott since 2026-12-24** (houses to enter, loot drawn anew every game, dunes,
   marsh, the dead at large): [TEVRAGH_ZEINA.md](TEVRAGH_ZEINA.md), "What is left of Nouakchott".

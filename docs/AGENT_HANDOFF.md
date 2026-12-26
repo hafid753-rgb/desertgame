@@ -6,6 +6,10 @@ before changing anything. The owner, Mohamed, judged the current result
 as a starting point to improve, not as finished work.
 
 
+## The game is to be ONLINE: read docs/ONLINE.md first (26 December, 10:05)
+He: "The game should be an online game, that's the point of it". Today it is for one player, and AGLS has no online part. The study says what to use and in which
+order; nothing of it is built, and he has not yet said whether people play together or against each other.
+
 ## Broken walls: read docs/BROKEN_WALLS.md (26 December)
 He does not like how the town's walls break. The study, one sample house and what it costs are there; the town itself is not rebuilt yet.
 
