@@ -17,8 +17,8 @@ func _init() -> void:
 			if not f.ends_with(".gdshader"):
 				continue
 			var path := d.path_join(f)
-			var kind := _kind(path)
-			if kind == "" or ResourceLoader.has_cached(path):
+			var kind := _kind(path)                    # (what is laid over the whole screen, flares, stays: an empty one of those is a white screen)
+			if kind != "spatial" or ResourceLoader.has_cached(path):
 				continue
 			var s := Shader.new()
 			s.code = "shader_type %s;\n" % kind
