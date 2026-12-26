@@ -355,6 +355,13 @@ def tidy():
     s = open(p).read()
     s = s.replace('"Apple Distribution"', '"Apple Development"').replace('= 0000000000;', '= "";')
     open(p, 'w').write(s)
+    # Started from Xcode the app also runs under Xcode's own checks of the graphics calls, and those stop the engine while
+    # it loads (opened from its icon it runs): Metal API Validation and GPU Frame Capture off in the scheme.
+    p = os.path.join(IOS, NAME + '.xcodeproj', 'xcshareddata', 'xcschemes', NAME + '.xcscheme')
+    s = open(p).read()
+    if 'enableGPUValidationMode' not in s:
+        s = re.sub(r'(<LaunchAction\n(\s*))', r'\1enableGPUFrameCaptureMode = "3"\n\2enableGPUValidationMode = "1"\n\2', s, count=1)
+        open(p, 'w').write(s)
     open(os.path.join(IOS, 'READ ME FIRST.txt'), 'w').write(README.replace('@NAME@', NAME))
 
 

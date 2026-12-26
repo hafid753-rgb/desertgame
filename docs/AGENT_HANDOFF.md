@@ -6,11 +6,15 @@ before changing anything. The owner, Mohamed, judged the current result
 as a starting point to improve, not as finished work.
 
 
+## Broken walls: read docs/BROKEN_WALLS.md (26 December)
+He does not like how the town's walls break. The study, one sample house and what it costs are there; the town itself is not rebuilt yet.
+
 ## On the iPhone: Saragiphone (26 December, 02:44: "Name it Saragiphone"; 01:06: "For now this is enough optimize it for an iphone 12/14 minimum and send file, i don't want a cheap low res version. I want actual optimization"; 01:29 "I'll use xcode"; 01:38 "Quickest as possible pls")
 `python3 tools/phone/build.py copy import bake import export zip` makes `build/Saragiphone.zip`: an Xcode project from Godot's own iOS template
 (`~/.local/share/godot/export_templates/4.7.2.stable/ios.zip`, out of the official export templates). It works on Linux; only compiling and signing need his Mac
-(Xcode 26: the template's library was built with the iOS 26.1 SDK). **Not one line of it has run on a phone yet**: everything below was checked here, on lavapipe and
-without a screen. He was asked for a screenshot of the line of numbers in the upper left corner (`Look._phone_cost`).
+(Xcode 26: the template's library was built with the iOS 26.1 SDK). **It runs on his iPhone when opened from its icon** (26 December, 09:32); started from Xcode it
+stopped in the loading screen (05:10). Most likely Xcode's own checks of the graphics calls: `tidy()` now turns Metal API Validation and GPU Frame Capture off in the scheme
+(no log was seen, so this is not proven). Everything below was checked here, on lavapipe and without a screen. He was asked for a screenshot of the line of numbers in the upper left corner (`Look._phone_cost`).
 
 - **A project of its own.** `build/phone/` is a copy of what the shooter needs (never committed: AGLS's clips, the people), with its own `project.godot`
   (Mobile renderer on Metal, `hdr_2d` for smooth dark rooms), stand-ins for Sky3D and LimboAI, and only the props' pictures that stand in the town
