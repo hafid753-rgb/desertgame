@@ -21,10 +21,14 @@ const SETS := {
 	"agls_loco": "res://game/art/third_party/agls/agls_loco.glb",
 	"agls_mm": "res://game/art/third_party/agls/agls_mm.glb",
 }
+## The same clips pressed, on a phone (tools/phone/press.gd).
+const PRESSED := "res://game/shooter/phone/baked/"
 static var _libs := {}
 
 
 static func library(set_name: String) -> AnimationLibrary:
+	if not _libs.has(set_name) and ResourceLoader.exists(PRESSED + set_name + ".res"):
+		_libs[set_name] = load(PRESSED + set_name + ".res")
 	if not _libs.has(set_name):
 		var lib := AnimationLibrary.new()
 		var src := (load(SETS[set_name]) as PackedScene).instantiate()
@@ -54,7 +58,7 @@ static func attach(model: BoyModel) -> void:
 ## there without it: that alone makes ResourceLoader say yes.
 static func has_set(set_name: String) -> bool:
 	if not _there.has(set_name):                  # (asked every tick: the disk is looked at once)
-		_there[set_name] = ResourceLoader.exists(SETS[set_name]) and (FileAccess.file_exists(SETS[set_name]) or OS.has_feature("template"))
+		_there[set_name] = ResourceLoader.exists(PRESSED + set_name + ".res") or ResourceLoader.exists(SETS[set_name]) and (FileAccess.file_exists(SETS[set_name]) or OS.has_feature("template"))
 	return _there[set_name]
 
 

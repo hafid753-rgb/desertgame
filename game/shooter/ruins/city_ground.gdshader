@@ -79,8 +79,13 @@ void fragment() {
 	vec2 us = turn(p, 0.35) / 7.5;
 	vec3 s_col = texture(sand_diff, us).rgb;
 	vec2 s_n = texture(sand_nor, us).xy * 2.0 - 1.0;
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	// (a phone: what the eye does not miss in the sun is left out, layer by layer)
+	s_n = turn(s_n, -0.35) * 0.80;
+#else
 	vec2 us2 = turn(p, 1.9) / 2.3;
 	s_n = turn(s_n, -0.35) * 0.55 + turn(texture(sand_nor, us2).xy * 2.0 - 1.0, -1.9) * 0.30;
+#endif
 	float grain = dot(s_col, vec3(0.3333));
 	s_col = mix(vec3(grain), s_col, 0.45) * sand_tint * (0.94 + 0.30 * lo) * 1.16;
 	// slip faces lie smooth, the backs are rippled
@@ -96,7 +101,11 @@ void fragment() {
 		vec2 u = turn(p, 0.7) / 2.7;
 		vec3 g_col = texture(shells_diff, u).rgb;
 		vec3 g_nh = texture(shells_nh, u).rgb;
+#if CURRENT_RENDERER == RENDERER_MOBILE
+		vec3 g2 = g_col;
+#else
 		vec3 g2 = texture(shells_diff, turn(p, 2.2) / 6.1).rgb;
+#endif
 		vec3 b_col = mix(g_col, g2, 0.35) * shells_tint * (0.86 + 0.34 * lo) * 1.06;
 		vec2 b_n = turn(g_nh.xy * 2.0 - 1.0, -0.7) * 0.9;
 		float b_h = g_nh.z * 0.7;
@@ -107,7 +116,11 @@ void fragment() {
 			vec2 ua = turn(p, 0.04) / 3.4;
 			vec3 a_col = texture(asphalt_diff, ua).rgb;
 			vec3 a_nh = texture(asphalt_nh, ua).rgb;
+#if CURRENT_RENDERER == RENDERER_MOBILE
+			vec3 a2 = vec3(0.34 * (0.80 + 0.40 * mi));
+#else
 			vec3 a2 = texture(asphalt_diff, turn(p, 1.3) / 8.7 + 0.37).rgb;
+#endif
 			float v = dot(a_col, vec3(0.333));
 			float patch_ = smoothstep(0.60, 0.64, texture(noise, floor(p / vec2(5.5, 3.7)) * 0.173).r);
 			a_col = mix(a_col, vec3(v) * vec3(1.05, 0.98, 0.90), 0.6) * mix(0.8, 1.35, lo) * (0.84 + 0.32 * mi) * (0.72 + 0.56 * dot(a2, vec3(0.333)) / 0.34);
@@ -159,7 +172,11 @@ void fragment() {
 	if (away < 95.0) {
 		vec2 w = vec2(dot(p, vec2(0.8, 0.6)), dot(p, vec2(-0.6, 0.8)));
 		float b1 = texture(noise, vec2(w.x * 0.017 - TIME * 0.060, w.y * 0.15 + (lo - 0.5) * 0.15)).r;
+#if CURRENT_RENDERER == RENDERER_MOBILE
+		float b2 = b1;
+#else
 		float b2 = texture(noise, vec2(w.x * 0.055 - TIME * 0.150, w.y * 0.52)).r;
+#endif
 		float blow = smoothstep(0.50, 0.78, b1 * 0.62 + b2 * 0.42) * smoothstep(95.0, 45.0, away) * (1.0 - mud);
 		col = mix(col, s_col * 1.10, blow * 0.42);
 		nn *= 1.0 - blow * 0.55;

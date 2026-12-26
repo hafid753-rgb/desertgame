@@ -240,7 +240,7 @@ func _ready() -> void:
 	_face_yaw = rotation.y
 	if cam:
 		cam.exclude = [get_rid()]
-	if not autopilot and DisplayServer.get_name() != "headless":
+	if not autopilot and DisplayServer.get_name() != "headless" and not Phone.on:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -255,7 +255,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+var touch: PhoneTouch                 # the phone's controls, in place of the keys
+
 func _read_input() -> void:
+	if touch:
+		touch.fill(ctl)
+		return
 	var mv := Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)),
 		float(Input.is_key_pressed(KEY_W)) - float(Input.is_key_pressed(KEY_S)))
 	ctl["move"] = mv.limit_length(1.0)
@@ -297,7 +302,7 @@ func _physics_process(delta: float) -> void:
 	var look: Vector2 = ctl.get("look", Vector2.ZERO)
 	if look != Vector2.ZERO:
 		cam.add_look(look)
-		if autopilot:
+		if autopilot or touch:
 			ctl["look"] = Vector2.ZERO
 	_since_hurt += delta
 	_butt_cd = maxf(0.0, _butt_cd - delta)

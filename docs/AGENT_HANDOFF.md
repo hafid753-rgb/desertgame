@@ -6,6 +6,34 @@ before changing anything. The owner, Mohamed, judged the current result
 as a starting point to improve, not as finished work.
 
 
+## On the iPhone (26 December, 01:06: "For now this is enough optimize it for an iphone 12/14 minimum and send file, i don't want a cheap low res version. I want actual optimization"; 01:29 "I'll use xcode"; 01:38 "Quickest as possible pls")
+`python3 tools/phone/build.py copy import bake import export zip` makes `build/DesertGame-iPhone.zip`: an Xcode project from Godot's own iOS template
+(`~/.local/share/godot/export_templates/4.7.2.stable/ios.zip`, out of the official export templates). It works on Linux; only compiling and signing need his Mac
+(Xcode 26: the template's library was built with the iOS 26.1 SDK). **Not one line of it has run on a phone yet**: everything below was checked here, on lavapipe and
+without a screen. He was asked for a screenshot of the line of numbers in the upper left corner (`Look._phone_cost`).
+
+- **A project of its own.** `build/phone/` is a copy of what the shooter needs (never committed: AGLS's clips, the people), with its own `project.godot`
+  (Mobile renderer on Metal, `hdr_2d` for smooth dark rooms), stand-ins for Sky3D and LimboAI, and only the props' pictures that stand in the town
+  (`props_seen.txt`, from a trace of the files a whole game opens). `Phone.on` is true there; on the PC `-- phone` plays the same way.
+- **Memory** (an iPhone 12 gives an app about 2 GB), standing before the hotel at 2532 x 1170 with everybody: graphics **1.8 GB -> 0.7**, the rest **1.5 -> 0.64**.
+  - Textures that lay uncompressed go into the chip's own formats (his colours ASTC 4x4, relief EAC, the rest ETC2), same size but for gloss maps.
+  - AGLS's clips are pressed (`press.gd`, `Animation.compress`): 300 -> 50 MB, off by at most 0.08 degrees. **One page to a clip**: with several, Godot 4.7.2 loses the
+    keys where a page ends (whole limbs stood still). Two keys half a turn apart get one in the middle first.
+  - The town comes and goes with him (`ruins/city_stream.gd`, as Unreal's World Partition): blocks within 138 m stand, 24 of 208; put together on a worker
+    thread, their ground laid square by square, one a picture. Farther off each block is one mesh (`tools/ruins/far.gd` -> `city/far.bin`, meshoptimizer, three
+    levels, no normals: `far_house.gdshader`). Loot he took and doors he opened stay so (`CityLoot.clear`, `RuinBlock.leave`).
+- **The picture:** `Look._phone`: the phone's own number of points, two samples (cheap in the chip's tiles), two shadow parts of 2048 to 62 m, the grade as on the PC. No SSAO, SSIL,
+  volumetric fog, bloom or motion blur (the Mobile renderer has none, or they would part its one pass). Nothing reads the picture or its depth back:
+  the marsh mirrors the sky only. If sixty pictures a second are not held, first the shadows' reach goes, then up to 14 % of the width, never more; in the end thirty, evenly.
+  The relief is a 16-bit texture there: Apple's chips do not blend between 32-bit numbers.
+- **Triangles before the hotel:** 9.5 million -> about 2.5. `PhoneSlim` gives the raiders the coarser bodies they lacked; no shadows from hair, railings and blinds.
+- **Controls:** `phone/touch.gd` fills the hero's `ctl`, as the keys do. `phone/start.gd` is the screen shown while it loads.
+- **Checks:** `tests/phone_test.tscn -- phone` (21). `Run` in Xcode builds Release: the template's "Apple Distribution" would stop at "conflicting provisioning settings", so
+  `tidy()` writes "Apple Development" and leaves the team empty. A file can be sent to him up to 400 MiB.
+- **Known:** the release engine without a screen crashes when it *quits* (in the engine's own clean-up, with and without the streaming). Shaders cannot be translated for Metal
+  ahead of time on Linux, so the first start on a phone takes long.
+- **Next:** his numbers; then the ground's and walls' shaders (samples), the hotel's great meshes in pieces with levels, soft shade under feet in place of SSAO.
+
 ## The picture (25 December, 21:04, with a recording of "Terminal War" by Albatross Interactive: "Camera work color grading player model ambient light ambient occlusion and overall optimization methods should be applied")
 What was taken from the recording are methods and measures, nothing of their game: they publish no technical details, it is Unreal Engine 5.
 Measured there: he stands at 0.385 of the picture's width, 2 m before the camera, lens 80 degrees across; aiming 0.8 to 1 m and 1.6 to 1.7 times

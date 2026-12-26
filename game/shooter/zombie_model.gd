@@ -45,7 +45,7 @@ var swing: ScavSwing
 
 
 static func available() -> bool:
-	return AglsZombieCore.available() and ResourceLoader.exists(AglsBlendStack.MMDB % "zombie") and ResourceLoader.exists(BODY % WHO[0])
+	return AglsZombieCore.available() and (ResourceLoader.exists(AglsBlendStack.MMDB % "zombie") or ResourceLoader.exists(AglsLibrary.PRESSED + "mmdb_zombie.res")) and ResourceLoader.exists(BODY % WHO[0])
 
 
 func build(who: String) -> void:

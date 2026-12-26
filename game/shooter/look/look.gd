@@ -62,7 +62,9 @@ func setup(e: Environment, s: DirectionalLight3D, c: ShooterCamera, h: ShooterHu
 		if q.begins_with("look="):
 			want = q.trim_prefix("look=")
 	film = want == "film"
-	if film:
+	if Phone.on:
+		_watch = 6.0
+	elif film:
 		level = 3
 	elif want.is_valid_int():
 		level = clampi(int(want), 0, 3)
@@ -113,6 +115,9 @@ static func paint(e: Environment) -> void:
 ## A level, at once.
 func take(l: int) -> void:
 	level = l
+	if Phone.on:
+		_phone()
+		return
 	var q := LEVELS[l]
 	var v := get_viewport()
 	v.msaa_3d = Viewport.MSAA_DISABLED
@@ -147,6 +152,87 @@ func take(l: int) -> void:
 	RenderingServer.camera_attributes_set_dof_blur_bokeh_shape(RenderingServer.DOF_BOKEH_CIRCLE)
 	cam.lens_blur = q["lens"]
 	_smear(q["smear"])
+
+
+# --- the phone ---------------------------------------------------------------------------------------------
+## An iPhone 12 or better: its own number of points, edges smoothed by its
+## chip while the picture is still in the tiles (two samples cost it little,
+## and a picture put together over several needs Forward+), one pass from the
+## sky to the grade: nothing here reads the picture back, no bloom, no blur.
+## If sixty pictures a second are not kept up, first the far shadows go, then a
+## few points of the width, never below SHARP; in the end thirty, evenly.
+const SHARP := 0.86
+const STEPS := [[1.0, 62.0], [1.0, 48.0], [0.93, 48.0], [SHARP, 44.0]]
+var _step := 0
+var _watch := -1.0
+var _late := 0
+var _shots := 0
+var _good := 0.0
+var _failed := -1
+
+func _phone() -> void:
+	var v := get_viewport()
+	v.msaa_3d = Viewport.MSAA_2X
+	v.use_taa = false
+	v.use_debanding = true
+	v.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	v.mesh_lod_threshold = 5.0                   # (460 points to an inch: a third of a millimetre)
+	env.glow_enabled = false
+	env.ssao_enabled = false
+	env.ssil_enabled = false
+	env.volumetric_fog_enabled = false
+	env.ssr_enabled = false
+	RenderingServer.directional_shadow_atlas_set_size(2048, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
+	RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+	if sun:
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_split_1 = 0.22
+		sun.shadow_blur = 0.9
+	cam.lens_blur = false
+	cam.camera.compositor = null
+	cam.camera.attributes = null
+	get_tree().call_group("small_shade", "set_on", false)
+	_stage(0)
+
+
+func _stage(i: int) -> void:
+	_step = i
+	get_viewport().scaling_3d_scale = STEPS[i][0]
+	if sun:
+		sun.directional_shadow_max_distance = STEPS[i][1]
+
+
+func _keep_up(delta: float) -> void:
+	_watch -= delta
+	if _watch > 0.0:
+		return
+	_shots += 1
+	if delta > 1.0 / 55.0:
+		_late += 1
+	if _shots < 150:
+		return
+	var late := float(_late) / _shots
+	_shots = 0
+	_late = 0
+	if Engine.max_fps == 30:
+		return
+	if late > 0.30:
+		_good = 0.0
+		if _step < STEPS.size() - 1:
+			_stage(_step + 1)
+			_failed = _step - 1
+			_watch = 1.0
+		elif late > 0.85 and Engine.get_frames_per_second() < 44:
+			Engine.max_fps = 30
+	elif late < 0.03:
+		_good += 1.0
+		if _good > 12.0 and _step > 0 and _step - 1 != _failed:
+			_stage(_step - 1)
+			_good = 0.0
+	else:
+		_good = 0.0
 
 
 ## Motion blur over every pixel's own movement, as Unreal's: half the
@@ -213,6 +299,43 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			hud.add_child(_cost)
 
 
+## Small and grey in the corner, for the first tries on a phone: a tap on it
+## (the upper left corner) hides it.
+var _told := 0.0
+func _phone_cost(delta: float) -> void:
+	if _cost == null:
+		if hud == null or _told < 0.0:
+			return
+		_cost = Label.new()
+		_cost.position = Vector2(64, 8)
+		_cost.add_theme_font_size_override("font_size", 11)
+		_cost.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
+		_cost.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
+		_cost.add_theme_constant_override("outline_size", 3)
+		hud.add_child(_cost)
+	_told -= delta
+	if _told > 0.0:
+		return
+	_told = 0.5
+	var s := get_viewport().get_visible_rect().size
+	var w := DisplayServer.window_get_size()
+	var k := get_viewport().scaling_3d_scale
+	_cost.text = "%d pictures/s · %d x %d · script %.1f ms, physics %.1f · %d calls, %d k triangles · %d MB, graphics %d MB" % [Engine.get_frames_per_second(), int(w.x * k), int(w.y * k),
+		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
+		OS.get_static_memory_usage() / 1048576, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576]
+
+
+func _input(e: InputEvent) -> void:
+	if Phone.on and e is InputEventScreenTouch and (e as InputEventScreenTouch).pressed and (e as InputEventScreenTouch).position.x < 220.0 and (e as InputEventScreenTouch).position.y < 60.0:
+		if _cost:
+			_cost.queue_free()
+			_cost = null
+			_told = -1.0
+		else:
+			_told = 0.0
+
+
 func _keep() -> void:
 	var c := ConfigFile.new()
 	c.load(CFG)
@@ -226,6 +349,11 @@ func _say(t: String) -> void:
 
 
 func _process(delta: float) -> void:
+	if Phone.on:
+		if not film and DisplayServer.get_name() != "headless":
+			_keep_up(delta)
+		_phone_cost(delta)
+		return
 	var v := get_viewport().get_viewport_rid()
 	if _probe > 0.0 or _cost:
 		RenderingServer.viewport_set_measure_render_time(v, true)

@@ -83,7 +83,11 @@ void fragment() {
 			paint = mix(paint, paint * mix(vec3(0.62, 0.50, 0.42), vec3(0.50, 0.58, 0.62), step(0.5, fract(id * 3.7))), dado);
 			col = paint * mix(1.0, v, 0.55) * (0.90 + 0.22 * lo);
 			col = mix(col, col * (st / vec3(0.70, 0.58, 0.44)), 0.35);
+#if CURRENT_RENDERER == RENDERER_MOBILE
+			float run = smoothstep(0.52, 0.80, texture(noise, vec2(u.x * 2.6, up * 0.06 + id)).r * 0.94);
+#else
 			float run = smoothstep(0.52, 0.80, texture(noise, vec2(u.x * 1.9, up * 0.05 + id)).r * 0.6 + texture(noise, vec2(u.x * 7.0, up * 0.11)).r * 0.4);
+#endif
 			col *= 1.0 - run * vec3(0.52, 0.56, 0.62) * smoothstep(5.0, 0.0, tall - up);
 			col *= 1.0 - grime * 0.50 * smoothstep(0.30, 0.70, mi);
 			// years of wind and smoke: no wall is white any more

@@ -52,6 +52,12 @@ func _args() -> Dictionary:
 	return a
 
 
+## (the phone's start screen puts the game beside itself: it is played all the same)
+func _enter_tree() -> void:
+	if Phone.on and get_parent() == get_tree().root:
+		get_tree().current_scene = self
+
+
 func _ready() -> void:
 	var args := _args()
 	var t0 := Time.get_ticks_msec()
@@ -101,6 +107,7 @@ func _ready() -> void:
 		covers.terrain_height = terrain.height
 	add_child(covers)
 
+	await _breathe()
 	hero = ShooterHero.new()
 	hero.autopilot = args.has("demo") or args.has("auto")
 	if map == "zeina":
@@ -120,6 +127,7 @@ func _ready() -> void:
 	hero.cam = cam
 	cam.exclude = [hero.get_rid()]
 
+	await _breathe()
 	var n := int(args.get("enemies", "7" if mode == "" else "0"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = game_seed
@@ -138,6 +146,7 @@ func _ready() -> void:
 		raiders.append(r)
 	hero.enemies = raiders
 
+	await _breathe()
 	if ZombieModel.available():
 		_raise_zombies(int(args.get("zombies", ("2" if map == "zeina" else "0") if mode == "" else "0")), rng)
 	print("[shooter] actors %d ms" % (Time.get_ticks_msec() - t0))
@@ -145,12 +154,18 @@ func _ready() -> void:
 	shud.hero = hero
 	shud.main = self
 	add_child(shud)
+	if Phone.on and not hero.autopilot:
+		var pad := PhoneTouch.new()
+		pad.hero = hero
+		add_child(pad)
 	if map == "zeina":
 		look = Look.new()
 		add_child(look)
 		look.setup(env, sun, cam, shud)
 	if district and district.city:
 		_stock(district.city)
+	if Phone.on:
+		_spare()
 
 	# the walls' collision is in the physics space after one physics frame
 	await get_tree().physics_frame
@@ -169,7 +184,7 @@ func _ready() -> void:
 		paths.setup(district.city, district)
 		dead = CityDead.new()
 		add_child(dead)
-		dead.setup(self, district.city, paths, int(args.get("dead", "12" if get_tree().current_scene == self and not args.has("demo") else "0")), game_seed)
+		dead.setup(self, district.city, paths, int(args.get("dead", ("8" if Phone.on else "12") if get_tree().current_scene == self and not args.has("demo") else "0")), game_seed)
 	elif map == "zeina" and (not zombies.is_empty() or stopped):
 		_walkable()
 	print("[shooter] covers %d points, %d ms" % [covers.points.size(), Time.get_ticks_msec() - t0])
@@ -234,6 +249,9 @@ func _stock(city: LastCity) -> void:
 	for b: RuinBlock in city.blocks.values():
 		loot.stock(b, game_seed)
 	city.raised.connect(func(b: RuinBlock) -> void: loot.stock(b, game_seed))
+	city.gone.connect(loot.clear)
+	if city.stream:
+		city.stream.who = hero
 	if hero.looting:
 		hero.looting.store = loot
 	room_light = RoomLight.new()
@@ -248,6 +266,26 @@ func _stock(city: LastCity) -> void:
 	for r in raiders + zombies:
 		RoomLight.wear(r)
 	loot.taken.connect(func(what: String, n: int) -> void: shud.announce("%s%s" % [what, "  +%d" % n if n > 1 else ""], Color(1.0, 0.95, 0.82), 1.6))
+
+
+## What costs a phone more than it shows (PhoneSlim): the raiders' hair in the
+## shadows, the shadows of the hotel's railings and blinds.
+func _spare() -> void:
+	for r in raiders:
+		PhoneSlim.people(r)
+	for m: MeshInstance3D in hero.model.find_children("*hair*", "MeshInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for n in ["Steel", "Fabric", "Glazing", "Rail", "Light", "Window"]:
+		var m := district.get_node_or_null(n) as GeometryInstance3D
+		if m:
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## On a phone a picture is shown between the steps of the beginning (the start's
+## own screen lies over it), so that the system does not take it for hung.
+func _breathe() -> void:
+	if Phone.on:
+		await get_tree().process_frame
 
 
 func alive_zombies() -> int:

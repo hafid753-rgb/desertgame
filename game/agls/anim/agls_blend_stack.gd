@@ -56,6 +56,12 @@ static func preload_family(fam: String) -> void:
 	if _families.has(fam) or fam == "":
 		return
 	_families[fam] = true
+	var pressed := AglsLibrary.PRESSED + "mmdb_%s.res" % fam
+	if ResourceLoader.exists(pressed):
+		var lib := load(pressed) as AnimationLibrary
+		for n in lib.get_animation_list():
+			_anims[String(n)] = lib.get_animation(n)
+		return
 	var path := MMDB % fam
 	if not ResourceLoader.exists(path):
 		return

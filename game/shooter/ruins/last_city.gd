@@ -5,6 +5,7 @@ extends Node3D
 ## of houses stand up from their files, the nearest first; what lies in them,
 ## which doors are shut and where the dead are is drawn anew every game.
 signal raised(b: RuinBlock)
+signal gone(b: RuinBlock)                  # on a phone a block goes again when he is far off (CityStream)
 
 const DIR := "res://game/shooter/ruins/city/"
 const GROUND := "res://game/art/third_party/polyhaven/ground/"
@@ -20,6 +21,8 @@ var blocks := {}                           # Vector2i -> RuinBlock
 var start := Vector3.ZERO
 var seed_ := 7
 var shade: SmallShade
+var stream: CityStream
+var kept := {}                             # block -> how he left it
 var _waiting: Array = []
 var _tex: ImageTexture
 
@@ -117,6 +120,12 @@ func build(at: Vector3, seed_value: int) -> void:
 	_water()
 	var list: Array = city["blocks"]
 	var size := float(city["block"])
+	if Phone.on:
+		stream = CityStream.new()
+		add_child(stream)
+		stream.setup(self)
+		stream.begin(at)
+		list = []
 	for b: Array in list:
 		var c := Vector3((int(b[0]) + 0.5) * size - 512.0, 0, (int(b[1]) + 0.5) * size - 512.0)
 		_waiting.append([Vector2(c.x - at.x, c.z - at.z).length(), Vector2i(int(b[0]), int(b[1]))])
@@ -136,6 +145,16 @@ func _process(_delta: float) -> void:
 	_raise(_waiting.pop_front()[1])
 
 
+## Nothing more is to come at this block (on a phone it may stand another time).
+func stands(k: Vector2i) -> bool:
+	if stream:
+		return blocks.has(k) or not stream._all.has(k)
+	for w: Array in _waiting:
+		if w[1] == k:
+			return false
+	return true
+
+
 func finish() -> void:
 	while not _waiting.is_empty():
 		_raise(_waiting.pop_front()[1])
@@ -146,6 +165,8 @@ func _raise(k: Vector2i) -> void:
 	b.name = "Block_%d_%d" % [k.x, k.y]
 	add_child(b)
 	if b.stand(DIR + "block_%d_%d.ruin" % [k.x, k.y]):
+		while b.lay():
+			pass
 		blocks[k] = b
 		b.hang(seed_)
 		raised.emit(b)
@@ -158,7 +179,10 @@ static func _load(name_: String) -> Texture2D:
 
 
 func _ground() -> void:
-	_tex = ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RF, relief.to_byte_array()))
+	var heights := Image.create_from_data(n, n, false, Image.FORMAT_RF, relief.to_byte_array())
+	if Phone.on:
+		heights.convert(Image.FORMAT_RH)          # (the phone's chip does not blend between 32-bit numbers)
+	_tex = ImageTexture.create_from_image(heights)
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://game/shooter/ruins/city_ground.gdshader")
 	for l in ["asphalt", "shells", "mud"]:

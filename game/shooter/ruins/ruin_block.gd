@@ -155,10 +155,9 @@ func stand(path: String) -> bool:
 	for p: Array in head.get("props", []):
 		if String(p[0]).begins_with("heap_"):
 			faces.append_array(_place(p) * _mound(p[0]))
-	solid = _body("Ruins", faces)
-	drift = _body("RuinSand", _cut(raw, head["sand"]).to_vector3_array())
-	if drift:
-		drift.add_to_group("sand")
+	_solid = faces
+	_squares = _split(_solid) if Phone.on else [_solid]
+	_sand = _cut(raw, head["sand"]).to_vector3_array()
 	_pieces()
 	_hides(path)
 	for q: Dictionary in head.get("doors", []):
@@ -166,6 +165,70 @@ func stand(path: String) -> bool:
 		add_child(n)
 		doors.append(n)
 	return true
+
+
+## What one walks on, laid down after the block stands: in one go on the PC; on
+## a phone square by square, one to a call (Jolt sorts a mesh's triangles into
+## its tree when it comes into the world, ten thousand at once is a stutter).
+## True while there is more to come.
+var _solid := PackedVector3Array()
+var _sand := PackedVector3Array()
+var _squares: Array = []
+var _laid := 0
+func lay() -> bool:
+	if _laid == 0:
+		solid = StaticBody3D.new()
+		solid.name = "Ruins"
+		add_child(solid)
+	if _laid < _squares.size():
+		_shape(solid, _squares[_laid])
+		_laid += 1
+		return true
+	if drift == null and not _sand.is_empty():
+		drift = StaticBody3D.new()
+		drift.name = "RuinSand"
+		_shape(drift, _sand)
+		drift.add_to_group("sand")
+		add_child(drift)
+	_squares = []
+	return false
+
+
+static func _split(f: PackedVector3Array) -> Array:
+	var by := {}
+	for i in range(0, f.size(), 3):
+		var m := (f[i] + f[i + 1] + f[i + 2]) / 3.0
+		var k := Vector2i(floori(m.x / 16.0), floori(m.z / 16.0))
+		if not by.has(k):
+			by[k] = PackedVector3Array()
+		by[k].append(f[i])                       # (no cast here: that would be a copy)
+		by[k].append(f[i + 1])
+		by[k].append(f[i + 2])
+	return by.values()
+
+
+static func _shape(to: StaticBody3D, f: PackedVector3Array) -> void:
+	if f.is_empty():
+		return
+	var sh := ConcavePolygonShape3D.new()
+	sh.backface_collision = true
+	sh.set_faces(f)
+	var cs := CollisionShape3D.new()
+	cs.shape = sh
+	to.add_child(cs)
+
+
+## How he leaves it: the doors as they hang.
+func leave() -> Array:
+	return doors.map(func(d: RuinDoor) -> float: return d.opened)
+
+
+func as_left(l: Array) -> void:
+	for i in mini(l.size(), doors.size()):
+		doors[i].opened = l[i]
+		doors[i]._want = l[i]
+		if not doors[i].gone:
+			doors[i]._place()
 
 
 ## How the doors hang when the game begins: the same for the same seed.
@@ -188,21 +251,6 @@ func hang(seed_: int) -> void:
 				d.stand(0.0 if u < 0.75 else 1.0, rng.randi())
 
 
-func _body(n: String, faces: PackedVector3Array) -> StaticBody3D:
-	if faces.is_empty():
-		return null
-	var sh := ConcavePolygonShape3D.new()
-	sh.backface_collision = true
-	sh.set_faces(faces)
-	var cs := CollisionShape3D.new()
-	cs.shape = sh
-	var b := StaticBody3D.new()
-	b.name = n
-	b.add_child(cs)
-	add_child(b)
-	return b
-
-
 ## A heap stops a man with its mound, not with every block in it.
 static var _mounds := {}
 static func _mound(n: String) -> PackedVector3Array:
@@ -219,9 +267,9 @@ static func _mound(n: String) -> PackedVector3Array:
 ## What one walks on and into, for the ways of the dead.
 func faces() -> Array[PackedVector3Array]:
 	var out: Array[PackedVector3Array] = []
-	for b in [solid, drift]:
-		if b:
-			out.append(((b.get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D).get_faces())
+	for f in [_solid, _sand]:
+		if not f.is_empty():
+			out.append(f)
 	return out
 
 
@@ -280,10 +328,24 @@ static func _size(m: Mesh, at: Transform3D) -> float:
 	return maxf(s.x, maxf(s.y, s.z))
 
 
+## (Put together on a thread, it learns only with the town around it who looks
+## after its small shadows.)
+var _small: Array = []
 func _near_shade(n: GeometryInstance3D, at: Vector3) -> void:
 	var c := get_parent() as LastCity
 	if c and c.shade:
 		c.shade.keep(n, at)
+	elif c == null:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_small.append([n, at])
+
+
+func _enter_tree() -> void:
+	var c := get_parent() as LastCity
+	if c and c.shade:
+		for q: Array in _small:
+			c.shade.keep(q[0], q[1])
+	_small = []
 
 
 ## audit: a kind's pieces by the whole block, as before 2026-12-26
@@ -307,17 +369,22 @@ static func _in_a_room(at: Array, rooms: Array) -> bool:
 ## out beforehand by tools/ruins/hides.py.
 static var _hide_head := {}
 static var _hide_at := PackedVector3Array()
+static func hides() -> void:
+	if not _hide_head.is_empty():
+		return
+	var f := FileAccess.open(LastCity.DIR + "hides.bin", FileAccess.READ)
+	if f == null or f.get_buffer(4).get_string_from_ascii() != "HIDE":
+		_hide_head = {"": []}
+		return
+	var nh := f.get_32()
+	var nr := f.get_32()
+	var nz := f.get_32()
+	_hide_head = JSON.parse_string(f.get_buffer(nh).get_string_from_utf8())
+	_hide_at = f.get_buffer(nz).decompress(nr, FileAccess.COMPRESSION_ZSTD).to_vector3_array()
+
+
 func _hides(path: String) -> void:
-	if _hide_head.is_empty():
-		var f := FileAccess.open(path.get_base_dir() + "/hides.bin", FileAccess.READ)
-		if f == null or f.get_buffer(4).get_string_from_ascii() != "HIDE":
-			_hide_head = {"": []}
-			return
-		var nh := f.get_32()
-		var nr := f.get_32()
-		var nz := f.get_32()
-		_hide_head = JSON.parse_string(f.get_buffer(nh).get_string_from_utf8())
-		_hide_at = f.get_buffer(nz).decompress(nr, FileAccess.COMPRESSION_ZSTD).to_vector3_array()
+	hides()
 	var l: Array = _hide_head.get(path.get_file().get_basename(), [])
 	if l.is_empty():
 		return

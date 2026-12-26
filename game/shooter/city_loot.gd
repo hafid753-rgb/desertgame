@@ -51,7 +51,7 @@ func stock(b: RuinBlock, seed_: int) -> void:
 		var r := RandomNumberGenerator.new()
 		r.seed = hash([seed_, b.name, "loot", i])
 		var share := 0.62 if p["room"] in ["camp", "post"] else float(SHARE.get(p["where"], 0.3))
-		if r.randf() > share:
+		if r.randf() > share or (_took.get(b.name, {}) as Dictionary).has(i):
 			continue
 		var what := _pick(HELD[p["where"]] if HELD.has(p["where"]) else ROOMS.get(p["room"], ROOMS["hall"]), r)
 		var t: Array = THINGS[what]
@@ -65,13 +65,41 @@ func stock(b: RuinBlock, seed_: int) -> void:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.layers |= RoomLight.LAYER
 		add_child(n)
-		_put({"kind": "item", "what": what, "count": r.randi_range(int(t[2]), int(t[3])), "at": at, "out": Vector3(p["out"][0], 0, p["out"][1]), "where": p["where"], "holder": holder, "node": n, "house": int(p.get("house", -1))})
+		_put({"kind": "item", "of": b.name, "no": i, "what": what, "count": r.randi_range(int(t[2]), int(t[3])), "at": at, "out": Vector3(p["out"][0], 0, p["out"][1]), "where": p["where"], "holder": holder, "node": n, "house": int(p.get("house", -1))})
 	for d in b.doors:
 		if d.gone:
 			continue
 		doors.append(d)
 		var at := d.global_position if d.is_inside_tree() else d.position
-		_put({"kind": "door", "what": d.kind, "at": at, "out": d.out, "door": d})
+		_put({"kind": "door", "of": b.name, "what": d.kind, "at": at, "out": d.out, "door": d})
+
+
+## A block goes (on a phone, when he is far off): what lay in it goes with it,
+## and what he has taken stays taken when it comes again.
+var _took := {}                    # block -> {number in its list: true}
+func clear(b: RuinBlock) -> void:
+	if not _done.has(b.name):
+		return
+	_done.erase(b.name)
+	things = things.filter(func(e: Dictionary) -> bool: return e["of"] != b.name)
+	for c: Vector2i in by_cell.keys():
+		var l: Array = by_cell[c]
+		for e: Dictionary in l:
+			if e["of"] != b.name:
+				continue
+			if e["kind"] == "item":
+				if e.get("gone", false):
+					if not _took.has(b.name):
+						_took[b.name] = {}
+					_took[b.name][e["no"]] = true
+				if e.get("node") and is_instance_valid(e["node"]):
+					(e["node"] as Node).queue_free()
+		l = l.filter(func(e: Dictionary) -> bool: return e["of"] != b.name)
+		if l.is_empty():
+			by_cell.erase(c)
+		else:
+			by_cell[c] = l
+	doors = doors.filter(func(d: RuinDoor) -> bool: return not b.doors.has(d))
 
 
 func _put(e: Dictionary) -> void:

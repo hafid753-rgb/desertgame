@@ -69,9 +69,10 @@ func _draw_hud() -> void:
 			_edge.gradient.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 0), Color(1, 1, 1, 0.38), Color(1, 1, 1, 1)])
 		c.draw_texture_rect(_edge, Rect2(Vector2.ZERO, sz), false, Color(0.42, 0.012, 0.0, red * 0.85))
 	var driving := hero.state == "DRIVE" and hero.vehicle.phase == "seat"
-	if hero.hint != "":
-		c.draw_string(_font, Vector2(1, mid.y + 131), hero.hint, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 20, Color(0, 0, 0, 0.6))
-		c.draw_string(_font, Vector2(0, mid.y + 130), hero.hint, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 20, Color(1, 0.96, 0.9, 0.95))
+	var hint := hero.hint.trim_prefix("E    ") if Phone.on else hero.hint          # (the hand on the display lights up instead)
+	if hint != "":
+		c.draw_string(_font, Vector2(1, mid.y + 131), hint, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 20, Color(0, 0, 0, 0.6))
+		c.draw_string(_font, Vector2(0, mid.y + 130), hint, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 20, Color(1, 0.96, 0.9, 0.95))
 	if not hero.dead and hero.state != "DRIVE":
 		# crosshair
 		var aim := hero.aim_w
@@ -100,19 +101,21 @@ func _draw_hud() -> void:
 		ammo_txt = "%d" % roundi(car.speed_kmh())
 		res_txt = "km/h"
 		name_txt = "%s    Shift all gears  ·  Space handbrake  ·  F lights  ·  E get out" % ("R" if car.gear < 0 else str(car.gear))
-	var base := Vector2(sz.x - 60, sz.y - 44)
+		if Phone.on:
+			name_txt = "R" if car.gear < 0 else str(car.gear)
+	var base := Vector2(sz.x * 0.5 + 170.0 if Phone.on else sz.x - 60, sz.y - 44)          # (the thumbs lie over the corners)
 	c.draw_string(_font, base + Vector2(-110, 0), ammo_txt, HORIZONTAL_ALIGNMENT_RIGHT, 90, 32, Color(1, 0.96, 0.9, 0.92))
 	c.draw_string(_font, base + Vector2(-14, 0), res_txt, HORIZONTAL_ALIGNMENT_LEFT, 90, 17, Color(0.9, 0.86, 0.8, 0.7))
 	c.draw_string(_font, base + Vector2(-664, 24), name_txt, HORIZONTAL_ALIGNMENT_RIGHT, 700, 14, Color(0.9, 0.86, 0.8, 0.8))
 	if hero._reload_t >= 0.0:
 		c.draw_string(_font, base + Vector2(-150, -44), "RELOADING", HORIZONTAL_ALIGNMENT_RIGHT, 200, 16, Color(1, 0.85, 0.55))
 	# health bar, bottom left
-	var hb := Rect2(40, sz.y - 48, 180, 4)
+	var hb := Rect2(sz.x * 0.5 - 200.0 if Phone.on else 40.0, sz.y - 48, 180, 4)
 	var weak := 0.40 if hero.health > 99.0 else 0.95           # (whole, it needs no attention)
 	c.draw_rect(hb.grow(1), Color(0, 0, 0, 0.35 * weak))
 	c.draw_rect(Rect2(hb.position, Vector2(hb.size.x * clampf(hero.health / 100.0, 0, 1), hb.size.y)), Color(0.95, 0.9, 0.82, weak))
 	if hero.state == "COVER":
-		c.draw_string(_font, Vector2(40, sz.y - 66), "IN COVER" + (" · LOW" if hero.cover_low else " · HIGH"), HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.9, 0.86, 0.8, 0.8))
+		c.draw_string(_font, Vector2(hb.position.x, sz.y - 66), "IN COVER" + (" · LOW" if hero.cover_low else " · HIGH"), HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.9, 0.86, 0.8, 0.8))
 	if mission:
 		_draw_mission(sz)
 	# raiders left, top

@@ -4,7 +4,9 @@ shader_type spatial;
 // thinner and lighter the older they are.
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+#if CURRENT_RENDERER != RENDERER_MOBILE
 uniform sampler2D depth : hint_depth_texture, filter_nearest;
+#endif
 uniform vec3 colour : source_color = vec3(0.13, 0.115, 0.105);
 uniform vec3 lit : source_color = vec3(0.62, 0.54, 0.45);
 uniform vec2 wind = vec2(0.8, 0.6);
@@ -46,9 +48,12 @@ void fragment() {
 	float l = dot(normalize(b), normalize((VIEW_MATRIX * vec4(sun, 0.0)).xyz)) * 0.5 + 0.5;
 	l = clamp(l * 0.75 + (n - 0.5) * 1.1 + 0.08, 0.0, 1.0);
 	// soft where it meets the ground and the walls, and nothing right before the eye
+#if CURRENT_RENDERER != RENDERER_MOBILE
 	float z = texture(depth, SCREEN_UV).r;
 	vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
-	a *= smoothstep(0.0, 2.0, -v.z / v.w + VERTEX.z) * smoothstep(2.0, 14.0, -VERTEX.z);
+	a *= smoothstep(0.0, 2.0, -v.z / v.w + VERTEX.z);
+#endif
+	a *= smoothstep(2.0, 14.0, -VERTEX.z);
 	ALBEDO = mix(colour * 0.35, lit, l * mix(0.28, 0.80, pow(age, 0.6)));
 	ALPHA = clamp(a * thick, 0.0, 1.0);
 }
