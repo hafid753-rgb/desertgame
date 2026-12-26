@@ -115,7 +115,6 @@ var _half_target := HALF_HEIGHT
 var _cap: CapsuleShape3D
 var _col: CollisionShape3D
 var _last_vel_yaw := 0.0      # LastVelocityRotation (yaw)
-var _crawl_cam := 0.0
 var _cam_aim := 0.0
 var _fire_cd := 0.0
 var _reload_t := -1.0
@@ -348,6 +347,7 @@ func _physics_process(delta: float) -> void:
 		cam_aim = 1.0
 	_cam_aim = move_toward(_cam_aim, cam_aim, delta * 4.0)
 	cam.aim_amount = _cam_aim
+	cam.aiming = _aim_on or (state == "ROLL" and cam_aim > 0.0)
 	hint = vehicle.prompt(delta) if AglsVehicle.available() else ""
 	if looting and hint == "":
 		hint = looting.prompt(delta)
@@ -1509,7 +1509,7 @@ func _shoot() -> void:
 		else:
 			ShooterFx.impact(get_tree().current_scene, end, hit["normal"])
 	rifle.fire_fx(end)
-	cam.shake(0.22)
+	cam.kick(lerpf(1.0, 0.35, clampf(_spread * 1.4 - 0.35, 0.0, 1.0)))
 	ShooterFx.shot_sound(rifle.muzzle.global_position, person == "", rifle.sound)
 	get_tree().call_group("zombies", "hear", global_position)
 	shot.emit(hit_enemy, killed, head)
@@ -1677,10 +1677,11 @@ func _animate(delta: float) -> void:
 	# in cover the AGLS cover clip keeps the trunk; aiming takes it back
 	layer.spine_weight = lerpf(0.0, 1.0, aim_now) if state == "COVER" else 1.0
 	hands.left_ik = 0.0 if _reload_t >= 0.0 or (looting and looting.phase == "do") else 1.0
-	_crawl_cam = move_toward(_crawl_cam, 1.0 if crawling else 0.0, delta * 2.0)
-	cam.crouch_amount = _crouch
-	cam.crawl_amount = smoothstep(0.0, 1.0, _crawl_cam)
-	_roll_camera(delta)
+	cam.stance = "crawl" if crawling else ("crouch" if crouched or state == "COVER" and _crouch > 0.5 else "stand")
+	cam.gait = movement.gait
+	cam.covering = state == "COVER"
+	cam.climbing = state == "CLIMB"
+	cam.half = _half
 	# the step out past a high wall's end (the capsule stays in cover)
 	var along := AglsCover.right_of(AglsCover.normal_to_vector(cover_normal)) if cover_normal != Vector3.ZERO else Vector3.ZERO
 	model.position = model.mm_offset + global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta) + Vector3.FORWARD * climbing.hand_fit_fwd + climbing.source_lift
@@ -1756,28 +1757,9 @@ func _on_pose() -> void:
 	var rt := sk.find_bone("Root")
 	if hd >= 0:
 		var root_p := sk.global_transform * (sk.get_bone_global_pose(rt).origin if rt >= 0 else Vector3.ZERO)
-		_head_root = ((sk.global_transform * sk.get_bone_global_pose(hd).origin) + root_p) * 0.5
-
-
-## AGLS's camera pivot (BCN_PivotInitialPosition) is the average of the
-## mesh's head and root sockets, so it goes down and along with the body in a
-## roll. The port's pivot is the capsule plus a stance height; during a roll
-## it is moved by how far that average has gone from where it was at the
-## roll's start (relative to the capsule), and eases back after.
-## Audit: -- rollcam=capsule.
-var _head_root := Vector3.ZERO
-var _cam_ref := Vector3.INF
-var _cam_dev := Vector3.ZERO
-func _roll_camera(delta: float) -> void:
-	var rel := _head_root - global_position
-	if state == "ROLL" and not OS.get_cmdline_user_args().has("rollcam=capsule"):
-		if _cam_ref == Vector3.INF:
-			_cam_ref = rel
-		_cam_dev = rel - _cam_ref
-	else:
-		_cam_ref = Vector3.INF
-		_cam_dev *= exp(-8.0 * delta)
-	cam.body_offset = _cam_dev
+		# (the camera's pivot, BCN_PivotInitialPosition: half way between the two)
+		if cam:
+			cam.middle = model.global_transform.affine_inverse() * (((sk.global_transform * sk.get_bone_global_pose(hd).origin) + root_p) * 0.5)
 
 
 func _set_sling() -> void:

@@ -6,6 +6,60 @@ before changing anything. The owner, Mohamed, judged the current result
 as a starting point to improve, not as finished work.
 
 
+## The picture (25 December, 21:04, with a recording of "Terminal War" by Albatross Interactive: "Camera work color grading player model ambient light ambient occlusion and overall optimization methods should be applied")
+What was taken from the recording are methods and measures, nothing of their game: they publish no technical details, it is Unreal Engine 5.
+Measured there: he stands at 0.385 of the picture's width, 2 m before the camera, lens 80 degrees across; aiming 0.8 to 1 m and 1.6 to 1.7 times
+nearer, in within 0.3 s, out in 0.9 s; a shot kicks 1.4 degrees; motion blur on every pixel; brightness L* 1-4 / 20 / 50 / 64 / 74 / 85 / 92 (percentiles
+1, 5, 25, 50, 75, 95, 99); the shade neutral to cool, the light warm.
+
+- **Camera: AGLS's own** (`game/agls/camera/agls_camera.gd`, `agls_camera_shake.gd`; `shooter_camera.gd` only wraps them). From
+  `Blueprints/CameraSystem/GameplayCamera`: a pivot (middle of head and root), lag by axis, boom, rotation damping, shoulder swap, the push out of
+  walls, one rig for each stance and gait, and its camera shakes (Unreal's oscillators and Perlin noise). `NEAR` and `LENS` set the framing of the recording;
+  `-- cam=agls` shows AGLS's own.
+- **Colour** (`game/shooter/look/`): `day.lut` is Unreal's film curve and `ColorCorrectAll` as one table, made by
+  `python3 tools/look/lut.py` from `tools/look/grades.py`. Godot's tone mapper is Reinhard with white 16, which the table undoes: checked in the
+  engine to one step of 255. `ue.lut` is Unreal's curve without a grade.
+- **Light:** the sky photograph's own sun lit everything a second time, without shadows (70 % of the light on a sunny wall).
+  `sky_photo.gdshader` takes it out of the light, not out of the picture. In rooms the walls and the people have a light of their own
+  (`ruin_light.gdshaderinc` `room_sky()`, `RoomLight.SKY`), and the eye opens (`eye_open`).
+- **Occlusion:** SSAO and SSIL; the houses' large shade stays baked.
+- **`Look`** (`look.gd`) holds it together: four levels (F9 changes them, kept in `user://shooter.cfg`), F3 shows what a picture costs. The
+  first time the game is played it measures the graphics card on itself and chooses. FSR 2 instead of multisampling at every level. `-- look=0..3|film`.
+- **Motion blur:** `addons/godot-motion-blur` with `addons/easy-compositor` (sphynx-owner, both MIT).
+- **The hero:** his coat is dyed in the desert's faded indigo (`scav_finish.gd` `DYES`), so that he does not melt into the sand he stands on; the rifle
+  has wood and steel (`look/gun.gdshader`; AGLS's AK has four plain colours and no texture coordinates).
+
+### What it costs
+Nothing drawn, this workspace, hero and twelve of the dead: **39.2 ms a step before, 8.5 now**; the hero alone 4.6 before, 2.3 now.
+- **The search** (`AglsMotionMatcher._search_db`): the k-d tree Unreal uses (`PoseSearchMode PCAKDTree`, leaves of 16, 200 neighbours) in place of
+  comparing every row in GDScript, 2.1 -> 0.6 ms for the hero and 1.9 -> 0.28 for each of the dead. The four components are orthonormal, so their distance is
+  never more than the full one, and what is already farther off than the best pose so far is left aside, branch by branch. Same choice as before: the
+  hero's pose over 21 s is the same to the last digit (`-- mmsearch=flat` searches the old way, `=check` does both and warns).
+- **AGLS's levels of detail for its dead** (`AglsDetail`, decompiled from `AGLS_ZombieCharacter_Base`): 15, 25 and 40 m from the camera, a long
+  lens counted in: smaller databases, then one database without foot IK and without looking at the hero, then posed 30 times a second; the farther, the rarer he
+  looks for him. Not in the picture he is not posed (its mesh has `OnlyTickPoseWhenRendered`), but near the hero one step in three, because his steps are
+  heard. `-- lod=0..3` fixes the state; films switch it off (`AglsDetail.spare`).
+- **The rifle layer** computes by bone number instead of by name, and each region only its own bones and those above them: 2.4 -> 0.3 ms, the pose the
+  same to 0.02 mm over 48 s of runs, rolls, reloads and pistols.
+- **Drawing:** walls hide what is behind them (`tools/ruins/hides.py` picks their large faces, `city/hides.bin`; occlusion culling in the project settings);
+  pieces stand by themselves (`ZeinaProps.one`: Godot draws all of a kind together, and each is left out by its own distance), what there is much of
+  (bricks, reeds) lies in squares of 16 or 32 m; what stands in a room is drawn to 48 m; small things and those in rooms throw shadows only round
+  the eye (`SmallShade`). `-- pieces=whole` is the old way.
+| level High, one picture | seen: objects / calls / triangles | shadows: objects / calls / triangles |
+|---|---|---|
+| on the square, before | 891 / 791 / 1.69 M | 1,751 / 1,564 / 3.21 M |
+| now | 761 / 467 / 1.34 M | 1,332 / 1,046 / 2.55 M |
+| in a corridor, before | 1,005 / 921 / 1.83 M | 2,350 / 2,152 / 4.20 M |
+| now | 332 / 259 / 0.65 M | 3,231 / 1,971 / 3.35 M |
+
+
+### For the next agent
+- **lavapipe and multisampling:** with MSAA the depth picture is empty here, so neither SSAO nor any shader that reads the depth shows. Without it all works
+  (`override.cfg`: `anti_aliasing/quality/msaa_3d=0`). Every film before 25 December was made without occlusion for that reason.
+- `worker_pool/max_threads=10` in `override.cfg`: with 4 Godot locks up while it compiles a new shader.
+- A drawing process of the town takes 11 GB here: `swapon /swapfile; swapon /swapfile2` after a restart, and never two at once.
+- Watch the log of a drawing run: a script that does not parse leaves an empty scene running for ever.
+
 ## The ruined square (24 December, 04:12, his words: "Develop the map [...] Make the map a square and the rest dunes like this is all that's left of nouakchott everything should be broken and apocalyptic with houses here and there enterable, dunes, swamps... loop randomizer ...", 04:13: "Enterable houses ...")
 On the same branch. Everything about it is in [TEVRAGH_ZEINA.md](TEVRAGH_ZEINA.md), "What is left of Nouakchott". In
 short: `tools/ruins/city.py` bakes the town, `LastCity` stands it up, `CityLoot` puts another set of things in it every
@@ -34,7 +88,7 @@ the dead in it, `RoomLight` lights people indoors, `AglsStepUp` is UE's StepUp.
   is there. Rehearse a shot without drawing first (`--headless ... sound=1`): ten seconds, and it shows script errors.
 - **Light on people indoors** was tuned on wrong pictures before that day: Godot ignores a reflection probe until it has
   been drawn once (`RoomLight._first_look`).
-- **Depth textures are empty here** (lavapipe): nothing that reads `hint_depth_texture` can be judged in this workspace.
+- **Depth textures are empty here (only with multisampling: see "The picture")** (lavapipe): nothing that reads `hint_depth_texture` can be judged in this workspace.
 - Private zip for him: `Loot_and_sounds_for_the_game.zip` (the clips `agls_loot`, its curves, 80 sounds: steps, doors,
   chests, wind); it unzips over the project folder.
 

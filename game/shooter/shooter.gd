@@ -41,6 +41,7 @@ var district: Node3D
 var loot: CityLoot
 var dead: CityDead
 var room_light: RoomLight
+var look: Look
 var game_seed := 7
 var with := {}                 # a test's settings, over those of the command line
 
@@ -144,6 +145,10 @@ func _ready() -> void:
 	shud.hero = hero
 	shud.main = self
 	add_child(shud)
+	if map == "zeina":
+		look = Look.new()
+		add_child(look)
+		look.setup(env, sun, cam, shud)
 	if district and district.city:
 		_stock(district.city)
 
@@ -302,10 +307,11 @@ func _zeina_light() -> void:
 	sun.directional_shadow_split_2 = 0.20
 	sun.directional_shadow_split_3 = 0.45
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-	var pano := PanoramaSkyMaterial.new()
-	pano.panorama = load(ZEINA_SKY)
-	pano.energy_multiplier = 1.0
-	env.sky.sky_material = pano
+	AglsDetail.sun = sun
+	var photo := ShaderMaterial.new()
+	photo.shader = preload("res://game/shooter/look/sky_photo.gdshader")
+	photo.set_shader_parameter("photo", load(ZEINA_SKY))
+	env.sky.sky_material = photo
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_256
 	var to_sun := sun.global_basis.z
 	env.sky_rotation = Vector3(0, deg_to_rad(ZEINA_SKY_SUN) - atan2(to_sun.x, -to_sun.z), 0)
@@ -314,9 +320,7 @@ func _zeina_light() -> void:
 	env.ambient_light_sky_contribution = 1.0
 	env.ambient_light_energy = 1.0
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 0.92
-	env.tonemap_white = 8.0
+	env.tonemap_exposure = 1.22
 	env.fog_light_color = Color(0.80, 0.68, 0.53)
 	env.fog_light_energy = 1.0
 	env.fog_sun_scatter = 0.22
@@ -331,14 +335,7 @@ func _zeina_light() -> void:
 	env.volumetric_fog_anisotropy = 0.72
 	env.volumetric_fog_length = 150.0
 	env.volumetric_fog_sky_affect = 0.0
-	env.ssao_radius = 1.6
-	env.ssao_intensity = 2.2
-	env.ssil_intensity = 0.9
 	env.ssr_enabled = false
-	env.glow_hdr_threshold = 1.2
-	env.glow_intensity = 0.35
-	env.adjustment_contrast = 1.07
-	env.adjustment_saturation = 1.10
 
 
 func _build_desert() -> void:

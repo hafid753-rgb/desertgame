@@ -6,8 +6,13 @@ extends RefCounted
 ##    UE PoseSearch sampling, normalization set deviations x sqrt(weight));
 ##  - continuing pose cost = its database row + BaseCostBias + ContinuingPoseCostBias;
 ##  - candidates: every pose of the chosen databases, found as UE's default
-##    PoseSearchMode PCAKDTree does (4 principal components, 200 nearest,
-##    re-ranked by the full cost + BaseCostBias (+ LoopingCostBias));
+##    PoseSearchMode PCAKDTree does (a k-d tree over 4 principal components,
+##    200 nearest, re-ranked by the full cost + BaseCostBias (+
+##    LoopingCostBias)). The components' axes are at right angles, so what two
+##    poses differ by in them is never more than what they differ by in all:
+##    whatever is already farther off there than the best pose found so far is
+##    left aside, whole branches of the tree at once. The choice is the same
+##    as from comparing everything (audit: -- mmsearch=flat, =check);
 ##  - PoseReselectHistory 0.3 s, bDisableReselection per asset, search every
 ##    update (SearchThrottleTime 0), interrupt modes DoNotInterrupt /
 ##    InterruptOnDatabaseChange;
@@ -33,6 +38,7 @@ var debug_explain := false
 var _history: Array = []            # [{db, row, t}]
 var _clock := 0.0
 var _q_raw := {}                    # schema -> PackedFloat32Array (this update)
+var _q_raw4 := {}
 var _cont_valid := false            # continuing pose usable for InputQueryPose
 
 
@@ -75,6 +81,7 @@ func update(dt: float, dbs: Array, interrupt_on_db_change: bool, ctx: Dictionary
 		rate_range := Vector2(0.85, 1.15)) -> Dictionary:
 	_clock += dt
 	_q_raw.clear()
+	_q_raw4.clear()
 	jumped = false
 	searched = 0
 	# advance the continuing pose (the blend stack's top player)
@@ -95,9 +102,9 @@ func update(dt: float, dbs: Array, interrupt_on_db_change: bool, ctx: Dictionary
 	var best_row := -1
 	if continuing and data.index["dbs"].has(db):
 		var row := current_row()
-		var q := _query(db, ctx)
-		best_cost = _row_cost(db, row, q) + data.bias(db, "base_bias") \
-			+ data.bias(db, "continuing_bias") + (data.bias(db, "looping_bias") if clip_loops() else 0.0)
+		var t := data.tree(db)
+		best_cost = (_cost4(t, row, _query4(db, ctx)) if t and _HOW != "flat" else _row_cost(db, row, _query(db, ctx))) + (data.bias(db, "base_bias") \
+			+ (data.bias(db, "looping_bias") if clip_loops() else 0.0)) + data.bias(db, "continuing_bias")
 		best_db = db
 		best_row = row
 	var cont_cost := best_cost
@@ -113,8 +120,7 @@ func update(dt: float, dbs: Array, interrupt_on_db_change: bool, ctx: Dictionary
 		var info := data.db_info(dn)
 		if info.is_empty() or int(info["rows"]) == 0:
 			continue
-		var q := _query(dn, ctx)
-		var r := _search_db(dn, q)
+		var r := _search_db(dn, ctx, INF if debug_explain else best_cost)
 		if debug_explain and int(r[1]) >= 0:
 			print("        db %s best r%d cost %.2f %s" % [String(dn).trim_prefix("PSD_Dense_Stand_"), int(r[1]), float(r[0]), explain(dn, int(r[1]), ctx)])
 		if r[0] < best_cost:
@@ -257,8 +263,107 @@ func branch_in(dn: String, windows: Dictionary, ctx: Dictionary) -> Dictionary:
 	return best
 
 
-## [cost, row] of the best pose of one database.
-func _search_db(dn: String, q: PackedFloat32Array) -> Array:
+## [cost, row] of the best pose of one database that costs less than `beat`,
+## or [INF, -1].
+static var _HOW := "flat" if OS.get_cmdline_user_args().has("mmsearch=flat") else "check" if OS.get_cmdline_user_args().has("mmsearch=check") else ""
+func _search_db(dn: String, ctx: Dictionary, beat := INF) -> Array:
+	var t := data.tree(dn)
+	if t == null or _HOW == "flat":
+		return _search_all(dn, _query(dn, ctx))
+	var q := _query4(dn, ctx)
+	var wide := t.wide
+	var add := data.bias(dn, "base_bias")
+	var loop_b := data.bias(dn, "looping_bias")
+	var least := add + minf(loop_b, 0.0)
+	# the query in the four components
+	var a0 := 0.0
+	var a1 := 0.0
+	var a2 := 0.0
+	var a3 := 0.0
+	for k in wide:
+		var d := q[k] - t.mean[k]
+		a0 += t.axes[k].dot(d)
+		a1 += t.axes[wide + k].dot(d)
+		a2 += t.axes[2 * wide + k].dot(d)
+		a3 += t.axes[3 * wide + k].dot(d)
+	var at := Vector4(a0, a1, a2, a3)
+	# the leaves whose box is nearer than what is to be beaten, nearest first
+	# (packed into whole numbers, which Godot sorts by itself: millionths, then who)
+	var reach := (beat - least) * 1.00001 + 2.0e-5
+	var near := PackedInt64Array()
+	for g in t.branch_mid.size():
+		if ((at - t.branch_mid[g]).abs() - t.branch_half[g]).maxf(0.0).length_squared() >= reach:
+			continue
+		for l in range(g * 16, mini(g * 16 + 16, t.mid.size())):
+			var d := ((at - t.mid[l]).abs() - t.half[l]).maxf(0.0).length_squared()
+			if d < reach:
+				near.append((int(minf(d, 1.0e6) * 1.0e6) << 20) | l)
+	near.sort()
+	# their rows, the 200 nearest of them
+	var found := PackedInt64Array()
+	for e in near:
+		if float(e >> 20) * 1.0e-6 >= reach:
+			break
+		var l := e & 0xfffff
+		for i in range(t.first[l], t.first[l + 1]):
+			var d := (t.at[i] - at).length_squared()
+			if d < reach:
+				found.append((int(minf(d, 1.0e6) * 1.0e6) << 20) | i)
+		if found.size() > 2 * PCA_NEIGHBORS:
+			found.sort()
+			found.resize(PCA_NEIGHBORS)
+			reach = minf(reach, float((found[-1] >> 20) + 1) * 1.0e-6)
+	found.sort()
+	# all their features, until one cannot be beaten any more
+	var rc: PackedInt32Array = data.row_clip[dn]
+	var ents: Array = data.db_info(dn)["entries"]
+	var best := beat
+	var best_r := -1
+	for j in mini(found.size(), PCA_NEIGHBORS):
+		var e := found[j]
+		if float(e >> 20) * 0.99999e-6 - 2.0e-5 + least > best:
+			break
+		var r := t.rows[e & 0xfffff]
+		var o := r * wide
+		var ei := rc[r]
+		var extra := add + (loop_b if t.loops[ei] else 0.0)
+		var c := 0.0
+		for k in wide:
+			c += (t.full[o + k] - q[k]).length_squared()
+			if c + extra > best:
+				break
+		c += extra
+		searched += 1
+		if c < best or (c == best and r < best_r):
+			var en: Dictionary = ents[ei]
+			if _excluded(dn, r, ei, bool(en["disable_reselection"]) and String(en["anim"]) == clip):
+				continue
+			best = c
+			best_r = r
+	if _HOW == "check":
+		var all := _search_all(dn, _query(dn, ctx))
+		var mine := [best, best_r] if best_r >= 0 else [INF, -1]
+		# (its costs are added up in another order: compared by this one's sum)
+		var theirs := _cost4(t, int(all[1]), q) + add + (loop_b if int(all[1]) >= 0 and t.loops[rc[int(all[1])]] else 0.0) if int(all[1]) >= 0 else INF
+		if int(all[1]) != best_r and theirs < best:
+			push_warning("the tree's choice in %s: %s, all rows: %s, by this sum %.9f, to beat %.9f" % [dn, mine, all, theirs, beat])
+		checked += 1
+	return [best, best_r] if best_r >= 0 else [INF, -1]
+
+
+static var checked := 0
+
+
+func _cost4(t: AglsMMData.Branches, row: int, q: PackedVector4Array) -> float:
+	var o := row * t.wide
+	var c := 0.0
+	for k in t.wide:
+		c += (t.full[o + k] - q[k]).length_squared()
+	return c
+
+
+## The same without the tree: every row of the database.
+func _search_all(dn: String, q: PackedFloat32Array) -> Array:
 	var info := data.db_info(dn)
 	var n := int(info["rows"])
 	var dims := q.size()
@@ -339,6 +444,29 @@ func _speed_ratio(dn: String, row: int, q: PackedFloat32Array) -> float:
 # --- query (same space as tools/agls/mm_data.py Clip.features) ---
 
 func _query(dn: String, ctx: Dictionary) -> PackedFloat32Array:
+	var raw := _raw(dn, ctx)
+	var sc: PackedFloat32Array = data.db_scale[dn]
+	var q := PackedFloat32Array()
+	q.resize(raw.size())
+	for k in raw.size():
+		q[k] = raw[k] * sc[k]
+	return q
+
+
+## The same, four at a time.
+func _query4(dn: String, ctx: Dictionary) -> PackedVector4Array:
+	var sn := String(data.db_info(dn)["schema"])
+	if not _q_raw4.has(sn):
+		_q_raw4[sn] = AglsMMData.fours(_raw(dn, ctx))
+	var q: PackedVector4Array = _q_raw4[sn].duplicate()
+	var sc := data.tree(dn).scale
+	for k in q.size():
+		q[k] *= sc[k]
+	return q
+
+
+## Before the database's own normalization: one for all that share a schema.
+func _raw(dn: String, ctx: Dictionary) -> PackedFloat32Array:
 	var info := data.db_info(dn)
 	var sn := String(info["schema"])
 	var key := sn
@@ -356,13 +484,7 @@ func _query(dn: String, ctx: Dictionary) -> PackedFloat32Array:
 				for k in int(sc["dims"]):
 					raw0[int(sc["offset"]) + k] = cr[int(sc["offset"]) + k]
 		_q_raw[key] = raw0
-	var raw: PackedFloat32Array = _q_raw[key]
-	var sc: PackedFloat32Array = data.db_scale[dn]
-	var q := PackedFloat32Array()
-	q.resize(raw.size())
-	for k in raw.size():
-		q[k] = raw[k] * sc[k]
-	return q
+	return _q_raw[key]
 
 
 ## The InteractionTransform's axes before anything sets it (an identity

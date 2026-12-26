@@ -8,6 +8,10 @@ const DIR := "res://game/art/survivor/Scavenger_tex/"
 const ON_PACK := Vector3(-0.13, 0.0, -0.402)
 ## How often the 4 cm canvas tile fits each sheet (its texels per millimetre).
 const TILES := {"coat": 37.6, "cloth": 51.4, "gear": 55.6}
+## The dye over a sheet and how much of its own paint still shows: his coat in
+## the desert's faded indigo, the one large thing on him that is not the colour
+## of the sand he stands on.
+const DYES := {"coat": [Vector3(0.29, 0.36, 0.55), 0.45]}
 ## The same for the 25 mm tile of pores on his skin maps.
 const PORES := {"face": 11.5, "arms": 47.0}
 ## The people round him (tools/people/): materials called "P <who> <sheet>".
@@ -97,6 +101,9 @@ static func _make(key: String) -> Material:
 			m.set_shader_parameter("cloth", _tex(s + "_weave"))
 			m.set_shader_parameter("canvas", _tex("canvas_tile"))
 			m.set_shader_parameter("canvas_tiles", TILES[s])
+			if DYES.has(s):
+				m.set_shader_parameter("dye", DYES[s][0])
+				m.set_shader_parameter("paint", DYES[s][1])
 			return m
 		"Scav Face", "Scav Arms":
 			var s := key.trim_prefix("Scav ").to_lower()

@@ -19,6 +19,7 @@ var half := 448.0
 var blocks := {}                           # Vector2i -> RuinBlock
 var start := Vector3.ZERO
 var seed_ := 7
+var shade: SmallShade
 var _waiting: Array = []
 var _tex: ImageTexture
 
@@ -109,6 +110,9 @@ func depth_at(p: Vector3) -> float:
 func build(at: Vector3, seed_value: int) -> void:
 	start = at
 	seed_ = seed_value
+	shade = SmallShade.new()
+	shade.name = "SmallShade"
+	add_child(shade)
 	_ground()
 	_water()
 	var list: Array = city["blocks"]

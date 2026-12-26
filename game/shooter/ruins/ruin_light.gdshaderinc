@@ -4,6 +4,17 @@ uniform sampler2D baked : filter_linear, repeat_disable, hint_default_black;
 uniform bool lit = false;
 uniform float room_floor = 0.10;       // the darkest corner of a room, of the light outside
 uniform float bounce = 1.0;
+// What comes into a room is the light of everything outside its windows, from
+// all of them: the sky, the sand and the walls across the street in the sun.
+// (Taken from the sky by the surface's own direction it was right by accident,
+// as long as the sky's light still had the sun in it: look/sky_photo.gdshader.)
+// From the street a window is dark; to an eye that has got used to the room
+// (RoomLight, eye_open) it is not: what Unreal's local exposure does.
+global uniform float eye_open;
+
+vec3 room_sky() {
+	return mix(vec3(0.34, 0.335, 0.32), vec3(0.60, 0.595, 0.575), eye_open);
+}
 
 vec4 room_light(vec2 at, float indoors) {
 	if (lit && at.x >= 0.0) {

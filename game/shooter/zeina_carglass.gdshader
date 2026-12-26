@@ -3,7 +3,8 @@ shader_type spatial;
 // (it mirrors the sky but not the sun itself: from in front the low sun turned the whole flat pane white)
 render_mode cull_back, depth_draw_always, specular_disabled;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
-uniform float dust = 0.5;
+instance uniform float pane : instance_index(7) = 0.5;      // the dust on this car's
+#define dust pane
 uniform vec3 tint : source_color = vec3(0.035, 0.05, 0.052);
 uniform vec3 dust_color : source_color = vec3(0.72, 0.57, 0.41);
 varying vec3 lp;

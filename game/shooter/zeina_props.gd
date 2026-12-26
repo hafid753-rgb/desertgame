@@ -130,6 +130,7 @@ static func mesh(name_: String) -> Mesh:
 			var src := m.surface_get_material(s)
 			m.surface_set_material(s, material(src.resource_name if src else ""))
 		m.set_meta("dressed", true)
+		m.set_meta("kind", name_)
 	return m
 
 
@@ -158,6 +159,25 @@ static func scatter(parent: Node3D, name_: String, places: Array[Transform3D], t
 		n.visibility_range_end = reach
 		n.visibility_range_end_margin = reach * 0.1
 		n.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	parent.add_child(n)
+	return n
+
+
+## One piece by itself. Where there are few of a kind this is cheaper than a
+## MultiMesh: Godot draws all of a kind that are in the picture in one go of its
+## own accord (automatic instancing), and each is left out, hidden behind a wall
+## or drawn coarser by its own place.
+static func one(parent: Node3D, name_: String, place: Transform3D, tint := Color.WHITE, reach := 0.0) -> MeshInstance3D:
+	var me := mesh(name_)
+	if me == null:
+		return null
+	var n := MeshInstance3D.new()
+	n.mesh = me
+	n.name = name_
+	n.transform = place
+	n.visibility_range_end = reach
+	if tint != Color.WHITE:
+		n.set_instance_shader_parameter("own", Vector4(tint.r, tint.g, tint.b, tint.a))
 	parent.add_child(n)
 	return n
 
@@ -210,19 +230,10 @@ static func car(kind: String, paint := "white", state := "dusty", seed_ := 1) ->
 	var burnt := state == "wreck"
 	var dust: float = {"dusty": rng.randf_range(0.55, 0.85), "stripped": 0.9, "wreck": 0.55, "clean": 0.22}[state]
 	var rust: float = {"dusty": rng.randf_range(0.30, 0.55), "stripped": 0.72, "wreck": 1.0, "clean": 0.22}[state]
-	var skin := (material("car_" + kind) as ShaderMaterial).duplicate() as ShaderMaterial
 	var p: Array = PAINTS[paint]
-	skin.set_shader_parameter("paint", p[0])
-	skin.set_shader_parameter("paint2", p[1])
-	skin.set_shader_parameter("belt", p[2])
-	skin.set_shader_parameter("rust", rust)
-	skin.set_shader_parameter("dust", dust)
-	skin.set_shader_parameter("burnt", 1.0 if burnt else 0.0)
-	var pane := (material("carglass") as ShaderMaterial).duplicate() as ShaderMaterial
-	pane.set_shader_parameter("dust", dust * 0.85)
-	var soot := (material("carplain_dark") as ShaderMaterial).duplicate() as ShaderMaterial
-	if burnt:
-		soot.set_shader_parameter("base", Color(0.10, 0.075, 0.06))
+	if _soot == null:
+		_soot = (material("carplain_dark") as ShaderMaterial).duplicate() as ShaderMaterial
+		_soot.set_shader_parameter("base", Color(0.10, 0.075, 0.06))
 	var parts := [["car_" + kind, Vector3.ZERO]]
 	if kind == "pickup":
 		parts += [["car_pickup_hood", HOOD], ["car_pickup_door_l", Vector3(0.985, 0.78, -0.80)], ["car_pickup_door_r", Vector3(0.985, 0.78, 0.80)], ["car_pickup_steering", Vector3(0.62, 1.10, -0.36)]]
@@ -238,13 +249,15 @@ static func car(kind: String, paint := "white", state := "dusty", seed_ := 1) ->
 		for i in n.mesh.get_surface_count():
 			var src := n.mesh.surface_get_material(i)
 			if src == material("car_" + kind):
-				n.set_surface_override_material(i, skin)
+				n.set_instance_shader_parameter("paint", _linear(p[0]))
+				n.set_instance_shader_parameter("paint2", _linear(p[1]))
+				n.set_instance_shader_parameter("wear", Vector4(p[2], rust, dust, 1.0 if burnt else 0.0))
 			elif src == material("carglass"):
-				n.set_surface_override_material(i, pane)
+				n.set_instance_shader_parameter("pane", dust * 0.85)
 				if burnt or (state == "stripped" and rng.randf() < 0.7):
 					n.set_surface_override_material(i, _nothing())
 			elif burnt and src in [material("carplain"), material("carmirror")]:
-				n.set_surface_override_material(i, soot)
+				n.set_surface_override_material(i, _soot)
 		body.add_child(n)
 	var drop := 0.0
 	if burnt:
@@ -274,6 +287,12 @@ static func car(kind: String, paint := "white", state := "dusty", seed_ := 1) ->
 			var r := _part(hub, "rim", Vector3(0, -0.20 * k, 0), 0.0 if s > 0 else PI)
 			r.scale = Vector3(k, k, k)
 	return root
+
+
+static var _soot: ShaderMaterial
+static func _linear(c: Color) -> Vector3:
+	var l := c.srgb_to_linear()
+	return Vector3(l.r, l.g, l.b)
 
 
 static var _none: ShaderMaterial

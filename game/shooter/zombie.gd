@@ -107,6 +107,8 @@ var _rng := RandomNumberGenerator.new()
 var _shape: CollisionShape3D
 var _look := 0.0
 var _pressed := 0.0                # against something it cannot pass
+var _detail_t := 0.0
+var _detail_every := 0.6
 
 
 func _ready() -> void:
@@ -129,10 +131,12 @@ func _ready() -> void:
 	model.build(who)
 	model.layer.posture = _rng.randi_range(1, 8)          # AddtivePostureFrameIndex: each his own
 	_yaw = rotation.y
+	model.core.mesh_yaw = _yaw                            # (a clip may carry him before he is first posed)
 	control_yaw = _yaw
 	_check = _rng.randf_range(0.6, 1.0)
 	_wait = _rng.randf_range(0.0, 1.5)
 	_voice = _rng.randf_range(1.0, 5.0)
+	_detail_every = 0.4 + 0.4 * fmod(seed_value * 0.618, 1.0)          # (AGLS: 0.4 to 0.8 s, each his own)
 
 
 func head_height() -> float:
@@ -176,7 +180,9 @@ func _senses(dt: float) -> void:
 		far = to.length()
 		var reach := SIGHT_LOST if _sees else SIGHT
 		var ahead := AglsMovement.dir_of(control_yaw)
-		if far < reach and (rad_to_deg(ahead.angle_to(Vector3(to.x, 0, to.z).normalized())) < HALF_ANGLE or far < 1.2):
+		if not AglsDetail.looks_now(model.lod):
+			sees = _sees                                   # as he last saw it
+		elif far < reach and (rad_to_deg(ahead.angle_to(Vector3(to.x, 0, to.z).normalized())) < HALF_ANGLE or far < 1.2):
 			var q := PhysicsRayQueryParameters3D.create(eye, eye + to)
 			q.collision_mask = 1
 			sees = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
@@ -706,6 +712,12 @@ func _physics_process(dt: float) -> void:
 		var m := model.core.montage
 		if m.is_empty() or float(m["t"]) + dt * float(m["rate"]) >= float(m["end"]):
 			_start_crawling()                 # (before the matching takes over again, so that it lies already)
+	_detail_t -= dt
+	if _detail_t <= 0.0:
+		_detail_t = _detail_every
+		model.lod = AglsDetail.state(self)
+	model.seen = AglsDetail.in_view(self)
+	l.look_alpha = l.look_alpha if model.lod < 2 else 0.0
 	model.animate(dt, {"pos": global_position, "vel": Vector3(velocity.x, 0, velocity.z), "accel": _input * float(p["max_accel"]), "params": p,
 		"capsule_yaw": _yaw, "control_yaw": control_yaw, "gait": gait, "movement_state": AglsZombieCore.STATE_CRAWL if crawling else AglsZombieCore.STATE_GROUNDED,
 		"colliding": _pressed > 0.15})

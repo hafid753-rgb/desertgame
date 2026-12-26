@@ -53,7 +53,12 @@ static func attach(model: BoyModel) -> void:
 ## Whether a set has been built here (tools/agls/build.py). Its .import may lie
 ## there without it: that alone makes ResourceLoader say yes.
 static func has_set(set_name: String) -> bool:
-	return ResourceLoader.exists(SETS[set_name]) and (FileAccess.file_exists(SETS[set_name]) or OS.has_feature("template"))
+	if not _there.has(set_name):                  # (asked every tick: the disk is looked at once)
+		_there[set_name] = ResourceLoader.exists(SETS[set_name]) and (FileAccess.file_exists(SETS[set_name]) or OS.has_feature("template"))
+	return _there[set_name]
+
+
+static var _there := {}
 
 
 static var _curves := {}
@@ -106,8 +111,11 @@ const STEP_CLIPS := {"ALS_Props_Rifle_AK-47_Poses": true, "ALS_Props_Rifle_Poses
 	"CMC_Climb_Hanging_Idle_Poses": true, "CMC_Climb_HeadPoseCorrect": true,
 	"CMC_Climb_PrepareJumpBack_Poses": true}
 static var _step_off := OS.get_cmdline_user_args().has("posestep=off")
+static var _steps := {}
 static func pose_time(clip: String, t: float) -> float:
-	if _step_off or not STEP_CLIPS.has(clip.get_file()):
+	if not _steps.has(clip):
+		_steps[clip] = not _step_off and STEP_CLIPS.has(clip.get_file())
+	if not _steps[clip]:
 		return t
 	return floorf(t * 30.0 + 1e-3) / 30.0
 

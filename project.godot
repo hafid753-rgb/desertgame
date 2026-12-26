@@ -46,6 +46,8 @@ renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/size.mobile=1024
+occlusion_culling/use_occlusion_culling=true
+limits/global_shader_variables/buffer_size=524288
 
 [shader_globals]
 
@@ -132,4 +134,8 @@ wind_time={
 player_pos={
 "type": "vec3",
 "value": Vector3(0, -100, 0)
+}
+eye_open={
+"type": "float",
+"value": 0.0
 }

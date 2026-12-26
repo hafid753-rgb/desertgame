@@ -10,9 +10,9 @@ extends Node3D
 ## sky or lies in the sun. The hero also has the window's light on him, from
 ## the side it comes from (rays again; one soft lamp only people see).
 const LAYER := 1 << 9
-const SKY := Color(0.55, 0.59, 0.66)   # the sky's light (0.47, 0.56, 0.69) with what the plaster and the sand throw back
-const LEAST := 0.46                    # the light on people in a dark room, and what the room's own measure (0..1) adds:
-const GAIN := 1.1                      # bright enough to be seen by an eye that is wide open, white cloth not yet blown out
+const SKY := Color(0.605, 0.592, 0.565)   # the sky's light with what the plaster and the sand throw back: as the walls have it (room_sky)
+const LEAST := 0.36                    # the light on people in a dark room, and what the room's own measure (0..1) adds:
+const GAIN := 0.88                      # bright enough to be seen by an eye that is wide open, white cloth not yet blown out
 const ROOMS := 9                       # so many rooms round the camera have their light
 const SEEN_BY := 1 << 18               # the layer on which the small camera of the start sees the probes
 const OPEN := 2.9                      # the eye wide open
@@ -109,10 +109,10 @@ func _process(delta: float) -> void:
 	_window(delta)
 	var want := _wide()
 	eye = lerpf(eye, want, 1.0 - exp(-delta * (3.0 / SLOW if want > eye else 3.0 / QUICK)))
-	env.tonemap_exposure = base * eye
+	_open()
 
 
-const WINDOW := 0.9                   # its strength, all of the sky's half seen
+const WINDOW := 0.62                  # its strength, all of the sky's half seen
 static var _dirs: PackedVector3Array
 var _found: Array = []
 var _turned := 0
@@ -187,7 +187,7 @@ func _window(delta: float) -> void:
 	var indoors := 1.0 - smoothstep(0.25, 0.5, seen)
 	_lamp.light_energy = WINDOW * sqrt(clampf(_much * 2.2, 0.0, 1.0)) * indoors
 	_lamp.visible = _lamp.light_energy > 0.01
-	_lamp.light_color = Color(0.82, 0.90, 1.0).lerp(Color(1.0, 0.84, 0.64), clampf(_warm, 0.0, 1.0))
+	_lamp.light_color = Color(0.90, 0.94, 1.0).lerp(Color(1.0, 0.92, 0.80), clampf(_warm, 0.0, 1.0))
 	_lamp.global_position = at + _from * 2.4
 
 
@@ -202,7 +202,13 @@ func settle() -> void:
 			_look(cam.global_position)
 		_rooms(cam.global_position)
 		eye = _wide()
-		env.tonemap_exposure = base * eye
+		_open()
+
+
+## The rooms' walls take part in it (ruin_light.gdshaderinc).
+func _open() -> void:
+	env.tonemap_exposure = base * eye
+	RenderingServer.global_shader_parameter_set("eye_open", clampf((eye - 1.0) / (OPEN - 1.0), 0.0, 1.0))
 
 
 func _wide() -> float:

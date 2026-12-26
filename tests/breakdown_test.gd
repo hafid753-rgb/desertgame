@@ -134,7 +134,7 @@ func _another(who: String, at: Vector3) -> Zombie:
 func _shoot(z: Zombie, bone: String, n := 1) -> void:
 	for i in n:
 		if not z.dead and not z.model.gone.has(bone):
-			z.health = maxf(z.health, 200.0)
+			z.health = 1000.0                                 # (his head is worth seven: he would die before it is off)
 			z.take_hit(34.0, hero.global_position, z.model.at_bone(bone), Vector3.RIGHT, false, bone)
 			await _frames(3)
 

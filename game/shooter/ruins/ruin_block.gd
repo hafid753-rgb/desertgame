@@ -10,6 +10,15 @@ const PBR := "res://game/art/third_party/pbr/"
 ## How far off a piece is still drawn, by the first word of its name (metres).
 const REACH := {"heap": 230.0, "power": 420.0, "water": 260.0, "dish": 200.0, "aerial": 200.0, "aircon": 120.0, "reeds": 130.0, "shrub": 90.0, "bush": 90.0, "chunk": 75.0, "stone": 34.0, "tin": 34.0, "bottle": 36.0,
 	"cardboard": 50.0, "branch": 45.0, "grass": 45.0, "weed": 45.0, "rock": 80.0, "curtain": 70.0, "matla": 45.0, "bolster": 40.0, "cushion": 38.0, "rug": 60.0, "picture": 40.0, "wall": 40.0, "bulb": 40.0, "kettle": 36.0, "pot": 38.0}
+## What stands in a room is seen from the next room or through a window: not so far.
+const REACH_IN := 48.0
+## Of these there are many in a place: drawn together, by squares of 16 or 32
+## m, each left out or drawn coarser by its own distance.
+const MANY := ["chunk", "reeds", "stone", "tin", "bottle", "cardboard", "branch", "grass", "weed", "rock"]
+## What is smaller than this (m), rubble, and what stands in a room throws a
+## shadow only near by (SmallShade); what is tiny, none.
+const SMALL := 0.9
+const TINY := 0.19
 static var _mats := {}
 var head := {}
 var solid: StaticBody3D
@@ -129,6 +138,12 @@ func stand(path: String) -> bool:
 		match String(s["name"]):
 			"Iron":
 				mi.visibility_range_end = 120.0
+				if not _WHOLE:                            # (the grilles' shadows, from near by)
+					var far := mi.duplicate() as MeshInstance3D
+					far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					far.visibility_range_begin = 64.0
+					add_child(far)
+					mi.visibility_range_end = 64.0
 			"Pane":
 				mi.visibility_range_end = 90.0
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -145,6 +160,7 @@ func stand(path: String) -> bool:
 	if drift:
 		drift.add_to_group("sand")
 	_pieces()
+	_hides(path)
 	for q: Dictionary in head.get("doors", []):
 		var n := RuinDoor.hang(q)
 		add_child(n)
@@ -216,18 +232,103 @@ static func _place(p: Array) -> Transform3D:
 	return Transform3D(b * Basis.from_scale(s), Vector3(at[0], at[1], at[2]))
 
 
-## Pieces of one kind in one draw call: [name, place, yaw, size, tint, pitch, roll].
+## The small pieces [name, place, yaw, size, tint, pitch, roll]: what there is
+## much of (bricks, reeds, stones) square by square, one draw call for a kind;
+## everything else by itself (ZeinaProps.one).
 func _pieces() -> void:
 	var by := {}
+	var rooms: Array = head.get("rooms", [])
 	for p: Array in head.get("props", []):
-		if not by.has(p[0]):
-			by[p[0]] = [[] as Array[Transform3D], []]
-		by[p[0]][0].append(_place(p))
+		var first := String(p[0]).get_slice("_", 0)
+		var reach: float = REACH.get(first, 95.0)
 		var t: Array = p[4]
-		by[p[0]][1].append(Color(t[0], t[1], t[2], t[3] if t.size() > 3 else 1.0))
-	for n: String in by:
-		var places: Array[Transform3D] = []
-		places.assign(by[n][0])
-		var small := ZeinaProps.scatter(self, n, places, by[n][1], 0.0)
-		if small:
-			small.visibility_range_end = REACH.get(n.get_slice("_", 0), 95.0)
+		var tint := Color(t[0], t[1], t[2], t[3] if t.size() > 3 else 1.0)
+		var at: Array = p[1]
+		var k := [p[0], 0, 0]
+		if not _WHOLE:
+			if not MANY.has(first):
+				var inside := reach < 130.0 and _in_a_room(at, rooms)
+				var n := ZeinaProps.one(self, p[0], _place(p), tint, minf(reach, REACH_IN) if inside else reach)
+				if n and (inside or _size(n.mesh, n.transform) < SMALL):
+					_near_shade(n, n.position)
+				continue
+			var side := 16.0 if reach <= 60.0 else 32.0
+			k = [p[0], int(floor(at[0] / side)), int(floor(at[2] / side))]
+		if not by.has(k):
+			by[k] = [[] as Array[Transform3D], [], reach]
+		by[k][0].append(_place(p))
+		by[k][1].append(tint)
+	for k: Array in by:
+		var n := ZeinaProps.scatter(self, k[0], by[k][0], by[k][1], 0.0)
+		if n == null:
+			continue
+		n.visibility_range_end = by[k][2]
+		if _WHOLE:
+			continue
+		var size := _size(n.multimesh.mesh, by[k][0][0])
+		if size < TINY:
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif String(k[0]).get_slice("_", 0) != "reeds":
+			var mid := Vector3.ZERO
+			for q: Transform3D in by[k][0]:
+				mid += q.origin / by[k][0].size()
+			_near_shade(n, mid)
+
+
+static func _size(m: Mesh, at: Transform3D) -> float:
+	var s := m.get_aabb().size * at.basis.get_scale()
+	return maxf(s.x, maxf(s.y, s.z))
+
+
+func _near_shade(n: GeometryInstance3D, at: Vector3) -> void:
+	var c := get_parent() as LastCity
+	if c and c.shade:
+		c.shade.keep(n, at)
+
+
+## audit: a kind's pieces by the whole block, as before 2026-12-26
+static var _WHOLE := OS.get_cmdline_user_args().has("pieces=whole")
+
+
+static func _in_a_room(at: Array, rooms: Array) -> bool:
+	for r: Dictionary in rooms:
+		var c: Array = r["at"]
+		if at[1] < c[1] - 0.4 or at[1] > c[1] + 3.3:
+			continue
+		var q := Vector2(at[0] - c[0], at[2] - c[2]).rotated(float(r["yaw"]))
+		if absf(q.x) < float(r["size"][0]) * 0.5 + 0.1 and absf(q.y) < float(r["size"][1]) * 0.5 + 0.1:
+			return true
+	return false
+
+
+## The large faces of the walls hide what is behind them (occlusion culling, as
+## Unreal's: a small picture of the depths, made of these alone, is asked about
+## everything before it is drawn). They are the walls' own triangles, picked
+## out beforehand by tools/ruins/hides.py.
+static var _hide_head := {}
+static var _hide_at := PackedVector3Array()
+func _hides(path: String) -> void:
+	if _hide_head.is_empty():
+		var f := FileAccess.open(path.get_base_dir() + "/hides.bin", FileAccess.READ)
+		if f == null or f.get_buffer(4).get_string_from_ascii() != "HIDE":
+			_hide_head = {"": []}
+			return
+		var nh := f.get_32()
+		var nr := f.get_32()
+		var nz := f.get_32()
+		_hide_head = JSON.parse_string(f.get_buffer(nh).get_string_from_utf8())
+		_hide_at = f.get_buffer(nz).decompress(nr, FileAccess.COMPRESSION_ZSTD).to_vector3_array()
+	var l: Array = _hide_head.get(path.get_file().get_basename(), [])
+	if l.is_empty():
+		return
+	var pts := _hide_at.slice(int(l[0]), int(l[0]) + int(l[1]))
+	var ix := PackedInt32Array()
+	ix.resize(pts.size())
+	for i in ix.size():
+		ix[i] = i
+	var o := ArrayOccluder3D.new()
+	o.set_arrays(pts, ix)
+	var n := OccluderInstance3D.new()
+	n.name = "Hides"
+	n.occluder = o
+	add_child(n)

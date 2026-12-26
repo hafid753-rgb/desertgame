@@ -128,6 +128,9 @@ void fragment() {
 	EMISSION = col * l.rgb;
 	AO = l.a;
 	AO_LIGHT_AFFECT = 0.0;
+	if ((lit && UV2.x >= 0.0) || mark.b > 0.75) {
+		IRRADIANCE = vec4(room_sky(), 1.0);
+	}
 	ROUGHNESS = rgh;
 	SPECULAR = 0.25;
 	NORMAL_MAP = n3;

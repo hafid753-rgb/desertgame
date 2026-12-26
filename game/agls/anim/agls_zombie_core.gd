@@ -49,6 +49,7 @@ var is_moving := false
 var starting := false
 var pivoting := false
 var near_attack := 0.0                   # NearEnemyAttackingAlpha, set by the owner
+var lod := 0                             # LOD_State, set by the owner (AglsDetail)
 var montage := {}                        # {clip, t, rate, end, blend_out}
 var dbs: Array = []
 var last := {}
@@ -133,7 +134,7 @@ func update(dt: float, s: Dictionary) -> Dictionary:
 	if not montage.is_empty() and stack:
 		if _advance_montage(dt, capsule):
 			return {}
-	dbs = chooser.evaluate({"LOD_State": 0, "MovementStateC": movement_state, "IsMovingC": is_moving, "GaitC": gait,
+	dbs = chooser.evaluate({"LOD_State": lod, "MovementStateC": movement_state, "IsMovingC": is_moving, "GaitC": gait,
 		"SpeedC": speed * 100.0, "CapsuleCollidingC": colliding, "JustLanedHeavy": false, "IsStarting": starting, "IsPivoting": pivoting})
 	# (a sprint slowing to a run is no interruption)
 	var gait_changed := gait != prev_gait and not (prev_gait == Gait.SPRINT and gait == Gait.RUN)

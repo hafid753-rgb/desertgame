@@ -40,8 +40,9 @@ func _leaf(mesh_name: String, at: Vector3, turn: float, scale_ := Vector3.ONE, c
 	var hinge := Node3D.new()
 	hinge.position = at
 	add_child(hinge)
-	var places: Array[Transform3D] = [Transform3D(Basis.from_scale(scale_), Vector3.ZERO)]
-	ZeinaProps.scatter(hinge, mesh_name, places, [Color(colour.r, colour.g, colour.b, light)], 60.0)
+	var n := ZeinaProps.one(hinge, mesh_name, Transform3D(Basis.from_scale(scale_), Vector3.ZERO), Color(colour.r, colour.g, colour.b, light), 60.0)
+	if n and get_parent() is RuinBlock:
+		(get_parent() as RuinBlock)._near_shade(n, position)
 	_leaves.append(hinge)
 	_turn.append(turn)
 

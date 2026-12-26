@@ -216,6 +216,10 @@ func _hips(sk: Skeleton3D) -> int:
 	return _hip_id
 
 
+var _rest_pos: Array[Vector3] = []
+var _rest_rot: Array[Quaternion] = []
+
+
 func _process_modification() -> void:
 	apply_to(get_skeleton())
 
@@ -225,9 +229,14 @@ func apply_to(sk: Skeleton3D) -> void:
 	if sk == null or players.is_empty():
 		return
 	var n := sk.get_bone_count()
-	var pos: Array[Vector3] = []
+	if _rest_rot.size() != n:
+		_rest_pos.resize(n)
+		_rest_rot.resize(n)
+		for b in n:
+			_rest_pos[b] = sk.get_bone_rest(b).origin
+			_rest_rot[b] = sk.get_bone_rest(b).basis.get_rotation_quaternion()
+	var pos := _rest_pos.duplicate()
 	var rot: Array[Quaternion] = []
-	pos.resize(n)
 	rot.resize(n)
 	var acc := PackedFloat32Array()
 	acc.resize(n)
@@ -241,15 +250,18 @@ func apply_to(sk: Skeleton3D) -> void:
 		for b in n:
 			var pt := m[b * 2]
 			var rt := m[b * 2 + 1]
-			var bp := a.position_track_interpolate(pt, t) if pt >= 0 else sk.get_bone_rest(b).origin
-			var br := a.rotation_track_interpolate(rt, t) if rt >= 0 else sk.get_bone_rest(b).basis.get_rotation_quaternion()
+			var br := a.rotation_track_interpolate(rt, t) if rt >= 0 else _rest_rot[b]
 			var tot := acc[b] + w
 			if acc[b] <= 0.0:
-				pos[b] = bp
 				rot[b] = br
+				if pt >= 0:
+					pos[b] = a.position_track_interpolate(pt, t)
 			else:
 				var k := w / tot
-				pos[b] = pos[b].lerp(bp, k)
+				if pt >= 0:
+					pos[b] = pos[b].lerp(a.position_track_interpolate(pt, t), k)
+				elif pos[b] != _rest_pos[b]:
+					pos[b] = pos[b].lerp(_rest_pos[b], k)
 				var r0 := rot[b]
 				if r0.dot(br) < 0.0:
 					br = -br

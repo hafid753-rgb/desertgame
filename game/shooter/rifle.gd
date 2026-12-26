@@ -88,9 +88,22 @@ func _model_path() -> String:
 	return MODEL
 
 
-## The weapon's own parts, once its model is in.
-func _fit(_model: Node3D) -> void:
-	pass
+## The weapon's own parts, once its model is in. (The AK's four plain colours
+## become wood and steel: look/gun.gdshader.)
+func _fit(model: Node3D) -> void:
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		for i in mi.mesh.get_surface_count():
+			var was := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if was == null or not was.resource_name.begins_with("AK47_"):
+				continue
+			var m := ShaderMaterial.new()
+			m.shader = preload("res://game/shooter/look/gun.gdshader")
+			m.set_shader_parameter("base", was.albedo_color)
+			m.set_shader_parameter("wood", 1.0 if was.resource_name == "AK47_R" else 0.0)
+			m.set_shader_parameter("metal", was.metallic)
+			m.set_shader_parameter("rough", was.roughness)
+			m.set_shader_parameter("noise", ZeinaProps.noise())
+			mi.set_surface_override_material(i, m)
 
 
 ## The weapon's moving parts for a shot or a reload (the AK's are one mesh).

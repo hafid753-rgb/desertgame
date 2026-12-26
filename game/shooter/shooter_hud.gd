@@ -29,7 +29,7 @@ func _ready() -> void:
 			_marker = 0.22
 			_marker_kill = killed
 		if killed and mission == null:
-			announce("HEADSHOT" if head else "ENEMY DOWN", Color(1.0, 0.82, 0.55)))
+			announce("HEADSHOT" if head else "ENEMY DOWN", Color(1.0, 0.86, 0.66), 0.9))
 	hero.weapon_changed.connect(func(title: String, how: String) -> void: announce(title + ("  ·  " + how if how != "" else ""), Color(1.0, 0.95, 0.88), 1.4))
 	hero.hurt.connect(func(_a: float) -> void: _hurt = minf(1.0, _hurt + 0.35))
 	hero.no_room.connect(func() -> void: announce("NO ROOM TO GET OUT", Color(1, 0.85, 0.6), 1.2))
@@ -101,15 +101,16 @@ func _draw_hud() -> void:
 		res_txt = "km/h"
 		name_txt = "%s    Shift all gears  ·  Space handbrake  ·  F lights  ·  E get out" % ("R" if car.gear < 0 else str(car.gear))
 	var base := Vector2(sz.x - 60, sz.y - 44)
-	c.draw_string(_font, base + Vector2(-110, 0), ammo_txt, HORIZONTAL_ALIGNMENT_RIGHT, 90, 40, Color(1, 0.96, 0.9))
-	c.draw_string(_font, base + Vector2(-14, 0), res_txt, HORIZONTAL_ALIGNMENT_LEFT, 90, 20, Color(0.85, 0.8, 0.74, 0.85))
+	c.draw_string(_font, base + Vector2(-110, 0), ammo_txt, HORIZONTAL_ALIGNMENT_RIGHT, 90, 32, Color(1, 0.96, 0.9, 0.92))
+	c.draw_string(_font, base + Vector2(-14, 0), res_txt, HORIZONTAL_ALIGNMENT_LEFT, 90, 17, Color(0.9, 0.86, 0.8, 0.7))
 	c.draw_string(_font, base + Vector2(-664, 24), name_txt, HORIZONTAL_ALIGNMENT_RIGHT, 700, 14, Color(0.9, 0.86, 0.8, 0.8))
 	if hero._reload_t >= 0.0:
 		c.draw_string(_font, base + Vector2(-150, -44), "RELOADING", HORIZONTAL_ALIGNMENT_RIGHT, 200, 16, Color(1, 0.85, 0.55))
 	# health bar, bottom left
-	var hb := Rect2(40, sz.y - 54, 220, 10)
-	c.draw_rect(hb.grow(2), Color(0, 0, 0, 0.45))
-	c.draw_rect(Rect2(hb.position, Vector2(hb.size.x * clampf(hero.health / 100.0, 0, 1), hb.size.y)), Color(0.95, 0.9, 0.82))
+	var hb := Rect2(40, sz.y - 48, 180, 4)
+	var weak := 0.40 if hero.health > 99.0 else 0.95           # (whole, it needs no attention)
+	c.draw_rect(hb.grow(1), Color(0, 0, 0, 0.35 * weak))
+	c.draw_rect(Rect2(hb.position, Vector2(hb.size.x * clampf(hero.health / 100.0, 0, 1), hb.size.y)), Color(0.95, 0.9, 0.82, weak))
 	if hero.state == "COVER":
 		c.draw_string(_font, Vector2(40, sz.y - 66), "IN COVER" + (" · LOW" if hero.cover_low else " · HIGH"), HORIZONTAL_ALIGNMENT_LEFT, 300, 14, Color(0.9, 0.86, 0.8, 0.8))
 	if mission:
@@ -122,13 +123,15 @@ func _draw_hud() -> void:
 			line = ("%s     ZOMBIES  %d" % [line, main.alive_zombies()]) if not main.raiders.is_empty() else "ZOMBIES  %d" % main.alive_zombies()
 		elif main.raiders.is_empty():
 			line = ""
-		c.draw_string(_font, Vector2(0, 46), line, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 18, Color(1, 0.95, 0.88, 0.85))
+		if left == 0 and main.has_method("alive_zombies") and main.alive_zombies() == 0:
+			line = ""
+		c.draw_string(_font, Vector2(0, 42), line, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 15, Color(1, 0.95, 0.88, 0.7))
 	if _msg_t > 0.0:
 		var a := clampf(_msg_t * 3.0, 0.0, 1.0)
 		var col := Color(_msg_col, a)
-		var y := sz.y * 0.215 if mission else mid.y + 90.0          # (under the mission's line, clear of him and of the crosshair)
-		c.draw_string(_font, Vector2(2, y + 2), _msg, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 30, Color(0, 0, 0, a * 0.5))
-		c.draw_string(_font, Vector2(0, y), _msg, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 30, col)
+		var y := sz.y * 0.215 if mission else mid.y + 78.0          # (under the mission's line, clear of him and of the crosshair)
+		c.draw_string(_font, Vector2(1, y + 1), _msg, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 19, Color(0, 0, 0, a * 0.5))
+		c.draw_string(_font, Vector2(0, y), _msg, HORIZONTAL_ALIGNMENT_CENTER, sz.x, 19, col)
 
 
 ## The breakdown: what there is to do, and how far the mechanic is.

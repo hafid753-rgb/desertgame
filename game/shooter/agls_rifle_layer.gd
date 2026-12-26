@@ -249,8 +249,13 @@ func _ready() -> void:
 			_fingers.append(n)
 
 
+var _clips := {}
 func _anim(clip: String) -> Animation:
-	return model.anim.get_animation(clip) if model.anim.has_animation(clip) else null
+	var a: Animation = _clips.get(clip)
+	if a == null and model.anim.has_animation(clip):
+		a = model.anim.get_animation(clip)
+		_clips[clip] = a
+	return a
 
 
 func _track_map(clip: String) -> Dictionary:
@@ -263,6 +268,18 @@ func _track_map(clip: String) -> Dictionary:
 					m[String(a.track_get_path(t).get_concatenated_subnames())] = t
 		_tracks[clip] = m
 	return _tracks[clip]
+
+
+## The same by bone index, -1 where the clip has no track.
+var _by_bone := {}
+func _rot_tracks(clip: String) -> PackedInt32Array:
+	if not _by_bone.has(clip):
+		var tm := _track_map(clip)
+		var m := PackedInt32Array()
+		for n in _name_of:
+			m.append(int(tm.get(n, -1)))
+		_by_bone[clip] = m
+	return _by_bone[clip]
 
 
 ## A bone's local rotation in an AGLS clip at a time (or null).
@@ -446,10 +463,10 @@ func _wn() -> float:
 ## Returns bone -> mesh-space rotation offset.
 const SWEEP_REF_FRAME := 15.0
 var _sweep_ref := {}
-func _aim_additive(sk: Skeleton3D, sweep_t: float) -> Dictionary:
+func _aim_additive(sweep_t: float) -> Array[Quaternion]:
 	var up := 1.0 - crawl
 	var wn := _wn()
-	var out := {}
+	var out: Array[Quaternion] = []
 	var list := []
 	for h in _sweeps():
 		list.append_array([[h[0], up * wn * h[3]], [h[1], up * (1.0 - wn) * h[3]], [h[2], crawl * h[3]]])
@@ -461,36 +478,48 @@ func _aim_additive(sk: Skeleton3D, sweep_t: float) -> Dictionary:
 		if a == null:
 			continue
 		if not _sweep_ref.has(c[0]):
-			_sweep_ref[c[0]] = _globals(sk, _clip_locals(sk, c[0], SWEEP_REF_FRAME / FPS))
-		var ref: Dictionary = _sweep_ref[c[0]]
-		var cur := _globals(sk, _clip_locals(sk, c[0], sweep_t * a.length))
-		for b in cur:
-			var d: Quaternion = (cur[b] as Quaternion) * (ref[b] as Quaternion).inverse()
-			out[b] = (out.get(b, Quaternion.IDENTITY) as Quaternion) * Quaternion.IDENTITY.slerp(d, w)
+			_sweep_ref[c[0]] = _globals(_clip_locals(c[0], SWEEP_REF_FRAME / FPS))
+		_add_ms(out, _globals(_clip_locals(c[0], sweep_t * a.length)), _sweep_ref[c[0]], w)
 	return out
 
 
+## One more mesh-space additive (`cur` less `ref`, by `w`) onto those in `out`
+## (none yet: empty).
+func _add_ms(out: Array[Quaternion], cur: Array[Quaternion], ref: Array[Quaternion], w: float) -> void:
+	if out.is_empty():
+		out.resize(cur.size())
+		out.fill(Quaternion.IDENTITY)
+	for b in cur.size():
+		out[b] = out[b] * Quaternion.IDENTITY.slerp(cur[b] * ref[b].inverse(), w)
+
+
 ## A clip's local rotations at a time, the rest where it has no track.
-func _clip_locals(sk: Skeleton3D, clip: String, t: float) -> Dictionary:
-	var r := {}
-	for b in _ids:
-		var q = _sample(clip, b, t)
-		r[b] = q if q != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
-	return r
+## (All poses here are rotations by bone index.)
+func _clip_locals(clip: String, t: float) -> Array[Quaternion]:
+	var out := _rests.duplicate()
+	var a := _anim(clip)
+	if a == null:
+		return out
+	var m := _rot_tracks(clip)
+	var at := clampf(AglsLibrary.pose_time(clip, t), 0.0, a.length)
+	for b in m.size():
+		if m[b] >= 0:
+			out[b] = a.rotation_track_interpolate(m[b], at)
+	return out
 
 
 ## Applies a mesh-space rotation additive to local rotations
 ## (FAnimationRuntime: base to mesh space, offset * mesh, back to local).
-func _apply_ms_additive(sk: Skeleton3D, local: Dictionary, add: Dictionary) -> Dictionary:
-	var g := _globals(sk, local)
-	var g2 := {}
-	for b in g:
-		g2[b] = (add.get(b, Quaternion.IDENTITY) as Quaternion) * (g[b] as Quaternion)
-	var out := {}
+func _apply_ms_additive(local: Array[Quaternion], add: Array[Quaternion]) -> Array[Quaternion]:
+	var g := _globals(local)
+	if not add.is_empty():
+		for b in g.size():
+			g[b] = add[b] * g[b]
+	var out: Array[Quaternion] = []
+	out.resize(g.size())
 	for i in _order:
-		var n := sk.get_bone_name(i)
-		var p := sk.get_bone_parent(i)
-		out[n] = ((g2[sk.get_bone_name(p)] as Quaternion).inverse() * (g2[n] as Quaternion)).normalized() if p >= 0 else g2[n]
+		var p := _parent_of[i]
+		out[i] = (g[p].inverse() * g[i]).normalized() if p >= 0 else g[i]
 	return out
 
 
@@ -509,11 +538,11 @@ var _a_impulse := 0.0
 const RUN_SWING := 0.4
 const SPRINT_SWING := 0.22
 static var _NO_SWING := OS.get_cmdline_user_args().has("swingarms=off")
-func _arm_swing(sk: Skeleton3D) -> Dictionary:
+func _arm_swing() -> Array[Quaternion]:
+	var out: Array[Quaternion] = []
 	if hold != "rifle":
-		return {}
+		return out
 	var g := clampf(gait, 0.0, 1.0) * (1.0 - clampf(base_clf, 0.0, 1.0)) * (1.0 - _a_air) * (1.0 - crawl) * _a_gait1 * (1.0 - ready_amount)
-	var out := {}
 	if g <= 1e-3 or _NO_SWING:
 		return out
 	_advance_arm_phase(move_speed * 0.01)
@@ -524,12 +553,8 @@ func _arm_swing(sk: Skeleton3D) -> Dictionary:
 		if w <= 1e-3 or a == null:
 			continue
 		if not _swing_ref.has(c[0]):
-			_swing_ref[c[0]] = _globals(sk, _clip_locals(sk, c[0], 0.0))
-		var ref: Dictionary = _swing_ref[c[0]]
-		var cur := _globals(sk, _clip_locals(sk, c[0], _arm_phase * a.length))
-		for b in cur:
-			var d: Quaternion = (cur[b] as Quaternion) * (ref[b] as Quaternion).inverse()
-			out[b] = (out.get(b, Quaternion.IDENTITY) as Quaternion) * Quaternion.IDENTITY.slerp(d, w)
+			_swing_ref[c[0]] = _globals(_clip_locals(c[0], 0.0))
+		_add_ms(out, _globals(_clip_locals(c[0], _arm_phase * a.length)), _swing_ref[c[0]], w)
 	return out
 
 
@@ -589,19 +614,35 @@ func _sweep_srcs(sweep_t: float) -> Array:
 	return out
 
 
-## A bone's local rotation mixed over sources (null where no source has it).
-func _mix_rot(srcs: Array, b: String):
-	var q = null
-	var acc := 0.0
+## The local rotations mixed over sources; `has` says which bones any source
+## has (the others are left as they came).
+func _mix_rots(srcs: Array, has: PackedByteArray) -> Array[Quaternion]:
+	var n := _name_of.size()
+	var q: Array[Quaternion] = []
+	q.resize(n)
+	has.resize(n)
+	has.fill(0)
+	var acc := PackedFloat64Array()
+	acc.resize(n)
 	for c in srcs:
 		var w: float = c[2]
 		if w <= 1e-4:
 			continue
-		var x = _sample(c[0], b, c[1])
-		if x == null:
+		var a := _anim(c[0])
+		if a == null:
 			continue
-		acc += w
-		q = x if q == null else (q as Quaternion).slerp(x, w / acc)
+		var m := _rot_tracks(c[0])
+		var t := clampf(AglsLibrary.pose_time(c[0], c[1]), 0.0, a.length)
+		for b in n:
+			var k := m[b]
+			if k < 0:
+				continue
+			acc[b] += w
+			if has[b]:
+				q[b] = q[b].slerp(a.rotation_track_interpolate(k, t), w / acc[b])
+			else:
+				q[b] = a.rotation_track_interpolate(k, t)
+				has[b] = 1
 	return q
 
 
@@ -644,55 +685,55 @@ func _mix_ik(srcs: Array) -> Dictionary:
 
 ## The overlay pose for the current blend (relaxed / ready / aim sweep /
 ## action), every bone: local rotations and the hips' position.
-func _overlay_pose(sk: Skeleton3D) -> Dictionary:
+func _overlay_pose(_sk: Skeleton3D) -> Dictionary:
 	var ang := aiming_angle()
 	var sweep_t := remap(clampf(ang.y, -90.0, 90.0), -90.0, 90.0, 1.0, 0.0)
 	var sr := _slot_srcs(Slot.RELAXED)
 	var sy := _slot_srcs(Slot.READY)
-	var aim_local := {}
+	var n := _name_of.size()
+	var aim_local: Array[Quaternion] = []
 	if aiming > 0.001:
-		if _order.is_empty():
-			_parents_first(sk)
-		var base := {}
-		var sa := _slot_srcs(Slot.AIM)
-		for b in _ids:
-			var qb = _mix_rot(sa, b)
-			base[b] = qb if qb != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
-		aim_local = _apply_ms_additive(sk, base, _aim_additive(sk, sweep_t))
+		var hb := PackedByteArray()
+		var base := _mix_rots(_slot_srcs(Slot.AIM), hb)
+		for b in n:
+			if not hb[b]:
+				base[b] = _rests[b]
+		aim_local = _apply_ms_additive(base, _aim_additive(sweep_t))
 		if not _recoils.is_empty():
-			aim_local = _apply_ms_additive(sk, aim_local, _recoil_additive(sk))
-	var relaxed := {}
-	for b in _ids:
-		relaxed[b] = _mix_rot(sr, b)
-	var swing := _arm_swing(sk)
+			aim_local = _apply_ms_additive(aim_local, _recoil_additive())
+	var has := PackedByteArray()
+	var rot := _mix_rots(sr, has)
+	var swing := _arm_swing()
 	if not swing.is_empty():
-		for b in _ids:
-			if relaxed[b] == null:
-				relaxed[b] = sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
-		if _order.is_empty():
-			_parents_first(sk)
-		relaxed = _apply_ms_additive(sk, relaxed, swing)
-	var rot := {}
-	for b in _ids:
-		var q = relaxed.get(b)
-		if q == null:
+		for b in n:
+			if not has[b]:
+				rot[b] = _rests[b]
+				has[b] = 1
+		rot = _apply_ms_additive(rot, swing)
+	var hy := PackedByteArray()
+	var qy := _mix_rots(sy, hy) if ready_amount != 0.0 else rot
+	var over := _anim(_ovr_clip) if _ovr_w > 0.001 else null
+	var mo := _rot_tracks(_ovr_clip) if over else PackedInt32Array()
+	var to := clampf(AglsLibrary.pose_time(_ovr_clip, _ovr_t), 0.0, over.length) if over else 0.0
+	var act := _anim(action) if action != "" and action_w > 0.001 else null
+	var ma := _rot_tracks(action) if act else PackedInt32Array()
+	var ta := clampf(AglsLibrary.pose_time(action, action_t), 0.0, act.length) if act else 0.0
+	for b in n:
+		if not has[b]:
 			continue
-		var qr = _mix_rot(sy, b)
-		var o: Quaternion = (q as Quaternion).slerp(qr if qr != null else q, ready_amount)
-		if aiming > 0.001 and aim_local.has(b):
+		var o := rot[b]
+		if ready_amount != 0.0:
+			o = o.slerp(qy[b] if hy[b] else o, ready_amount)
+		if aiming > 0.001:
 			o = o.slerp(aim_local[b], aiming)
-		if _ovr_w > 0.001:
-			var qo = _sample(_ovr_clip, b, _ovr_t)
-			if qo != null:
-				o = o.slerp(qo, _ovr_w)
-		if action != "" and action_w > 0.001:
-			var qx = _sample(action, b, action_t)
-			if qx != null:
-				o = o.slerp(qx, action_w)
+		if over and mo[b] >= 0:
+			o = o.slerp(over.rotation_track_interpolate(mo[b], to), _ovr_w)
+		if act and ma[b] >= 0:
+			o = o.slerp(act.rotation_track_interpolate(ma[b], ta), action_w)
 		rot[b] = o
 	# the translated bones follow the same blend: the hips, and the feet's IK
 	# bones (ik_foot_l / _r, component space: ik_foot_root sits on the root)
-	var out := {"rot": rot}
+	var out := {"rot": rot, "has": has}
 	for b in ["Hips", "ik_foot_l", "ik_foot_r"]:
 		var x := _mix_pos(sr, b).lerp(_mix_pos(sy, b), ready_amount)
 		if aiming > 0.001 and not _HIPS_OLD:
@@ -797,14 +838,10 @@ func last_layering() -> Dictionary:
 
 ## The layering base pose: ALS_N_Pose / ALS_CLF_Pose by BasePose_CLF.
 var _base_poses := {}
-func _neutral(sk: Skeleton3D) -> Dictionary:
+func _neutral() -> Dictionary:
 	if _base_poses.is_empty():
 		for k in [BASE_POSE, BASE_POSE_CLF, BASE_POSE_CRAWL]:
-			var r := {}
-			for b in _ids:
-				var q = _sample(k, b, 0.0)
-				r[b] = q if q != null else sk.get_bone_rest(_ids[b]).basis.get_rotation_quaternion()
-			_base_poses[k] = {"rot": r, "hips": _sample_pos(k, "Hips", 0.0),
+			_base_poses[k] = {"rot": _clip_locals(k, 0.0), "hips": _sample_pos(k, "Hips", 0.0),
 				"ik_foot_l": _sample_pos(k, "ik_foot_l", 0.0), "ik_foot_r": _sample_pos(k, "ik_foot_r", 0.0)}
 	var up := _mix_base(_base_poses[BASE_POSE], _base_poses[BASE_POSE_CLF], clampf(base_clf, 0.0, 1.0))
 	return _mix_base(up, _base_poses[BASE_POSE_CRAWL], clampf(crawl, 0.0, 1.0))
@@ -815,9 +852,10 @@ func _mix_base(a: Dictionary, b: Dictionary, w: float) -> Dictionary:
 		return a
 	if w >= 0.999:
 		return b
-	var rot := {}
-	for k in a["rot"]:
-		rot[k] = (a["rot"][k] as Quaternion).slerp(b["rot"][k], w)
+	var rot: Array[Quaternion] = (a["rot"] as Array[Quaternion]).duplicate()
+	var other: Array[Quaternion] = b["rot"]
+	for k in rot.size():
+		rot[k] = rot[k].slerp(other[k], w)
 	var out := {"rot": rot}
 	for k in ["hips", "ik_foot_l", "ik_foot_r"]:
 		out[k] = (a[k] as Vector3).lerp(b[k], w)
@@ -825,13 +863,12 @@ func _mix_base(a: Dictionary, b: Dictionary, w: float) -> Dictionary:
 
 
 ## Skeleton-space rotations from local ones (parents first).
-func _globals(sk: Skeleton3D, local: Dictionary) -> Dictionary:
-	var g := {}
+func _globals(local: Array[Quaternion]) -> Array[Quaternion]:
+	var g: Array[Quaternion] = []
+	g.resize(local.size())
 	for i in _order:
-		var n := sk.get_bone_name(i)
-		var l: Quaternion = local.get(n, sk.get_bone_pose_rotation(i))
-		var p := sk.get_bone_parent(i)
-		g[n] = (g[sk.get_bone_name(p)] as Quaternion) * l if p >= 0 else l
+		var p := _parent_of[i]
+		g[i] = g[p] * local[i] if p >= 0 else local[i]
 	return g
 
 
@@ -855,7 +892,14 @@ func _arm_turn(bone: String, a: Quaternion, b: Quaternion, w: float) -> Quaterni
 
 
 var _order: Array[int] = []
+var _name_of := PackedStringArray()
+var _parent_of := PackedInt32Array()
+var _rests: Array[Quaternion] = []
 func _parents_first(sk: Skeleton3D) -> void:
+	for i in sk.get_bone_count():
+		_name_of.append(sk.get_bone_name(i))
+		_parent_of.append(sk.get_bone_parent(i))
+		_rests.append(sk.get_bone_rest(i).basis.get_rotation_quaternion())
 	var done := {}
 	while _order.size() < sk.get_bone_count():
 		for i in sk.get_bone_count():
@@ -891,73 +935,85 @@ func _overlay(sk: Skeleton3D) -> void:
 	var cur := layering()
 	_layer = cur
 	var ov := _overlay_pose(sk)
-	var orot: Dictionary = ov["rot"]
-	var neu := _neutral(sk)
-	var prot: Dictionary = neu["rot"]
+	var orot: Array[Quaternion] = ov["rot"]
+	var ohas: PackedByteArray = ov["has"]
+	var neu := _neutral()
+	var prot: Array[Quaternion] = neu["rot"]
 	_layer_ik_feet(sk, ov, neu, float(cur["Layering_Legs"]) * legs_weight)
-	var brot := {}
-	for b in _ids:
-		brot[b] = sk.get_bone_pose_rotation(_ids[b])
+	var n := _name_of.size()
+	var brot: Array[Quaternion] = []
+	brot.resize(n)
+	for b in n:
+		brot[b] = sk.get_bone_pose_rotation(b)
+		if not ohas[b]:
+			orot[b] = brot[b]
 	var bhips := sk.get_bone_pose_position(_ids["Hips"])
-	var bg := _globals(sk, brot)
-	var pg := _globals(sk, prot)
-	var og := _globals(sk, orot)
+	var bg := _globals(brot)
+	var pg := _globals(prot)
+	var og := _globals(orot)
 	var sw := spine_weight
-	# per region: [bones, add alpha, blend alpha, mesh space additive]
+	if _regions.is_empty():
+		_regions = [_region(LEGS), _region(PELVIS, SPINE), _region(SPINE), _region(HEAD), _region(ARM_L + _fingers_of("Left")), _region(ARM_R + _fingers_of("Right"))]
+	# per region: [bones, those and all above them, add alpha, blend alpha, mesh space additive]
 	var regions := [
-		[LEGS, 1.0, cur["Layering_Legs"] * legs_weight, true],
-		[PELVIS, 1.0, cur["Layering_Pelvis"] * legs_weight, true],
-		[SPINE, cur["Layering_Spine_Add"], cur["Layering_Spine"] * sw, true],
-		[HEAD, cur["Layering_Head_Add"], cur["Layering_Head"] * sw, true],
-		[ARM_L + _fingers_of("Left"), cur["Layering_Arm_L_Add"], cur["Layering_Arm_L"], false],
-		[ARM_R + _fingers_of("Right"), cur["Layering_Arm_R_Add"], cur["Layering_Arm_R"], false],
+		_regions[0] + [1.0, cur["Layering_Legs"] * legs_weight, true],
+		_regions[1] + [1.0, cur["Layering_Pelvis"] * legs_weight, true],
+		_regions[2] + [cur["Layering_Spine_Add"], cur["Layering_Spine"] * sw, true],
+		_regions[3] + [cur["Layering_Head_Add"], cur["Layering_Head"] * sw, true],
+		_regions[4] + [cur["Layering_Arm_L_Add"], cur["Layering_Arm_L"], false],
+		_regions[5] + [cur["Layering_Arm_R_Add"], cur["Layering_Arm_R"], false],
 	]
 	var final_local := brot.duplicate()
-	var final_g := {}
-	var region_g := {}      # bone -> wanted skeleton-space rotation (mesh-space passes)
-	var region_l := {}      # arm bone -> wanted local rotation
+	var final_g: Array[Quaternion] = []
+	final_g.resize(n)
+	var kind := PackedByteArray()          # by bone: 1 a wanted skeleton-space rotation (mesh-space passes), 2 a local one (the arms)
+	kind.resize(n)
+	var want: Array[Quaternion] = []
+	want.resize(n)
 	var arm_root := {}      # clavicle -> [its skeleton-space rotation, LS]
 	var pelvis_g := bg      # the Pelvis pose: what the spine's mask rises out of
-	for r in regions:
-		var bones: Array = r[0]
-		var add_a: float = r[1]
-		var blend_a: float = r[2]
+	for r in regions.size():
+		var bones: PackedInt32Array = regions[r][0]
+		var need: PackedInt32Array = regions[r][1]
+		var add_a: float = regions[r][2]
+		var blend_a: float = regions[r][3]
 		if blend_a <= 0.001:
 			continue
-		var ms: bool = r[3]
-		# overlay + additive, whole skeleton, for this region's alpha
-		var xl := {}
+		var ms: bool = regions[r][4]
+		# overlay + additive for this region's alpha, blended over the base
+		# (local space); only the region's own bones and those they hang from
+		var rl: Array[Quaternion] = []
+		rl.resize(n)
+		var rg: Array[Quaternion] = []
+		rg.resize(n)
 		if ms:
-			var xg := {}
-			for i in _order:
-				var n := sk.get_bone_name(i)
-				var ad := (bg[n] as Quaternion) * (pg[n] as Quaternion).inverse()
-				xg[n] = Quaternion.IDENTITY.slerp(ad, add_a) * (og[n] as Quaternion)
-			for i in _order:
-				var n := sk.get_bone_name(i)
-				var p := sk.get_bone_parent(i)
-				xl[n] = ((xg[sk.get_bone_name(p)] as Quaternion).inverse() * (xg[n] as Quaternion)).normalized() if p >= 0 else xg[n]
+			var xg: Array[Quaternion] = []
+			xg.resize(n)
+			for i in need:
+				var ad := bg[i] * pg[i].inverse()
+				xg[i] = Quaternion.IDENTITY.slerp(ad, add_a) * og[i]
+				var p := _parent_of[i]
+				rl[i] = brot[i].slerp((xg[p].inverse() * xg[i]).normalized() if p >= 0 else xg[i], blend_a)
+				rg[i] = rg[p] * rl[i] if p >= 0 else rl[i]
 		else:
-			for n in _ids:
-				var ad := (brot[n] as Quaternion) * (prot[n] as Quaternion).inverse()
-				xl[n] = (Quaternion.IDENTITY.slerp(ad, add_a) * (orot.get(n, brot[n]) as Quaternion)).normalized()
-		# blended over the base (local space)
-		var rl := {}
-		for n in _ids:
-			rl[n] = (brot[n] as Quaternion).slerp(xl[n], blend_a)
-		var rg := _globals(sk, rl)
-		for n in bones:
-			if not _ids.has(n):
-				continue
+			for i in need:
+				var ad := brot[i] * prot[i].inverse()
+				rl[i] = brot[i].slerp((Quaternion.IDENTITY.slerp(ad, add_a) * orot[i]).normalized(), blend_a)
+				var p := _parent_of[i]
+				rg[i] = rg[p] * rl[i] if p >= 0 else rl[i]
+		for i in bones:
 			if not ms and not _ARMS_MESH:
-				region_l[n] = rl[n]
-			elif bones == SPINE and legs_weight > 0.999 and not _ARMS_MESH:
-				region_g[n] = (pelvis_g[n] as Quaternion).slerp(rg[n], SPINE_MASK[n])
+				want[i] = rl[i]
+				kind[i] = 2
+			elif r == 2 and legs_weight > 0.999 and not _ARMS_MESH:
+				want[i] = pelvis_g[i].slerp(rg[i], SPINE_MASK[_name_of[i]])
+				kind[i] = 1
 			else:
-				region_g[n] = rg[n]
+				want[i] = rg[i]
+				kind[i] = 1
 		if not ms and not _ARMS_MESH:
-			arm_root[bones[0]] = [rg[bones[0]], clampf(float(cur["Layering_Arm_L_LS" if bones[0] == ARM_L[0] else "Layering_Arm_R_LS"]), 0.0, 1.0)]
-		if bones == PELVIS:
+			arm_root[bones[0]] = [rg[bones[0]], clampf(float(cur["Layering_Arm_L_LS" if r == 4 else "Layering_Arm_R_LS"]), 0.0, 1.0)]
+		if r == 1:
 			pelvis_g = rg
 			var oh: Vector3 = ov["hips"]
 			var x := oh + (bhips - (neu["hips"] as Vector3))
@@ -967,27 +1023,25 @@ func _overlay(sk: Skeleton3D) -> void:
 	# branch, so they differ in the clavicle only: held in mesh space, or turning
 	# with the trunk; below it the arm pose's own local rotations
 	for i in _order:
-		var n := sk.get_bone_name(i)
-		var p := sk.get_bone_parent(i)
-		var pgq: Quaternion = final_g[sk.get_bone_name(p)] if p >= 0 else Quaternion.IDENTITY
-		var l: Quaternion = final_local[n]
-		if arm_root.has(n):
-			l = _arm_turn(n, (pgq.inverse() * (arm_root[n][0] as Quaternion)).normalized(), region_l[n], arm_root[n][1])
-		elif region_g.has(n):
-			l = (pgq.inverse() * (region_g[n] as Quaternion)).normalized()
-		elif region_l.has(n):
-			l = region_l[n]
-		final_local[n] = l
-		final_g[n] = pgq * l
+		var p := _parent_of[i]
+		var pgq := final_g[p] if p >= 0 else Quaternion.IDENTITY
+		if arm_root.has(i):
+			final_local[i] = _arm_turn(_name_of[i], (pgq.inverse() * (arm_root[i][0] as Quaternion)).normalized(), want[i], arm_root[i][1])
+		elif kind[i] == 1:
+			final_local[i] = (pgq.inverse() * want[i]).normalized()
+		elif kind[i] == 2:
+			final_local[i] = want[i]
+		final_g[i] = pgq * final_local[i]
 	# the hands' fingers: the overlay's by Layering_Hand_X
 	for side in [["Left", cur["Layering_Hand_L"]], ["Right", cur["Layering_Hand_R"]]]:
 		var w: float = side[1]
 		if w > 0.001:
-			for n in _fingers_of(side[0]):
-				if orot.has(n):
-					final_local[n] = (final_local[n] as Quaternion).slerp(orot[n], w)
-	for n in _ids:
-		sk.set_bone_pose_rotation(_ids[n], final_local[n])
+			for f in _fingers_of(side[0]):
+				var i: int = _ids[f]
+				if ohas[i]:
+					final_local[i] = final_local[i].slerp(orot[i], w)
+	for b in n:
+		sk.set_bone_pose_rotation(b, final_local[b])
 	# the spine rotation, around the actor's up
 	var ang := aiming_angle()
 	if _OLD_SPINE:
@@ -998,14 +1052,37 @@ func _overlay(sk: Skeleton3D) -> void:
 		return
 	# UpdateAimingValues: RInterpTo_Constant to AimingAngle.Yaw / 3, at 300
 	# deg/s a bone, down to 120 (aiming; else 20) from 30 to 80 deg behind
-	var want := ang.x / SPINE_ROT.size()
-	var behind := absf(want - _spine_c)
-	_spine_c = move_toward(_spine_c, want, remap(clampf(behind, 30.0, 80.0), 30.0, 80.0, 300.0, 120.0 if aiming > 0.5 else 20.0) * _dt)
+	var turn := ang.x / SPINE_ROT.size()
+	var behind := absf(turn - _spine_c)
+	_spine_c = move_toward(_spine_c, turn, remap(clampf(behind, 30.0, 80.0), 30.0, 80.0, 300.0, 120.0 if aiming > 0.5 else 20.0) * _dt)
 	var each := deg_to_rad(_spine_c) * float(cur["Enable_SpineRotation"])
 	spine_yaw = each * SPINE_ROT.size()
 	if absf(each) > 1e-4:
 		for b in SPINE_ROT:
 			_rotate_global(sk, _ids[b], Vector3.UP, each)
+
+
+## [a region's bones, with all they hang from (parents first; `also`: what
+## else is read of its pose)]
+var _regions := []
+func _region(names: Array, also := []) -> Array:
+	var own := PackedInt32Array()
+	var need := {}
+	for list in [names, also]:
+		for nm in list:
+			if not _ids.has(nm):
+				continue
+			var i: int = _ids[nm]
+			if list == names:
+				own.append(i)
+			while i >= 0:
+				need[i] = true
+				i = _parent_of[i]
+	var all := PackedInt32Array()
+	for i in _order:
+		if need.has(i):
+			all.append(i)
+	return [own, all]
 
 
 var _layer := {}
@@ -1596,19 +1673,21 @@ func _tick_recoils(delta: float) -> void:
 			_recoils.remove_at(i)
 
 
-func _recoil_additive(sk: Skeleton3D) -> Dictionary:
-	var out := {}
+func _recoil_additive() -> Array[Quaternion]:
+	var out: Array[Quaternion] = []
 	for r in _recoils:
 		var clip: String = r[0]
 		if float(r[2]) <= 1e-3:
 			continue
 		if not _swing_ref.has(clip):
-			_swing_ref[clip] = _globals(sk, _clip_locals(sk, clip, 0.0))
-		var ref: Dictionary = _swing_ref[clip]
-		var cur := _globals(sk, _clip_locals(sk, clip, minf(float(r[1]), _anim(clip).length)))
-		for b in cur:
-			var d: Quaternion = (cur[b] as Quaternion) * (ref[b] as Quaternion).inverse()
-			out[b] = Quaternion.IDENTITY.slerp(d, float(r[2])) * (out.get(b, Quaternion.IDENTITY) as Quaternion)
+			_swing_ref[clip] = _globals(_clip_locals(clip, 0.0))
+		var ref: Array[Quaternion] = _swing_ref[clip]
+		var cur := _globals(_clip_locals(clip, minf(float(r[1]), _anim(clip).length)))
+		if out.is_empty():
+			out.resize(cur.size())
+			out.fill(Quaternion.IDENTITY)
+		for b in cur.size():
+			out[b] = Quaternion.IDENTITY.slerp(cur[b] * ref[b].inverse(), float(r[2])) * out[b]
 	return out
 
 

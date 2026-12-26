@@ -135,9 +135,8 @@ func _ready() -> void:
 	# somebody has wiped its windows
 	for n: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 		for i in n.mesh.get_surface_count():
-			var m := n.get_surface_override_material(i)
-			if m is ShaderMaterial and n.mesh.surface_get_material(i) == ZeinaProps.material("carglass"):
-				(m as ShaderMaterial).set_shader_parameter("dust", 0.16)
+			if n.mesh.surface_get_material(i) == ZeinaProps.material("carglass"):
+				n.set_instance_shader_parameter("pane", 0.16)
 	_door = _model.find_child("car_pickup_door_l", true, false)
 	_hood = _model.find_child("car_pickup_hood", true, false)
 	_rim = _model.find_child("car_pickup_steering", true, false)

@@ -136,6 +136,12 @@ func _build_feet() -> void:
 ## Posed every so many ticks (Unreal's Update Rate Optimisation): far off it is
 ## not seen, and a street full of them costs half.
 var every := 1
+## AGLS's own: its state by distance, and whether he is in the picture at all
+## (AglsDetail). Not seen he is not posed; only near the hero he goes on, one
+## tick in three, for his steps are heard.
+var lod := 0
+var seen := true
+var _rested := false
 var _owed := 0.0
 var _tick := int(get_instance_id() % 6)      # (not from the common random numbers: a film must come out the same)
 
@@ -146,18 +152,31 @@ func animate(dt: float, s: Dictionary) -> void:
 		return
 	_owed += dt
 	_tick += 1
-	var by_hand := every > 1 and core.montage.is_empty()
+	var busy := not core.montage.is_empty() or layer.strike != "" or layer.near > 0.0 or not _loose.is_empty()
+	var nth := maxi(every, 2 if lod == 3 else 1)
+	if not seen and not busy:
+		nth = maxi(nth, 3) if lod == 0 else 0
+	var by_hand := nth != 1 and core.montage.is_empty()
 	var mode := Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL if by_hand else Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE
 	if skel.modifier_callback_mode_process != mode:
 		skel.modifier_callback_mode_process = mode
-	if by_hand and _tick % every != 0:
+	if nth == 0:
+		_rested = true
+		_owed = 0.0
+		core.mesh_yaw = float(s["capsule_yaw"])            # (he may be told to look about before he is ever seen)
+		core.mesh_offset = Vector3.ZERO
 		return
+	if by_hand and _tick % nth != 0:
+		return
+	if _rested:
+		_wake()
 	dt = _owed
 	_owed = 0.0
 	_dt = dt
 	if swing:
 		swing.follow(global_position, dt)
 	core.near_attack = layer.near
+	core.lod = mini(lod, 2)
 	core.update(dt, s)
 	layer.speed = Vector2((s["vel"] as Vector3).x, (s["vel"] as Vector3).z).length()
 	layer.crawling = int(s.get("movement_state", 1)) == AglsZombieCore.STATE_CRAWL
@@ -166,7 +185,7 @@ func animate(dt: float, s: Dictionary) -> void:
 	rotation.y = angle_difference(par.global_rotation.y, core.mesh_yaw)
 	position = par.global_basis.inverse() * core.mesh_offset
 	# GetFootsIK_Alpha: on the ground, upright, and not lying or falling
-	var on := not layer.crawling and core.montage.is_empty()
+	var on := not layer.crawling and core.montage.is_empty() and lod < 2
 	if feet.active and not on:
 		feet.reset_contacts()
 	feet.active = on
@@ -182,8 +201,18 @@ func animate(dt: float, s: Dictionary) -> void:
 		skel.advance(dt)
 
 
+## Back in the picture: from where he is now, not from where he was left.
+func _wake() -> void:
+	_rested = false
+	core.reset()
+	core.mesh_yaw = (get_parent() as Node3D).global_rotation.y
+	feet.reset_contacts()
+
+
 ## A full-body clip on AGLS's BaseLayer slots.
 func play(clip: String, t0 := 0.0, rate := 1.0, end := -1.0, blend_in := 0.25, blend_out := 0.25) -> void:
+	if _rested:
+		_wake()
 	core.play_montage(clip, t0, rate, end, blend_in, blend_out)
 
 
