@@ -10,6 +10,20 @@ const FALL_FACE := [0, 1.0, 1.2, 0.98, 3, 0.80, 6, 0.62, 12, 0.42, 30, 0.22, 100
 const GUST := [[0, 9.5, 11, 12.5, 15, 18, 19.6, 21, 22.4, 24, 25.5], [0.5, 0.6, 0.9, 0.8, 0.75, 0.8, 1.0, 1.0, 1.35, 1.5, 1.4]]
 const RUN := [[482.5, 496.5, 0.05, 0.06], [579.0, 593.0, 0.07, 0.22]]        ## a light runs down the blade: first and last frame, sheen left alone, share of the rest kept
 
+## The shaders of all that is drawn. The engine hands a shader's many versions to the compiler, on all cores, as soon as it is read, and only who wants to draw with it waits:
+## so they are read first of all, and the compiler is done, or far on, when the desert stands.
+const SHADERS := ["film_sand", "film_lace", "film_height", "film_cloth", "film_skin", "film_hair", "film_metal", "film_rock", "film_mud", "film_stone", "film_plain", "film_bark", "film_leaf", "film_twig", "film_clay", "film_lit",
+	"film_eye", "film_lash", "film_freckle", "film_chalk", "look/screen"]
+const FACE_SHADERS := ["face/skin", "face/eye", "face/thread", "face/flesh", "face/wet"]
+static var _read: Array[Shader] = []
+
+
+static func ahead(face_too: bool) -> void:
+	for n: String in SHADERS + (FACE_SHADERS if face_too else []):
+		if ResourceLoader.exists("res://game/film/%s.gdshader" % n):
+			_read.append(load("res://game/film/%s.gdshader" % n))
+
+
 var opt := {}
 const CUT := 304.5 / 24.0            ## here the film leaves his face and looks at him from behind
 

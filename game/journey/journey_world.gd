@@ -1057,31 +1057,46 @@ func _steppe() -> void:
 			continue
 		if in_town(x, z):
 			continue
-		var n := terrain.normal_at(x, z)
-		var flat := smoothstep(0.86, 0.985, n.y)
-		var c := 0.5 + 0.5 * cluster.get_noise_2d(x, z)
+		# (which way the ground faces is sixty-four heights: asked only where chance
+		# and the clusters have not said no already, which is one place in five)
 		var roll := _rng.randf()
 		var path := ""
 		var sc := 1.0
 		var tilt := 0.0
+		var c := 0.0
+		var n: Vector3
+		if roll < 0.75:
+			c = 0.5 + 0.5 * cluster.get_noise_2d(x, z)
 		if roll < 0.55:
-			if _rng.randf() > flat * smoothstep(0.35, 0.8, c) * 0.9:
+			var want := smoothstep(0.35, 0.8, c)
+			var r := _rng.randf()
+			if r > want * 0.9:
+				continue
+			n = terrain.normal_at(x, z)
+			if r > smoothstep(0.86, 0.985, n.y) * want * 0.9:
 				continue
 			path = "paint_shrub"
 			sc = _rng.randf_range(0.35, 0.8) * (0.7 + 0.5 * c)
 		elif roll < 0.75:
-			if _rng.randf() > flat * smoothstep(0.3, 0.7, c):
+			var want := smoothstep(0.3, 0.7, c)
+			var r := _rng.randf()
+			if r > want:
+				continue
+			n = terrain.normal_at(x, z)
+			if r > smoothstep(0.86, 0.985, n.y) * want:
 				continue
 			path = kinds["tuft"][_rng.randi() % 2]
 			sc = _rng.randf_range(0.6, 1.4) if path.contains("grass_") else _rng.randf_range(0.3, 0.55)
 		elif roll < 0.97:
 			var rg := 0.5 + 0.5 * reg.get_noise_2d(x, z)
+			n = terrain.normal_at(x, z)
 			if n.y < 0.975 or _rng.randf() > smoothstep(0.62, 0.8, rg):
 				continue
 			path = kinds["gravel"][_rng.randi() % 3]
 			sc = _rng.randf_range(0.12, 0.38)
 		else:
-			if _rng.randf() > flat:
+			n = terrain.normal_at(x, z)
+			if _rng.randf() > smoothstep(0.86, 0.985, n.y):
 				continue
 			path = kinds["branch"][0]
 			sc = _rng.randf_range(0.18, 0.32)

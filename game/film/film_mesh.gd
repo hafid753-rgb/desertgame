@@ -89,14 +89,34 @@ static func load_hair(path: String, keep := 1.0) -> ArrayMesh:
 	return m
 
 
+static var _shown := {}              ## the pictures that are in use: who asks for one a second time gets the same
+
+
 ## a picture written as raw half floats: width, height, channels, rows from the top
 static func load_tex(path: String, mips := true) -> ImageTexture:
+	var k := name_of(path, mips)
+	var w: WeakRef = _shown.get(k)
+	var t: ImageTexture = w.get_ref() if w else null
+	if t == null:
+		t = ImageTexture.create_from_image(FilmAhead.made(k, image.bind(path, mips)))
+		_shown[k] = weakref(t)
+	return t
+
+
+static func name_of(path: String, mips := true) -> String:
+	return path + ("" if mips else " alone")
+
+
+## the same before it goes to the graphics card (any thread)
+static func image(path: String, mips := true) -> Image:
 	var b := FilmData.bytes(path)
 	var c := b.decode_u32(8)
 	var im := Image.create_from_data(b.decode_u32(0), b.decode_u32(4), false, {1: Image.FORMAT_RH, 2: Image.FORMAT_RGH, 3: Image.FORMAT_RGBH, 4: Image.FORMAT_RGBAH}[c], b.slice(12))
 	if mips:
 		im.generate_mipmaps()
-	return ImageTexture.create_from_image(im)
+	if c == 3:                                                                 # (no graphics card knows three halves a point: the engine would do this when it is handed over, on the main thread)
+		im.convert(Image.FORMAT_RGBAH)
+	return im
 
 
 static func load_pack(path: String) -> Array[ArrayMesh]:

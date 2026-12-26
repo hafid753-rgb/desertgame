@@ -96,6 +96,9 @@ func _ready() -> void:
 	RenderingServer.frame_pre_draw.connect(_out_of_sight)
 	if not A.has("place") and not A.has("auto") and not A.has("dune") and ResourceLoader.exists("res://game/journey/journey_world.gd"):
 		A.place = NORTH
+	if not OS.has_feature("mobile") and A.get("ahead", "1") == "1":       # (beside what follows; in the hand there is no room for so much at once)
+		var first: bool = not A.has("auto") and _begins_with_face() or A.get("intro", "0") == "1"
+		FilmAhead.begin(FilmAhead.HIM + (FilmAhead.FACE if first else []), FilmAhead.jobs(first, mini(15000, int(60000 * float(A.hair)))))
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)                  # (from here, inside the tree, the anchors alone would keep it as small as it is)
 	var black := ColorRect.new()
 	black.color = Color.BLACK
@@ -127,7 +130,7 @@ func _ready() -> void:
 		frame.add_child(box)
 		box.add_child(vp)
 		vp.use_debanding = true
-		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED      # (until the desert lies there)
 		still = TextureRect.new()                                           # (while everything is made ready one sees the film's own picture of him, waiting)
 		still.texture = load("res://game/film/look/wait.jpg")
 		still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -157,9 +160,14 @@ func _ready() -> void:
 		info.visible = false
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	if not A.has("auto"):
-		for i in 3:
+		if not OS.has_feature("mobile"):                                    # (the steps of the start do not wait for the screen; when it runs _beat() gives it its beat back)
+			free_ = true
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		for i in 2:
 			await get_tree().process_frame
 	FilmPipes.begin(A.has("place"))
+	FilmScene.ahead(not A.has("auto") and _begins_with_face())
+	FilmClock.stage("shaders read")
 	cam = Camera3D.new()
 	vp.add_child(cam)
 	cam.near = 0.05
@@ -241,16 +249,16 @@ func _ready() -> void:
 		dark = false
 		_auto()
 		return
-	while not scene.land.ready_:                                        # the desert is drawn up a piece at a time
-		scene.land.follow(Vector2.ZERO)
+	while not scene.land.ready_:                                        # the desert is drawn up, some pieces at a time
+		scene.land.follow(Vector2.ZERO, false, 8.0 / 60.0)
 		await get_tree().process_frame
 	FilmClock.stage("the desert is drawn up")
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS              # (only now: until here all of it would have been drawn again and again, and nobody would have seen it)
 	if scene.face and scene.face.there:                                 # what his face is made of and what lights it is new to the graphics card: it draws it while nobody sees it, or the shot would begin late
 		for t: float in [0.1, 3.0, 6.0, 9.0, 12.0]:
-			for k in 2:
-				scene.film_camera(t)
-				scene.at(t, 0.016)
-				await RenderingServer.frame_post_draw
+			scene.film_camera(t)
+			scene.at(t, 0.016)
+			await RenderingServer.frame_post_draw
 		scene.first = true
 		scene.film_camera(T0, true)
 	var hz := DisplayServer.screen_get_refresh_rate()
@@ -282,11 +290,9 @@ var loading := true                  ## ... and under it how far it is
 ## Lets the screen be drawn once in between, so that one sees how far it has got.
 func _breathe() -> void:
 	if still:
-		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		signs.queue_redraw()
 		await get_tree().process_frame
 		await get_tree().process_frame
-		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
 
 ## What the game itself would draw is never seen here: its own world is not shown at all (film_hero.gd, film_place.gd). The engine would get all of it ready even so, a
@@ -339,6 +345,11 @@ func _look_at_him() -> void:
 	seen = 0.0
 	scene.first = true
 	_play("face", 0.0)
+
+
+## (before anything is there: whoever goes on from a well does not see that shot)
+func _begins_with_face() -> bool:
+	return A.get("intro", "1") == "1" and not A.has("skip") and A.get("face", "1") != "0" and not FileAccess.file_exists("user://hafid_north.json")
 
 
 func _has_face() -> bool:
@@ -995,6 +1006,7 @@ func _trod(feet: Array) -> void:
 
 
 func _exit_tree() -> void:
+	FilmAhead.done()
 	if scene == null:
 		return
 	if hero:

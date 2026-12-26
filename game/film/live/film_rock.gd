@@ -3,6 +3,52 @@ extends RefCounted
 ## stand out and fall back, joints the water has widened, rubble at the foot. Everything goes into the journey's own heaps (JourneyWorld._heap) and is solid.
 ## (No class_name: this is only loaded where the game is.)
 
+## What is worked out for a rock goes here first, on any core; put() lays it into the journey's heaps
+class Piece:
+	var key: String
+	var at: Vector3                  ## which heap
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var above := PackedFloat32Array()
+	var idx := PackedInt32Array()
+	var color: Color
+
+	func _init(key_: String, at_: Vector3, color_: Color) -> void:
+		key = key_
+		at = at_
+		color = color_
+
+	func put(v: Vector3, n: Vector3, h: float) -> void:
+		verts.append(v)
+		norms.append(n)
+		above.append(h)
+
+
+static func ready_() -> void:        ## (before several threads ask for them)
+	for n in [4, 6, 11, 16]:
+		_sides(n)
+
+
+## the heap's own numbers, out of all the pieces that lie in it (any core)
+static func pile(verts: PackedVector3Array, norms: PackedVector3Array, tints: PackedColorArray, above: PackedVector2Array, idx: PackedInt32Array, of: Array) -> Array:
+	for p: Piece in of:
+		var o := verts.size()
+		var n := p.verts.size()
+		verts.append_array(p.verts)
+		norms.append_array(p.norms)
+		tints.resize(o + n)
+		above.resize(o + n)
+		for i in n:
+			tints[o + i] = p.color
+			above[o + i] = Vector2(0.0, p.above[i])
+		var k := idx.size()
+		var q := p.idx
+		idx.resize(k + q.size())
+		for i in q.size():
+			idx[k + i] = q[i] + o
+	return [verts, norms, tints, above, idx]
+
+
 static var _net := {}                ## the net a block is made of, by how fine it is: [directions, triangles, for each corner the first one that lies there]
 
 
@@ -37,7 +83,7 @@ static func _sides(n: int) -> Array:
 
 
 ## a block as it broke out of the cliff: the box it fills, some corners gone, the edges worn
-static func block(w: JourneyWorld, key: String, at: Transform3D, size: Vector3, color: Color, ground: float, group: String) -> void:
+static func block(key: String, at: Transform3D, size: Vector3, color: Color, ground: float) -> Array:      # [pieces, the points of its body]
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(Vector3i(at.origin * 100.0))
 	var half := size * 0.5
@@ -56,8 +102,7 @@ static func block(w: JourneyWorld, key: String, at: Transform3D, size: Vector3, 
 	var rough := FastNoiseLite.new()
 	rough.seed = r.randi() & 0xffff
 	rough.frequency = 1.6 / big
-	var heap = w._heap(key, at.origin)
-	var o: int = heap.verts.size()
+	var heap := Piece.new(key, at.origin, color)
 	var pts := PackedVector3Array()
 	for d: Vector3 in net[0]:
 		var s := 0.0
@@ -84,21 +129,14 @@ static func block(w: JourneyWorld, key: String, at: Transform3D, size: Vector3, 
 			norm[twin[ix[t + k]]] += f
 	for i in pts.size():
 		var v := at * pts[i]
-		heap.put(v, at.basis * norm[twin[i]].normalized(), color, v.y - ground)
-	for i in ix:
-		heap.idx.append(o + i)
-	if group != "":
-		var shape := ConvexPolygonShape3D.new()
-		shape.points = pts
-		var col := CollisionShape3D.new()
-		col.shape = shape
-		col.transform = at
-		w._body(group).add_child(col)
+		heap.put(v, at.basis * norm[twin[i]].normalized(), v.y - ground)
+	heap.idx = ix
+	return [[heap], pts]
 
 
 ## a table of rock. out: its outline from above (journey metres: x, z), top: how high its lip stands, foot: how far the rubble reaches, step: a corner every so many metres,
 ## bays: how far the cliff runs in and out, fine: 1 for a great cliff, less for a small rock (its beds and joints are smaller)
-static func table(w: JourneyWorld, key: String, out: PackedVector2Array, top: float, foot: float, step: float, own: int, group: String, bays := 3.0, color := Color.WHITE, fine := 1.0) -> void:
+static func table(terrain: JourneyTerrain, key: String, out: PackedVector2Array, top: float, foot: float, step: float, own: int, bays := 3.0, color := Color.WHITE, fine := 1.0) -> Array:      # [pieces, the triangles of its body]
 	var noise := FastNoiseLite.new()
 	noise.seed = own
 	noise.frequency = 1.0
@@ -130,7 +168,7 @@ static func table(w: JourneyWorld, key: String, out: PackedVector2Array, top: fl
 	var least := INF
 	for i in n:
 		p[i] += way[i] * (noise.get_noise_2dv(p[i] * 0.022 / fine) * bays + noise.get_noise_2dv(p[i] * 0.075 / fine + Vector2(90, 0)) * bays * 0.4)
-		ground.append(w.terrain.height(p[i].x, p[i].y))
+		ground.append(terrain.height(p[i].x, p[i].y))
 		least = minf(least, ground[i])
 	# its beds, from below: where each begins, how hard it is
 	var beds := []
@@ -183,15 +221,16 @@ static func table(w: JourneyWorld, key: String, out: PackedVector2Array, top: fl
 			var on := v[k * n + (i + 1) % n] - v[k * n + posmod(i - 1, n)]
 			norm[k * n + i] = on.cross(up).normalized() * -signf(area)          # (outwards, under a ledge downwards)
 	var faces := PackedVector3Array()
+	var pieces := []
 	for i0 in range(0, n, 24):                                                 # (in pieces, so that only what is in view is drawn)
 		var i1 := mini(i0 + 24, n)
-		var heap = w._heap(key, v[(nr / 2) * n + i0])
-		var o: int = heap.verts.size()
+		var heap := Piece.new(key, v[(nr / 2) * n + i0], color)
+		pieces.append(heap)
 		var m := i1 - i0 + 1
 		for k in nr:
 			for i in range(i0, i1 + 1):
 				var j := k * n + i % n
-				heap.put(v[j], norm[j], color, v[j].y - ground[i % n])
+				heap.put(v[j], norm[j], v[j].y - ground[i % n])
 		for k in nr - 1:
 			for i in m - 1:
 				var a := k * m + i
@@ -199,8 +238,8 @@ static func table(w: JourneyWorld, key: String, out: PackedVector2Array, top: fl
 				if area > 0.0:                                                      # (clockwise, seen from outside)
 					tri = [a, a + 1, a + m + 1, a, a + m + 1, a + m]
 				for t: int in tri:
-					heap.idx.append(o + t)
-					faces.append(heap.verts[o + t])
+					heap.idx.append(t)
+					faces.append(heap.verts[t])
 	# the flat of it
 	var lid := PackedVector2Array()
 	for i in n:
@@ -210,14 +249,14 @@ static func table(w: JourneyWorld, key: String, out: PackedVector2Array, top: fl
 		for q: PackedVector2Array in Geometry2D.offset_polygon(lid, 0.5 * fine):
 			if Geometry2D.is_polygon_clockwise(q) == Geometry2D.is_polygon_clockwise(lid) or q.size() < 3:
 				var tri := Geometry2D.triangulate_polygon(q)
-				var heap = w._heap(key, Vector3(q[0].x, top, q[0].y))
-				var o: int = heap.verts.size()
+				var heap := Piece.new(key, Vector3(q[0].x, top, q[0].y), color)
+				pieces.append(heap)
 				for c in q:
 					var i0 := 0
 					for i in n:
 						if lid[i].distance_squared_to(c) < lid[i0].distance_squared_to(c):
 							i0 = i
-					heap.put(Vector3(c.x, v[(nr - 1) * n + i0].y - 0.06 * fine, c.y), Vector3.UP, color, v[(nr - 1) * n + i0].y - ground[i0])
+					heap.put(Vector3(c.x, v[(nr - 1) * n + i0].y - 0.06 * fine, c.y), Vector3.UP, v[(nr - 1) * n + i0].y - ground[i0])
 				for t in range(0, tri.size(), 3):
 					var a := tri[t]
 					var b := tri[t + 1]
@@ -227,13 +266,13 @@ static func table(w: JourneyWorld, key: String, out: PackedVector2Array, top: fl
 						b = c
 						c = x
 					for k: int in [a, b, c]:
-						heap.idx.append(o + k)
-						faces.append(heap.verts[o + k])
+						heap.idx.append(k)
+						faces.append(heap.verts[k])
 	if not flat.is_empty():
-		var heap = w._heap(key, Vector3(lid[0].x, top, lid[0].y))
-		var o: int = heap.verts.size()
+		var heap := Piece.new(key, Vector3(lid[0].x, top, lid[0].y), color)
+		pieces.append(heap)
 		for i in n:
-			heap.put(v[(nr - 1) * n + i], Vector3.UP, color, v[(nr - 1) * n + i].y - ground[i])
+			heap.put(v[(nr - 1) * n + i], Vector3.UP, v[(nr - 1) * n + i].y - ground[i])
 		for t in range(0, flat.size(), 3):
 			var a := flat[t]
 			var b := flat[t + 1]
@@ -243,15 +282,9 @@ static func table(w: JourneyWorld, key: String, out: PackedVector2Array, top: fl
 				b = c
 				c = x
 			for q: int in [a, b, c]:
-				heap.idx.append(o + q)
-				faces.append(heap.verts[o + q])
-	if group != "":
-		var shape := ConcavePolygonShape3D.new()
-		shape.set_faces(faces)
-		shape.backface_collision = true
-		var col := CollisionShape3D.new()
-		col.shape = shape
-		w._body(group).add_child(col)
+				heap.idx.append(q)
+				faces.append(heap.verts[q])
+	return [pieces, faces]
 
 
 ## an uneven round outline

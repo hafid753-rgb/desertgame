@@ -108,7 +108,6 @@ func solid_window() -> PackedByteArray:
 func build(game: Node, bare := false) -> void:
 	game.get_viewport().disable_3d = true                                       # (the journey's own picture is not drawn)
 	world = Bare.new() if bare else Most.new()
-	world.process_mode = Node.PROCESS_MODE_DISABLED
 	game.add_child(world)
 	world.plan(terrain)
 	world.build(terrain)
@@ -118,6 +117,7 @@ func build(game: Node, bare := false) -> void:
 			mi.set_meta("wears", "clay")
 	for b: StaticBody3D in world.find_children("*", "StaticBody3D", true, false):
 		b.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE               # (the world stands still, but its walls and rocks go on being solid)
+	world.process_mode = Node.PROCESS_MODE_DISABLED                              # (only now: a body that is told so while its world stands still already is worked out a second time, all its shapes)
 	for w: Node3D in world.wells:
 		w.rope.set_meta("moves", true)
 		w.bucket.set_meta("moves", true)
@@ -153,6 +153,77 @@ class Most extends JourneyWorld:
 	var doors: Array = []                                                      ## where somebody lives and a lamp burns: the middle of the sill, which way it looks, how wide, how high, how high over the floor, its own number
 	var clay: Array[MeshInstance3D] = []
 
+	## Nobody sees what these things were painted with; it only tells what they are made of (_wears). The engine makes a shader for every kind of standard material as
+	## soon as one is there, and whoever lets go of it waits until that is done: that was two thirds of the time this world took to build. So the models stay as
+	## they were read, and there are no standard materials of our own.
+	var _kept := []
+
+	func _materials() -> void:
+		super()
+		_kept.append_array([_mats["wood"], _mats["plain"]])
+		for k: String in ["wood", "plain"]:
+			_mats[k] = ShaderMaterial.new()
+
+	# the rocks are most of the work here, and none of them asks for another: all cores break them (film_crew.gd), and _commit() lays them down
+	var _crew: RefCounted
+	var _rocks := []                                                           ## for each that was given out: the group of its body, where that is (null: a table's lies where it is)
+
+	func _break(what: Callable, group: String, on: Variant) -> void:
+		if _crew == null:
+			Rock.ready_()
+			_crew = Crew.new()
+		_crew.give(what)
+		_rocks.append([group, on])
+
+	func _block(key: String, at: Transform3D, size: Vector3, color: Color, ground: float, group: String) -> void:
+		_break(Rock.block.bind(key, at, size, color, ground), group, at)
+
+	func _table(key: String, out: PackedVector2Array, top: float, foot: float, step: float, own: int, group: String, bays := 3.0, color := Color.WHITE, fine := 1.0) -> void:
+		_break(Rock.table.bind(terrain, key, out, top, foot, step, own, bays, color, fine), group, null)
+
+	func _commit() -> void:
+		if _crew:
+			var got: Array = _crew.gather()
+			var piles := {}
+			for i in got.size():
+				for p: RefCounted in got[i][0]:
+					var h := _heap(p.key, p.at)
+					if not piles.has(h):
+						piles[h] = []
+					piles[h].append(p)
+				if _rocks[i][0] == "":
+					continue
+				var col := CollisionShape3D.new()
+				if _rocks[i][1] == null:
+					var shape := ConcavePolygonShape3D.new()
+					shape.set_faces(got[i][1])
+					shape.backface_collision = true
+					col.shape = shape
+				else:
+					var shape := ConvexPolygonShape3D.new()
+					shape.points = got[i][1]
+					col.shape = shape
+					col.transform = _rocks[i][1]
+				_body(_rocks[i][0]).add_child(col)
+			_crew = Crew.new()
+			for h: Heap in piles:
+				_crew.give(Rock.pile.bind(h.verts, h.norms, h.tints, h.above, h.idx, piles[h]))
+			var laid: Array = _crew.gather()
+			for i in laid.size():
+				var h: Heap = piles.keys()[i]
+				h.verts = laid[i][0]
+				h.norms = laid[i][1]
+				h.tints = laid[i][2]
+				h.above = laid[i][3]
+				h.idx = laid[i][4]
+			_crew = null
+			_rocks.clear()
+		super()
+
+	func _mesh_parts(path: String) -> Array:
+		_kept.append(load(path))
+		return super(path)
+
 	## people live where the well has water, in the walled town, and in the village he looks for
 	func _lives(p: Vector3) -> bool:
 		if p.z < -640.0 or in_town(p.x, p.z):
@@ -177,7 +248,7 @@ class Most extends JourneyWorld:
 		if _mute:
 			return
 		if key == "rock":
-			Rock.block(self, key, Transform3D(Basis.from_euler(Vector3(tilt.x, yaw, tilt.z)), center), size, color, center.y - size.y * 0.5 if is_nan(ground_y) else ground_y, group)
+			_block(key, Transform3D(Basis.from_euler(Vector3(tilt.x, yaw, tilt.z)), center), size, color, center.y - size.y * 0.5 if is_nan(ground_y) else ground_y, group)
 			return
 		super(key, center, size, yaw, color, group, ground_y, tilt)
 
@@ -186,8 +257,8 @@ class Most extends JourneyWorld:
 		super()
 		_mute = false
 		var lip := 17.0
-		Rock.table(self, "rock", PackedVector2Array([Vector2(-292, -19), Vector2(-120, -23), Vector2(-20, -18), Vector2(61, -21), Vector2(60, -58), Vector2(63, -98), Vector2(-60, -103), Vector2(-292, -97)]), lip, 5.0, 1.15, 901, "rock", 5.0)
-		Rock.table(self, "rock", PackedVector2Array([Vector2(91, -20), Vector2(170, -17), Vector2(292, -21), Vector2(292, -98), Vector2(180, -102), Vector2(89, -97), Vector2(92, -60)]), lip - 1.0, 5.0, 1.15, 902, "rock", 4.0)
+		_table("rock", PackedVector2Array([Vector2(-292, -19), Vector2(-120, -23), Vector2(-20, -18), Vector2(61, -21), Vector2(60, -58), Vector2(63, -98), Vector2(-60, -103), Vector2(-292, -97)]), lip, 5.0, 1.15, 901, "rock", 5.0)
+		_table("rock", PackedVector2Array([Vector2(91, -20), Vector2(170, -17), Vector2(292, -21), Vector2(292, -98), Vector2(180, -102), Vector2(89, -97), Vector2(92, -60)]), lip - 1.0, 5.0, 1.15, 902, "rock", 4.0)
 		var r := RandomNumberGenerator.new()
 		r.seed = 1201
 		for k in 96:                                                               # what fell: along the foot, some in the gorge
@@ -212,7 +283,7 @@ class Most extends JourneyWorld:
 		var k := 0
 		for b: Vector2 in [Vector2(-120, 330), Vector2(140, 250), Vector2(-60, -250), Vector2(110, -310)]:
 			k += 1
-			Rock.table(self, "rock", Rock.round_(b, r.randf_range(6.0, 9.5), r.randf_range(5.0, 7.5), 40 + k), terrain.height(b.x, b.y) + r.randf_range(9.0, 14.0), r.randf_range(3.5, 5.0), 0.6, 910 + k, "rock", 1.2, Color.WHITE, 0.5)
+			_table("rock", Rock.round_(b, r.randf_range(6.0, 9.5), r.randf_range(5.0, 7.5), 40 + k), terrain.height(b.x, b.y) + r.randf_range(9.0, 14.0), r.randf_range(3.5, 5.0), 0.6, 910 + k, "rock", 1.2, Color.WHITE, 0.5)
 			for q in 7:
 				var a := r.randf() * TAU
 				var p := b + Vector2(cos(a), sin(a)) * r.randf_range(11.0, 16.0)
@@ -308,7 +379,7 @@ class Most extends JourneyWorld:
 		var own := _rng
 		_rng = RandomNumberGenerator.new()
 		_rng.seed = 1203
-		Rock.table(self, "rock", Rock.round_(Vector2(c.x, c.z), 92.0, 44.0, 51), c.y, 16.0, 2.2, 920, "", 9.0)
+		_table("rock", Rock.round_(Vector2(c.x, c.z), 92.0, 44.0, 51), c.y, 16.0, 2.2, 920, "", 9.0)
 		_minaret(c + Vector3(6, 0.2, -4), 24.0)
 		for k in 44:
 			var a := k * 2.399963
@@ -347,7 +418,7 @@ class Most extends JourneyWorld:
 			for q in Rock.round_(Vector2.ZERO, half.x, half.y, own):
 				out.append(Vector2(where.x, where.z) + q.rotated(-yaw))
 			var k := clampf(half.y / 10.0, 0.14, 0.6)
-			Rock.table(self, "rock", out, where.y + high * 0.95, minf(high * 0.45, half.y * 1.3), 1.15 * k + 0.08, own, "rock" if collide else "", half.y * 0.25, Color.WHITE, k)
+			_table("rock", out, where.y + high * 0.95, minf(high * 0.45, half.y * 1.3), 1.15 * k + 0.08, own, "rock" if collide else "", half.y * 0.25, Color.WHITE, k)
 			var n := Node3D.new()
 			n.position = where
 			add_child(n)
@@ -355,12 +426,20 @@ class Most extends JourneyWorld:
 		if f.begins_with("Stone") or f.begins_with("stone_"):
 			var s := (Vector3(2.2, 0.8, 2.1) if f.contains("01") else (Vector3(1.3, 1.9, 1.0) if scale_ > 1.2 else Vector3(1.5, 0.9, 1.2)) if f.contains("03") else Vector3(1.5, 1.25, 1.4)) * scale_
 			var tilt := fposmod(where.x * 3.7, 1.0) - 0.5
-			Rock.block(self, "rock", Transform3D(Basis.from_euler(Vector3(tilt * 0.5, yaw, tilt * 0.35)), where + Vector3(0, s.y * 0.30, 0)), s, Color.WHITE, where.y, "rock" if collide else "")
+			_block("rock", Transform3D(Basis.from_euler(Vector3(tilt * 0.5, yaw, tilt * 0.35)), where + Vector3(0, s.y * 0.30, 0)), s, Color.WHITE, where.y, "rock" if collide else "")
 			var n := Node3D.new()
 			n.position = where
 			add_child(n)
 			return n
 		if kind == "":
+			if f.begins_with("Jar"):                                                  # (what is solid of it was worked out beforehand, tests/jar_hulls.gd: it takes longer than the whole town)
+				if not _prop_cache.has(path):
+					_prop_cache[path] = load(path)
+					var of := (_prop_cache[path] as PackedScene).instantiate()
+					var hull := "res://game/film/live/%s_hull.res" % f.get_basename().to_lower()
+					if ResourceLoader.exists(hull):
+						_hulls[(of.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh] = load(hull)
+					of.free()
 			var n := super(path, where, scale_, yaw, collide, sink + (0.20 if f.begins_with("Jar") else 0.0))              # (a jar stands in the sand, or it would fall)
 			if f.begins_with("Jar"):
 				for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
@@ -834,6 +913,7 @@ func _oasis() -> Node3D:
 
 const Green := preload("res://game/film/live/film_green.gd")
 const Rock := preload("res://game/film/live/film_rock.gd")
+const Crew := preload("res://game/film/live/film_crew.gd")
 const Pot := preload("res://game/film/live/film_pot.gd")
 var _lacy := []                                    ## what throws a shadow full of holes: [a copy, is it a card of twigs]
 

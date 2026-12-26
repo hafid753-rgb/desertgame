@@ -19,6 +19,7 @@ boot_splash/show_image=false
 
 [autoload]
 
+FilmFirst="*res://game/autoload/film_first.gd"
 GameInput="*res://game/autoload/game_input.gd"
 PerfLogger="*res://game/autoload/perf_logger.gd"
 Juice="*res://game/autoload/juice.gd"

@@ -265,16 +265,26 @@ var hair_less := true
 
 
 func _hair(keep: float) -> ArrayMesh:
+	strands = mini(15000, int(60000 * keep))
+	hair_used = strands
+	hair_wide = pow(1.0 / keep, 0.95)
+	hair_.clear()
+	for a: Array in FilmAhead.made("hair %d" % strands, hair_rows.bind(strands)):
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		hair_.append(mesh)
+	return hair_[0]
+
+
+## what these meshes are made of (any thread)
+static func hair_rows(many: int) -> Array:
+	var r := []
 	var b := FilmData.bytes(D + "hair.buf")                                            # made ready by pack/unpack.glsl: places, (how it runs, half its width), (lock, how far along), triangles
 	var all := 15000
 	var k := 40
 	var v := all * k * 2
-	strands = mini(all, int(60000 * keep))
-	hair_used = strands
-	hair_wide = pow(1.0 / keep, 0.95)
-	hair_.clear()
 	for h: Array in HAIR:
-		var n: int = strands / int(h[0])
+		var n: int = many / int(h[0])
 		var a := []
 		a.resize(Mesh.ARRAY_MAX)
 		if int(h[1]) == k:
@@ -307,10 +317,8 @@ func _hair(keep: float) -> ArrayMesh:
 						ix[w] = q + o
 						w += 1
 			a[Mesh.ARRAY_INDEX] = ix
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-		hair_.append(mesh)
-	return hair_[0]
+		r.append(a)
+	return r
 
 
 ## how large (m) a point of the picture is where his head is: from that, how many strands are drawn and lit. Those about to go grow thin while the others grow wide, so nothing jumps

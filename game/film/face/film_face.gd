@@ -39,18 +39,23 @@ static func bytes(n: String) -> PackedByteArray:
 
 
 static func picture(n: String) -> ImageTexture:
-	var im := Image.new()
-	im.load_webp_from_buffer(bytes(n + ".webp"))
-	im.generate_mipmaps()
-	return ImageTexture.create_from_image(im)
+	return ImageTexture.create_from_image(FilmAhead.made(n, opened.bind(n, false)))
 
 
 static func grey(n: String) -> ImageTexture:
+	return ImageTexture.create_from_image(FilmAhead.made(n, opened.bind(n, true)))
+
+
+## (any thread)
+static func opened(n: String, one: bool) -> Image:
 	var im := Image.new()
 	im.load_webp_from_buffer(bytes(n + ".webp"))
-	im.convert(Image.FORMAT_R8)
+	if one:
+		im.convert(Image.FORMAT_R8)
 	im.generate_mipmaps()
-	return ImageTexture.create_from_image(im)
+	if not one and im.get_format() == Image.FORMAT_RGB8:                                  # (as film_mesh.gd, image)
+		im.convert(Image.FORMAT_RGBA8)
+	return im
 
 
 func col(n: String, i := 0) -> float:
