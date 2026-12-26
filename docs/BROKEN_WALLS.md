@@ -1,7 +1,12 @@
 # Broken walls: a study (26 December, 09:32)
 
 He: "I want you to do a study i don't like how broken walls look also what should one do, check how battlefield 1 does that look".
-Nothing in the game has changed yet: this is the study, with one sample house. He has been asked whether to rebuild the town with it.
+Nothing in the game has changed: this is the study, with one sample house ("We're just studying what to do", 09:56).
+
+**Decided (26 December, 10:00): walls only look broken; nothing breaks while one plays.** He: "Realistically destruction is a bad idea for online games".
+It fits this game offline too: the light in the rooms (`light.py`), the walls that hide what is behind them (`hides.py`) and the ways of the dead
+(`city_paths.gd`) are all made in advance for walls that stand. And holes made in advance are the same for everybody, with nothing to send.
+(The shooter has no online part today.) Still only a study: he has not asked for the town to be rebuilt.
 
 ## What is wrong with ours
 1. A break only ever follows whole blocks (`fallen_blocks`): a staircase of perfect blocks, and upright edges like a zip.
