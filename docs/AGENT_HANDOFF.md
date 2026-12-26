@@ -26,7 +26,7 @@ without a screen. He was asked for a screenshot of the line of numbers in the up
   volumetric fog, bloom or motion blur (the Mobile renderer has none, or they would part its one pass). Nothing reads the picture or its depth back:
   the marsh mirrors the sky only. If sixty pictures a second are not held, first the shadows' reach goes, then up to 14 % of the width, never more; in the end thirty, evenly.
   The relief is a 16-bit texture there: Apple's chips do not blend between 32-bit numbers.
-- **Triangles before the hotel:** 9.5 million -> about 2.5. `PhoneSlim` gives the raiders the coarser bodies they lacked; no shadows from hair, railings and blinds.
+- **Triangles before the hotel:** 9.5 million (the PC's best level) -> 3.3, measured with `mesh_lod_threshold` 3; it is 5 since, not counted again. `PhoneSlim` gives the raiders the coarser bodies they lacked; no shadows from hair, railings and blinds.
 - **Controls:** `phone/touch.gd` fills the hero's `ctl`, as the keys do. `phone/start.gd` is the screen shown while it loads.
 - **Checks:** `tests/phone_test.tscn -- phone` (21). `Run` in Xcode builds Release: the template's "Apple Distribution" would stop at "conflicting provisioning settings", so
   `tidy()` writes "Apple Development" and leaves the team empty. A file can be sent to him up to 400 MiB.
