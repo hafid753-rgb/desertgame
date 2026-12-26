@@ -16,7 +16,7 @@ func _ready() -> void:
 	_on.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_on)
 	_word = Label.new()
-	_word.text = "NOUAKCHOTT"
+	_word.text = String(ProjectSettings.get_setting("application/config/name", "")).to_upper()
 	_word.add_theme_font_size_override("font_size", 40)
 	_word.add_theme_color_override("font_color", Color(0.93, 0.80, 0.62))
 	_word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

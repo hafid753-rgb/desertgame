@@ -6,8 +6,8 @@ before changing anything. The owner, Mohamed, judged the current result
 as a starting point to improve, not as finished work.
 
 
-## On the iPhone (26 December, 01:06: "For now this is enough optimize it for an iphone 12/14 minimum and send file, i don't want a cheap low res version. I want actual optimization"; 01:29 "I'll use xcode"; 01:38 "Quickest as possible pls")
-`python3 tools/phone/build.py copy import bake import export zip` makes `build/DesertGame-iPhone.zip`: an Xcode project from Godot's own iOS template
+## On the iPhone: Saragiphone (26 December, 02:44: "Name it Saragiphone"; 01:06: "For now this is enough optimize it for an iphone 12/14 minimum and send file, i don't want a cheap low res version. I want actual optimization"; 01:29 "I'll use xcode"; 01:38 "Quickest as possible pls")
+`python3 tools/phone/build.py copy import bake import export zip` makes `build/Saragiphone.zip`: an Xcode project from Godot's own iOS template
 (`~/.local/share/godot/export_templates/4.7.2.stable/ios.zip`, out of the official export templates). It works on Linux; only compiling and signing need his Mac
 (Xcode 26: the template's library was built with the iOS 26.1 SDK). **Not one line of it has run on a phone yet**: everything below was checked here, on lavapipe and
 without a screen. He was asked for a screenshot of the line of numbers in the upper left corner (`Look._phone_cost`).

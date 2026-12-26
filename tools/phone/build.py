@@ -15,6 +15,7 @@ import os, re, shutil, subprocess, sys, glob, json
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, 'build', 'phone')
 IOS = os.path.join(ROOT, 'build', 'ios')
+NAME = 'Saragiphone'                       # (his name for it, 26 December)
 GODOT = os.environ.get('GODOT', '/opt/godot/Godot_v4.7.2-stable_linux.x86_64')
 
 # whole folders and files (sources of what is imported; Godot leaves the sources out of the pack)
@@ -134,7 +135,7 @@ config_version=5
 
 [application]
 
-config/name="Desert Game"
+config/name="@NAME@"
 run/main_scene="res://game/shooter/phone/start.tscn"
 config/features=PackedStringArray("4.7", "Mobile")
 config/icon="res://icon.svg"
@@ -248,7 +249,7 @@ def copy():
     p = open(os.path.join(ROOT, 'project.godot')).read()
     auto = re.search(r'\[autoload\]\n.*?(?=\n\[)', p, re.S).group(0)
     glob_ = p[p.index('[shader_globals]'):]
-    open(os.path.join(OUT, 'project.godot'), 'w').write(SETTINGS % (auto + '\n', glob_))
+    open(os.path.join(OUT, 'project.godot'), 'w').write((SETTINGS % (auto + '\n', glob_)).replace('@NAME@', NAME))
     print('%d files, %d textures change their format' % (len(fs), n))
 
 
@@ -263,7 +264,7 @@ custom_features=""
 export_filter="all_resources"
 include_filter="*.json, *.bin, *.ruin, *.lut"
 exclude_filter="tools_phone/*, game/art/third_party/agls/agls_mmdb_*, %s"
-export_path="../ios/DesertGame.xcodeproj"
+export_path="../ios/@NAME@.xcodeproj"
 patches=PackedStringArray()
 encryption_include_filters=""
 encryption_exclude_filters=""
@@ -280,7 +281,7 @@ architectures/arm64=true
 application/app_store_team_id="0000000000"
 application/export_method_debug=1
 application/export_method_release=1
-application/bundle_identifier="com.hafid753.desertgame"
+application/bundle_identifier="com.hafid753.saragiphone"
 application/short_version="1.0"
 application/version="1"
 application/min_ios_version="16.0"
@@ -303,7 +304,7 @@ def preset(baker):
     icon = os.path.join(ROOT, 'build', 'phone_icon.png')          # (1024 x 1024, cut from a picture of the game)
     if os.path.exists(icon):
         shutil.copy2(icon, os.path.join(OUT, 'icon_1024.png'))
-    open(os.path.join(OUT, 'export_presets.cfg'), 'w').write(PRESET % (ex, 'true' if baker else 'false'))
+    open(os.path.join(OUT, 'export_presets.cfg'), 'w').write((PRESET % (ex, 'true' if baker else 'false')).replace('@NAME@', NAME))
 
 
 def tools():
@@ -313,13 +314,13 @@ def tools():
         shutil.copy2(f, t)
 
 
-README = """THE GAME ON YOUR IPHONE
+README = """SARAGIPHONE
 (iPhone 12 or newer, iOS 16 or newer; Xcode 26 or newer)
 
 1. On the iPhone: Settings > Privacy & Security > Developer Mode: on (the phone restarts).
    If the switch is not there yet, plug the phone in and open Xcode once.
-2. Unzip, and open DesertGame.xcodeproj.
-3. Click "DesertGame" at the top of the list on the left, then "Signing & Capabilities".
+2. Unzip, and open @NAME@.xcodeproj.
+3. Click "@NAME@" at the top of the list on the left, then "Signing & Capabilities".
    Team: your Apple ID ("Add an Account" if there is none).
    If Xcode says the bundle identifier is taken, add a few letters to its end.
 4. Plug the iPhone in and choose it at the top of the window (not a simulator).
@@ -350,15 +351,15 @@ def tidy():
         open(p, 'w').write(s)
     # Run in Xcode builds "Release" here, and an app that goes onto one's own phone is signed for development: with the
     # template's "Apple Distribution" Xcode stops at "conflicting provisioning settings". The team is his to choose.
-    p = os.path.join(IOS, 'DesertGame.xcodeproj', 'project.pbxproj')
+    p = os.path.join(IOS, NAME + '.xcodeproj', 'project.pbxproj')
     s = open(p).read()
     s = s.replace('"Apple Distribution"', '"Apple Development"').replace('= 0000000000;', '= "";')
     open(p, 'w').write(s)
-    open(os.path.join(IOS, 'READ ME FIRST.txt'), 'w').write(README)
+    open(os.path.join(IOS, 'READ ME FIRST.txt'), 'w').write(README.replace('@NAME@', NAME))
 
 
 def pack():
-    """build/DesertGame-iPhone.zip, as tight as an ordinary zip gets (libdeflate where it is installed: pip install deflate)."""
+    """build/Saragiphone.zip, as tight as an ordinary zip gets (libdeflate where it is installed: pip install deflate)."""
     import struct, zlib
     try:
         import deflate
@@ -367,14 +368,14 @@ def pack():
         def press(d):
             z = zlib.compressobj(9, zlib.DEFLATED, -15)
             return z.compress(d) + z.flush()
-    out = os.path.join(ROOT, 'build', 'DesertGame-iPhone.zip')
+    out = os.path.join(ROOT, 'build', NAME + '.zip')
     cd = b''
     n = 0
     with open(out, 'wb') as f:
         for d, _, fs in sorted(os.walk(IOS)):
             for x in sorted(fs):
                 p = os.path.join(d, x)
-                name = os.path.join('DesertGame-iPhone', os.path.relpath(p, IOS)).encode()
+                name = os.path.join(NAME, os.path.relpath(p, IOS)).encode()
                 raw = open(p, 'rb').read()
                 crc, size = zlib.crc32(raw), len(raw)
                 z = bytes(press(raw)) if raw else b''
@@ -414,7 +415,7 @@ if __name__ == '__main__':
                     os.remove(os.path.join(OUT, f))
             shutil.rmtree(IOS, ignore_errors=True)
             os.makedirs(IOS)
-            run(GODOT, '--headless', '--path', OUT, '--export-release', 'iOS', os.path.join(IOS, 'DesertGame.xcodeproj'))
+            run(GODOT, '--headless', '--path', OUT, '--export-release', 'iOS', os.path.join(IOS, NAME + '.xcodeproj'))
             tidy()
         elif step == 'zip':
             pack()
