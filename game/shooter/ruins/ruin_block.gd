@@ -10,8 +10,10 @@ const PBR := "res://game/art/third_party/pbr/"
 ## How far off a piece is still drawn, by the first word of its name (metres).
 const REACH := {"heap": 230.0, "power": 420.0, "water": 260.0, "dish": 200.0, "aerial": 200.0, "aircon": 120.0, "reeds": 130.0, "shrub": 90.0, "bush": 90.0, "chunk": 75.0, "stone": 34.0, "tin": 34.0, "bottle": 36.0,
 	"cardboard": 50.0, "branch": 45.0, "grass": 45.0, "weed": 45.0, "rock": 80.0, "curtain": 70.0, "matla": 45.0, "bolster": 40.0, "cushion": 38.0, "rug": 60.0, "picture": 40.0, "wall": 40.0, "bulb": 40.0, "kettle": 36.0, "pot": 38.0}
+const STONES := ["stone_a", "stone_b", "stone_c", "tin", "bottle", "chunk_d", "chunk_f", "chunk_h", "cushion", "branch_a", "branch_b"]
 static var _mats := {}
 var head := {}
+var apart := false                            # the larger town: what stands in a house is drawn from near it only, trees change with the distance
 var solid: StaticBody3D
 var drift: StaticBody3D
 var doors: Array[RuinDoor] = []
@@ -223,14 +225,27 @@ static func _place(p: Array) -> Transform3D:
 func _pieces() -> void:
 	var by := {}
 	for p: Array in head.get("props", []):
-		if not by.has(p[0]):
-			by[p[0]] = [[] as Array[Transform3D], []]
-		by[p[0]][0].append(_place(p))
+		var key := String(p[0])
+		if apart:
+			if key.ends_with("_near"):
+				ZeinaProps.tree(self, key.trim_suffix("_near"), _place(p))
+				continue
+			if p[4].size() > 3 and float(p[4][3]) < 1.0:
+				key += "|%d|%d" % [floori(p[1][0] / 16.0), floori(p[1][2] / 16.0)]
+			else:
+				key += "#%d#%d" % [floori(p[1][0] / 32.0), floori(p[1][2] / 32.0)]
+		if not by.has(key):
+			by[key] = [[] as Array[Transform3D], []]
+		by[key][0].append(_place(p))
 		var t: Array = p[4]
-		by[p[0]][1].append(Color(t[0], t[1], t[2], t[3] if t.size() > 3 else 1.0))
-	for n: String in by:
+		by[key][1].append(Color(t[0], t[1], t[2], t[3] if t.size() > 3 else 1.0))
+	for key: String in by:
+		var n := key.get_slice("|", 0).get_slice("#", 0)
 		var places: Array[Transform3D] = []
-		places.assign(by[n][0])
-		var small := ZeinaProps.scatter(self, n, places, by[n][1], 0.0)
+		places.assign(by[key][0])
+		var small := ZeinaProps.scatter(self, n, places, by[key][1], 0.0)
 		if small:
 			small.visibility_range_end = REACH.get(n.get_slice("_", 0), 95.0)
+			if "|" in key:
+				small.visibility_range_end = 34.0 if n not in STONES else 20.0
+				small.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

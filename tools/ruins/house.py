@@ -58,6 +58,7 @@ class Room:
 
 
 class House:
+    plain = False                                      # no patches in its coat (what is only seen from afar)
     shell = False                                      # only what is seen from outside (tools/town/villa.py)
     coat = room_coat = 0                               # the walls' finish, outside and in: 0 old plaster, 20 kept, 40 painted lattice
 
@@ -496,7 +497,7 @@ class House:
             off = []
             if not near.is_empty:
                 off.append(near.buffer(0.10, join_style='mitre').union(fallen_blocks(w.box(), self._blown(w, 0.30 if side == 1 else 0.24))))
-            for _ in range(int(self.rng.integers(0, 3 if outside else 2))):
+            for _ in range(0 if self.plain else int(self.rng.integers(0, 3 if outside else 2))):
                 off.append(ragged((self.rng.uniform(w.s0, w.s1), self.rng.uniform(0, w.h)), self.rng.uniform(0.25, 0.8), int(self.rng.integers(1 << 30)), 18, 0.5))
             off = shapely.union_all(off) if off else Polygon()
             if self.block and outside:

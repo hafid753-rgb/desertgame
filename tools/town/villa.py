@@ -98,6 +98,9 @@ def dividers(rooms, W, D):
 
 
 class Villa(House):
+    walled, porch, crest, sides = True, True, True, (1, 1, 1)     # a yard; columns before the door; a stepped parapet; yard left, right, behind
+    ground_off = 0.0
+
     def __init__(self, plan, seed, state='open', style=0, y0=0.2):
         self.pw, self.pd, self.back, floors, things = plan
         self.texts = [t for n, t in floors for _ in range(n)]
@@ -210,12 +213,15 @@ class Villa(House):
     def _emit(self):
         super()._emit()
         if self.shell and self.stairs:                          # (the hut's roof)
-            _, s0, s1, c0, c1 = self.stairs
-            self._slab(box(s0 - 0.3, c0 - 0.3, s1 + TE + 0.05, c1 + 0.3), self.floors * STOREY + 2.61, 0.16)
-        self._yard()
+            ax, s0, s1, c0, c1 = self.stairs
+            self._slab(box(s0 - 0.3, c0 - 0.3, s1 + TE + 0.05, c1 + 0.3) if ax == 'u' else box(c0 - 0.3, s0 - 0.3, c1 + 0.3, s1 + TE + 0.05), self.floors * STOREY + 2.61, 0.16)
+        if self.walled:
+            self._yard()
+        elif not self.bare:
+            self._drifts(0.0, 0.0, self.W, self.D, [(q['s'], q['w'] + 0.6) for q in self.walls[0].holes if q['y'] < 0.1], True)
         self._mouldings()
         if not self.bare:
-            self._porch()
+            (self._porch if self.porch else self._step)()
 
     def _fill(self, w, fr, q, near):
         if self.state == 'ruin' or q['kind'] not in ('window', 'entry') and not self.shell:
@@ -336,7 +342,7 @@ class Villa(House):
                     self._box(fr.at([[(q.bounds[0] + q.bounds[2]) / 2, self.parapet + 0.03]])[0], fr.s, fr.n, (q.bounds[2] - q.bounds[0], 0.06, 0.20), 'Wall', (*self.trim, 0.3), (self.finish, self.id * 255, 0, 0))
         f = self.rails[0]
         c = self.entry['s']
-        if self.stand[f].buffer(0.05).contains(box(c - 1.7, 0.86, c + 1.7, self.parapet)):
+        if self.crest and self.stand[f].buffer(0.05).contains(box(c - 1.7, 0.86, c + 1.7, self.parapet)):
             fr = self.frame(f)
             for wide, y, hi in ((3.3, 0.06, 0.34), (1.9, 0.40, 0.28)):
                 self._box(fr.at([[c, self.parapet + y + hi / 2]])[0], fr.s, fr.n, (wide, hi, 0.16), 'Wall', (*self.paint, 0.4), (self.coat, self.id * 255, 0, 0))
@@ -385,6 +391,13 @@ class Villa(House):
             fr = self.frame(w)
             self._box(fr.at([[(w.s0 + w.s1) / 2, 0.88]])[0], fr.s, fr.n, (w.s1 - w.s0 + 0.1, 0.07, 0.20), 'Wall', trim, (self.finish, gid, 0, 0))
 
+    def _step(self):
+        """A door straight onto the street, or into a narrow yard: a step, a slab over it."""
+        c, gid = self.entry['s'], self.id * 255
+        self._box(self.at(c, -0.13, -0.24), self.dir(1, 0), self.dir(0, 1), (1.7, 0.16, 0.48), 'Wall', CONCRETE, (128, gid, 0, 0), True)
+        if self.state != 'ruin':
+            self._slab(box(c - 1.0, -0.75, c + 1.0, 0.0), 2.62, 0.13)
+
     def _loose(self, w, cutter=None):
         """A wall that is none of the house's."""
         p = w.box()
@@ -406,11 +419,16 @@ class Villa(House):
         r = self.rng
         plot = box(u0, v0, u1, v1).difference(box(0, 0, self.W, self.D))
         face(self.out, plot, self.ground(GROUND + 0.03), 0.0, 1, 'Floor', (1, 1, 1, 0.55 if self.state != 'ruin' else 0.8), (160, gid, 0, 0), (0, 0), None, True)
-        walls = [Wall('u', v0 + T_ / 2, u0, u1, 9, -1, H, T_, GROUND), Wall('u', v1 - T_ / 2, u0, u1, 9, 1, H, T_, GROUND),
-                 Wall('v', u0 + T_ / 2, v0 + T_, v1 - T_, 9, -1, H, T_, GROUND), Wall('v', u1 - T_ / 2, v0 + T_, v1 - T_, 9, 1, H, T_, GROUND)]
+        left, right, behind = self.sides
+        walls = [Wall('u', v0 + T_ / 2, u0, u1, 9, -1, H, T_, GROUND), Wall('v', u0 + T_ / 2, v0 + T_, v1 - T_ if left and behind else (v1 if left else 0.0), 9, -1, H, T_, GROUND),
+                 Wall('v', u1 - T_ / 2, v0 + T_, v1 - T_ if right and behind else (v1 if right else 0.0), 9, 1, H, T_, GROUND)]
+        walls += [Wall('u', v1 - T_ / 2, a, b, 9, 1, H, T_, GROUND) for a, b in ([(u0, u1)] if behind else [(u0, 0.0)] * left + [(self.W, u1)] * right)]
         f = walls[0]
-        self.gate = u1 - 2.35                                     # the car's gate, the small door before the porch
-        f.holes += [dict(kind='gate', s=self.gate, w=3.2, y=0.0, h=H + 0.1), dict(kind='gate', s=self.entry['s'], w=1.1, y=0.0, h=2.1)]
+        # the car's gate at the side with more room, the small door before the house's own
+        e, room = self.entry['s'], self.gv > 4.4 or right and u1 - self.W > 3.0 or u1 - u0 > 13
+        self.gate = u1 - 2.35 if u1 - e >= e - u0 else u0 + 2.35
+        self.car = bool(room and abs(self.gate - e) > 3.2)
+        f.holes += [dict(kind='gate', s=self.gate, w=3.2, y=0.0, h=H + 0.1)] * self.car + [dict(kind='gate', s=e, w=1.1, y=0.0, h=2.1)]
         if not self.bare:
             for s in np.arange(u0 + 1.0, u1 - 0.6, 1.5):          # a strip of pierced blocks near the top
                 if all(abs(s - q['s']) > q['w'] / 2 + 0.75 for q in f.holes if q['kind'] == 'gate'):
@@ -419,7 +437,7 @@ class Villa(House):
             cut = None
             if self.state == 'ruin':
                 sd = self.seed + i
-                hit = r.uniform(w.s0 + 1.5, w.s1 - 1.5)
+                hit = w.s0 + (w.s1 - w.s0) * r.uniform(0.2, 0.8)
                 cut = fallen_blocks(w.box(), lambda s, y, sd=sd, hit=hit: (np.abs(s - hit) < 1.5 * (0.4 + noise2(y * 1.1, y * 0 + 2, sd)) * (0.35 + y / 2.0)) | (y > 1.5 + 2.2 * noise2(s * 0.35, s * 0 + 5, sd)))
             self._loose(w, cut)
             if self.bare:
@@ -429,37 +447,40 @@ class Villa(House):
             for q in (g.geoms if hasattr(g, 'geoms') else [g]):
                 if not q.is_empty and q.bounds[2] - q.bounds[0] > 0.2:
                     self._box(fr.at([[(q.bounds[0] + q.bounds[2]) / 2, H + 0.04]])[0], fr.s, fr.n, (q.bounds[2] - q.bounds[0], 0.08, 0.26), 'Wall', (*self.trim, 0.3), (self.finish, gid, 0, 0))
-        if self.bare:
+        if self.bare and self.car:
             c = self.at(self.gate, GROUND + 1.15, v0 + T_ / 2)
             self._box(c, self.dir(1, 0), self.dir(0, 1), (3.1, 2.2, 0.05), 'Iron', (*steel(self.style['iron']), 1), (0, 0, 0, 0), True)
-        else:
-            for s in (self.gate - 1.78, self.gate + 1.78):        # the gate's posts
+        elif not self.bare:
+            for s in (self.gate - 1.78, self.gate + 1.78) if self.car else ():        # the gate's posts
                 self._box(self.at(s, GROUND + 1.35, v0 + T_ / 2), self.dir(1, 0), self.dir(0, 1), (0.36, 2.7, 0.36), 'Wall', (*self.paint, 0.15), (self.finish, gid, 0, 0))
                 self._box(self.at(s, GROUND + 2.74, v0 + T_ / 2), self.dir(1, 0), self.dir(0, 1), (0.48, 0.10, 0.48), 'Wall', (*self.trim, 0.15), (self.finish, gid, 0, 0))
             swing = dict(open=(1.25, 0.12), shut=(0.0, 0.0), ruin=(0.5, None))[self.state]
             for sg, a in zip((-1, 1), swing):
-                if a is not None:
+                if a is not None and self.car:
                     self._leaf(self.gate + sg * 1.58, v0 + T_ / 2, 1.55, 2.25, -sg, a)
             if self.state != 'ruin':
                 self._leaf(self.entry['s'] - 0.53, v0 + T_ / 2, 1.05, 2.05, 1, 1.35 if self.state == 'open' else 0.0)
         if not self.bare:
             self._drifts(u0, v0, u1, v1, [(q['s'], q['w']) for q in f.holes if q['kind'] == 'gate'])
-        self._guard(u0 + T_, v0 + T_)
+        if self.gv > 3.6 and e - u0 > 4.2 and (not self.car or self.gate > e):
+            self._guard(u0 + T_, v0 + T_)
         if self.state != 'far':
-            green = self.state != 'ruin'
-            for s in np.arange(u0 + 0.9, self.entry['s'] - 1.2, 1.25):     # bushes along the foot of the wall, on the street
-                if r.random() < (0.8 if green else 0.4):
-                    self.put_out(str(r.choice(['bush_green_a', 'bush_green_b', 'bush_green_c'] if green else ['shrub_dry_a', 'shrub_dry_b', 'bush_b'])), s, GROUND, v0 - 0.45, r.uniform(0.8, 1.2))
-            for n, u, v in (('pot_plant', self.entry['s'] - 1.4, -1.2), ('pot_plant', self.entry['s'] + 1.4, -1.2), ('gas_bottle', self.W + 0.8, self.D - 1.0), ('drum_blue_plastic', self.W + 1.0, self.D - 2.2), ('plastic_chair', u0 + 3.4, v0 + 1.6), ('aircon', self.W + 0.22, 2.0), ('tyre', -0.8, self.D - 1.5), ('crate_wood', -0.9, self.D - 3.0)):
+            green, n_porch = self.state != 'ruin', self.porch
+            for s in np.arange(u0 + 0.9, self.entry['s'] - 1.2, 1.7):     # bushes along the foot of the wall, on the street
+                if r.random() < (0.5 if green else 0.3):
+                    self.put_out(str(r.choice(['bush_green_c'] if green else ['shrub_dry_d', 'bush_c'])), s, GROUND, v0 - 0.45, r.uniform(0.9, 1.5))
+            for n, u, v in [q for q in (('pot_plant', self.entry['s'] - 1.4, -1.2), ('pot_plant', self.entry['s'] + 1.4, -1.2), ('gas_bottle', self.W + 0.8, self.D - 1.0), ('drum_blue_plastic', self.W + 1.0, self.D - 2.2), ('plastic_chair', u0 + 3.4, v0 + 1.6), ('aircon', self.W + 0.22, 2.0), ('tyre', -0.8, self.D - 1.5), ('crate_wood', -0.9, self.D - 3.0)) if (q[1] > 0 or left and u0 < -1.4) and (q[1] < self.W or right and u1 > self.W + 1.5) and (n_porch or q[0] != 'pot_plant')]:
                 y = GROUND + 0.03 if n not in ('pot_plant', 'aircon') else (0.0 if n == 'pot_plant' else 2.5)
                 if (n != 'aircon' or self.state != 'ruin') and r.random() < 0.85:
                     self.put_out(n, u, y, v, 1.0, math.pi / 2 if n == 'aircon' else None)
 
-    def _drifts(self, u0, v0, u1, v1, gates):
+    def _drifts(self, u0, v0, u1, v1, gates, bare=False):
         """The sand the wind has laid against the walls: along the street, at the back, beside the house."""
         k = 1.5 if self.state == 'ruin' else 1.0
-        for ax, c, a, b, way, high, reach, gaps in (('u', v0, u0 + 0.02, u1 - 0.02, -1, 0.50, 2.6, gates), ('u', v1 - 0.16, u0 + 0.2, u1 - 0.2, -1, 0.42, 1.9, ()),
-                                                    ('v', u0 + 0.16, v0 + 3.0, v1 - 0.2, 1, 0.40, 1.7, ()), ('u', -0.03, 0.0, self.W, -1, 0.16, 1.1, [(self.entry['s'], 4.6)])):
+        for ax, c, a, b, way, high, reach, gaps in [('u', v0, u0 + 0.02, u1 - 0.02, -1, 0.42, 1.8, gates)] if bare else (('u', v0, u0 + 0.02, u1 - 0.02, -1, 0.50, 2.6, gates), ('u', v1 - 0.16, u0 + 0.2, u1 - 0.2, -1, 0.42, min(1.9, v1 - self.D - 0.3), ()),
+                                                    ('v', u0 + 0.16, v0 + 3.0, v1 - 0.2, 1, 0.40, min(1.7, -u0 - 0.3), ()), ('u', -0.03, 0.0, self.W, -1, 0.16, 1.1, [(self.entry['s'], 4.6)])):
+            if reach < 0.5:
+                continue
             s = np.linspace(a, b, max(6, int((b - a) / 0.45)))
             d = np.linspace(0, 1, 8) ** 1.4 * reach
             X, Z = np.meshgrid(s, d)
@@ -474,6 +495,7 @@ class Villa(House):
             field(self.out, 'Drift', q[..., 0], q[..., 1], H + base, (1, 1, 1, 1), (0, self.id * 255, 0, 0), None, self.out.sand, base - 0.06)
 
     def put_out(self, name, u, y, v, size, yaw=None):
+        y -= 0.32 * size if name == 'bush_green_c' else 0.0     # (its thin stem is not drawn from afar: the leaves would hang in the air)
         self.props.append([name, self.at(u, y, v).round(3).tolist(), round(float(self.rng.uniform(0, 6.28) if yaw is None else yaw), 2), round(float(size), 2), [1, 1, 1, 1.0], 0.0, 0.0])
 
     def _leaf(self, u, v, wide, high, way, a):
@@ -507,6 +529,91 @@ class Villa(House):
             self._slab(box(u - 0.16, v - 0.16, u + w + 0.15, v + d + 0.15), GROUND + hi + 0.17, 0.14)
         if self.state == 'open':
             self.props.append(['matla', self.at(u + 0.6, GROUND + 0.04, v + 1.2).round(3).tolist(), 1.57, 1.0, [0.5, 0.35, 0.3, 0.4], 0.0, 0.0])
+
+
+class Fitted(Villa):
+    """A house for any outline of the map: the rooms are drawn to its size
+    (tools/ruins/house.py), the front is a villa's. yard: metres of it to the
+    left, before, to the right, behind."""
+
+    def __init__(self, o, U, V, W, D, floors, seed, state='open', style=0, y0=0.2, yard=(0, 0, 0, 0), shops=False, clear=None):
+        self.texts, self.state, self.shops = None, state, shops
+        self.things = ['guard'] if seed % 3 == 0 else []
+        self.style = STYLES[style]
+        self.shell, self.bare = state in ('shut', 'far'), state == 'far'
+        self.plain = self.bare
+        self.finish = 0 if state == 'ruin' else 20
+        self.coat, self.room_coat = self.style['coat'] or self.finish, self.finish
+        self.trim = rgb(self.style['trim'])
+        l, f, r, b = yard
+        self.walled = f >= 1.6
+        self.gu, self.gv, self.pw, self.pd = l, f, l + W + r, f + D + b
+        self.sides = (int(l > 0.6), int(r > 0.6), int(b > 0.6))
+        self.crest, self.pierced = seed % 7 < 3, seed % 5 < 3
+        self.want = clear
+        House.__init__(self, o, U, V, W, D, floors, seed, y0, {'ruin': 0.8}.get(state, 0.12), 0.35 if state == 'ruin' else 0.12, clear)
+
+    def _plan(self):
+        if min(self.W, self.D) < 5.6 or self.W < 4.2:            # one room
+            W, D = self.W, self.D
+            self.patio = False
+            self.walls = [Wall('u', TE / 2, 0, W, 0, -1), Wall('u', D - TE / 2, 0, W, 0, 1), Wall('v', TE / 2, TE, D - TE, 0, -1), Wall('v', W - TE / 2, TE, D - TE, 0, 1)]
+            self.rooms = [Room((TE, TE, W - TE, D - TE), 'store', 0)]
+            P, y = 0.15, STOREY
+            self.floors = 1
+            self.rails = [Wall('u', P / 2, 0, W, 1, -1, 0.5, P, y), Wall('u', D - P / 2, 0, W, 1, 1, 0.5, P, y), Wall('v', P / 2, P, D - P, 1, -1, 0.5, P, y), Wall('v', W - P / 2, P, D - P, 1, 1, 0.5, P, y)]
+            self.hut, self.parapet, self.crest, self.pierced = [], 0.5, False, False
+        else:
+            House._plan(self)
+            self.parapet = 0.95
+            for w in self.rails:
+                w.h = 0.95
+        self.block, self.burnt = False, self.state == 'ruin' and self.seed % 2 == 0
+        self.paint = rgb(self.style['paint'])
+        if self.pierced and not self.bare:
+            self._pierce()
+
+    def _openings(self):
+        House._openings(self)
+        f = self.walls[0]
+        self.entry = e = next(q for q in f.holes if q['kind'] == 'entry')
+        self.porch = self.walled and self.gv >= 2.9 and 2.1 < e['s'] < self.W - 2.1
+        self.balcony = self.porch and self.floors > 1
+        if self.balcony:
+            g = self.walls[[w.lev for w in self.walls].index(1)]
+            m = [m for m in self.rooms if m.lev == 1 and m.r[1] < 0.3 and m.r[0] + 0.7 < e['s'] < m.r[2] - 0.7]
+            g.holes = [q for q in g.holes if abs(q['s'] - e['s']) > 0.9 + q['w'] / 2]
+            if m:
+                g.holes.append(dict(kind='entry', s=e['s'], w=1.16, y=0.0, h=2.2, rooms=(m[0], None)))
+        if self.shops:                                            # roller shutters along the street
+            f.holes = [e]
+            for m in [m for m in self.rooms if m.lev == 0]:
+                x = self._beside(f, m)
+                n = int((x[1] - x[0]) / 3.1) if x else 0
+                for i in range(n):
+                    s = x[0] + (x[1] - x[0]) * (i + 0.5) / n
+                    if abs(s - e['s']) > 2.1:
+                        f.holes.append(dict(kind='shop', s=s, w=2.5, y=0.0, h=2.5, rooms=(m, None)))
+        if self.shell:
+            self.rooms, self.stairs, self.stair = [], self.stair, None
+            self.walls = [w for w in self.walls if w.ext]
+
+    def _fill(self, w, fr, q, near):
+        if q['kind'] != 'shop':
+            return super()._fill(w, fr, q, near)
+        # ribs of sheet steel, down, or up part of the way
+        up = 0.0 if self.shell else [0.0, 0.0, 1.35, 2.2][int(self.rng.integers(4))]
+        n = 1 if self.bare else 14
+        y = np.linspace(up, q['h'], n + 1)
+        col = (*steel(['8fa3a8', '6f8f7c', 'a8987c', '7d8794'][int(q['s'] * 7 + self.seed) % 4]), 1.0)
+        for i in range(n):
+            d0, d1 = (-0.05, -0.05) if n == 1 else ((-0.045, -0.075) if i % 2 else (-0.075, -0.045))
+            for side in ((-1,) if self.shell else (-1, 1)):
+                P = fr.at([[q['s'] - q['w'] / 2, y[i]], [q['s'] + q['w'] / 2, y[i]]], d0).tolist() + fr.at([[q['s'] + q['w'] / 2, y[i + 1]], [q['s'] - q['w'] / 2, y[i + 1]]], d1).tolist()
+                N = fr.n * side + np.array([0, 0.45 * side * (1 if d1 > d0 else -1) * (n > 1), 0])
+                self.out.add('Iron', P, N / np.linalg.norm(N), [[0, 1, 2], [0, 2, 3]], [[0, 0], [q['w'], 0], [q['w'], .2], [0, .2]], col, (0, 0, 0, 0), fr.s, None, True)
+        if not self.bare:                                         # the box it rolls into, and the board over it
+            self._box(fr.at([[q['s'], q['h'] + 0.28]], -0.19)[0], fr.s, fr.n, (q['w'] + 0.3, 0.62, 0.12), 'Iron', (*steel(['a8503c', '3f7a5a', '3d6a94', 'c9a040', 'd8d2c2'][int(q['s'] * 11 + self.seed) % 5]), 1.0), (0, 0, 0, 0))
 
 
 def make(job):
