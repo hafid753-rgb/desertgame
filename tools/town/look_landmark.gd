@@ -1,6 +1,6 @@
 extends SceneTree
 ## Pictures of a landmark's drawings: godot --path . -s tools/town/look_landmark.gd -- <out folder> <folder of .ruin files> <views.json> <names,with,commas> [near|far]
-## views.json (written by tools/town/compare.py): {"name": {"eye": [x, y, z], "at": [x, y, z], "up": [x, y, z], "f": pixels, "cy": pixels, "size": [w, h]}}
+## views.json (written by tools/town/compare.py): {"name": {"eye": [x, y, z], "at": [x, y, z], "up": [x, y, z], "f": pixels, "cx": pixels, "cy": pixels, "size": [w, h]}}
 const Look := preload("res://tools/town/look.gd")
 var stage: Node3D
 
@@ -33,7 +33,7 @@ func _go() -> void:
 		var wh := Vector2i(v["size"][0], v["size"][1])
 		var near_ := 0.3
 		var k: float = wh.y / float(v["high"])
-		cam.set_frustum(near_ * wh.y / (v["f"] * k), Vector2(0, near_ * v["cy"] / v["f"]), near_, 1500.0)
+		cam.set_frustum(near_ * wh.y / (v["f"] * k), Vector2(-near_ * v.get("cx", 0.0) / v["f"], near_ * v["cy"] / v["f"]), near_, 1500.0)
 		cam.look_at_from_position(_v(v["eye"]), _v(v["at"]), _v(v["up"]))
 		RenderingServer.render_loop_enabled = true
 		if first:

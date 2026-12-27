@@ -253,29 +253,30 @@ def window(sd, near, far, s, fl, no, w=2.66, broken=0.0, open_=False, lid=None):
     return dict(s=s, w=2 * iw, y0=a, y1=b, open=open_)
 
 
-def joined(sd, near, far, s, l1, l2, no, broken=(0.0, 0.0)):
+def joined(sd, near, far, s, l1, l2, no, broken=(0.0, 0.0), w=2.55):
     """The windows of the first two storeys in one white frame, a lattice panel between them."""
-    fr = sd.fr
+    fr, k = sd.fr, w / 2.55
+    iw, hw = 0.995 * k, w / 2
     a = [(l1 + 0.19, l1 + 2.75), (l1 + 3.04, l1 + 3.89), (l2 + 0.18, l2 + 2.73)]
-    holes = [rect(s - 0.995, s + 0.995, p, q) for p, q in a]
-    ring = rect(s - 1.275, s + 1.275, l1 - 0.02, l2 + 3.02)
+    holes = [rect(s - iw, s + iw, p, q) for p, q in a]
+    ring = rect(s - hw, s + hw, l1 - 0.02, l2 + 3.02)
     for h in holes:
         ring = ring.difference(h)
     sd.cut += [holes[0], holes[2]]
     plate(near, ring, fr, 0, 0.05, 'Trim', WHITE)
-    quad(near, fr, 'Trim', s - 0.995, s + 0.995, *a[1], 0.004, (0.16, 0.13, 0.11, 0.8))
-    quad(near, fr, 'Lattice', s - 0.995, s + 0.995, *a[1], 0.03, LATT, (0, no * 255, 0, 0))
-    hole = arch(s, 1.46, l2 + 1.02, l2 + 1.93, l2 + 2.38, n=8)
-    face(near, rect(s - 0.995, s + 0.995, l2 + 1.02, l2 + 2.73).difference(hole), fr, -0.11, 1, 'Lattice', LATT, (0, no * 255, 0, 0))
-    face(near, hole.buffer(0.045, join_style='mitre').difference(hole).intersection(rect(s - 0.995, s + 0.995, l2 + 1.02, l2 + 2.73)), fr, -0.10, 1, 'Trim', LATT, (0, no * 255, 0, 0))
-    rail(near, fr, s - 0.995, s + 0.995, l2 + 0.18, l2 + 1.09, -0.05, posts=0)
-    rail(near, fr, s - 0.995, s + 0.995, l1 + 0.19, l1 + 1.18, -0.05, posts=0)
-    pane(near, fr, s, 1.99, *a[0], -0.24, no, 2, 1, broken[0])
-    pane(near, fr, s, 1.99, *a[2], -0.24, (no + 0.37) % 1.0, 2, 1, broken[1])
+    quad(near, fr, 'Trim', s - iw, s + iw, *a[1], 0.004, (0.16, 0.13, 0.11, 0.8))
+    quad(near, fr, 'Lattice', s - iw, s + iw, *a[1], 0.03, LATT, (0, no * 255, 0, 0))
+    hole = arch(s, 1.46 * k, l2 + 1.02, l2 + 1.93, l2 + 2.38, n=8)
+    face(near, rect(s - iw, s + iw, l2 + 1.02, l2 + 2.73).difference(hole), fr, -0.11, 1, 'Lattice', LATT, (0, no * 255, 0, 0))
+    face(near, hole.buffer(0.045, join_style='mitre').difference(hole).intersection(rect(s - iw, s + iw, l2 + 1.02, l2 + 2.73)), fr, -0.10, 1, 'Trim', LATT, (0, no * 255, 0, 0))
+    rail(near, fr, s - iw, s + iw, l2 + 0.18, l2 + 1.09, -0.05, posts=0)
+    rail(near, fr, s - iw, s + iw, l1 + 0.19, l1 + 1.18, -0.05, posts=0)
+    pane(near, fr, s, 2 * iw, *a[0], -0.24, no, 2, 1, broken[0])
+    pane(near, fr, s, 2 * iw, *a[2], -0.24, (no + 0.37) % 1.0, 2, 1, broken[1])
     if far is not None:
-        quad(far, fr, 'Trim', s - 1.275, s + 1.275, l1 - 0.02, l2 + 3.02, 0.05, WHITE)
+        quad(far, fr, 'Trim', s - hw, s + hw, l1 - 0.02, l2 + 3.02, 0.05, WHITE)
         for (p, q), kind in zip(a, (RAILED, GRID, ARCHED)):
-            pic(far, fr, s - 0.995, s + 0.995, p, q, 0.07, kind, no if kind != ARCHED else (no + 0.37) % 1.0)
+            pic(far, fr, s - iw, s + iw, p, q, 0.07, kind, no if kind != ARCHED else (no + 0.37) % 1.0)
 
 
 def door(sd, near, far, s, w, y0, y1, no, open_=False, lid=None, broken=0.0, nx=2, ny=1):
