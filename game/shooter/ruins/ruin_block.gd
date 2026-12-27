@@ -48,6 +48,16 @@ static func material(name_: String) -> Material:
 			m.shader = preload("res://game/shooter/town/window.gdshader")
 		"Soot":
 			m.shader = preload("res://game/shooter/ruins/ruin_soot.gdshader")
+		"Trim":
+			m.shader = preload("res://game/shooter/town/trim.gdshader")
+		"Lattice":
+			m.shader = preload("res://game/shooter/town/lattice.gdshader")
+		"Tile":
+			m.shader = preload("res://game/shooter/town/tiles.gdshader")
+		"Vitre":
+			m.shader = preload("res://game/shooter/town/vitre.gdshader")
+		"Facade":
+			m.shader = preload("res://game/shooter/town/facade.gdshader")
 		"Iron":
 			m = (ZeinaProps.material("irongrey") as ShaderMaterial).duplicate()
 			m.set_shader_parameter("base", Color(1, 1, 1))
@@ -137,7 +147,7 @@ func stand(path: String) -> bool:
 			"Pane":
 				mi.visibility_range_end = 90.0
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			"Soot":
+			"Soot", "Facade":
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			"Drift":
 				mi.visibility_range_end = 130.0

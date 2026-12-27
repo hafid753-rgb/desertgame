@@ -20,7 +20,7 @@ varying float tall;
 
 void vertex() {
 	mark = CUSTOM0;
-	tall = COLOR.a * 20.0;
+	tall = COLOR.a * (abs(CUSTOM0.r - 0.094) < 0.01 ? 40.0 : 20.0);   // (24: a large building, tools/town/parts.py)
 }
 
 float hash(vec2 p) {
@@ -70,6 +70,12 @@ void fragment() {
 	} else {
 		vec3 paint = COLOR.rgb;
 		float kept = step(0.04, mark.r);                  // looked after until lately (0.078, tools/town)
+		float grand = step(abs(mark.r - 0.094), 0.01);     // a large building's even plaster
+		if (grand > 0.5) {
+			lo = 0.5 + (lo - 0.5) * 0.25;
+			mi = 0.5 + (mi - 0.5) * 0.12;
+			hi = 0.5 + (hi - 0.5) * 0.20;
+		}
 		vec3 tx = texture(plaster_diff, u / 2.6).rgb;
 		float v = dot(tx, vec3(0.333)) / 0.27;
 		vec3 nh = texture(plaster_nh, u / 2.6).rgb;
@@ -89,16 +95,18 @@ void fragment() {
 			float dado = (1.0 - kept) * step(fract(id * 7.31), 0.45) * (1.0 - step(1.12, up));
 			paint = mix(paint, paint * mix(vec3(0.62, 0.50, 0.42), vec3(0.50, 0.58, 0.62), step(0.5, fract(id * 3.7))), dado);
 			col = paint * mix(1.0, v, 0.55) * (0.90 + 0.22 * lo);
-			col = mix(col, col * (st / vec3(0.70, 0.58, 0.44)), 0.35 - 0.15 * kept);
+			col = mix(col, col * (st / vec3(0.70, 0.58, 0.44)), 0.35 - 0.15 * kept - 0.13 * grand);
 			float run = smoothstep(0.52, 0.80, texture(noise, vec2(u.x * 1.9, up * 0.05 + id)).r * 0.6 + texture(noise, vec2(u.x * 7.0, up * 0.11)).r * 0.4);
 			col *= 1.0 - (1.0 - 0.45 * kept) * run * vec3(0.52, 0.56, 0.62) * smoothstep(5.0, 0.0, tall - up);
-			col *= 1.0 - grime * (0.50 - 0.34 * kept) * smoothstep(0.30, 0.70, mi);
+			col *= 1.0 - grime * (0.50 - 0.34 * kept - 0.11 * grand) * smoothstep(0.30, 0.70, mi);
 			// years of wind and smoke: no wall is white any more
 			float worn = smoothstep(0.28, 0.72, lo * 0.55 + mi * 0.45);
 			worn = mix(worn, 1.0, 0.75 * kept);
-			col *= mix(vec3(0.60, 0.55, 0.48), vec3(0.86, 0.84, 0.80), worn);
+			col *= mix(vec3(0.60, 0.55, 0.48), vec3(0.86, 0.84, 0.80), worn) * (1.0 + 0.10 * grand);
+			// where one storey's plaster meets the next
+			col *= 1.0 + grand * 0.07 * (1.0 - smoothstep(0.012, 0.02 + fwidth(UV.y), abs(mod(UV.y + 1.70, 4.0) - 2.0)));
 			// the dust the wind leaves on every wall of the town, in clouds
-			col = mix(col, vec3(0.56, 0.43, 0.29) * (0.85 + 0.3 * v), kept * (0.10 + 0.26 * smoothstep(0.35, 0.75, lo * 0.7 + hi * 0.3)));
+			col = mix(col, vec3(0.56, 0.43, 0.29) * (0.85 + 0.3 * v), kept * (1.0 - 0.60 * grand) * (0.10 + 0.26 * smoothstep(0.35, 0.75, lo * 0.7 + hi * 0.3)));
 			col = mix(col, vec3(0.50, 0.37, 0.24) * (0.8 + 0.4 * v), 0.30 * smoothstep(2.4, 0.2, up + (mi - 0.5) * 1.6));
 		} else {
 			// oil paint to the height of the chest, whitewash over it
