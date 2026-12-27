@@ -10,6 +10,9 @@ const LEAF := {
 	"reed": {"blade": true, "sway": 0.16, "through": 0.5, "dust": 0.08},
 	"palm_leaf": {"blade": true, "sway": 0.10, "through": 0.55, "dust": 0.20},
 	"palm_card": {"diff": "palm_card_diff.png", "blade": true, "sway": 0.10, "through": 0.5, "dust": 0.20, "cut": 0.38},
+	"fan_palm": {"diff": "fan_palm_diff.png", "blade": true, "sway": 0.09, "through": 0.5, "dust": 0.20, "cut": 0.42},
+	"bougain": {"diff": "bougain_diff.png", "blade": true, "sway": 0.03, "through": 0.55, "dust": 0.10, "cut": 0.42},
+	"leaf_pale": {"diff": "leaf_pale_diff.png", "blade": true, "sway": 0.03, "through": 0.4, "dust": 0.20, "cut": 0.40},
 }
 ## The street's own pieces (tools/zeina/made.py, made.glb): a texture set, or a
 ## plain colour; the pieces' vertex colours tint them.
@@ -126,7 +129,7 @@ static func material(name_: String) -> Material:
 
 static func mesh(name_: String) -> Mesh:
 	if _meshes.is_empty():
-		for f in ["props.glb", "trees.glb", "made.glb", "cars.glb", "furniture.glb", "inside.glb", "ruin_plants.glb", "hotel.glb", "hotel_props.glb"]:
+		for f in ["props.glb", "trees.glb", "made.glb", "cars.glb", "furniture.glb", "inside.glb", "ruin_plants.glb", "hotel.glb", "hotel_props.glb", "garden.glb"]:
 			if not ResourceLoader.exists(DIR + f):
 				continue
 			var root := (load(DIR + f) as PackedScene).instantiate()

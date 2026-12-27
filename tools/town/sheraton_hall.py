@@ -154,6 +154,7 @@ class Centre(Base):
         """The narrow set-back wall right of the porch and the box beside it."""
         u0, u1, v0, v1 = BOX
         self.plain(o, (PORCH[1], 0.0), (u0, 0.0), dome_=False, ends=(False, False))
+        self.plain(o, (PORCH[1], v0), (PORCH[1], 0.0), dome_=False, ends=(False, False))
         P = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
         self.plain(o, P[0], P[1])
         self.plain(o, P[1], P[2], k=0.88)

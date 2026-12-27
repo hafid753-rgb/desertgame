@@ -11,18 +11,19 @@ What no picture shows (the stairs, the corridors, the back of the house) is made
 up to fit.
 U runs along the main front from west to east, V into the house, metres.
     PYTHONPATH=... python3 tools/town/sheraton.py [out folder]
-writes near_*.ruin (what one sees and walks into) and far_*.ruin (from afar), part by part."""
+writes near_*.ruin (what one sees and walks into) and far_*.ruin (from afar), part by part, and both_ground.ruin (the land)."""
 import os
 import sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
+from sheraton_grounds import Grounds  # noqa: E402
 from sheraton_hall import Centre  # noqa: E402
 from sheraton_plan import *  # noqa: E402,F403
 from sheraton_plan import _unit3  # noqa: E402
 
 
-class House(Centre):
+class House(Centre, Grounds):
     # -- both wings have the same ends and the same garden fronts, mirrored: p, q are (d, t) as in G, in wing A's order
     def pair(self, w, p, q):
         p, q = G(w, *p), G(w, *q)
@@ -905,6 +906,7 @@ class House(Centre):
         self.front()
         self.garden()
         self.centre()
+        self.grounds()
         for o in list(self.near.values()) + list(self.fars.values()):
             self.sunny(o)
         return self
@@ -934,10 +936,16 @@ def main():
         c = counts(o)
         tot += sum(c.values())
         size = blocks.write(os.path.join(out, 'near_%s.ruin' % k), o, dict(props=[], doors=[], loot=[], rooms=[], flights=[]))
+        if not h.fars[k].surf:                                 # nothing of it shows from afar
+            print(k, 'near', sum(c.values()), c, '%.2f MB' % (size / 1e6))
+            continue
         f = counts(h.fars[k])
         far += sum(f.values())
         s2 = blocks.write(os.path.join(out, 'far_%s.ruin' % k), h.fars[k], dict(props=[], doors=[], loot=[], rooms=[], flights=[]))
         print(k, 'near', sum(c.values()), c, '%.2f MB' % (size / 1e6), '| far', sum(f.values()), '%.2f MB' % (s2 / 1e6))
+    c = counts(h.land)
+    size = blocks.write(os.path.join(out, 'both_ground.ruin'), h.land, dict(props=h.props, doors=[], loot=[], rooms=[], flights=[]))
+    print('land', sum(c.values()), c, len(h.props), 'things', '%.2f MB' % (size / 1e6))
     print('all: near', tot, 'far', far)
 
 

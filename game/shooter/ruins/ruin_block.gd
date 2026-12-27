@@ -9,7 +9,8 @@ const GROUND := "res://game/art/third_party/polyhaven/ground/"
 const PBR := "res://game/art/third_party/pbr/"
 ## How far off a piece is still drawn, by the first word of its name (metres).
 const REACH := {"heap": 230.0, "power": 420.0, "water": 260.0, "dish": 200.0, "aerial": 200.0, "aircon": 120.0, "reeds": 130.0, "shrub": 90.0, "bush": 90.0, "chunk": 75.0, "stone": 34.0, "tin": 34.0, "bottle": 36.0,
-	"cardboard": 50.0, "branch": 45.0, "grass": 45.0, "weed": 45.0, "rock": 80.0, "curtain": 70.0, "matla": 45.0, "bolster": 40.0, "cushion": 38.0, "rug": 60.0, "picture": 40.0, "wall": 40.0, "bulb": 40.0, "kettle": 36.0, "pot": 38.0}
+	"cardboard": 50.0, "branch": 45.0, "grass": 45.0, "weed": 45.0, "rock": 80.0, "curtain": 70.0, "matla": 45.0, "bolster": 40.0, "cushion": 38.0, "rug": 60.0, "picture": 40.0, "wall": 40.0, "bulb": 40.0, "kettle": 36.0, "pot": 38.0,
+	"fanpalm": 420.0, "bougain": 110.0, "shrubcard": 90.0, "agave": 70.0, "banana": 130.0, "tuftgrass": 60.0, "lounger": 90.0, "parasol": 170.0, "totem": 150.0, "mast": 320.0, "garden": 110.0, "bollard": 90.0, "towel": 30.0, "stool": 60.0, "spot": 45.0}
 const STONES := ["stone_a", "stone_b", "stone_c", "tin", "bottle", "chunk_d", "chunk_f", "chunk_h", "cushion", "branch_a", "branch_b"]
 static var _mats := {}
 var head := {}
@@ -58,6 +59,13 @@ static func material(name_: String) -> Material:
 			m.shader = preload("res://game/shooter/town/vitre.gdshader")
 		"Facade":
 			m.shader = preload("res://game/shooter/town/facade.gdshader")
+		"Grounds":
+			m.shader = preload("res://game/shooter/town/grounds.gdshader")
+			for l in ["flags", "slabs", "asphalt", "turf", "mud"]:
+				m.set_shader_parameter(l + "_diff", _tex(l + "_diff"))
+				m.set_shader_parameter(l + "_nh", _tex(l + "_nh"))
+		"Basin":
+			m.shader = preload("res://game/shooter/town/basin.gdshader")
 		"Iron":
 			m = (ZeinaProps.material("irongrey") as ShaderMaterial).duplicate()
 			m.set_shader_parameter("base", Color(1, 1, 1))
@@ -72,7 +80,7 @@ static func material(name_: String) -> Material:
 			s.metallic_specular = 0.7
 			_mats[name_] = s
 			return s
-	if name_ in ["Floor", "Rubble", "Drift"]:
+	if name_ in ["Floor", "Rubble", "Drift", "Grounds"]:
 		m.set_shader_parameter("sand_diff", load(PBR + "aerial_beach_01_diff_2k.jpg"))
 		m.set_shader_parameter("sand_nor", load(PBR + "aerial_beach_01_nor_gl_2k.png"))
 	m.set_shader_parameter("noise", ZeinaProps.noise())
@@ -147,7 +155,7 @@ func stand(path: String) -> bool:
 			"Pane":
 				mi.visibility_range_end = 90.0
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			"Soot", "Facade":
+			"Soot", "Facade", "Grounds", "Basin":
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			"Drift":
 				mi.visibility_range_end = 130.0
