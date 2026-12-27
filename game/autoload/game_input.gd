@@ -6,6 +6,10 @@ extends Node
 
 const BUTTONS: Array[String] = ["attack", "dodge", "special", "jump", "lock", "cycle_target", "element", "species", "pause", "act", "sign"]
 
+## How far the mouse turns the view when it is held by the game, by what a
+## finger on the glass does (0.0055 rad a point).
+const MOUSE_LOOK := 0.45
+
 var held: Dictionary = {}
 var touch_move: Vector2 = Vector2.ZERO
 var _events: Array[Dictionary] = []
@@ -64,8 +68,12 @@ func get_look_stick() -> Vector2:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
-		add_look((event as InputEventMouseMotion).relative)
+	if event is InputEventMouseMotion:
+		var m := event as InputEventMouseMotion
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			add_look(m.screen_relative / DisplayServer.screen_get_max_scale() * MOUSE_LOOK)
+		elif Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+			add_look(m.relative)
 		return
 	if event.is_echo():
 		return

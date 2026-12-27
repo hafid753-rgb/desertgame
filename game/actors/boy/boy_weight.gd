@@ -1,5 +1,5 @@
 class_name BoyWeight
-extends SkeletonModifier3D
+extends BoyLayer
 ## The body's weight on top of the clips, on foot (the sword-board has
 ## BoyBalance). The Team Ico games built their characters' presence from
 ## procedural layers over keyframes (Masanobu Tanaka, CEDEC 2017: ICO's feet
@@ -19,6 +19,10 @@ extends SkeletonModifier3D
 ##    vestibulo-ocular reflex: heads stabilise while bodies bounce), and the
 ##    head turns toward what matters (look_target: the threat, an
 ##    interactable), clamped to a neck's range, lagging like a glance.
+##  * slope: a blow goes level with the sand he stands on and not with the
+##    horizon (a golfer's advice for a ball on a hillside: shoulders along the
+##    slope). Upright, the low wind-up went into the hill beside him, hand and
+##    all, and the sand threw the blade off its way: 64 degrees in one tick.
 ##  * breath: the chest rises and falls; exertion (time spent fast) raises
 ##    the rate and depth, then he slowly gets his breath back.
 ##
@@ -34,11 +38,27 @@ const BOB_Z := 0.45
 const BOB_K := 0.012                     # pelvis kick per m/s of speed (m/s)
 const BOB_MAX := 0.06
 const LOOK_W := 6.0
+const GLANCE_W := 3.2                    # nothing calls him: he looks round slowly
 const LOOK_Z := 0.9
 const LOOK_YAW := 1.2                    # neck + head range (rad)
 const LOOK_PITCH := 0.45
 
+## In a fight his eyes stay on the enemy, whatever his body does. (The
+## recordings bow his head with the blow: over a fight he looked 62 degrees too
+## low, at the sand, and away to the side after the first cut.)
+const EYES_FAR := 1.1                     # how far his neck goes for it at the most (rad)
+const EYES_LOSE := Vector2(1.9, 2.7)      # turned further away than this he lets go of him (rad)
+const EYES_TIME := 0.16                   # (s)
+
+const SLOPE_MAX := 0.5                    # (rad)
+const SLOPE_PITCH := 0.12
+const SLOPE_HALF := 0.055                # he has it before the top of the wind-up (s)
+
 var model: Node3D
+## How much of the ground's tilt his trunk takes over, and which way up is there.
+var along := 0.0
+var ground_up := Vector3.UP
+var tilts := true                         # (tests)
 ## Standing still (set by the model each frame): the carriage settles and,
 ## with nothing to look at, he glances around.
 var idle := false
@@ -47,6 +67,8 @@ var alert := false
 ## 0 = off .. 1 = full; the model eases it by state (lower in attacks, 0 in the air)
 var strength := 1.0
 var look_target := Vector3.INF
+## He has an enemy before him: his face goes to look_target itself.
+var eyes := false
 var exertion := 0.0
 var debug := {}
 
@@ -66,8 +88,12 @@ var _bob := 0.0
 var _bob_v := 0.0
 var _look := Vector2.ZERO          # yaw, pitch
 var _look_v := Vector2.ZERO
+var _slope := Vector3.ZERO         # turn of the trunk with the ground (world)
+var _slope_v := Vector3.ZERO
 var _breath_ph := 0.0
 var _head_avg := Vector2.ZERO
+var _eyes := 0.0
+var _eyes_at := Vector3.ZERO
 var idle_t := 0.0
 var settle := 0.0
 var _glance := Vector2.ZERO
@@ -82,6 +108,33 @@ func _ready() -> void:
 		return
 	for n in ["Hips", "Spine", "Chest", "UpperChest", "Neck", "Head", "LeftShoulder", "RightShoulder"]:
 		_ids[n] = sk.find_bone(n)
+
+
+## Nothing is left of how he moved before (he was on his sword).
+func rest() -> void:
+	_prev_pos = Vector3.INF
+	_vel = Vector3.INF
+	_acc = Vector3.ZERO
+	_yaw_rate = 0.0
+	_lean = Vector2.ZERO
+	_lean_v = Vector2.ZERO
+	_bob = 0.0
+	_bob_v = 0.0
+	_look = Vector2.ZERO
+	_look_v = Vector2.ZERO
+	_slope = Vector3.ZERO
+	_slope_v = Vector3.ZERO
+	_eyes = 0.0
+	idle_t = 0.0
+	settle = 0.0
+
+
+## How often he breathes (times a second): at rest, and out of breath.
+const BREATH := Vector2(0.28, 0.75)
+
+
+func breaths() -> float:
+	return lerpf(BREATH.x, BREATH.y, exertion)
 
 
 ## A heel strike: the pelvis takes the body's weight (dv = -k v).
@@ -108,7 +161,11 @@ func _rot(sk: Skeleton3D, bone: int, axis_sk: Vector3, angle: float) -> void:
 	sk.set_bone_pose_rotation(bone, r * sk.get_bone_pose_rotation(bone))
 
 
-func _process_modification_with_delta(dt: float) -> void:
+func _moves(_sk: Skeleton3D) -> Array:
+	return _ids.values()
+
+
+func _layer(dt: float) -> void:
 	var sk := get_skeleton()
 	if sk == null or model == null or dt <= 1e-5 or _ids.is_empty():
 		return
@@ -132,8 +189,8 @@ func _process_modification_with_delta(dt: float) -> void:
 		var span := float(tick - _tick) / float(Engine.physics_ticks_per_second)
 		var v := (pos - _prev_pos) / span
 		v.y = 0.0
-		var nv := _vel.lerp(v, 1.0 - exp(-span / 0.05))
-		acc = (nv - _vel) / span
+		var nv := v if _vel == Vector3.INF else _vel.lerp(v, 1.0 - exp(-span / 0.05))
+		acc = Vector3.ZERO if _vel == Vector3.INF else (nv - _vel) / span
 		_vel = nv
 		yaw_rate = wrapf(yaw - _prev_yaw, -PI, PI) / span
 		_prev_pos = pos
@@ -144,7 +201,7 @@ func _process_modification_with_delta(dt: float) -> void:
 	var basis := model.global_basis
 	var fwd := -basis.z
 	var right := basis.x
-	var speed := _vel.length()
+	var speed := 0.0 if _vel == Vector3.INF else _vel.length()
 	var a_fwd := acc.dot(fwd)
 	# lateral: dv/dt already holds the turn's centripetal part (v w): the
 	# velocity vector rotating toward the inside of the turn
@@ -165,7 +222,7 @@ func _process_modification_with_delta(dt: float) -> void:
 		_bob_v = b.y
 	# exertion: builds while running fast, recovers slowly
 	exertion = clampf(exertion + dt * (0.12 if speed > 3.5 else -0.05), 0.0, 1.0)
-	_breath_ph += dt * TAU * lerpf(0.28, 0.75, exertion)
+	_breath_ph += dt * TAU * breaths()
 	# --- apply (skeleton space; the rig faces +Z inside the model) --------
 	var inv := sk.global_basis.inverse()
 	var right_sk := (inv * right).normalized()
@@ -180,6 +237,28 @@ func _process_modification_with_delta(dt: float) -> void:
 	_rot(sk, _ids["Chest"], pitch_axis, -_lean.x * 0.3)
 	_rot(sk, hips, roll_axis, _lean.y * 0.5)
 	_rot(sk, _ids["Spine"], roll_axis, _lean.y * 0.5)
+	# along the slope: the trunk tilts with the ground, the hips go the other way
+	# under it, his head stays nearly level
+	var tilt := Vector3.UP.cross(ground_up)
+	if tilts and tilt.length() > 1e-3 and along > 0.0:
+		tilt = tilt.normalized() * minf(Vector3.UP.angle_to(ground_up), SLOPE_MAX) * along
+		# (to the side; up and down the hill he keeps himself over his feet: bent
+		# with the slope as well he lay flat on the sand in the long lunge)
+		tilt = fwd * tilt.dot(fwd) + right * tilt.dot(right) * SLOPE_PITCH
+	else:
+		tilt = Vector3.ZERO
+	var eased := BoyInertia.decay(_slope - tilt, _slope_v, SLOPE_HALF, dt)
+	_slope = tilt + eased[0]
+	_slope_v = eased[1]
+	if _slope.length() > 1e-3:
+		var ax := (inv * _slope).normalized()
+		var by := _slope.length()
+		_rot(sk, hips, ax, by * 0.25)
+		_rot(sk, _ids["Spine"], ax, by * 0.35)
+		_rot(sk, _ids["Chest"], ax, by * 0.4)
+		_rot(sk, _ids["Neck"], ax, -by * 0.35)
+		_rot(sk, _ids["Head"], ax, -by * 0.35)
+		sk.set_bone_pose_position(hips, sk.get_bone_pose_position(hips) - inv * _slope.cross(Vector3.UP) * 0.15)
 	# heel-strike compression + breath (chest lifts on the in-breath)
 	if hips >= 0:
 		sk.set_bone_pose_position(hips, sk.get_bone_pose_position(hips) + inv * Vector3(0, _bob * strength, 0))
@@ -203,10 +282,10 @@ func _process_modification_with_delta(dt: float) -> void:
 		if _glance_t <= 0.0:
 			if _glance == Vector2.ZERO:
 				_glance = Vector2(_rng.randf_range(-0.9, 0.9), _rng.randf_range(-0.3, 0.08))
-				_glance_t = _rng.randf_range(1.2, 2.4)
+				_glance_t = _rng.randf_range(1.8, 3.2)
 			else:
 				_glance = Vector2.ZERO
-				_glance_t = _rng.randf_range(2.5, 5.0)
+				_glance_t = _rng.randf_range(3.5, 7.0)
 	else:
 		_glance = Vector2.ZERO
 		_glance_t = 1.0
@@ -223,9 +302,10 @@ func _process_modification_with_delta(dt: float) -> void:
 			if flat.length() > 0.2:
 				var ang := atan2(fwd.cross(flat.normalized()).y, fwd.dot(flat.normalized()))
 				lv = Vector2(clampf(ang, -LOOK_YAW, LOOK_YAW), clampf(atan2(to.y, flat.length()), -LOOK_PITCH, LOOK_PITCH))
+		var w := LOOK_W if look_target != Vector3.INF else GLANCE_W
 		for i in n:
-			var ly := spring(_look.x, _look_v.x, lv.x * strength, LOOK_W, LOOK_Z, h)
-			var lp := spring(_look.y, _look_v.y, lv.y * strength, LOOK_W, LOOK_Z, h)
+			var ly := spring(_look.x, _look_v.x, lv.x * strength, w, LOOK_Z, h)
+			var lp := spring(_look.y, _look_v.y, lv.y * strength, w, LOOK_Z, h)
 			_look = Vector2(ly.x, lp.x)
 			_look_v = Vector2(ly.y, lp.y)
 		# VOR: cancel the FAST part of the head's pitch and roll (the stride's
@@ -251,4 +331,27 @@ func _process_modification_with_delta(dt: float) -> void:
 		_rot(sk, _ids["Neck"], up_sk, (gaze - trunk) * 0.4)
 		_rot(sk, head, up_sk, (gaze - trunk) * 0.6)
 		_rot(sk, head, pitch_axis, _look.y)
+		_keep_eyes(sk, head, inv, dt)
 	debug = {"lean": _lean, "bob": _bob, "look": _look, "a_fwd": a_fwd, "a_lat": a_lat, "exertion": exertion, "settle": settle}
+
+
+## His face to look_target by the shortest way: a third of it in the neck.
+func _keep_eyes(sk: Skeleton3D, head: int, inv: Basis, dt: float) -> void:
+	var on := eyes and look_target != Vector3.INF
+	_eyes = move_toward(_eyes, 1.0 if on else 0.0, dt / EYES_TIME)
+	if on:
+		_eyes_at = look_target if _eyes_at == Vector3.ZERO or _eyes < 0.1 else _eyes_at.lerp(look_target, 1.0 - exp(-dt / 0.06))
+	if _eyes <= 0.0:
+		_eyes_at = Vector3.ZERO
+		return
+	var at := sk.global_transform * sk.get_bone_global_pose(head)
+	var face := at.basis.get_rotation_quaternion() * Vector3(0, 0, 1)
+	var to := (_eyes_at - at.origin).normalized()
+	var off := face.angle_to(to)
+	var axis := face.cross(to)
+	if off < 0.01 or axis.length() < 1e-4:
+		return
+	var turn := EYES_FAR * tanh(off / EYES_FAR) * smoothstep(0.0, 1.0, _eyes) * (1.0 - smoothstep(EYES_LOSE.x, EYES_LOSE.y, off))
+	var ax := (inv * axis).normalized()
+	_rot(sk, _ids["Neck"], ax, turn * 0.35)
+	_rot(sk, head, ax, turn * 0.65)

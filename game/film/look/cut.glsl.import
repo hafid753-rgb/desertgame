@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://du07ystpre33y"
+path="res://.godot/imported/cut.glsl-8610ac3dfae58c5206f8ff6ad19abacb.res"
+
+[deps]
+
+source_file="res://game/film/look/cut.glsl"
+dest_files=["res://.godot/imported/cut.glsl-8610ac3dfae58c5206f8ff6ad19abacb.res"]
+
+[params]
+

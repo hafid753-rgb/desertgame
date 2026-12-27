@@ -22,6 +22,7 @@ var sky_mat: ProceduralSkyMaterial
 var sand_mat: ShaderMaterial
 var deform: SandDeform
 var spray: SandSpray
+var graphics: Graphics
 var jinn_kills: int:
 	get:
 		return director.jinn_kills if director else 0
@@ -79,7 +80,7 @@ func _ready() -> void:
 	player.journey_mode = true
 	player.species_id = "boy"
 	var sp: Vector3 = SPAWNS.get(args.get("spawn", "start"), SPAWNS["start"])
-	player.position = Vector3(sp.x, terrain.height(sp.x, sp.z) + 0.3, sp.z)
+	player.position = Vector3(sp.x, terrain.height(sp.x, sp.z), sp.z)     # (he stands there; from any height he would be dropped on to it)
 	player.rotation.y = 0.0   # facing north (-Z)
 	add_child(player)
 	player.hover_ground = terrain     # the takouba hovers over this sand
@@ -97,6 +98,15 @@ func _ready() -> void:
 	camera_rig.camera.far = 2600.0
 	player.camera_rig = camera_rig
 	Juice.camera = camera_rig
+
+	# what only appears in the middle of the game is made ready now
+	Rehearsal.run(self)
+
+	# what the setting Graphics means here, and a resolution that keeps the pace
+	graphics = Graphics.new()
+	graphics.setup(env, sun, camera_rig.camera)
+	graphics.watch(oasis, AABB(Vector3(-7, -1, -7), Vector3(14, 2, 14)))
+	add_child(graphics)
 
 	hud = TouchHud.new()
 	hud.player = player
@@ -226,7 +236,9 @@ func _far_dunes() -> void:
 	st.generate_normals()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
+	# (no grain, ripple or track of it is ever seen from the playable square: the far sand's program does)
 	var m := sand_mat.duplicate() as ShaderMaterial
+	m.shader = load("res://game/world/sand_dunes_far.gdshader")
 	m.set_shader_parameter("terrain_span", 0.0)
 	m.set_shader_parameter("glitter_strength", 0.0)
 	mi.material_override = m
@@ -247,6 +259,9 @@ func _build_environment() -> void:
 	sky_mat.sun_curve = 0.06
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
+	# the sun and the colours move all day long, so the sky's reflection is made
+	# anew for every picture: it is a soft gradient, 64 points a side hold it
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -294,7 +309,7 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	get_viewport().msaa_3d = Viewport.MSAA_2X
+	Graphics.smooth(get_viewport())
 	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
 
 

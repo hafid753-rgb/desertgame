@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dedn4oh1f6f71"
+path="res://.godot/imported/play.glsl-53c0f6b04db0fe632896ae6e8f2661c1.res"
+
+[deps]
+
+source_file="res://game/film/boy/play.glsl"
+dest_files=["res://.godot/imported/play.glsl-53c0f6b04db0fe632896ae6e8f2661c1.res"]
+
+[params]
+

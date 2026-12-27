@@ -664,6 +664,36 @@ def weight_poncho(ob, body, arm):
         ga[side].add([v.index], k, "ADD")
 
 
+def weight_like(ob, cloth, near=12, soft=0.012):
+    """`ob` lies on `cloth` (the sword's strap on the daraa) and takes its
+    weights from the cloth right under it. The nearest point of the BODY is the
+    wrong teacher here: under the left arm that is the forearm, and a loop of
+    the strap flew up behind the shoulder with every swing of the arm. Nor does
+    it take the cloth's own share in the arms and legs: a strap is drawn tight
+    round the trunk.
+    (strap_weights.py does the same to a finished boy2.glb.)"""
+    names = {g.index: g.name for g in cloth.vertex_groups}
+    limbs = ("arm", "hand", "f_", "thumb", "thigh", "shin", "foot", "toe")
+    kd = KDTree(len(cloth.data.vertices))
+    for v in cloth.data.vertices:
+        kd.insert(cloth.matrix_world @ v.co, v.index)
+    kd.balance()
+    ob.vertex_groups.clear()
+    for v in ob.data.vertices:
+        acc = {}
+        found = kd.find_n(ob.matrix_world @ v.co, near)
+        d0 = min(d for _, _, d in found)
+        for _, i, d in found:
+            for g in cloth.data.vertices[i].groups:
+                k = 1e-6 if any(q in names[g.group] for q in limbs) else 1.0
+                acc[names[g.group]] = acc.get(names[g.group], 0.0) + k * g.weight / (d - d0 + soft) ** 2
+        top = sorted(acc.items(), key=lambda q: -q[1])[:4]
+        tot = sum(w for _, w in top) or 1.0
+        for name, w in top:
+            grp = ob.vertex_groups.get(name) or ob.vertex_groups.new(name=name)
+            grp.add([v.index], w / tot, "REPLACE")
+
+
 def push_out(ob, body, gap=0.01):
     """Push an existing mesh (serwal, ...) out of the body by `gap`."""
     me = ob.data

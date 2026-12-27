@@ -3,6 +3,13 @@ extends RefCounted
 ## Cheap, mobile-friendly effects: unshaded meshes that scale and fade.
 ## No particles, so they behave the same on the Mobile and Compatibility renderers.
 
+## Whether nobody would see it there: in the film's light (game/film) the game's
+## own picture isn't drawn, and an effect built all the same costs every blow
+## several milliseconds, on a first start far more.
+static func unseen(parent: Node) -> bool:
+	return parent == null or not parent.is_inside_tree() or parent.get_viewport().disable_3d
+
+
 static var _sphere: SphereMesh
 static var _disc: CylinderMesh
 
@@ -17,7 +24,7 @@ static func _mat(color: Color) -> ShaderMaterial:
 
 
 static func burst(parent: Node, pos: Vector3, color: Color, radius: float, duration: float = 0.3, squash: Vector3 = Vector3.ONE) -> void:
-	if parent == null or not parent.is_inside_tree():
+	if unseen(parent):
 		return
 	if _sphere == null:
 		_sphere = SphereMesh.new()
@@ -39,7 +46,7 @@ static func burst(parent: Node, pos: Vector3, color: Color, radius: float, durat
 
 ## A flat expanding ring on the ground (used for shockwaves).
 static func ring(parent: Node, pos: Vector3, color: Color, radius: float, duration: float = 0.35) -> void:
-	if parent == null or not parent.is_inside_tree():
+	if unseen(parent):
 		return
 	if _disc == null:
 		_disc = CylinderMesh.new()
@@ -62,7 +69,7 @@ static func ring(parent: Node, pos: Vector3, color: Color, radius: float, durati
 
 
 static func popup(parent: Node, pos: Vector3, text: String, color: Color, size: int = 64) -> void:
-	if parent == null or not parent.is_inside_tree():
+	if unseen(parent):
 		return
 	var l := Label3D.new()
 	l.text = text

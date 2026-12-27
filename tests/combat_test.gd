@@ -781,9 +781,16 @@ func _test_faces_threat() -> void:
 
 
 func _reset(jinn_offset: Vector3) -> void:
-	for j in get_tree().get_nodes_in_group("jinn"):
+	# (every jinn, not only those in the group: one that has vanished to come up
+	# behind him is in none until it does. It was left over from a test before,
+	# and now and then it struck him as he landed from his jump)
+	for j in get_tree().get_nodes_in_group("jinn") + main.find_children("*", "Jinn", true, false):
 		j.remove_from_group("jinn")
 		j.queue_free()
+	# (thrown in the test before and still on its way, it knocked him over in
+	# the middle of this one)
+	for f in get_tree().get_nodes_in_group("fireball"):
+		f.queue_free()
 	for a in GameInput.BUTTONS:
 		GameInput.release(a)
 	await _frames(2)

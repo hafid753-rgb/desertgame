@@ -3,9 +3,9 @@
 // and dry-brush streaks inside. Two-tone light: pink-white where the puff
 // faces the sun, lavender-blue in its shadow, a warm rim between.
 // Per instance: COLOR.rgb = puff normal * 0.5 + 0.5, COLOR.a = opacity;
-// INSTANCE_CUSTOM = (seed, kind + occlusion * 0.9, roll, aspect)
-// kind 0 = dab, 1 = base drag; occlusion = optical depth toward the sun
-// through the cloud's own puffs (PaintClouds): the volume self-shadows.
+// INSTANCE_CUSTOM = (seed, kind + 2 * number of the cloud, roll, aspect)
+// kind 0 = dab, 1 = base drag. The volume self-shadows: optical depth toward
+// the sun through the cloud's own puffs.
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
 
@@ -15,6 +15,9 @@ uniform vec4 rim_col : source_color = vec4(1.0, 0.80, 0.78, 1.0);
 uniform vec4 shade_col : source_color = vec4(0.55, 0.56, 0.72, 1.0);
 uniform vec4 deep_col : source_color = vec4(0.40, 0.42, 0.60, 1.0);
 uniform float opacity = 1.0;
+uniform vec4 puffs[120];         // centre (from the middle of the ring) and radius, ten for each cloud
+uniform vec3 ring;               // where the middle of the ring is
+uniform float own_shadow = 0.0;  // how much of the shadow it throws on itself is painted
 
 varying vec3 v_n;
 varying float v_a;
@@ -26,6 +29,26 @@ float vnoise(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+// Optical depth toward the sun through the cloud's puffs (analytic ray /
+// sphere chords): 0 = in full sun, 1 = deep in the cloud's own shadow.
+float occlusion(vec3 p, int cloud, vec3 to_sun) {
+	float path = 0.0;
+	for (int i = cloud * 10; i < cloud * 10 + 10; i++) {
+		float r = puffs[i].w;
+		if (r <= 0.0) {
+			break;
+		}
+		vec3 oc = p - puffs[i].xyz;
+		float b = dot(oc, to_sun);
+		float disc = b * b - dot(oc, oc) + r * r;
+		if (disc > 0.0) {
+			float sq = sqrt(disc);
+			path += max(-b + sq - max(-b - sq, 0.0), 0.0) / r;
+		}
+	}
+	return 1.0 - exp(-path * 0.9);
 }
 
 void vertex() {
@@ -40,6 +63,11 @@ void vertex() {
 	v_n = COLOR.rgb * 2.0 - 1.0;
 	v_a = COLOR.a;
 	v_c = INSTANCE_CUSTOM;
+	int cloud = int(v_c.y * 0.5 + 0.01);
+	v_c.y -= 2.0 * float(cloud);
+	if (own_shadow > 0.0) {
+		v_c.y += occlusion(centre - ring, cloud, normalize(sun_dir)) * 0.9 * own_shadow;
+	}
 }
 
 void fragment() {

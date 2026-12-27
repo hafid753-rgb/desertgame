@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c75n1mhx32fcb"
+path="res://.godot/imported/curls.glsl-215254403d8aa2d3f37671d003b07c9d.res"
+
+[deps]
+
+source_file="res://game/film/live/curls.glsl"
+dest_files=["res://.godot/imported/curls.glsl-215254403d8aa2d3f37671d003b07c9d.res"]
+
+[params]
+

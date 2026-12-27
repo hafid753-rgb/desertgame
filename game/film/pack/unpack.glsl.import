@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cjuwa2hrqcxro"
+path="res://.godot/imported/unpack.glsl-b5268f215ee0ad3fb25966a8d04279f5.res"
+
+[deps]
+
+source_file="res://game/film/pack/unpack.glsl"
+dest_files=["res://.godot/imported/unpack.glsl-b5268f215ee0ad3fb25966a8d04279f5.res"]
+
+[params]
+

@@ -7,6 +7,8 @@ extends Node3D
 ## hand at the gas temperature.
 
 static func spawn(parent: Node, origin: Vector3, dir: Vector3) -> FireSignFx:
+	if Fx.unseen(parent):
+		return null
 	var f := FireSignFx.new()
 	parent.add_child(f)
 	f.global_position = origin

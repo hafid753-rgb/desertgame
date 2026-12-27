@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://c37ughvnwauub"
+path="res://.godot/imported/ground.glsl-2459564dd3b9ea818fc6d34383e6eb6c.res"
+
+[deps]
+
+source_file="res://game/film/smoke/ground.glsl"
+dest_files=["res://.godot/imported/ground.glsl-2459564dd3b9ea818fc6d34383e6eb6c.res"]
+
+[params]
+

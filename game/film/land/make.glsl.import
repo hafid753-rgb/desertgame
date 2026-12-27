@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://vin8uponhsdg"
+path="res://.godot/imported/make.glsl-abb9a018d193eb31fa353412f7493c68.res"
+
+[deps]
+
+source_file="res://game/film/land/make.glsl"
+dest_files=["res://.godot/imported/make.glsl-abb9a018d193eb31fa353412f7493c68.res"]
+
+[params]
+

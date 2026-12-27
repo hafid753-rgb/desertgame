@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dvup76xcoxwey"
+path="res://.godot/imported/face.glsl-8208d457aadb8795b6d882435d792f34.res"
+
+[deps]
+
+source_file="res://game/film/face/face.glsl"
+dest_files=["res://.godot/imported/face.glsl-8208d457aadb8795b6d882435d792f34.res"]
+
+[params]
+

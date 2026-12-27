@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://gdalm8j2wm8u"
+path="res://.godot/imported/disc.glsl-3c0ca56d254831b6c35009c26d2e823d.res"
+
+[deps]
+
+source_file="res://game/film/look/disc.glsl"
+dest_files=["res://.godot/imported/disc.glsl-3c0ca56d254831b6c35009c26d2e823d.res"]
+
+[params]
+

@@ -93,6 +93,7 @@ func _ready() -> void:
 	_fire.material_override = _fire_mat
 	_fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fire.top_level = true
+	_fire.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # (_orient puts it where the picture shows the ball)
 	add_child(_fire)
 	# the nucleus: the hottest gas, small and steady
 	_core = MeshInstance3D.new()
@@ -157,7 +158,7 @@ func _orient() -> void:
 	var bx := up.cross(bz).normalized()
 	var by := bz.cross(bx)
 	var r := RADIUS * scale.x
-	_fire.global_transform = Transform3D(Basis(bx, by, bz).scaled(Vector3(r, r, r)), global_position)
+	_fire.global_transform = Transform3D(Basis(bx, by, bz).scaled(Vector3(r, r, r)), get_global_transform_interpolated().origin)
 
 
 func _process(_delta: float) -> void:

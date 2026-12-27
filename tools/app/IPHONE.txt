@@ -1,0 +1,30 @@
+HAFID: NORTH on your iPhone
+
+What you need
+- a Mac with macOS 15.6 or newer, and Xcode (free, from the App Store)
+- your iPhone (XS, XR or newer, iOS 16 or newer) and its cable
+- your Apple ID. A free one is enough; the app then runs for 7 days, after that press the play button in Xcode again.
+
+Putting it on the phone
+1. Unzip this folder and double-click HafidNorth.xcodeproj. Xcode opens.
+2. Xcode menu, Settings, Accounts: press + and sign in with your Apple ID.
+3. In the list on the left click HafidNorth (the blue icon at the very top), then "Signing & Capabilities".
+   Tick "Automatically manage signing" and choose your name as the Team.
+   If Xcode says the identifier is taken, change "Bundle Identifier" a little, for example add your name at its end.
+4. Connect the iPhone with the cable and tap Trust on it.
+5. On the iPhone: Settings, Privacy & Security, Developer Mode: on. It restarts.
+   (It only shows up there once the phone has been connected to Xcode.)
+6. At the top of Xcode choose your iPhone, then press the play button. The first time takes a few minutes.
+7. If the phone says "Untrusted Developer": Settings, General, VPN & Device Management, tap your Apple ID, Trust.
+   Then start it from the home screen.
+
+Playing
+left thumb       run; push it all the way to run fast
+right side       look round
+two fingers      nearer, farther
+the rings        strike (hold: heavy), roll (standing: hop back, hold: guard), jump, ride the sword, drink or read the sky
+two strokes at the top right: pause; there you can also choose the picture and see how fast it runs
+
+The first start takes longest: a thin line under the first picture fills while the phone gets everything ready.
+
+What helps me most: which iPhone you have, and the first two numbers of "how fast it runs" (in the pause menu).

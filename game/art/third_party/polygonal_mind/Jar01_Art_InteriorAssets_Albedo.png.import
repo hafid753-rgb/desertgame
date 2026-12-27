@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bnbwiol81wlxu"
-path="res://.godot/imported/Jar01_Art_InteriorAssets_Albedo.png-25725e60e7ef1bdc3e93b2a759766bee.ctex"
+path.bptc="res://.godot/imported/Jar01_Art_InteriorAssets_Albedo.png-25725e60e7ef1bdc3e93b2a759766bee.bptc.ctex"
+path.astc="res://.godot/imported/Jar01_Art_InteriorAssets_Albedo.png-25725e60e7ef1bdc3e93b2a759766bee.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "db09f5ab8c765540dc77845b676f586b"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://game/art/third_party/polygonal_mind/Jar01_Art_InteriorAssets_Albedo.png"
-dest_files=["res://.godot/imported/Jar01_Art_InteriorAssets_Albedo.png-25725e60e7ef1bdc3e93b2a759766bee.ctex"]
+dest_files=["res://.godot/imported/Jar01_Art_InteriorAssets_Albedo.png-25725e60e7ef1bdc3e93b2a759766bee.bptc.ctex", "res://.godot/imported/Jar01_Art_InteriorAssets_Albedo.png-25725e60e7ef1bdc3e93b2a759766bee.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

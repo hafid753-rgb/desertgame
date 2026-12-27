@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://dhhqfvxuo163x"
+path="res://.godot/imported/lines.glsl-a27b4974e46f6685306e861857c6c897.res"
+
+[deps]
+
+source_file="res://game/film/live/lines.glsl"
+dest_files=["res://.godot/imported/lines.glsl-a27b4974e46f6685306e861857c6c897.res"]
+
+[params]
+

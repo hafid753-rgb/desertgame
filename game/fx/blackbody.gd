@@ -36,9 +36,27 @@ static func xyz_to_linear_srgb(c: Vector3) -> Vector3:
 		0.0557 * c.x - 0.2040 * c.y + 1.0570 * c.z)
 
 
-## Linear-sRGB colour (max channel 1) of a blackbody at `t` kelvin.
+## Linear-sRGB colour (max channel 1) of a blackbody at `t` kelvin. Asked for
+## every picture (the blade's light), so the spectrum is added up only once for
+## every step of 1.5 % in temperature and the colour read between two of them
+## (off by less than 0.0005).
 static func color(t: float) -> Color:
 	t = clampf(t, 800.0, 40000.0)
+	if _known.is_empty():
+		_known.resize(STEPS + 2)
+	var x := log(t / 800.0) / log(50.0) * STEPS
+	var i := mini(int(x), STEPS)
+	for k in [i, i + 1]:
+		if _known[k] == null:
+			_known[k] = _color(800.0 * pow(50.0, float(k) / STEPS))
+	return (_known[i] as Color).lerp(_known[i + 1], x - i)
+
+
+const STEPS := 256
+static var _known := []
+
+
+static func _color(t: float) -> Color:
 	var acc := Vector3.ZERO
 	var nm := 380.0
 	while nm <= 780.0:

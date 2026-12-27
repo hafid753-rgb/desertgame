@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://ctljecbp8q68"
+path="res://.godot/imported/pose.glsl-d6e827f8275baaa02acbec3176b7e402.res"
+
+[deps]
+
+source_file="res://game/film/boy/pose.glsl"
+dest_files=["res://.godot/imported/pose.glsl-d6e827f8275baaa02acbec3176b7e402.res"]
+
+[params]
+

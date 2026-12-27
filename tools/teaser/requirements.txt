@@ -1,0 +1,8 @@
+# Blender as a Python module (needs Python 3.13) and what the picture work uses
+bpy==5.3.0
+numpy==2.5.5
+scipy==1.18.1
+Pillow==13.0.0
+opencv-python-headless==5.1.0.95
+OpenEXR==3.5.5
+matplotlib==3.11.2

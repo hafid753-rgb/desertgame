@@ -6,6 +6,10 @@ extends RefCounted
 const TOON := preload("res://game/shaders/toon.gdshader")
 const TOON_DOUBLE := preload("res://game/shaders/toon_double.gdshader")
 const OUTLINE := preload("res://game/shaders/outline.gdshader")
+const TOON_DARAA := preload("res://game/shaders/toon_daraa.gdshader")
+const TOON_RIBBON := preload("res://game/shaders/toon_ribbon.gdshader")
+const TOON_STRAP := preload("res://game/shaders/toon_strap.gdshader")
+const OUTLINE_DARAA := preload("res://game/shaders/outline_daraa.gdshader")
 const FUR := preload("res://game/shaders/fur_shell.gdshader")
 ## Per-species fur look: [length, density, thickness, droop].
 const FUR_STYLE := {

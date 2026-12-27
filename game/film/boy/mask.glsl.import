@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://drjrn6h878eu5"
+path="res://.godot/imported/mask.glsl-8e046dcebbb1e9e64c4b3387830da707.res"
+
+[deps]
+
+source_file="res://game/film/boy/mask.glsl"
+dest_files=["res://.godot/imported/mask.glsl-8e046dcebbb1e9e64c4b3387830da707.res"]
+
+[params]
+

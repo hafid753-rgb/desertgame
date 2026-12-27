@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://bqiw5sw6c5mn"
+path="res://.godot/imported/shade.glsl-b84b9ca9389df70ff740edb385dbfbba.res"
+
+[deps]
+
+source_file="res://game/film/boy/shade.glsl"
+dest_files=["res://.godot/imported/shade.glsl-b84b9ca9389df70ff740edb385dbfbba.res"]
+
+[params]
+

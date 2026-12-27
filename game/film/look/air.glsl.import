@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://crrr7fkgxqdus"
+path="res://.godot/imported/air.glsl-bf2bb1cc361dec3327d29e2b2c293640.res"
+
+[deps]
+
+source_file="res://game/film/look/air.glsl"
+dest_files=["res://.godot/imported/air.glsl-bf2bb1cc361dec3327d29e2b2c293640.res"]
+
+[params]
+

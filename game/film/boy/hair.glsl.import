@@ -1,0 +1,14 @@
+[remap]
+
+importer="glsl"
+type="RDShaderFile"
+uid="uid://cgx6mshpnx85j"
+path="res://.godot/imported/hair.glsl-b2a7fef8b0aaa0b2936573870135c87f.res"
+
+[deps]
+
+source_file="res://game/film/boy/hair.glsl"
+dest_files=["res://.godot/imported/hair.glsl-b2a7fef8b0aaa0b2936573870135c87f.res"]
+
+[params]
+

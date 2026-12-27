@@ -10,9 +10,11 @@ and rest until dawn. Godot 4.7.2.
 
 | What | Where |
 | --- | --- |
-| **The latest game** | branch `claude/determined-mayer-cymfrr`, open as **draft pull request #1**. Not merged yet. |
-| `main` | the older release, v3.5.4 (the Room prototype and the first journey). Everything after it is in PR #1. |
+| **The latest game** | `main`. Pull request #1 (everything after v3.5.4: the rebuilt boy, combat, body systems) was merged on 2026-12-01. |
+| New work | arrives on a branch and a pull request, then merges into `main`. |
 | Android build | `releases/hafid-the-room-3.5.4.apk` (old). CI builds a fresh APK for every push: GitHub, *Actions*, latest run, *Artifacts*. |
+| **The teaser film** | `media/videos/hafid-teaser.mp4` (26 seconds, with sound; contains strobing light). Made in Blender by script: [tools/teaser](tools/teaser/README.md). |
+| **The game in the film's look** | `game/film/play.tscn`, the scene the game starts with on a computer: the whole journey under the teaser's night sky. How it is made: [tools/film_engine](tools/film_engine/README.md). |
 | Videos | `media/videos/`. Only a few older clips are tracked; new reels are made locally and sent separately. |
 
 Your three repositories:
@@ -26,8 +28,13 @@ Your three repositories:
 ## Run it
 
 - **PC:** open this folder in Godot **4.7.2** and press F5. The main scene is
-  `res://game/journey/journey.tscn`. Options after `--`: `time=0.72` (time of
-  day), `spawn=ksar|escarpment|north|oasis`, `daylen=300`, `nojinn`.
+  `res://game/film/play.tscn`: the journey in the teaser's look. It needs a
+  graphics card that runs Forward+; the screen stays black for a minute or two
+  the first time.
+- **The painted look from before:** `res://game/journey/journey.tscn` (F6).
+  Phones start with it, and computers that cannot draw the other. Options after
+  `--`: `time=0.72` (time of day), `spawn=ksar|escarpment|north|oasis`,
+  `daylen=300`, `nojinn`.
 - **Phone:** install the APK (Android 7+, allow "install unknown apps").
 - **Controls:** WASD / left stick to move, right mouse / right stick for the
   camera. J / X attack (hold for heavy), K / B dodge (hold to block; start the
@@ -68,13 +75,15 @@ godot --path . --fixed-fps 60 res://tests/<name>_test.tscn
 | Suite | Checks | Covers |
 | --- | --- | --- |
 | combat | 132 | rules, hitstop, parry, guard counter |
-| journey | 56 | terrain, surf, day/night, footprints, blade on walls and sand |
-| blade | 37 | grip, swing plane, two hands, ground stops the blade |
+| journey | 149 | terrain, surf, day/night, footprints, blade on walls and sand, how he stands at the start, a jinn's claws reach him and stop on a raised blade |
+| blade | 47 | grip, swing plane, two hands, one continuous blow, ground stops the blade |
 | locomotion | 24 | foot locking, cadence, posture, flat soles, lean |
-| village / town / crawler / light / jinn_ai | 29 / 14 / 13 / 16 / 10 | world and enemies |
-| body | 43 | the five pillars: skeleton, locomotion, upper body, feet, weapon (not in CI) |
+| village / town / crawler / light / jinn_ai | 29 / 16 / 17 / 16 / 10 | world and enemies |
+| body | 81 | the five pillars: skeleton, locomotion, upper body, feet, weapon; scarf and blade light sit on him |
+| camera | 39 | the player's hand first, both fighters in the picture, never in sand or walls, no jerk |
+| graphics | 39 | the setting Graphics and the resolution that keeps the pace |
 
-CI (`.github/workflows/build.yml`) runs every suite except `body`, then builds the APK.
+CI (`.github/workflows/build.yml`) runs every suite, then builds the APK.
 
 ## Status
 

@@ -29,7 +29,7 @@ var spawn := Vector3.ZERO
 var oasis_ksar_center := Vector3.ZERO
 var empty_ksar_center := Vector3.ZERO
 
-var _geo := {}           # material key -> SurfaceTool
+var _geo := {}           # [material key, place] -> Heap
 var _mats := {}
 var _bodies := {}        # group -> StaticBody3D
 var _rng := RandomNumberGenerator.new()
@@ -123,57 +123,80 @@ func _materials() -> void:
 	_mats["mud"] = mud
 
 
-func _st(key: String) -> SurfaceTool:
-	if not _geo.has(key):
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		_geo[key] = st
-	return _geo[key]
+## What a merged mesh is made of while the world is being laid. One for every
+## material and every PLACE metres: only what is in view is drawn, and only what
+## is near throws a shadow.
+const PLACE := 48.0
+class Heap:
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var tints := PackedColorArray()
+	var above := PackedVector2Array()     # UV2.y: height above the local ground
+	var idx := PackedInt32Array()
+
+	func put(v: Vector3, n: Vector3, c: Color, h: float) -> void:
+		verts.append(v)
+		norms.append(n)
+		tints.append(c)
+		above.append(Vector2(0.0, h))
+
+
+func _heap(key: String, at: Vector3) -> Heap:
+	var k := [key, floori(at.x / PLACE), floori(at.z / PLACE)]
+	if not _geo.has(k):
+		_geo[k] = Heap.new()
+	return _geo[k]
+
+
+# a cube of one metre: four corners a face, clockwise seen from outside (Godot front faces)
+static var _cube_v := PackedVector3Array()
+static var _cube_n := PackedVector3Array()
+static var _cube_i := PackedInt32Array()
+
+
+static func _cube() -> void:
+	for f in [[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
+			[Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)],
+			[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)],
+			[Vector3(0, -1, 0), Vector3(0, 0, -1), Vector3(1, 0, 0)],
+			[Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)],
+			[Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)]]:
+		var c: Vector3 = f[0] * 0.5
+		var du: Vector3 = f[1] * 0.5
+		var dv: Vector3 = f[2] * 0.5
+		var o := _cube_v.size()
+		_cube_v.append_array([c - du - dv, c + du - dv, c + du + dv, c - du + dv])
+		for i in 4:
+			_cube_n.append(f[0])
+		var turned: bool = (du * 2.0).cross((du + dv) * 2.0).dot(f[0]) > 0.0
+		for i: int in ([0, 2, 1, 0, 3, 2] if turned else [0, 1, 2, 0, 2, 3]):
+			_cube_i.append(o + i)
 
 
 ## Box into the merged mesh for `key`, optional collision in `group`.
 ## UV2.y carries the height above `ground_y` (the shader banks sand there).
 func _box(key: String, center: Vector3, size: Vector3, yaw: float = 0.0, color: Color = Color.WHITE,
 		group: String = "", ground_y: float = NAN, tilt: Vector3 = Vector3.ZERO) -> void:
+	if _cube_v.is_empty():
+		_cube()
 	var b := Basis.from_euler(Vector3(tilt.x, yaw, tilt.z))
-	var xf := Transform3D(b, center)
 	var gy := center.y - size.y * 0.5 if is_nan(ground_y) else ground_y
-	var st := _st(key)
-	var h := size * 0.5
-	var faces := [
-		[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
-		[Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)],
-		[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)],
-		[Vector3(0, -1, 0), Vector3(0, 0, -1), Vector3(1, 0, 0)],
-		[Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)],
-		[Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)],
-	]
-	for f in faces:
-		var n: Vector3 = f[0]
-		var u: Vector3 = f[1]
-		var v: Vector3 = f[2]
-		var c := n * h
-		var du := u * h
-		var dv := v * h
-		var quad := [c - du - dv, c + du - dv, c + du + dv, c - du + dv]
-		var wn := (b * n).normalized()
-		var idx := [0, 1, 2, 0, 2, 3]
-		# keep the winding clockwise seen from outside (Godot front faces)
-		if (quad[1] - quad[0]).cross(quad[2] - quad[0]).dot(n) > 0.0:
-			idx = [0, 2, 1, 0, 3, 2]
-		for i in idx:
-			var wp: Vector3 = xf * (quad[i] as Vector3)
-			st.set_normal(wn)
-			st.set_color(color)
-			st.set_uv(Vector2(wp.x, wp.z))
-			st.set_uv2(Vector2(0.0, wp.y - gy))
-			st.add_vertex(wp)
+	var h := _heap(key, center)
+	var o := h.verts.size()
+	var v: PackedVector3Array = Transform3D(b * Basis.from_scale(size), center) * _cube_v
+	h.verts.append_array(v)
+	h.norms.append_array(Transform3D(b, Vector3.ZERO) * _cube_n)
+	for p in v:
+		h.tints.append(color)
+		h.above.append(Vector2(0.0, p.y - gy))
+	for i in _cube_i:
+		h.idx.append(o + i)
 	if group != "":
 		var col := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
 		shape.size = size
 		col.shape = shape
-		col.transform = xf
+		col.transform = Transform3D(b, center)
 		_body(group).add_child(col)
 
 
@@ -182,19 +205,32 @@ func _body(group: String) -> StaticBody3D:
 		var sb := StaticBody3D.new()
 		sb.collision_layer = 1
 		sb.add_to_group(group)
-		add_child(sb)
-		_bodies[group] = sb
+		_bodies[group] = sb      # enters the world in _commit(): with every shape put into
+		                         # a body already there the engine builds it all anew
 	return _bodies[group]
 
 
 func _commit() -> void:
-	for key in _geo:
+	for k: Array in _geo:
+		var h: Heap = _geo[k]
+		var arr := []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = h.verts
+		arr[Mesh.ARRAY_NORMAL] = h.norms
+		arr[Mesh.ARRAY_COLOR] = h.tints
+		arr[Mesh.ARRAY_TEX_UV2] = h.above
+		arr[Mesh.ARRAY_INDEX] = h.idx
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		var mi := MeshInstance3D.new()
-		mi.name = "Batch_" + key
-		mi.mesh = (_geo[key] as SurfaceTool).commit()
-		mi.material_override = _mats.get(key, _mats["plain"])
+		mi.name = "Batch_%s_%d_%d" % k
+		mi.mesh = m
+		mi.material_override = _mats.get(k[0], _mats["plain"])
 		add_child(mi)
 	_geo.clear()
+	for sb: StaticBody3D in _bodies.values():
+		if sb.get_parent() == null:
+			add_child(sb)
 
 
 # --- mud architecture (owner's village drawings) -----------------------------------
@@ -205,62 +241,76 @@ func _commit() -> void:
 ## height at the base), the roof rim rolled over and the roof domed a little
 ## so rain runs off; the plaster undulates (hand-laid). Collision is the box.
 const BATTER := 0.07
+# the corners' directions round a block, their angles, and the triangles between five such rings and the roof's top
+static var _round := PackedVector2Array()
+static var _round_a := PackedFloat32Array()
+static var _round_i := PackedInt32Array()
+
+
+static func _rounding() -> void:
+	var steps := 4
+	for ci in 4:
+		for j in steps + 1:
+			var a := (float(ci) + float(j) / steps) * PI * 0.5
+			_round.append(Vector2(cos(a), sin(a)))
+			_round_a.append(a)
+	var m := _round.size()
+	for k in 4:
+		for i in m:
+			var i2 := (i + 1) % m
+			_round_i.append_array([k * m + i, (k + 1) * m + i2, (k + 1) * m + i, k * m + i, k * m + i2, (k + 1) * m + i2])
+	for i in m:
+		_round_i.append_array([6 * m, 5 * m + (i + 1) % m, 5 * m + i])
+
+
 func _mud_block(center_base: Vector3, size: Vector3, yaw: float, ground_y: float, tint: Color = Color.WHITE,
 		r: float = 0.35, group: String = "rock", sink: float = 0.5, key: String = "mud", jag: float = 0.0) -> float:
-	var st := _st(key)
 	var b := Basis(Vector3.UP, yaw)
 	var hx := size.x * 0.5
 	var hz := size.z * 0.5
 	var hgt := size.y
-	var N := 4
 	var ys := [-sink, hgt * 0.35, hgt * 0.7, hgt, hgt + 0.07]
-	var insets := [0.0, 0.0, 0.0, 0.0, 0.1]
-	var rings: Array = []
+	var last := ys.size() - 1
+	if _round.is_empty():
+		_rounding()
+	var m := _round.size()
+	var at := PackedVector3Array()         # ring by ring from the foot up …
+	var facing := PackedVector3Array()
 	for k in ys.size():
 		var y: float = ys[k]
-		var s: float = BATTER * maxf(y, 0.0) + float(insets[k])
+		var s: float = BATTER * maxf(y, 0.0) + (0.1 if k == last else 0.0)
 		var ex := hx - s
 		var ez := hz - s
 		var rr := clampf(r - s * 0.3, 0.05, minf(ex, ez) * 0.9)
-		var ring: Array = []
-		var centres := [Vector2(ex - rr, ez - rr), Vector2(-(ex - rr), ez - rr), Vector2(-(ex - rr), -(ez - rr)), Vector2(ex - rr, -(ez - rr))]
-		for ci in 4:
-			for j in N + 1:
-				var a := (float(ci) + float(j) / N) * PI * 0.5
-				var nn := Vector2(cos(a), sin(a))
-				var pp: Vector2 = centres[ci] + nn * rr
-				var wob := (_rng.randf() - 0.5) * 0.05 if k > 0 and k < ys.size() - 1 else 0.0
-				if jag > 0.0:
-					# rock: the outline breaks into buttresses and gullies (a
-					# fixed pattern per angle, so every ring follows it)
-					wob = (sin(a * 7.0 + center_base.x) * 0.5 + sin(a * 13.0 + center_base.z) * 0.3) * jag
-				pp += nn * wob
-				var n3 := Vector3(nn.x, BATTER if k < ys.size() - 1 else 0.9, nn.y).normalized()
-				ring.append([Vector3(pp.x, y, pp.y), n3])
-		rings.append(ring)
-	var xf := Transform3D(b, center_base)
-	var add := func(lp: Vector3, ln: Vector3) -> void:
-		var wp := xf * lp
-		st.set_normal((b * ln).normalized())
-		st.set_color(tint)
-		st.set_uv(Vector2(wp.x, wp.z))
-		st.set_uv2(Vector2(0.0, wp.y - ground_y))
-		st.add_vertex(wp)
-	var m: int = rings[0].size()
-	for k in rings.size() - 1:
-		var r0: Array = rings[k]
-		var r1: Array = rings[k + 1]
+		var corner := [Vector2(ex - rr, ez - rr), Vector2(-(ex - rr), ez - rr), Vector2(-(ex - rr), -(ez - rr)), Vector2(ex - rr, -(ez - rr))]
 		for i in m:
-			var i2 := (i + 1) % m
-			for v in [r0[i], r1[i2], r1[i], r0[i], r0[i2], r1[i2]]:
-				add.call(v[0], v[1])
-	# the roof: a shallow dome over the rolled rim
-	var top: Array = rings[rings.size() - 1]
-	var apex := Vector3(0, hgt + 0.07 + 0.08, 0)
+			var nn := _round[i]
+			var pp: Vector2 = (corner[i * 4 / m] as Vector2) + nn * rr
+			var wob := (_rng.randf() - 0.5) * 0.05 if k > 0 and k < last else 0.0
+			if jag > 0.0:
+				# rock: the outline breaks into buttresses and gullies (a
+				# fixed pattern per angle, so every ring follows it)
+				var a := _round_a[i]
+				wob = (sin(a * 7.0 + center_base.x) * 0.5 + sin(a * 13.0 + center_base.z) * 0.3) * jag
+			pp += nn * wob
+			at.append(Vector3(pp.x, y, pp.y))
+			facing.append(Vector3(nn.x, BATTER if k < last else 0.9, nn.y).normalized())
+	# … the roof: a shallow dome over the rolled rim
 	for i in m:
-		var i2 := (i + 1) % m
-		for v in [[apex, Vector3.UP], top[i2], top[i]]:
-			add.call(v[0], Vector3.UP if v[0] == apex else (v[1] as Vector3).lerp(Vector3.UP, 0.7).normalized())
+		at.append(at[last * m + i])
+		facing.append(facing[last * m + i].lerp(Vector3.UP, 0.7).normalized())
+	at.append(Vector3(0, hgt + 0.07 + 0.08, 0))
+	facing.append(Vector3.UP)
+	var h := _heap(key, center_base)
+	var o := h.verts.size()
+	var v: PackedVector3Array = Transform3D(b, center_base) * at
+	h.verts.append_array(v)
+	h.norms.append_array(Transform3D(b, Vector3.ZERO) * facing)
+	for p in v:
+		h.tints.append(tint)
+		h.above.append(Vector2(0.0, p.y - ground_y))
+	for i in _round_i:
+		h.idx.append(o + i)
 	if group != "":
 		var col := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
@@ -274,7 +324,6 @@ func _mud_block(center_base: Vector3, size: Vector3, yaw: float, ground_y: float
 ## An arched opening (door / window) on a wall: a rectangle with a round top,
 ## laid as a fan into the `key` batch, facing `n`.
 func _arch(key: String, base: Vector3, n: Vector3, w: float, h: float, color: Color) -> void:
-	var st := _st(key)
 	var up := Vector3.UP
 	var right := up.cross(n).normalized()
 	var hw := w * 0.5
@@ -284,15 +333,12 @@ func _arch(key: String, base: Vector3, n: Vector3, w: float, h: float, color: Co
 		pts.append(base + up * (h - hw) + right * (cos(a) * hw) + up * (sin(a) * hw))
 	pts.append(base - right * hw + up * (h - hw))
 	var c := base + up * (h * 0.5)
+	var heap := _heap(key, base)
+	var o := heap.verts.size()
+	heap.put(c, n, color, 2.0)
 	for i in pts.size():
-		var a0: Vector3 = pts[i]
-		var a1: Vector3 = pts[(i + 1) % pts.size()]
-		for v in [c, a1, a0]:
-			st.set_normal(n)
-			st.set_color(color)
-			st.set_uv(Vector2(v.x, v.z))
-			st.set_uv2(Vector2(0.0, 2.0))
-			st.add_vertex(v)
+		heap.put(pts[i], n, color, 2.0)
+		heap.idx.append_array([o, o + 1 + (i + 1) % pts.size(), o + 1 + i])
 
 
 # --- ksar ------------------------------------------------------------------------
@@ -478,7 +524,7 @@ func _mesa_point(a: float, y: float) -> Vector3:
 
 
 func _mesa_organic(c: Vector3, rx: float, rz: float, h: float) -> Dictionary:
-	var st := _st("rock_warm")
+	var heap := _heap("rock_warm", c)
 	var na := 72
 	var ys: Array[float] = []
 	for k in 40:
@@ -524,11 +570,8 @@ func _mesa_organic(c: Vector3, rx: float, rz: float, h: float) -> Dictionary:
 			grid[k][i] = v
 	var faces := PackedVector3Array()
 	var emit := func(v: Vector3, n: Vector3) -> void:
-		st.set_normal(n)
-		st.set_color(Color.WHITE)
-		st.set_uv(Vector2(v.x, v.z))
-		st.set_uv2(Vector2(0.0, v.y - c.y))
-		st.add_vertex(v)
+		heap.idx.append(heap.verts.size())
+		heap.put(v, n, Color.WHITE, v.y - c.y)
 		faces.append(v)
 	var nrm := func(k: int, i: int) -> Vector3:
 		var k0 := maxi(k - 1, 0)
@@ -666,6 +709,8 @@ func _minaret(base: Vector3, h: float) -> void:
 		var sm := SphereMesh.new()
 		sm.radius = 0.16
 		sm.height = 0.42
+		sm.radial_segments = 16
+		sm.rings = 8
 		egg.mesh = sm
 		var m := StandardMaterial3D.new()
 		m.albedo_color = EGG
@@ -855,11 +900,13 @@ func oasis_palms(o: Node3D) -> void:
 			[5, 6, 5, 6, 0, 7], 0.12, 0.12, 0.0, rng, 0.45, 15.0)
 
 
+var _hulls := {}         # mesh -> its convex shape: every copy of a rock shares it
+
+
 func _prop(path: String, at: Vector3, scale: float, yaw: float, collide: bool = false, sink: float = 0.0) -> Node3D:
 	if not _prop_cache.has(path):
 		_prop_cache[path] = load(path)
 	var n := (_prop_cache[path] as PackedScene).instantiate() as Node3D
-	add_child(n)
 	_wind(path, n)
 	n.position = at - Vector3(0, sink * scale, 0)
 	n.rotation.y = yaw
@@ -875,9 +922,13 @@ func _prop(path: String, at: Vector3, scale: float, yaw: float, collide: bool = 
 		n.add_child(body)
 		for mi in n.find_children("*", "MeshInstance3D", true, false):
 			var cs := CollisionShape3D.new()
-			cs.shape = (mi as MeshInstance3D).mesh.create_convex_shape(true, true)
+			var of := (mi as MeshInstance3D).mesh
+			if not _hulls.has(of):
+				_hulls[of] = of.create_convex_shape(true, true)
+			cs.shape = _hulls[of]
 			cs.transform = (mi as Node3D).transform
 			body.add_child(cs)
+	add_child(n)                                     # (complete: a body in the world is worked out anew with every shape it gets)
 	return n
 
 
@@ -1067,6 +1118,9 @@ func _steppe() -> void:
 		xf.erase("paint_shrub")
 	for path in xf:
 		var parts := _mesh_parts(path)
+		if path.contains("dead_tree"):
+			for part in parts:
+				part[0] = Vegetation.with_levels(part[0], [0.16, 0.32, 0.6] as Array[float])
 		var sp := _sway_params(path)
 		if sp != Vector2.ZERO:
 			for part in parts:
@@ -1079,10 +1133,15 @@ func _steppe() -> void:
 				mm.transform_format = MultiMesh.TRANSFORM_3D
 				mm.mesh = part[0]
 				mm.instance_count = list.size()
+				var biggest := 0.0
 				for i in list.size():
-					mm.set_instance_transform(i, (list[i] as Transform3D) * (part[1] as Transform3D))
+					var at := (list[i] as Transform3D) * (part[1] as Transform3D)
+					mm.set_instance_transform(i, at)
+					var sc := at.basis.get_scale().abs()
+					biggest = maxf(biggest, maxf(sc.x, maxf(sc.y, sc.z)))
 				var mmi := MultiMeshInstance3D.new()
 				mmi.multimesh = mm
+				mmi.lod_bias = biggest       # the engine knows how far a tile is, not how small the copies in it are
 				if path.contains("Stone") or path.contains("stone"):
 					mmi.material_override = _mats["rock_small"]
 				elif path.contains("dead_tree"):
@@ -1192,7 +1251,11 @@ func _planned_town() -> void:
 				_town_stall(it)
 			"palm":
 				var lean := Vector3(_rng.randf_range(-0.6, 0.6), 0, _rng.randf_range(-0.6, 0.6))
-				Vegetation.date_palm(self, Vector3(at.x, float(it["y"]) - 0.05, at.y), float(it["h"]), lean, _rng, false)
+				_town_palm(Vector3(at.x, float(it["y"]) - 0.05, at.y), float(it["h"]), lean)
+
+
+func _town_palm(at: Vector3, tall: float, lean: Vector3) -> void:
+	Vegetation.date_palm(self, at, tall, lean, _rng, false)
 
 
 func _town_tower(it: Dictionary, tint: Color) -> void:

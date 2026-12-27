@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b3hrujx2j4k08"
-path="res://.godot/imported/SmallGrass01_SmallGrass_Albedo.png-167a23cac70d1260751e1d591e10909d.ctex"
+path.bptc="res://.godot/imported/SmallGrass01_SmallGrass_Albedo.png-167a23cac70d1260751e1d591e10909d.bptc.ctex"
+path.astc="res://.godot/imported/SmallGrass01_SmallGrass_Albedo.png-167a23cac70d1260751e1d591e10909d.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9551d6bf6e52effee7c805e3e5fb0b4f"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://game/art/third_party/polygonal_mind/SmallGrass01_SmallGrass_Albedo.png"
-dest_files=["res://.godot/imported/SmallGrass01_SmallGrass_Albedo.png-167a23cac70d1260751e1d591e10909d.ctex"]
+dest_files=["res://.godot/imported/SmallGrass01_SmallGrass_Albedo.png-167a23cac70d1260751e1d591e10909d.bptc.ctex", "res://.godot/imported/SmallGrass01_SmallGrass_Albedo.png-167a23cac70d1260751e1d591e10909d.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
