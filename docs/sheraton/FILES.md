@@ -1,7 +1,7 @@
 # Every file of the Sheraton
 
 Written by `python3 tools/town/landmark_files.py`: the game stands the hotel up and is asked which files it has loaded.
-The first five tables are what the hotel needs to stand in the game: **138 files, 43 MB**; with everything else it is 216 files.
+The first five tables are what the hotel needs to stand in the game: **148 files, 43 MB**; with everything else it is 226 files.
 Beside pictures, models, scripts and shaders lies a small `.import` or `.uid` file of Godot's; they are counted and checked, not listed.
 
 - Are all of them in a branch? `python3 tools/town/landmark_files.py --check origin/<branch>`
@@ -39,13 +39,14 @@ Written by `tools/town/sheraton.py`. `near_` is drawn within 62 m, `far_` from f
 
 ## Its materials
 
-Shaders; the houses of the town share most of them.
+Shaders; the houses of the town share most of them. Without those that are "only named" the scripts do not start, though no part of the hotel wears them.
 
 | File | What it is | Size |
 |---|---|---:|
 | [game/shooter/ruins/ruin_floor.gdshader](../../game/shooter/ruins/ruin_floor.gdshader) | Floors and roofs of the ruins | 4 kB |
 | [game/shooter/ruins/ruin_heap.gdshader](../../game/shooter/ruins/ruin_heap.gdshader) | Heaps of what has come down, and the sand that lies in the rooms (`sand`) | 2 kB |
 | [game/shooter/ruins/ruin_light.gdshaderinc](../../game/shooter/ruins/ruin_light.gdshaderinc) | The rooms' light, baked | 1 kB |
+| [game/shooter/ruins/ruin_soot.gdshader](../../game/shooter/ruins/ruin_soot.gdshader) | only named: Smoke over a burnt window | 1 kB |
 | [game/shooter/ruins/ruin_wall.gdshader](../../game/shooter/ruins/ruin_wall.gdshader) | The walls of the ruins | 8 kB |
 | [game/shooter/town/basin.gdshader](../../game/shooter/town/basin.gdshader) | What is left of a pool's water | 1 kB |
 | [game/shooter/town/facade.gdshader](../../game/shooter/town/facade.gdshader) | windows, lattices and wooden bays as they look from afar, each painted on one flat piece | 5 kB |
@@ -54,6 +55,10 @@ Shaders; the houses of the town share most of them.
 | [game/shooter/town/tiles.gdshader](../../game/shooter/town/tiles.gdshader) | Clay roof tiles | 1 kB |
 | [game/shooter/town/trim.gdshader](../../game/shooter/town/trim.gdshader) | Mouldings, wood and metal of the large buildings | 1 kB |
 | [game/shooter/town/vitre.gdshader](../../game/shooter/town/vitre.gdshader) | The panes of the large buildings and what lies behind them | 4 kB |
+| [game/shooter/town/window.gdshader](../../game/shooter/town/window.gdshader) | only named: A window of a house one cannot enter, or one far off | 2 kB |
+| [game/shooter/zeina_blot.gdshader](../../game/shooter/zeina_blot.gdshader) | only named: The soft shade under a piece of furniture (its real shadow is not drawn indoors) | 1 kB |
+| [game/shooter/zeina_car.gdshader](../../game/shooter/zeina_car.gdshader) | only named: A car's painted sheet | 3 kB |
+| [game/shooter/zeina_carglass.gdshader](../../game/shooter/zeina_carglass.gdshader) | only named: Car windows | 1 kB |
 | [game/shooter/zeina_leaf.gdshader](../../game/shooter/zeina_leaf.gdshader) | Leaves and fronds | 2 kB |
 | [game/shooter/zeina_prop.gdshader](../../game/shooter/zeina_prop.gdshader) | Poly Haven's props in the district | 3 kB |
 
@@ -166,7 +171,7 @@ Run `python3 tools/town/sheraton.py` and all files of the first table are writte
 | [tools/town/compare.py](../../tools/town/compare.py) | Cameras for looking at a landmark | 2 kB |
 | [tools/zeina/look.gd](../../tools/zeina/look.gd) | pictures of the whole game map from any place | 4 kB |
 | [tools/zeina/look.tscn](../../tools/zeina/look.tscn) | the scene that runs look.gd | 1 kB |
-| [tools/town/landmark_files.py](../../tools/town/landmark_files.py) | Every file of the Sheraton | 18 kB |
+| [tools/town/landmark_files.py](../../tools/town/landmark_files.py) | Every file of the Sheraton | 19 kB |
 | [tools/town/landmark_files.gd](../../tools/town/landmark_files.gd) | Which files a landmark uses when it stands in the game, asked of the game itself | 2 kB |
 
 ## The standalone file

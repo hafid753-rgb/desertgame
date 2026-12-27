@@ -71,6 +71,9 @@ DRAW = ['tools/town/standalone.py', 'tools/town/standalone_pictures.py', 'tools/
 WORDS = ['docs/sheraton/README.md', 'docs/sheraton/TECHNICAL.md', OUT, 'docs/TOWN.md', 'docs/TEVRAGH_ZEINA.md', 'LICENSES.md', 'game/art/third_party/polyhaven/CREDITS.md', 'game/art/third_party/pbr/CREDITS.md']
 
 
+ONLY = set()                                                   # named by the scripts, but the hotel does not use it
+
+
 def godot():
     for p in (os.environ.get('GODOT'), shutil.which('godot'), os.path.expanduser('~/godot/godot')):
         if p and os.path.exists(p):
@@ -103,9 +106,25 @@ def scripts():
             continue
         out.append(p)
         t = open(os.path.join(ROOT, p)).read()
-        todo += sorted({m[4:] for m in re.findall(r'load\("res:(//[^"]+\.gd)"\)', t)})
+        todo += sorted(set(re.findall(r'load\("res://([^"]+\.gd)"\)', t)))
         t = re.sub(r'#.*', '', re.sub(r'"(?:\\.|[^"\\])*"', '', t))
         todo += sorted({names[w] for w in re.findall(r'\b[A-Z]\w+\b', t) if w in names})
+    return out
+
+
+def named(l):
+    """What scripts ask for by preload(): without it they do not start, whether the hotel uses it or not."""
+    out, todo = [], []
+    for p in l:
+        todo += re.findall(r'preload\("res://([^"]+)(?<!\.gd)"\)', open(os.path.join(ROOT, p)).read())
+    while todo:
+        p = todo.pop(0)
+        if p in out:
+            continue
+        out.append(p)
+        if '.gdshader' in p:
+            for q in re.findall(r'^#include "([^"]+)"', open(os.path.join(ROOT, p)).read(), re.M):
+                todo.append(q[6:] if q.startswith('res://') else os.path.normpath(os.path.join(os.path.dirname(p), q)))
     return out
 
 
@@ -130,7 +149,9 @@ def beside(p):
 
 
 def groups():
-    used = loaded()
+    run, used = scripts(), loaded()
+    ONLY.update(set(named(run)) - set(used))
+    used = sorted({*used, *ONLY})
     own = [p for p in used if p.startswith(SITE)]
     shaders = [p for p in used if '.gdshader' in p]
     models = [p for p in used if p.endswith('.glb')] + ['game/art/third_party/polyhaven/props.json']
@@ -140,8 +161,8 @@ def groups():
     make = modules(MAKE)
     views = sorted('docs/sheraton/' + f for f in os.listdir(os.path.join(ROOT, 'docs/sheraton')) if f.endswith(('.jpg', '.png')))
     return [('The hotel itself', 'Written by `tools/town/sheraton.py`. `near_` is drawn within 62 m, `far_` from farther off.', own, True),
-            ('Scripts that stand it up', '', scripts(), True),
-            ('Its materials', 'Shaders; the houses of the town share most of them.', shaders, True),
+            ('Scripts that stand it up', '', run, True),
+            ('Its materials', 'Shaders; the houses of the town share most of them. Without those that are "only named" the scripts do not start, though no part of the hotel wears them.', shaders, True),
             ('Models of its plants and furniture', '', models, True),
             ('Pictures on its surfaces', '`_diff` is the colour, `_nh` and `_nor` the relief. All free of rights (CC0) or our own.', pictures, True),
             ('Its place in the town', 'The town\'s own files that know of the hotel. The blocks of houses on its land were emptied (`block_1_4`, `1_5`, `2_3`, `2_4`, `2_5`) or cut back (`1_3`, `1_6`, `1_7`, `2_2`, `2_6`, `3_3` to `3_6`).', TOWN, False),
@@ -202,7 +223,7 @@ def write():
     for title, note, l, _ in g:
         lines += ['## ' + title, ''] + ([note, ''] if note else []) + ['| File | What it is | Size |', '|---|---|---:|']
         for p in l:
-            lines.append('| [%s](%s) | %s | %s |' % (p if title not in ('The hotel itself',) else os.path.basename(p), up + p, said(p).replace('|', '\\|'), '' if p == OUT else size(p)))
+            lines.append('| [%s](%s) | %s%s | %s |' % (p if title not in ('The hotel itself',) else os.path.basename(p), up + p, 'only named: ' if p in ONLY else '', said(p).replace('|', '\\|'), '' if p == OUT else size(p)))
         lines.append('')
     with open(os.path.join(ROOT, OUT), 'w') as f:
         f.write('\n'.join(lines).rstrip() + '\n')

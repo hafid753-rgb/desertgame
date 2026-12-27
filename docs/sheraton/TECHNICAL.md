@@ -163,6 +163,16 @@ while not m.up():
 	m.raise(seed)                             # one more file: first the land, then part after part
 ```
 
+**In another Godot project** the hotel stands as well, with nothing but its own 148 files (tried in an empty one):
+
+```
+python3 tools/town/landmark_files.py --copy <folder of the project>
+godot --headless --path <folder of the project> --import
+```
+
+Then use the lines above, with an outline round the hotel, for instance
+`[[-560, -330], [-300, -330], [-300, -90], [-560, -90]]`; sun and sky are the project's own.
+
 - `far_*.ruin`: five light drawings, always there, seen over the roofs.
 - `near_*.ruin`: seven parts. A part is shown in full when the camera is within 62 m of it and simply again from 70 m
   on, and its far drawing goes meanwhile.
