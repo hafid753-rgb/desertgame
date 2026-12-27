@@ -44,6 +44,7 @@ func _ready() -> void:
 	_town(city)
 	_loot(city)
 	_rooms(city)
+	_sheraton(city)
 	await _ways(city)
 	await _walk(city)
 	await _dead(city)
@@ -162,6 +163,67 @@ func _drawn(city: LastCity, seed_: int) -> Dictionary:
 			out[e["at"]] = e["what"]
 	l.free()
 	return out
+
+
+## The Sheraton (tools/town/sheraton.py) on the plot the town has left free: its
+## land meets the town's ground, and one can walk from the road to all of it.
+const SHERATON := {"the porch": Vector3(-427.3, 3.0, -195.4), "its front terrace": Vector3(-406.6, 3.5, -204.0), "the west gate": Vector3(-484.8, 1.0, -198.5), "the arcades": Vector3(-434.5, 3.0, -252.9), "the garden": Vector3(-462.6, 1.4, -244.0), "the pool's edge": Vector3(-493.2, 1.0, -260.9), "the pool": Vector3(-503.6, -0.8, -277.7), "the bar": Vector3(-438.8, 3.0, -290.7), "the conference centre": Vector3(-332.3, 3.5, -214.2), "the car park": Vector3(-465.2, 0.7, -117.4)}
+
+func _sheraton(city: LastCity) -> void:
+	var m: Landmark = city.landmarks[0] if not city.landmarks.is_empty() else null
+	_check("the Sheraton stands", m != null and m.up() and m.blocks.size() >= 8, "%d parts" % (m.blocks.size() if m else 0))
+	if m == null:
+		return
+	var space := get_world_3d().direct_space_state
+	var ring: Array = city.city["plots"][0]["ring"]
+	var mid := m.box.get_center()
+	var steps := []
+	for i in ring.size():
+		var a := Vector3(ring[i][0], 0, ring[i][1])
+		var b := Vector3(ring[(i + 1) % ring.size()][0], 0, ring[(i + 1) % ring.size()][1])
+		for k in range(1, int(a.distance_to(b) / 7.0)):
+			var p := a.lerp(b, k * 7.0 / a.distance_to(b))
+			var n := (b - a).normalized().cross(Vector3.UP)
+			var h := []
+			for d: float in [0.6, -0.6]:                    # (from low above it: walls stand on some of it)
+				var q := p + n * d
+				var y := city.height_at(q.x, q.z)
+				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(q.x, y + 1.1, q.z), Vector3(q.x, y - 1.0, q.z), 1))
+				if not hit.is_empty():
+					h.append((hit["position"] as Vector3).y)
+			if h.size() == 2:
+				steps.append(absf(h[0] - h[1]))
+	steps.sort()
+	_check("its land goes over into the town's", steps.size() > 60 and steps[int(steps.size() * 0.9)] < 0.35, "%d places, %.2f m in the middle, %.2f at nine of ten" % [steps.size(), steps[steps.size() / 2], steps[int(steps.size() * 0.9)]])
+	var around := AABB(m.box.position - Vector3(4, 0, 4), m.box.size + Vector3(12, 0, 8))
+	around.position.y = -4.0
+	var src := NavigationMeshSourceGeometryData3D.new()
+	src.add_faces(CityPaths.ground(city, around), Transform3D.IDENTITY)
+	for b in city.standing():
+		for f in b.faces():
+			src.add_faces(f, Transform3D.IDENTITY)
+	var nm := CityPaths._mesh(around, 0.25)
+	NavigationServer3D.bake_from_source_geometry_data(nm, src)
+	var map := NavigationServer3D.map_create()
+	NavigationServer3D.map_set_use_async_iterations(map, false)
+	NavigationServer3D.map_set_cell_size(map, 0.25)
+	NavigationServer3D.map_set_cell_height(map, CityPaths.CELL_H)
+	NavigationServer3D.map_set_active(map, true)
+	var region := NavigationServer3D.region_create()
+	NavigationServer3D.region_set_use_async_iterations(region, false)
+	NavigationServer3D.region_set_map(region, map)
+	NavigationServer3D.region_set_navigation_mesh(region, nm)
+	NavigationServer3D.map_force_update(map)
+	var from := NavigationServer3D.map_get_closest_point(map, Vector3(-274, 0.8, -186))
+	var missed := []
+	for k: String in SHERATON:
+		var to: Vector3 = SHERATON[k]
+		var w := NavigationServer3D.map_get_path(map, from, to, true)
+		if w.is_empty() or w[-1].distance_to(to) > 1.2:
+			missed.append(k)
+	_check("one can walk from the road to all of it", missed.is_empty(), "%d places%s" % [SHERATON.size(), "" if missed.is_empty() else ", not to " + ", ".join(missed)])
+	NavigationServer3D.free_rid(region)
+	NavigationServer3D.free_rid(map)
 
 
 ## From the street into the rooms, on the dead's own ways.

@@ -259,18 +259,14 @@ func _in_sun(space: PhysicsDirectSpaceState3D, at: Vector3) -> bool:
 func _rooms(p: Vector3) -> void:
 	var near := []
 	var k := Vector2i(floori((p.x + 512.0) / 64.0), floori((p.z + 512.0) / 64.0))
-	for i in range(-1, 2):
-		for j in range(-1, 2):
-			var b: RuinBlock = city.blocks.get(k + Vector2i(i, j))
-			if b == null:
-				continue
-			for r: Dictionary in b.head.get("rooms", []):
-				# (as far as the room's nearest wall, or a long corridor would come last)
-				var at: Array = r["at"]
-				var q := Vector3(p.x - at[0], 0, p.z - at[2]).rotated(Vector3.UP, -float(r["yaw"]))
-				var d := Vector3(maxf(absf(q.x) - float(r["size"][0]) * 0.5, 0.0), (at[1] + 1.5 - p.y) * 1.6, maxf(absf(q.z) - float(r["size"][1]) * 0.5, 0.0)).length()
-				if d < 34.0:
-					near.append([d, r])
+	for b in city.round_about(k):
+		for r: Dictionary in b.head.get("rooms", []):
+			# (as far as the room's nearest wall, or a long corridor would come last)
+			var at: Array = r["at"]
+			var q := Vector3(p.x - at[0], 0, p.z - at[2]).rotated(Vector3.UP, -float(r["yaw"]))
+			var d := Vector3(maxf(absf(q.x) - float(r["size"][0]) * 0.5, 0.0), (at[1] + 1.5 - p.y) * 1.6, maxf(absf(q.z) - float(r["size"][1]) * 0.5, 0.0)).length()
+			if d < 34.0:
+				near.append([d, r])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	near.resize(mini(near.size(), ROOMS))
 	var keep := {}

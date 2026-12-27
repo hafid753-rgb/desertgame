@@ -56,6 +56,26 @@ def soft(x, a, b):
     return t * t * (3 - 2 * t)
 
 
+LAND = S.PLOT.union(box(-55, -124, 153, -40)).union(S.ROAD).union(box(16, -118, 128.5, -111.5))        # all that is the hotel's
+
+
+def room(Room):
+    """What the town has to know to leave this land free (tools/ruins/plots.py)."""
+    world = lambda p: Polygon([SITE.at(tuple(q))[[0, 2]] for q in p.exterior.coords])
+    back = lambda x, z: SITE.back(np.stack([np.ravel(x), np.zeros(np.size(x)), np.ravel(z)], 1))
+
+    def high(x, z):
+        return (SITE.o[1] + H(back(x, z))).reshape(np.shape(x))
+
+    def floor(x, z):                                           # the pool
+        q = back(x, z)
+        near = shapely.dwithin(S.POOL, shapely.points(q), 3.0)
+        return (SITE.o[1] + np.where(near, -4.6, 9.0)).reshape(np.shape(x))
+    roads = unary_union([S.ROAD, S.BAYS_N, S.BAYS_S, S.ENTRY, S.PARK_W, S.PARK_E, S.PARK_F, S.LANE_F, S.BACKLANE]).difference(S.MEDIAN)
+    stone = unary_union([S.PAVED, S.WESTSQUARE, S.SQUARE, S.WALK_W, S.WALK_E, S.APRON, S.CAPRON, FOOT_H, FOOT_C]).difference(unary_union([S.LAWN, S.OVAL, S.BED_L, S.BED_A, S.BED_B, S.BED_C]).buffer(0))
+    return Room('sheraton', world(LAND), high, floor, [(world(p), 60) for q in (stone, roads) for p in polys(q)])
+
+
 class Grounds(Base):
     PARTS = 'abfgcde'                                          # d: what is fine before the front, e: in the garden
 
@@ -92,6 +112,10 @@ class Grounds(Base):
                 g = Polygon(at + np.outer(0.35 * long + np.cos(t) * e * 0.75 * long, d) + np.outer(np.sin(t) * e * 0.62 * wide, m))
                 if g.intersects(region):
                     lines.append(g.exterior.intersection(region))
+        for d in (2.5, 8.0):                                   # along the land's edge: the desert comes in over it
+            g = LAND.buffer(-d).boundary
+            if g.intersects(region):
+                lines.append(g.intersection(region))
         cells = list(polygonize(unary_union(lines)))
         c = np.array([q.representative_point().coords[0] for q in cells])
         inside = shapely.contains_xy(region, c[:, 0], c[:, 1])
@@ -126,7 +150,8 @@ class Grounds(Base):
             N = N[:, :1] * SITE.way((1, 0)) + N[:, 1:2] * UP + N[:, 2:] * SITE.way((0, 1))
             N /= np.linalg.norm(N, axis=1, keepdims=True)
             C = np.tile((*k.get('tint', TINT[kind]), sand), (len(P), 1))
-            C[:, 3] = np.clip(sand + self.dusted(P) * (0.62 if kind != MOSAIC else 0.0), 0, 1)
+            if kind != MOSAIC:
+                C[:, 3] = np.clip(sand + np.maximum(self.dusted(P) * 0.62, 0.9 * (1 - soft(shapely.distance(LAND.exterior, shapely.points(P)), 0.0, 8.0))), 0, 1)
             o.add('Grounds', W, N, T, P, C, (kind * 20, 0, 0, 0), tan, None, k.get('solid', True))
 
     def dusted(self, P):
@@ -140,7 +165,7 @@ class Grounds(Base):
 
     def surface(self):
         """Everything one walks on out of doors."""
-        plot = S.PLOT.union(box(-55, -124, 153, -40)).union(S.ROAD).union(box(16, -118, 128.5, -111.5))
+        plot = LAND
         inside = unary_union([FOOT_H, FOOT_C, ARCADE, RAMP2.intersection(box(0, 0, 99, 86.3)), box(24.5, 86, 26.4, 87.7), FRONT, FRONT_L, FRONT_B, S.POOL])
         self.region = plot.difference(inside)
         court = Polygon([(56.2, 9), (69.2, 5.6), (69.2, 56.6), (131, 56.6), (131, 0.4), (164.6, 0.4), (164.6, 74), (110, 86), (20, 86), (26, 79), (38, 73), (56.2, 73)])

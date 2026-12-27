@@ -16,7 +16,7 @@ from parts import ARCHED, BAY, GLASS, GRID, HALL, RAILED, pic  # noqa: E402,F401
 from parts import BRONZE, CURTAINS, DARK, LATT, OUTER, SLAT, TILE, WHITE, WOOD, Side, Site  # noqa: E402,F401
 from shape import UP, Frame, Out, bar, cuboid, face, polys, rim, triangles  # noqa: E402,F401
 
-SITE = Site(np.radians(7.9), -456.4, -199.4)
+SITE = Site(np.radians(7.9), -456.4, -199.4, 3.0)              # (its floor lies 3 m over the game's zero: the street before it is then the town's)
 L = [0.0, 8.76, 12.76, 16.76, 20.76, 24.75, 28.75]             # the floors
 ROOF, BAND, LOW, BACK, TOP = 33.40, 34.75, 30.05, 35.10, 41.75  # the roof; the foot of the white crests: the high part, the low ends, the storey over the west one, the great tower
 APEX, DEEP = np.array([32.30, 22.35]), 22.35                   # where the garden fronts would meet; how deep the wings are

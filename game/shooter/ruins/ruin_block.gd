@@ -104,24 +104,43 @@ static func _cut(raw: PackedByteArray, at: Array) -> PackedByteArray:
 	return raw.slice(int(at[0]), int(at[0]) + int(at[1]))
 
 
-static func arrays(raw: PackedByteArray, s: Dictionary) -> Array:
+## `far`: how it looks from farther off (tools/ruins/lods.py), with the corners that only this needs.
+static func arrays(raw: PackedByteArray, s: Dictionary, far := {}) -> Array:
+	var x: Dictionary = (far["head"] as Dictionary).get(s["name"], {}) if not far.is_empty() else {}
+	var get := func(k: String) -> PackedByteArray:
+		var d := _cut(raw, s[k])
+		if x.has(k):
+			d.append_array(_cut(far["raw"], x[k]))
+		return d
 	var a := []
 	a.resize(Mesh.ARRAY_MAX)
-	a[Mesh.ARRAY_VERTEX] = _cut(raw, s["P"]).to_vector3_array()
-	a[Mesh.ARRAY_NORMAL] = _cut(raw, s["N"]).to_vector3_array()
-	a[Mesh.ARRAY_TANGENT] = _cut(raw, s["G"]).to_float32_array()
-	a[Mesh.ARRAY_TEX_UV] = _cut(raw, s["UV"]).to_vector2_array()
-	a[Mesh.ARRAY_TEX_UV2] = _cut(raw, s["U2"]).to_vector2_array()
-	a[Mesh.ARRAY_COLOR] = _cut(raw, s["C"]).to_color_array()
-	a[Mesh.ARRAY_CUSTOM0] = _cut(raw, s["M"])
+	a[Mesh.ARRAY_VERTEX] = get.call("P").to_vector3_array()
+	a[Mesh.ARRAY_NORMAL] = get.call("N").to_vector3_array()
+	a[Mesh.ARRAY_TANGENT] = get.call("G").to_float32_array()
+	a[Mesh.ARRAY_TEX_UV] = get.call("UV").to_vector2_array()
+	a[Mesh.ARRAY_TEX_UV2] = get.call("U2").to_vector2_array()
+	a[Mesh.ARRAY_COLOR] = get.call("C").to_color_array()
+	a[Mesh.ARRAY_CUSTOM0] = get.call("M")
 	a[Mesh.ARRAY_INDEX] = _cut(raw, s["T"]).to_int32_array()
 	return a
 
 
-static func mesh_of(raw: PackedByteArray, s: Dictionary) -> ArrayMesh:
+## Godot itself takes the coarsest drawing that shows no difference from where one stands.
+static func mesh_of(raw: PackedByteArray, s: Dictionary, far := {}) -> ArrayMesh:
 	var m := ArrayMesh.new()
-	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays(raw, s), [], {}, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	var lods := {}
+	if not far.is_empty() and far["head"].has(s["name"]):
+		for l: Array in far["head"][s["name"]]["at"]:
+			var t := _cut(far["raw"], [l[1], l[2]]).to_int32_array()
+			lods[float(l[0])] = t if not t.is_empty() else PackedInt32Array([0, 0, 0])
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays(raw, s, far), [], lods, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	return m
+
+
+## The coarser drawings that lie beside a file, {} if there are none.
+static func lods_of(path: String) -> Dictionary:
+	var p := path.get_basename() + ".lod"
+	return read(p) if FileAccess.file_exists(p) else {}
 
 
 ## What the loot, the doors and the walkers need lies in `head`.
@@ -132,6 +151,7 @@ func stand(path: String) -> bool:
 		return false
 	head = d["head"]
 	var raw: PackedByteArray = d["raw"]
+	var far := lods_of(path)
 	var baked: ImageTexture
 	if head.has("light"):
 		var l: Array = head["light"]
@@ -140,7 +160,7 @@ func stand(path: String) -> bool:
 	for s: Dictionary in head["surfaces"]:
 		var mi := MeshInstance3D.new()
 		mi.name = s["name"]
-		mi.mesh = mesh_of(raw, s)
+		mi.mesh = mesh_of(raw, s, far)
 		if s["name"] in ["Wall", "Floor", "Rubble"]:
 			faces.append_array(mi.mesh.get_faces())
 		var m := material(s["name"])

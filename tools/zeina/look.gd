@@ -71,6 +71,9 @@ func _ready() -> void:
 			await get_tree().physics_frame
 		for n in find_children("RoomLight", "", true, false):          # (the eye used to the place)
 			(n as RoomLight).settle()
+		for n in find_children("*", "", true, false):
+			if n is Landmark:
+				(n as Landmark).look(eye.global_position)
 		var t := Time.get_ticks_msec()
 		RenderingServer.render_loop_enabled = true
 		for i in int(arg.get("warm", "4")):

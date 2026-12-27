@@ -117,8 +117,9 @@ void fragment() {
 		n2 = vec2(hi - 0.5, mi - 0.5) * 0.2;
 	}
 	// the wind's sand: a veil over all of it, tongues, more in the joints
-	vec3 s = texture(sand_diff, p / 5.5).rgb;
-	s = mix(vec3(dot(s, vec3(0.333))), s, 0.45) * vec3(1.0, 0.875, 0.70) * (0.94 + 0.30 * lo) * 1.16;
+	// (the same sand as the town's, city_ground.gdshader, so that the land's edge is lost in it)
+	vec3 s = texture(sand_diff, vec2(0.9394 * p.x - 0.3429 * p.y, 0.3429 * p.x + 0.9394 * p.y) / 7.5).rgb;
+	s = mix(vec3(dot(s, vec3(0.333))), s, 0.45) * vec3(1.0, 0.738, 0.448) * (0.94 + 0.30 * texture(noise, p * 0.021).r) * 1.16;
 	vec2 sn = (texture(sand_nor, p / 2.4).xy * 2.0 - 1.0) * 0.6;
 	float up = smoothstep(0.55, 0.9, normalize(wn).y);
 	float amount = COLOR.a;

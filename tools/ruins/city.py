@@ -4,8 +4,9 @@ the wind comes from, half under water on the other, and nothing but dunes
 round it.
 Usage: python3 city.py [half=448] [seed=3] [only=x0,z0,x1,z1] [rays=64]
 Writes game/shooter/ruins/city/: relief.bin (heights every 2 m), ground.png,
-marsh.png, block_<i>_<j>.ruin and city.json. The street before the hotel stays
-as tools/zeina/plan.py laid it."""
+marsh.png, block_<i>_<j>.ruin (and .lod, how it looks from farther off) and
+city.json. The street before the hotel stays as tools/zeina/plan.py laid it,
+and plots.py leaves room for the buildings with land of their own."""
 import glob
 import json
 import math
@@ -637,3 +638,11 @@ say(len(done), 'blocks', '%.1f MB' % (sum(d[1] for d in done) / 1e6), sum(d[0][2
 CITY['turned'] = dict(street=list(CORE), by=3.6, over=90.0)
 json.dump(CITY, open(OUT + '/city.json', 'w'), separators=(',', ':'))
 say({f: '%.1f MB' % (os.path.getsize(OUT + '/' + f) / 1e6) for f in ('relief.bin', 'ground.png', 'marsh.png', 'city.json')})
+
+if only is None:
+    # the town's real buildings bring their own land: their plots are left free; and what everything looks like from afar
+    import lods
+    import plots
+    plots.make_room(OUT, OUT, plots.rooms())
+    lods.make(OUT, int(ARG.get('jobs', 2)))
+    say('plots and distances')

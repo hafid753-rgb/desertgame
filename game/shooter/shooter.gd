@@ -238,7 +238,7 @@ func _stock(city: LastCity) -> void:
 	loot = CityLoot.new()
 	loot.name = "Loot"
 	add_child(loot)
-	for b: RuinBlock in city.blocks.values():
+	for b in city.standing():
 		loot.stock(b, game_seed)
 	city.raised.connect(func(b: RuinBlock) -> void: loot.stock(b, game_seed))
 	if hero.looting:
