@@ -26,7 +26,9 @@ DECK = 0.45                                                    # the terraces be
 FOOT_H = Polygon([(-14.29, -1.55), (14.3, -1.55), (14.3, 0), (24.6, 0), (24.6, -4.55), (32.0, -4.55), (32.0, 0), (42.2, 0), (42.2, 1.9), (43.4, 1.9), (43.4, -1.75), (56.4, -1.75), (56.4, 17.85), (52.1, 17.85), (52.1, 21.2), (55.75, 21.2), (55.75, 27.0),
                   (54.65, 27.0), (54.65, 56.6), (56.25, 56.6), (56.25, 73.4), (38.0, 73.4), (38.0, 79.37), (26.4, 79.37), (26.4, 32.63), (25.69, 33.34), (21.31, 28.96), (22.02, 28.25), (-18.69, 28.25), (-18.69, 9.69), (-14.29, 9.69)])
 FOOT_C = Polygon([(59.35, 0.96), (72.25, 0.96), (72.25, -1.55), (117.9, -1.55), (117.9, 0), (119.7, 0), (119.7, -1.55), (130.35, -1.55), (130.35, 7.9), (127.1, 7.9), (127.1, 26.9), (130.5, 26.9), (130.5, 56.5), (69.2, 56.5), (69.2, 5.8), (59.35, 5.8)])
-ARCADE = Polygon([(-19.6, 27.9), (-19.6, 29.2), (20.95, 29.2), (25.4, 33.65), (25.4, 51.3), (14.6, 51.3), (14.6, 58.4), (25.4, 58.4), (25.4, 80.3), (38.6, 80.3), (38.6, 73.0), (26.0, 73.0), (26.0, 30.0), (20.0, 27.9)])
+ARCADE = Polygon([(-20.05, 29.2), (20.95, 29.2), (25.4, 33.65), (25.4, 51.3), (14.6, 51.3), (14.6, 58.4), (25.4, 58.4), (25.4, 76.9), (26.4, 76.9), (26.4, 87.7), (24.5, 87.7), (24.5, 89.9), (38.6, 89.9), (38.6, 73.0), (26.0, 73.0), (26.0, 30.0), (20.0, 27.9),
+                  (-18.6, 27.9), (-18.6, 9.6), (-14.2, 9.6), (-14.2, -1.2), (-20.05, -1.2), (-20.05, 3.9), (-21.65, 3.9), (-21.65, 5.7), (-20.05, 5.7)])
+RAMP2 = box(22.9, 76.9, 26.4, 87.7)                            # the two flights up to the bar at wing B's end
 FRONT = Polygon([(36.7, -2.95), (104.6, -2.95), (104.6, -1.0), (71.0, -1.0), (71.0, 2.0), (59.3, 2.0), (59.3, 6.1), (56.4, 6.1), (56.4, 0.2), (36.7, 0.2)])
 FRONT_L = Polygon([(-5.2, -2.95), (20.7, -2.95), (20.7, 0.2), (-5.2, 0.2)])
 FRONT_B = Polygon([(118.0, -3.2), (129.0, -3.2), (129.0, -1.4), (118.0, -1.4)])
@@ -67,6 +69,7 @@ class Grounds(Base):
         self.marks()
         self.terraces()
         self.court()
+        self.plinths()
         self.pool()
         self.walls()
         self.dunes()
@@ -138,7 +141,7 @@ class Grounds(Base):
     def surface(self):
         """Everything one walks on out of doors."""
         plot = S.PLOT.union(box(-55, -124, 153, -40)).union(S.ROAD).union(box(16, -118, 128.5, -111.5))
-        inside = unary_union([FOOT_H, FOOT_C, ARCADE, FRONT, FRONT_L, FRONT_B, S.POOL])
+        inside = unary_union([FOOT_H, FOOT_C, ARCADE, RAMP2.intersection(box(0, 0, 99, 86.3)), box(24.5, 86, 26.4, 87.7), FRONT, FRONT_L, FRONT_B, S.POOL])
         self.region = plot.difference(inside)
         court = Polygon([(56.2, 9), (69.2, 5.6), (69.2, 56.6), (131, 56.6), (131, 0.4), (164.6, 0.4), (164.6, 74), (110, 86), (20, 86), (26, 79), (38, 73), (56.2, 73)])
         roads = unary_union([S.ROAD, S.BAYS_N, S.BAYS_S, S.ENTRY, S.PARK_W, S.PARK_E, S.PARK_F, S.LANE_F, S.BACKLANE])
@@ -390,18 +393,14 @@ class Grounds(Base):
         self.steps((129.0, -3.2), (129.0, -1.6), DECK, 12, 0.155, near=d, sides=(True, False))
 
     def court(self):
-        """The garden's side: the walk before the arcades, the wide stair, the stair from the corner's portal, the ramp."""
+        """The garden's side: the walk before the arcades and round the west end, the wide stair, the stair from the corner's portal, the ramps, the bar on its terrace beyond wing B."""
         o, e = self.land, self.near['e']
         corner = Polygon([(19.0, 29.2), (20.95, 29.2), (25.4, 33.65), (25.4, 36.0), (27, 36), (27, 27), (19, 27)])
         self.tiled(ARCADE.union(corner).difference(FOOT_H.buffer(-0.02)), 0.0)
         # the walls under it, seen from the garden, and their glass
-        A = [(25.4, 80.3), (25.4, 58.4), (14.6, 58.4), (14.6, 51.3), (25.4, 51.3), (25.4, 33.65), (20.95, 29.2), (-19.6, 29.2), (-19.6, 27.9)]
-        st = (51.3, 58.4)
-        self.foot((38.6, 80.3), A[0], 0.0)
-        fr = SITE.frame((38.6, 80.3), A[0])
-        self.balustrade(e, fr, [(0.1, 0), (13.1, 0)])
+        A = [(25.4, 76.9), (25.4, 58.4), (14.6, 58.4), (14.6, 51.3), (25.4, 51.3), (25.4, 33.65), (20.95, 29.2), (-20.05, 29.2), (-20.05, 5.7), (-21.65, 5.7), (-21.65, 3.9), (-20.05, 3.9), (-20.05, -1.2)]
         for i, (a, b) in enumerate(zip(A[:-1], A[1:])):
-            if i in (2, 5):                                    # stairs go down here
+            if i in (2, 5, 8):                                 # stairs go down here
                 continue
             fr, L = self.foot(a, b, 0.0)
             spans = [(0.1, L - 0.1)]
@@ -410,6 +409,7 @@ class Grounds(Base):
             for p, q in spans:
                 self.balustrade(e, fr, [(p, 0), (q, 0)])
         self.steps(A[2], A[3], 0.0, 13, 0.1615, rest=(6, 1.3), near=e)
+        self.steps(A[8], A[9], 0.0, 15, 0.163, tread=0.32, rest=(8, 1.2), near=e, sides=(False, True))
         # the portal's stair, across the corner
         m, w = np.array([23.175, 31.425]), 2.35
         t = np.array([HALF, HALF])
@@ -430,6 +430,72 @@ class Grounds(Base):
         self.balustrade(e, fr, [(0, 0), (L - 0.05, -2.0)])
         self.balustrade(e, SITE.frame((-2.5, 29.2), (-2.5, 31.0)), [(0.05, 0), (1.75, 0)])
         self.balustrade(e, SITE.frame((-2.5, 31.0), (-5.0, 31.0)), [(0.05, 0), (2.5, 0)])
+
+        self.bar_terrace(o, e)
+        self.arbour(o)
+
+    def bar_terrace(self, o, e):
+        """Beyond wing B's end: a ramp in two flights between slanting walls, the terrace with its white pergola."""
+        low, mid, k = -2.0, -1.15, 0.25                        # where the ramp starts, where it turns; how thick its walls are
+        r1 = lambda q: np.interp(q[:, 1], [78.6, 86.3], [mid, low])
+        r2 = lambda q: np.interp(q[:, 1], [78.6, 87.7], [mid, 0.0])
+        flat = lambda y: lambda q: np.full(len(q), float(y))
+        for p, h in ((box(22.9 + k, 78.6, 24.5, 86.3), r1), (box(24.5 + k, 78.6, 26.4, 87.7), r2), (box(22.9 + k, 76.9 + k, 26.4, 78.6), flat(mid))):
+            self.lay([(p, SLABS, 0.45, dict(high=h))], p, [])
+        self.foot((22.9, 86.3), (22.9, 76.9), -0.65, y1=-0.15)                                # its outer wall
+        self.foot((22.9 + k, 76.9 + k), (22.9 + k, 86.3), -0.15, y1=-0.65, cap=0, high=lambda q: np.interp(q[:, 1], [78.6, 86.3], [mid, low]))
+        self.foot((22.9 + k, 86.3), (22.9, 86.3), -0.65, cap=0)
+        self.foot((22.9, 76.9), (25.4, 76.9), -0.15)
+        self.foot((25.4, 76.9 + k), (22.9 + k, 76.9 + k), -0.15, cap=0, high=flat(mid))
+        fr, L = self.foot((26.4, 76.9 + k), (25.4, 76.9 + k), 0.0, high=flat(mid))
+        self.balustrade(e, fr, [(0.05, 0), (0.95, 0)])
+        self.foot((24.5, 87.7), (24.5, 78.6), 0.30, y1=-0.50, high=lambda q: np.where(q[:, 1] < 86.35, r1(q), H(q)))          # between the flights
+        self.foot((24.5 + k, 78.6), (24.5 + k, 87.7), -0.50, y1=0.30, cap=0, high=r2)
+        self.foot((24.5, 78.6), (24.5 + k, 78.6), -0.50, cap=0, high=flat(mid))
+        fr, L = self.foot((26.4, 87.7), (26.4, 79.42), 0.30, y1=1.05, high=r2)                 # the terrace's own, slanting the other way
+        self.foot((26.4 + k, 79.42), (26.4 + k, 87.7), 1.05, y1=0.30, cap=0, high=flat(0.0), solid=False)
+        self.foot((26.4 + k, 87.7), (26.4, 87.7), 0.30, cap=0, high=flat(0.0))
+        self.balustrade(e, fr, [(0.05, 0), (L, 0)], h=1.16)
+        # the terrace: a low kerb with glass on it, steps down to the yard
+        E = [(24.5, 87.7), (24.5, 89.9), (38.6, 89.9)]
+        for a, b, spans in (((38.6, 89.9), (24.5, 89.9), None), ((24.5, 89.9), (24.5, 87.7), None), ((38.6, 79.4), (38.6, 82.6), None), ((38.6, 85.4), (38.6, 89.9), None)):
+            fr, L = self.foot(a, b, 0.0)
+            slab(o, fr, 'Trim', 0, L, 0, 0.26, -0.27, 0.03, WHITE, leave='b')
+            self.balustrade(e, fr, [(0.06, 0.1), (L - 0.06, 0.1)], h=1.06)
+        self.steps((38.6, 82.6), (38.6, 85.4), 0.0, 12, 0.158, near=e)
+        a, b = SITE.frame((36.9, 86.35), (25.05, 86.35)), SITE.frame((25.05, 89.95), (36.9, 89.95))
+        posts = [0.31, 4.05, 7.8, 11.54]
+        pergola(o, None, a, 0, 11.85, 0.0, 3.55, 0.31, 3.60, posts, pitch=0.30)
+        pergola(o, None, b, 0, 11.85, 0.0, 3.55, 0.31, 3.60, posts, slats=False)
+
+    def arbour(self, o):
+        """The pergola in the garden's far corner: square cream posts, two beams, slats."""
+        c, w = np.array([8.6, 95.4]), np.radians(156)
+        d, m = np.array([np.cos(w), np.sin(w)]), np.array([-np.sin(w), np.cos(w)])
+        g = float(H([c])[0])
+        for sg in (-1, 1):
+            p, q = c - d * 4.0 + m * sg * 2.3, c + d * 4.0 + m * sg * 2.3
+            fr = SITE.frame(p, q)
+            for s in (0.25, 4.0, 7.75):
+                slab(o, fr, 'Trim', s - 0.19, s + 0.19, g - 0.5, g + 2.45, -0.19, 0.19, (*CREAM, 0.9), leave='bt', solid=True)
+            slab(o, fr, 'Trim', -0.35, 8.35, g + 2.45, g + 2.72, -0.13, 0.13, (*CREAM, 0.9))
+        fr = SITE.frame(c - d * 4.0, c + d * 4.0)
+        for s in np.linspace(-0.2, 8.2, 17):
+            slab(o, fr, 'Trim', s - 0.045, s + 0.045, g + 2.72, g + 2.92, -2.95, 2.95, SLAT)
+
+    def plinths(self):
+        """Where the hotel's walls begin above the ground outside the terraces, their foot."""
+        o = self.land
+        near = unary_union([ARCADE, RAMP2, FRONT, FRONT_L, S.APRON]).buffer(0.12)
+        P = np.asarray(shapely.geometry.polygon.orient(FOOT_H).exterior.coords)
+        for a, b in zip(P[:-1], P[1:]):
+            n = np.array([b[1] - a[1], a[0] - b[0]]) / np.linalg.norm(b - a)
+            left = LineString([a + n * 0.04, b + n * 0.04]).difference(near)
+            for q in (left.geoms if hasattr(left, 'geoms') else [left]):
+                if q.length > 0.3:
+                    c = np.asarray(q.coords)
+                    d = (c[-1] - c[0]) / q.length * 0.04       # the corners closed
+                    self.foot(c[0] - d, c[-1] + d, 0.55, cap=0)
 
     def metal(self, o, fr, a, b, y0, y1, d, col=(0.30, 0.27, 0.23, 0.6)):
         """A plain steel door."""
@@ -659,7 +725,7 @@ class Grounds(Base):
         out = [(at, way, long, wide, high, (9, 7)) for at, way, long, wide, high in (
             ((-69.7, 88), (1, -0.1), 7, 16, 1.1), ((-69.7, 55), (1, -0.1), 6, 20, 0.9), ((-69.7, 18), (1, 0.1), 7, 15, 1.2), ((-50, 103.7), (0.1, -1), 6, 22, 1.0), ((-8, 103.7), (0.1, -1), 5, 18, 0.8), ((60, 103.7), (0, -1), 6, 24, 1.0), ((120, 103.7), (0, -1), 6, 20, 0.9),
             ((-60, -1.4), (0.1, -1), 5.5, 15, 1.1), ((-41, -1.4), (0.2, -1), 4.0, 11, 0.7), ((-20.5, -1.4), (0.3, -1), 2.6, 6, 0.45), ((150, -0.1), (0.1, -1), 5, 17, 0.9), ((164.7, 30), (-1, 0.1), 6, 18, 0.9), ((164.7, 70), (-1, 0.1), 5, 18, 0.8),
-            ((-18.8, 19), (-1, 0.1), 5.0, 14, 0.85), ((-14.4, 4), (-1, 0.1), 3.4, 9, 0.6), ((12, 29.25), (0, 1), 3.2, 9, 0.6), ((25.3, 44), (-1, 0.1), 3.4, 10, 0.65), ((25.3, 67.5), (-1, 0.1), 3.6, 11, 0.7), ((14.4, 58.6), (-0.2, 1), 2.6, 5, 0.5),
+            ((-20.15, 21), (-1, 0.1), 4.2, 12, 0.75), ((-21.8, 0.5), (-1, 0.2), 3.0, 5, 0.6), ((12, 29.25), (0, 1), 3.2, 9, 0.6), ((25.3, 44), (-1, 0.1), 3.4, 10, 0.65), ((25.3, 65.5), (-1, 0.1), 3.4, 9, 0.6), ((24.4, 90.0), (-0.2, 1), 3.2, 6, 0.6), ((14.4, 58.6), (-0.2, 1), 2.6, 5, 0.5),
             ((58.0, -2.95), (0.1, -1), 1.8, 7, 0.35), ((90, -2.95), (0, -1), 1.6, 9, 0.35), ((20.7, -9.0), (-0.3, -1), 3.2, 4.5, 0.32), ((36.5, -10.5), (0.4, -1), 3.4, 4.0, 0.30), ((105.3, -14.8), (-0.4, -1), 3.0, 4.0, 0.30), ((121.6, -10), (0.7, -1), 3.0, 4.4, 0.32),
             ((131.0, 40), (1, 0), 4.5, 15, 0.8), ((131.0, 15), (1, 0), 4.0, 11, 0.8), ((69.0, 45), (-1, 0), 3.8, 13, 0.6), ((69.0, 20), (-1, 0), 3.6, 11, 0.6), ((56.5, 65), (1, 0), 3.4, 10, 0.5), ((100, 56.7), (0, 1), 5, 22, 0.9), ((80, 56.7), (0, 1), 4, 14, 0.7))]
         for i in range(15):
@@ -734,7 +800,7 @@ class Grounds(Base):
                 T = T[~np.concatenate([gone, gone])]
                 k = r.uniform(0.85, 1.12)
                 for e in (1, -1):
-                    o.add('Trim', P + N * 0.004 * e, N * e, T, np.stack([X.ravel(), Y.ravel()], 1) * 4, (*[q * k for q in blue], 0.9), (0, 0, 0, 0), SITE.way((1, 0)))
+                    o.add('Trim', P + N * 0.004 * e, N * e, T, np.stack([X.ravel(), Y.ravel()], 1) * 4, (*[q * k for q in blue], 1.0), (0, 0, 0, 0), SITE.way((1, 0)))
 
     # -- what grows and stands there ------------------------------------------------------------------------
     def put(self, name, at, y=None, way=None, yaw=0.0, size=1.0, col=(1, 1, 1, 1), pitch=0.0, roll=0.0):
@@ -785,14 +851,19 @@ class Grounds(Base):
         bloom = [('bougain_a', 5, one), ('bougain_dry', 2.4, one), ('bougain_b', 4, one), ('bougain_c', 3, one), ('shrubcard_c', 1.2, one), ('bougain_d', 2.6, one), ('bougain_dry', 1.6, one)]
         for p in (S.BED_L, S.BED_A, S.BED_B, S.BED_C):
             self.mix(p, 1.22, bloom, margin=0.62)
-        low = [('shrubcard_a', 2.2, one), ('shrubcard_b', 3, one), ('tuftgrass_a', 1.6, one), ('agave_a', 1.2, one), ('shrubcard_c', 3, one), ('bougain_dry', 0.9, one), ('agave_b', 1.2, one), ('shrubcard_b', 2, one), ('tuftgrass_dry', 1, one), ('shrubcard_a', 1.6, one)]
-        for n, p in S.GBEDS.items():
-            self.mix(p, 1.75, low, margin=0.45)
-            for q in self.spots(p, 5.2, 1.3):
-                if r.random() < 0.55:
-                    self.palm(q)
-                else:
-                    self.put('banana_a', q, yaw=r.uniform(0, 6.28), size=r.uniform(0.9, 1.25))
+        red = [('shrubcard_a', 5, one), ('bougain_dry', 1.4, one), ('shrubcard_a', 3, one), ('shrubcard_c', 0.7, one)]
+        sage = [('shrubcard_b', 6, one), ('bougain_dry', 0.8, one), ('shrubcard_b', 3, one)]
+        green = [('shrubcard_c', 3, one), ('tuftgrass_a', 1.6, one), ('agave_a', 0.9, one), ('shrubcard_b', 1.2, one), ('bougain_dry', 0.9, one), ('agave_b', 0.8, one), ('tuftgrass_dry', 0.8, one), ('shrubcard_a', 1.0, one)]
+        lavender = unary_union(S.LAVENDER)
+        self.mix(lavender.intersection(S.GBEDS['island'].union(S.GBEDS['front'])), 1.12, sage, margin=0.45, size=(1.0, 1.45))
+        for n, gap, kinds in (('red', 1.30, red), ('front', 1.32, red), ('island', 1.70, red + green), ('near', 1.75, green), ('wing', 1.7, green + red[:1]), ('corner', 1.5, green), ('strip', 1.35, green[1:3] + green[:1]), ('side', 1.6, green), ('far', 1.65, green), ('west', 2.15, green)):
+            self.mix(S.GBEDS[n].difference(lavender.buffer(0.3)), gap, kinds, margin=0.50, size=(1.0, 1.55))
+        for q in S.GPALMS:
+            self.palm(q)
+        for q in S.BANANAS:
+            self.put('banana_a', q, yaw=r.uniform(0, 6.28), size=r.uniform(1.0, 1.35))
+        for q, k in S.SAPLINGS:
+            self.put('sapling_b' if k else 'sapling_a', q, yaw=r.uniform(0, 6.28), size=r.uniform(0.9, 1.15), roll=r.normal(0, 0.05))
         self.mix(S.WBEDS[0], 0.95, [('shrubcard_c', 3, (0.75, 0.75, 0.75)), ('shrubcard_a', 1, one)], margin=0.3)
         for p in S.WBEDS[1:] + [S.GRASSBED, S.MEDIAN] + S.SLAWNS:
             self.mix(p, 1.15 if p.area < 60 else 1.9, [('tuftgrass_dry', 3, one), ('tuftgrass_a', 2, one), ('tuftgrass_dry', 1, one)], margin=0.3, size=(1.0, 1.7))
@@ -825,7 +896,7 @@ class Grounds(Base):
             u = r.random()
             if i in (5, 12, 19):                               # gone
                 continue
-            down = i in (8, 17)                                # blown over
+            down = i == 17                                     # blown over
             self.put('parasol_torn' if u < 0.42 or down else 'parasol', q, yaw=r.uniform(-0.12, 0.12) + SITE.turn, pitch=1.36 if down else r.normal(0, 0.03), roll=r.normal(0, 0.03), y=float(H([q])[0]) + (0.35 if down else 0.0))
         rows = [((-20.3, 89.6), (-19.6, 74.6), 13), ((-29.3, 62.9), (-18.4, 69.4), 8), ((-45.4, 80.4), (-31.4, 61.7), 14), ((-43.3, 90.4), (-36.0, 94.6), 6), ((-31.8, 95.4), (-24.6, 95.6), 6)]
         for a, b, n in rows:
@@ -859,8 +930,22 @@ class Grounds(Base):
             self.put('table_high', (26.05, v), y=0.0)
             for s in (-0.75, 0.75):
                 self.put('stool_white', (26.05, v + s + r.normal(0, 0.08)), y=0.0, way=(0, -s))
-        for q in ((-22.8, 58.2), (-7.2, 91.4), (-4.4, 66.0), (3.2, 80.0), (-34.6, 100.0), (-21.0, 45.6), (-1.0, 52.6), (8.0, 63.0), (-36.0, 52.0), (-47.5, 84.0), (-24.4, 72.6), (6.6, 74.4), (-13.0, 41.0), (18.0, 48.0)):
+        for q in S.LAMPS:
             self.put('garden_lamp', q, yaw=r.uniform(0, 6), roll=r.normal(0, 0.02) if r.random() < 0.85 else 0.35)
+        for q, w in S.SEATS:
+            self.put('bench_dark', q, way=w)
+        self.put('totem', (-8.6, 87.9), way=(-0.6, 0.8), size=0.62)
+        for q in ((27.2, 88.2), (31.0, 88.0), (34.8, 88.3)):   # the bar under the pergola
+            self.put('table_high', q, y=0.0)
+            for k in (-0.75, 0.75):
+                if r.random() < 0.8:
+                    self.put('stool_white', (q[0] + r.normal(0, 0.1), q[1] + k), y=0.0, way=(0, -k))
+        for q in ((29.6, 82.6), (33.6, 82.0)):
+            self.put('table_round', q, y=0.0, yaw=r.uniform(0, 6))
+            for k in range(3):
+                a = k * 2.09 + r.normal(0, 0.25)
+                d = np.array([np.cos(a), np.sin(a)])
+                self.put('rope_chair', np.array(q) + d * r.uniform(0.75, 1.0), way=-d, y=0.0)
         # before the front: lamps, bollards, the two dark signs, benches
         for q in ((23.6, -31.4), (57.0, -33.6), (102.0, -41.0), (-9.0, -43.5), (133.0, -34.0), (12.8, -53.0), (43.0, -57.0), (90.0, -60.0), (90.0, -95.0), (-11.0, -70.0), (-11.0, -100.0), (133.0, -70.0), (133.0, -104.0), (-38.5, -70.0), (-38.5, -100.0), (59.0, -78.0)):
             self.put('mast', q, yaw=r.uniform(0, 6))

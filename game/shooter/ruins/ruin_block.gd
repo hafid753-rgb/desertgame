@@ -10,7 +10,7 @@ const PBR := "res://game/art/third_party/pbr/"
 ## How far off a piece is still drawn, by the first word of its name (metres).
 const REACH := {"heap": 230.0, "power": 420.0, "water": 260.0, "dish": 200.0, "aerial": 200.0, "aircon": 120.0, "reeds": 130.0, "shrub": 90.0, "bush": 90.0, "chunk": 75.0, "stone": 34.0, "tin": 34.0, "bottle": 36.0,
 	"cardboard": 50.0, "branch": 45.0, "grass": 45.0, "weed": 45.0, "rock": 80.0, "curtain": 70.0, "matla": 45.0, "bolster": 40.0, "cushion": 38.0, "rug": 60.0, "picture": 40.0, "wall": 40.0, "bulb": 40.0, "kettle": 36.0, "pot": 38.0,
-	"fanpalm": 420.0, "bougain": 110.0, "shrubcard": 90.0, "agave": 70.0, "banana": 130.0, "tuftgrass": 60.0, "lounger": 90.0, "parasol": 170.0, "totem": 150.0, "mast": 320.0, "garden": 110.0, "bollard": 90.0, "towel": 30.0, "stool": 60.0, "spot": 45.0}
+	"fanpalm": 420.0, "bougain": 110.0, "shrubcard": 90.0, "agave": 70.0, "banana": 130.0, "tuftgrass": 60.0, "lounger": 90.0, "parasol": 170.0, "totem": 150.0, "mast": 320.0, "garden": 110.0, "bollard": 90.0, "towel": 30.0, "stool": 60.0, "spot": 45.0, "sapling": 150.0}
 const STONES := ["stone_a", "stone_b", "stone_c", "tin", "bottle", "chunk_d", "chunk_f", "chunk_h", "cushion", "branch_a", "branch_b"]
 static var _mats := {}
 var head := {}

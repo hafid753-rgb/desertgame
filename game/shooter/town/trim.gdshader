@@ -1,6 +1,6 @@
 shader_type spatial;
 // Mouldings, wood and metal of the large buildings (tools/town/parts.py):
-// COLOR the paint (a how rough). Dust lies on what looks up, the rain's
+// COLOR the paint (a how rough, 1: cloth, no dust stays on it). Dust lies on what looks up, the rain's
 // streaks run down what stands, the paint is a little uneven.
 render_mode cull_back, diffuse_burley;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -18,6 +18,7 @@ void fragment() {
 	float run = texture(noise, vec2(along * 0.61, at.y * 0.045)).r * 0.62 + texture(noise, vec2(along * 2.9, at.y * 0.10)).r * 0.38;
 	float fine = texture(noise, vec2(along, at.y) * 1.7).r;
 	float lies = smoothstep(0.35, 0.95, up.y);
+	lies *= COLOR.a > 0.985 ? 0.18 : 1.0;
 	vec3 col = COLOR.rgb * (0.86 + 0.20 * big + 0.10 * (fine - 0.5));
 	float pale = dot(COLOR.rgb, vec3(0.333));
 	// streaks show on white, hardly on wood

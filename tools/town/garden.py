@@ -288,6 +288,28 @@ def mound(name, seed, r0, high, flowers, leaves, shoots, hues=(MAGENTA,), leafco
     B.put(m)
 
 
+def sapling(name, seed, high, leafcol):
+    """A young tree: a thin leaning trunk, a loose round crown of sprays."""
+    r = np.random.default_rng(seed)
+    m = Mesh(name)
+    lean = np.array([r.normal(0, 0.05), 0, r.normal(0, 0.05)]) * high
+    fork = lean * 0.6 + [0, high * 0.52, 0]
+    mid = lean + [0, high * 0.74, 0]
+    m.tube('plain', [[0, -0.1, 0], lean * 0.25 + [0, high * 0.28, 0], fork, mid], [0.036, 0.030, 0.022, 0.008], 5, (0.27, 0.205, 0.145))
+    for i in range(4):
+        a = i * 1.571 + r.normal(0, 0.3)
+        m.tube('plain', [fork + [0, 0.06 * i, 0], mid + [math.cos(a) * high * 0.17, r.uniform(-0.06, 0.12) * high, math.sin(a) * high * 0.17]], [0.014, 0.004], 3, (0.25, 0.19, 0.13))
+    k = 46
+    for i in range(k):
+        y = 1 - 2 * (i + 0.5) / k
+        a = i * 2.39996 + r.normal(0, 0.25)
+        flat = math.sqrt(1 - y * y)
+        d = np.array([math.cos(a) * flat, y, math.sin(a) * flat])
+        c = mid + d * [high * 0.235, high * 0.225, high * 0.235] * r.uniform(0.55, 1.08)
+        card(m, 'leaf_pale', c, d + r.normal(0, 0.45, 3), high * r.uniform(0.066, 0.092), np.array(leafcol) * (0.80 + 0.34 * y) * r.uniform(0.8, 1.25), r.uniform(0, 6.28), 0.35 + 0.35 * (y + 1) / 2)
+    B.put(m)
+
+
 def agave(name, seed, count, long_):
     r = np.random.default_rng(seed)
     m = Mesh(name)
@@ -551,6 +573,8 @@ if __name__ == '__main__':
     mound('bougain_c', 3, 0.85, 1.10, 36, 24, 1, (MAGENTA, MAGENTA, ORANGE))
     mound('bougain_d', 12, 0.80, 0.85, 34, 20, 0, (ORANGE, IVORY, ORANGE))
     mound('bougain_dry', 4, 0.80, 0.80, 0, 42, 1, leafcol=(0.31, 0.215, 0.11))
+    sapling('sapling_a', 31, 2.7, (0.105, 0.15, 0.04))
+    sapling('sapling_b', 32, 2.4, (0.085, 0.022, 0.018))
     mound('shrubcard_a', 5, 0.62, 0.60, 0, 44, 0, leafcol=(0.075, 0.018, 0.014), size=(0.12, 0.18))
     mound('shrubcard_b', 6, 0.55, 0.48, 0, 38, 0, leafcol=(0.17, 0.20, 0.12), size=(0.11, 0.16))
     mound('shrubcard_c', 16, 0.62, 0.62, 0, 42, 0, leafcol=(0.09, 0.13, 0.035), size=(0.12, 0.18))

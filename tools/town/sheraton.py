@@ -323,6 +323,10 @@ class House(Centre, Grounds):
             self.crest(o, S[i], S[(i + 1) % 4], 37.28, h=0.50, k=0.77, domes=[s.L / 2] if i % 2 else [])
             if i != 1:
                 self.wreath(o, s.fr, s.L / 2, 35.66, 1.36, 1.40)
+            if i in (0, 3):
+                for q, k_ in ((o, 0.04), (far, 0.05)):
+                    slab(q, s.fr, 'Trim', 0, s.L, 4.18, 4.40, 0, k_, WHITE, leave='wb')
+                    slab(q, s.fr, 'Trim', 0, s.L, 0.0, 0.92, 0, k_, WHITE, leave='wb')
         self.floor(o, Polygon(S), 37.3)
 
     def ground_front(self, f, o):
@@ -729,16 +733,18 @@ class House(Centre, Grounds):
             self.arched(g, o, q(c), w, 0.0, 5.00, 6.20, glass=True)
         self.arched(g, o, q(0.11), 7.92, 0.0, 4.85, 6.47, glass=True, bars=5)
         for c in (-6.84, -11.42):
-            self.slots(g, o, q(c), True)
+            self.slots(g, o, q(c), True, door_=c < -10)
         for a, b in ((14.28, 13.30), (9.96, 8.72), (5.44, 4.08), (-3.86, WEST)):
             g.band(4.18, 4.40, 0.04, q(a), q(b))
+        for a, b in ((14.28, 13.30), (9.96, 8.72), (5.44, 4.08), (-3.86, -6.22), (-7.46, -10.80), (-12.04, WEST)):
             g.band(-0.3, 0.92, 0.05, q(a), q(b))
         g.draw(o, far)
         w = self.side((WEST, V0), (WEST, SLIM[3]), -2.8, H)
         for c in (21.54, 17.16):
             self.slots(w, o, V0 - c, False)
         w.band(4.18, 4.40, 0.04)
-        w.band(-0.3, 0.92, 0.05)
+        for a, b in ((V0, 22.16), (20.92, 17.78), (16.54, SLIM[3])):
+            w.band(-0.3, 0.92, 0.05, V0 - a, V0 - b)
         w.draw(o, far)
         fr = SITE.frame((x, APEX[1]), (WEST, APEX[1]))
         posts = [q(u) for u in self.PIERS_A]
@@ -803,10 +809,15 @@ class House(Centre, Grounds):
             rail(o, fr, a + 0.31, b - 0.31, H + 0.04, H + 1.16, d, solid=True)
             pic(self.far, fr, a + 0.31, b - 0.31, H, H + 1.12, d + 0.03, GRID)
 
-    def slots(self, sd, o, s, hood_):
-        """The narrow windows of the back rooms: glass and lattice, two rows."""
+    def slots(self, sd, o, s, hood_, door_=False):
+        """The narrow windows of the back rooms: glass and lattice, two rows; or a steel door below."""
         w = 1.16
-        for y0, y1, kind in ((5.45, 6.94, 'g'), (4.50, 5.40, 'l'), (3.05, 4.16, 'l'), (1.75, 3.0, 'g'), (0.35, 1.70, 'l')):
+        if door_:
+            quad(o, sd.fr, 'Trim', s - w / 2, s + w / 2, 0.0, 3.0, 0.03, (0.13, 0.12, 0.11, 0.55))
+            for a, b, y0, y1 in ((s - w / 2, s - w / 2 + 0.07, 0, 3.0), (s + w / 2 - 0.07, s + w / 2, 0, 3.0), (s - w / 2, s + w / 2, 2.25, 2.33), (s + 0.30, s + 0.36, 0.95, 1.15)):
+                slab(o, sd.fr, 'Trim', a, b, y0, y1, 0.03, 0.08, (0.20, 0.18, 0.16, 0.5), leave='w')
+            pic(self.far, sd.fr, s - w / 2, s + w / 2, 0.0, 3.0, 0.02, GLASS)
+        for y0, y1, kind in ((5.45, 6.94, 'g'), (4.50, 5.40, 'l'), (3.05, 4.16, 'l')) + (() if door_ else ((1.75, 3.0, 'g'), (0.03, 1.70, 'l'))):
             if kind == 'g':
                 sd.cut.append(rect(s - w / 2, s + w / 2, y0, y1))
                 pane(o, sd.fr, s, w, y0, y1, -0.18, self.n(), 1, 1, self.broken(), (0.3, 0.3, 0.28))
