@@ -63,6 +63,7 @@ class Base:
         self.fars = {k: Out() for k in self.PARTS}
         self.rng = np.random.default_rng(1125)
         self.no = 0.0
+        self.sides, self.decks = [], []                        # every wall; every roof and terrace: its outline, its height
 
     def use(self, k):
         """The drawings of one part of the building: from near, from far."""
@@ -75,7 +76,8 @@ class Base:
         return round(self.no * 0.96 + 0.02, 4)
 
     def side(self, a, b, h0, h1, top=None, **k):
-        return Side(SITE, a, b, h0, h1, no=0.31, paint=OCHRE, top=top, **k)
+        self.sides.append(Side(SITE, a, b, h0, h1, no=0.31, paint=OCHRE, top=top, **k))
+        return self.sides[-1]
 
     def broken(self):
         r = self.rng.random()
@@ -161,6 +163,7 @@ class Base:
         f = L[k]
         p = arch(s, w, f + 0.70, f + 2.58, f + 3.11).union(rect(s - w * 0.28, s + w * 0.28, f + 0.05, f + 0.75))
         sd.cut.append(p)
+        sd.inner = rect(s - 2.15, s + 2.15, f, f + 3.45).union(sd.inner or Polygon())
         fr = sd.fr
         slab(o, fr, 'Trim', s - w * 0.28 - 0.06, s + w * 0.28 + 0.06, f - 0.03, f + 0.05, -0.30, 0.10, WHITE)
         for sg in (-1, 1):
@@ -187,7 +190,7 @@ class Base:
             holes = shapely.union_all(sd.cut) if sd.cut else Polygon()
             m = sd.p.difference(holes)
             face(o, m, sd.fr, 0, 1, 'Wall', sd.col(), (OUTER, 80, 60, 0))
-            rim(o, m, sd.fr, -0.12, 0, 'Wall', lambda a_, b_: (sd.col(), (OUTER, 80, 60, 0)), False, lambda a_, b_: abs(a_[0]) < 0.01 or abs(a_[0] - sd.L) < 0.01 or b_[1] < -0.9 or a_[1] > y + h - 0.01)
+            rim(o, m, sd.fr, -0.12, 0, 'Wall', lambda a_, b_: (sd.col(), (OUTER, 80, 60, 0)), False, lambda a_, b_: abs(a_[0]) < 0.01 or abs(a_[0] - sd.L) < 0.01 or a_[1] < y + 0.01 or a_[1] > y + h - 0.01)
         self.floor(o, Polygon(p), y + 0.01, kind=kind, far=False)
         self.ceiling(o, Polygon(p), y + h, in_=60)
 
@@ -199,6 +202,8 @@ class Base:
     def floor(self, o, p, y, kind=200, no=0.3, sandy=0.35, far=True, under=False, name='Floor'):
         """A flat floor or roof with the plan's outline p."""
         fr = Frame(SITE.at((0, 0), y), SITE.way((1, 0)), SITE.way((0, 1)), UP * (-1 if under else 1))
+        if far and not under:
+            self.decks.append((p, y))
         for q in ([o] if not far else [o, self.far]):
             face(q, p, fr, 0, 1, name, (1, 1, 1, sandy), (kind, no * 255, 0, 0))
 
@@ -276,7 +281,7 @@ class Base:
         for sg, e_ in ((1, d[1]), (-1, d[0])):
             face(o, ring, s.fr, e_, sg, 'Wall', s.col(), s.mk())
             for e in (ia.buffer(0.08, join_style='mitre').difference(ia), oa.difference(oa.buffer(-0.08, join_style='mitre')).difference(ia)):
-                face(o, e.intersection(hole), s.fr, e_ + sg * 0.04, sg, 'Trim', WHITE, (0, 0, 0, 0))
+                plate(o, e.intersection(hole), Frame(s.fr.o + s.fr.n * e_, s.fr.s, s.fr.t, s.fr.n * sg), 0, 0.04, 'Trim', WHITE)
             face(far, ring, s.fr, e_, sg, 'Wall', s.col(), s.mk())
         rim(o, ring, s.fr, *d, 'Wall', lambda a_, b_: (s.col(), s.mk()))
         face(o, hole.difference(oa), s.fr, sum(d) / 2, 1, 'Lattice', LATT, (0, 0, 0, 0))

@@ -67,6 +67,7 @@ class Centre(Base):
         s.cut.append(rect(1.9, 3.2, DECK, 3.0))
         pane(o, s.fr, 2.22, 0.60, DECK, 3.0, -0.18, self.n(), 1, 1, 0.8, (0.2, 0.18, 0.15))
         pic(self.far, s.fr, 1.9, 3.2, DECK, 3.0, 0.02, GLASS, 0.4, 2)
+        s.inner = rect(0.4, s.L - 0.4, DECK, DECK + 3.3)
         s.draw(o, self.far)
         self.nook(o, [(u + 0.32, v + 0.4), (u + 4.2, v + 0.4), (u + 4.2, e - 0.4), (u + 0.32, e - 0.4)], 0, y=DECK, h=3.3, skip=(3,), doors=((1, 2.0, 1.5),))
         self.crest(o, (u, e), (u, v), FOOT, k=0.80)
@@ -105,13 +106,15 @@ class Centre(Base):
             f.cut.append(hole)
             f.through = f.through.union(hole)
             self.shoe(o, f, hole.intersection(rect(-9, 99, so - 0.4, top)), inn, out_.intersection(hole), T, top, foot=y0)
+        f.inner = rect(0.75, f.L - 0.75, y0, 7.45)
         f.draw(o, far)
         sign(o, far, f.fr, affinity.scale(word('CONFERENCE CENTER', SANS, 0.60), 0.81, 1.0, origin=(0, 0)), 112.08 - u0, 7.49, 0.12)
         for i, (a, b) in enumerate(((P[1], P[2]), (P[3], P[0]))):
-            s = self.side(a, b, y0, y1, thick=0.75)
+            s = self.side(a, b, y0, y1, thick=0.47)               # (no deeper than the front's piers are wide)
+            s.inner = rect(T if i == 0 else 0, s.L - (T if i == 1 else 0), y0, 7.45)
             p, q = (0.70, 11.80) if i == 0 else (s.L - 11.80, s.L - 0.70)
             m = (p + q) / 2
-            self.sidearch(o, s, rect(p, q, y0 - 0.1, 7.40), arch(m, 10.9, y0 - 0.2, 5.38, 6.96, n=14), arch(m, 9.5, y0 - 0.2, 4.85, 6.27, n=14))
+            self.sidearch(o, s, rect(p, q, y0 - 0.1, 7.40), arch(m, 10.9, y0 - 0.2, 5.38, 6.96, n=14), arch(m, 9.5, y0 - 0.2, 4.85, 6.27, n=14), (-0.42, -0.12))
         # the way in: dark glass doors with white bars, a pair of them open, a plate on the wall
         s = self.side((u0, v1), (u1, v1), y0, y1)
         a, b, h = 2.44, 7.36, 4.30
@@ -131,6 +134,7 @@ class Centre(Base):
         quad(o, fr, 'Trim', 9.65, 10.35, 0.8, 4.9, -0.2, (0.16, 0.13, 0.11, 0.8))
         for x in (1.28, 9.0):
             slab(o, fr, 'Trim', x - 0.36, x + 0.36, 1.55, 2.06, 0, 0.03, DARK, leave='w')
+        s.inner = rect(1.2, 8.6, STEP, STEP + 4.75)
         s.draw(o, far)
         self.nook(o, [(u0 + 1.2, v1 + 0.32), (u0 + 8.6, v1 + 0.32), (u0 + 8.6, v1 + 6.0), (u0 + 1.2, v1 + 6.0)], 0, y=STEP + 0.05, h=4.7, skip=(0,), doors=((2, 3.7, 2.6),))
         # the crests: the front's is a tall band with stepped pieces between its domes
@@ -145,10 +149,10 @@ class Centre(Base):
         p = affinity.translate(p.buffer(0), 0, y1)
         plate(o, p, f.fr, -0.30, 0.05, 'Trim', WHITE, back=True)
         plate(far, p.simplify(0.09), f.fr, -0.30, 0.05, 'Trim', WHITE, back=True)
-        for i in (1, 2, 3):
-            self.crest(o, P[i], P[(i + 1) % 4], y1, h=0.50, k=0.92)
+        for a, b in ((P[1], P[2]), (P[3], P[2]), (P[3], P[0])):
+            self.crest(o, a, b, y1, h=0.50, k=0.92)
         self.floor(o, Polygon(P).buffer(-0.2), y1 - 0.05)
-        self.ceiling(o, Polygon(P).buffer(-0.7), 7.45)
+        self.ceiling(o, Polygon(P).buffer(-0.45), 7.45)
 
     def annex(self, o):
         """The narrow set-back wall right of the porch and the box beside it."""
@@ -168,7 +172,7 @@ class Centre(Base):
         u0, u1, u2, v0, v1, v2 = GREAT
         top, low = 10.18, FOOT - 0.45
         # the low roof behind the front, the walls round it that show
-        self.floor(o, rect(u0 + 0.2, u1, LINE + 0.2, v0), low)
+        self.floor(o, shapely.union_all([rect(u0 + 0.2, u1, 1.16, v0), rect(72.45, PORCH[1] - 0.2, LINE + 0.2, 2.0), rect(100.0, u1, 0.2, 2.0)]), low)
         self.plain(o, (u0, MID[2]), (u0, 5.80), y0=-1.6, dome_=False, ends=(False, False))
         self.plain(o, (u1, 7.90), (u1, v0), dome_=False, ends=(False, False))
         # the step in the middle
@@ -187,8 +191,7 @@ class Centre(Base):
         # its own walls: bare to the front, tall arched windows to the east and to the yard in the west
         self.crest(o, (u0, v0), (u1, v0), top, h=0.40, k=0.95)
         self.yard(o, (u0, v0), (u1, v0), low, top)
-        self.yard(o, (u1, v0), (u1, v1), low - 3.0, top)
-        self.crest(o, (u1, v0), (u1, v1), top, h=0.40, k=0.95, ends=(False, False), domes=[])
+        self.plain(o, (u1, v0), (u1, v1), y1=top, dome_=False, ends=(False, False), k=0.95, h=0.40)
         self.plain(o, (u1, v1), (u2, v1), y1=top, dome_=False, k=0.60, h=0.40)
         for (p, q), doors in ((((u2, v1), (u2, v2)), ()), (((u0, v2), (u0, v0)), (0, 3))):
             s = self.side(p, q, -1.6, top)

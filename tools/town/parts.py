@@ -16,7 +16,7 @@ import sys
 import numpy as np
 import shapely
 from shapely import affinity
-from shapely.geometry import Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '../ruins'))
 from shape import UP, Frame, Out, face, polys, rim  # noqa: E402
@@ -175,6 +175,8 @@ class Side:
         self.cut, self.k = [], mark
         self.through = Polygon()                               # what stays open from afar too
         self.white = []                                        # flat white bands: outlines, how far they stand out
+        self.inner = None                                      # where one gets behind it: the stretch whose other side is drawn too
+        self.near = None                                       # what it was drawn into
 
     def col(self, c=None):
         return (*(self.paint if c is None else c), min(self.top / 40.0, 1.0))
@@ -186,12 +188,15 @@ class Side:
         self.white.append((rect(0 if s0 is None else s0, self.L if s1 is None else s1, y0, y1), d))
 
     def draw(self, near, far, solid=True):
+        self.near = near
         holes = shapely.union_all(self.cut) if self.cut else Polygon()
         p = self.p.difference(holes)
         face(near, p, self.fr, 0, 1, 'Wall', self.col(), self.mk(), solid=False)
         lo, hi = self.p.bounds[1], self.p.bounds[3]
         edge = lambda m, n: abs(m[0]) < 0.01 or abs(m[0] - self.L) < 0.01 or abs(m[1] - lo) < 0.01 or abs(m[1] - hi) < 0.01
         rim(near, p, self.fr, -self.thick, 0, 'Wall', lambda m, n: (self.col(), self.mk()), False, edge)
+        if self.inner is not None:
+            face(near, p.intersection(self.inner), self.fr, -self.thick, -1, 'Wall', self.col(), (self.k, 80, 40, 0))
         if solid:
             near.solid.append(np.concatenate([self._flat(p, 0.0)]))
         for q, d in self.white:
@@ -201,6 +206,39 @@ class Side:
             for q, d in self.white:
                 face(far, q.difference(self.through), self.fr, 0.03, 1, 'Trim', WHITE, (0, 0, 0, 0))
 
+    def over(self, decks, thick=0.27):
+        """Where the wall goes on over a roof or a terrace behind it: its side to there. decks: (outline, height)."""
+        if self.near is None:
+            return
+        line = LineString([self.at(0.0, thick + 0.12), self.at(self.L, thick + 0.12)])
+        left = [(0.0, self.L)]                                 # the stretches (metres along) not dealt with yet
+        for p, y in sorted(decks, key=lambda q: -q[1]):
+            if not left or y > self.p.bounds[3] + 2.5 or y < self.p.bounds[1] - 0.3:
+                continue
+            g = line.intersection(p)
+            got = [tuple(sorted(line.project(Point(c)) for c in (q.coords[0], q.coords[-1]))) for q in getattr(g, 'geoms', [g]) if q.geom_type == 'LineString' and not q.is_empty]
+            for a, b in got:
+                rest = []
+                for c, d in left:
+                    lo, hi = max(a, c), min(b, d)
+                    if hi - lo < 0.02:
+                        rest.append((c, d))
+                        continue
+                    rest += [(u, v) for u, v in ((c, lo), (hi, d)) if v - u > 0.02]
+                    lo, hi = (0.0 if lo < 0.6 else lo), (self.L if hi > self.L - 0.6 else hi)
+                    q = self.p.intersection(rect(lo, hi, y - 0.05, 99))
+                    if q.is_empty or q.area < 0.01 or q.bounds[3] - y < 0.04:
+                        continue
+                    q = q.intersection(rect(0.01, self.L - 0.01, y - 1, 99))
+                    face(self.near, q, self.fr, -thick, -1, 'Wall', self.col(), (self.k, 80, 0, 0))
+                    rim(self.near, q, self.fr, -thick, 0, 'Wall', lambda m, n: (self.col(), (self.k, 80, 0, 0)), False, lambda m, n: abs(n[0]) < 0.5 or 0.02 < m[0] < self.L - 0.02)
+                left = rest
+
+    def at(self, s, back):
+        """The plan point s metres along the wall and `back` metres behind it."""
+        t = (self.b - self.a) / self.L
+        return tuple(self.a + t * s + np.array([-t[1], t[0]]) * back)
+
     def _flat(self, p, d):
         from shape import triangles
         P = []
@@ -209,6 +247,13 @@ class Side:
             if len(t):
                 P.append(self.fr.at(v, d)[t].reshape(-1, 3))
         return np.concatenate(P) if P else np.zeros((0, 3))
+
+
+def reveal(out, holes, fr, d0, d1, name, style, skip=None):
+    """The inside of openings between d0 and d1: rim() of the wall round them."""
+    a, b, c, d = holes.bounds
+    border = lambda m: m[0] < a - 0.5 or m[0] > c + 0.5 or m[1] < b - 0.5 or m[1] > d + 0.5
+    rim(out, rect(a - 1, c + 1, b - 1, d + 1).difference(holes), fr, d0, d1, name, style, False, lambda m, n: border(m) or (skip is not None and skip(m, n)))
 
 
 CURTAINS = [(0.62, 0.60, 0.55), (0.55, 0.50, 0.42), (0.40, 0.45, 0.50), (0.58, 0.55, 0.50)]
@@ -291,7 +336,7 @@ def rail(out, fr, s0, s1, y0, y1, d, posts=None, both=True, col=LATT, solid=Fals
     """A lattice between two bars; posts: how many small ones with a knob (None: one a metre)."""
     quad(out, fr, 'Lattice', s0, s1, y0 + 0.03, y1 - 0.03, d, col, uv=(0.0, -y0))
     slab(out, fr, 'Trim', s0, s1, y1 - 0.07, y1, d - 0.03, d + 0.035, col, leave='lrw' if not both else 'lr')
-    slab(out, fr, 'Trim', s0, s1, y0, y0 + 0.06, d - 0.025, d + 0.03, col, leave='lrwb')
+    slab(out, fr, 'Trim', s0, s1, y0, y0 + 0.06, d - 0.025, d + 0.03, col, leave='lrwb' if not both else 'lr')
     n = int(round((s1 - s0) / 1.05)) if posts is None else posts
     for s in np.linspace(s0, s1, n + 1) if n else ():
         slab(out, fr, 'Trim', s - 0.035, s + 0.035, y0, y1 + 0.03, d - 0.035, d + 0.045, col, leave='bw' if not both else 'b')
@@ -328,7 +373,7 @@ def bracket(out, fr, s, y, d, h, w=0.13, col=WHITE):
 def hood(near, far, fr, s, y, w=3.53, d=1.08):
     """The small wooden roof over a window: boards on a frame, a console at each end."""
     a, b = s - w / 2, s + w / 2
-    prism(near, fr, 'Trim', a, b, [(0, y + 0.03), (d + 0.06, y - 0.04), (d + 0.06, y - 0.17), (d - 0.02, y - 0.17), (d - 0.02, y - 0.09), (0, y - 0.03)][::-1], WOOD, ends=True)
+    prism(near, fr, 'Trim', a, b, [(0, y + 0.03), (d + 0.06, y - 0.04), (d + 0.06, y - 0.17), (d - 0.02, y - 0.17), (d - 0.02, y - 0.09), (0, y - 0.03)], WOOD, ends=True)
     for q in (a + 0.05, b - 0.11):
         slab(near, fr, 'Trim', q, q + 0.06, y - 0.17, y - 0.02, 0.0, d, WOOD, leave='wtf')
     for q in (-1, 1):
@@ -403,14 +448,14 @@ def boxbay(near, far, fr, s0, s1, fl, no, d=1.76, n=4):
         pl = rect(a, b, y1, y2)
         for i in range(k):
             pl = pl.difference(arch(a + (i + 0.5) * w + (0.045 if i < 2 else -0.045) * (k == 4), w - 0.40, y1 - 0.1, y2 - 0.95, y2 - 0.10, 'point', 8))
-        for sg, dd in ((1, q), (-1, q - 0.06)):
-            face(near, pl, f, dd, sg, 'Trim', LATT, (0, no * 255, 0, 0))
+        for sg in (1, -1):                                     # (a thin sheet: thicker, its edges would be missed)
+            face(near, pl, f, q - 0.03 + sg * 0.002, sg, 'Trim', LATT, (0, no * 255, 0, 0))
         for y in (fl + 0.02, y1 - 0.06, y2 - 0.03, y3 - 0.05):
             slab(near, f, 'Trim', a, b, y, y + 0.10, q - 0.06, q + 0.025, LATT, leave='lr')
         for i in range(k + 1):
             s = a + i * w
             h = 0.19 if k == 4 and i == 2 else 0.10
-            slab(near, f, 'Trim', max(a, s - h), min(b, s + h), fl + 0.02, y3, q - 0.07, q + 0.03, LATT, leave='btw')
+            slab(near, f, 'Trim', max(a, s - h), min(b, s + h), fl + 0.02, y3, q - 0.07, q + 0.03, LATT, leave='bt')
         quad(near, f, None, a, b, fl, y1, q, LATT, solid=True)
     # the white beam, its small consoles, the eaves
     slab(near, fr, 'Trim', s0 - 0.05, s1 + 0.05, y3, y4, 0, d + 0.05, WHITE, leave='wt')
@@ -503,9 +548,9 @@ def cornice(near, far, site, ring, y, out_, steps, col, teeth=1.15, no=0.4):
             bracket(near, fr, s, y + 0.02, out_ * 0.36, 0.36, 0.12, col)
 
 
-def pergola(near, far, fr, s0, s1, y0, y1, d0, d1, posts, solid=True, pitch=0.42, slats=True, ends=(True, True), post=0.24, pedestal=0.62, over=0.35):
+def pergola(near, far, fr, s0, s1, y0, y1, d0, d1, posts, solid=True, pitch=0.42, slats=True, ends=(True, True), post=0.24, pedestal=0.62, over=0.35, free=False):
     """A roof of slats on white beams and posts: along s0..s1, from d0 (at the wall) to d1 out;
-    `posts`: places along; y0 the terrace, y1 the slats' top."""
+    `posts`: places along; y0 the terrace, y1 the slats' top; free: no wall behind it (all along)."""
     yb = y1 - 0.20
     for s in posts:
         a = d1 - pedestal
@@ -526,7 +571,7 @@ def pergola(near, far, fr, s0, s1, y0, y1, d0, d1, posts, solid=True, pitch=0.42
         k = max(int(round((s1 - s0) / pitch)), 1)
         for i in range(k + 1):
             s = s0 + 0.06 + i * (s1 - s0 - 0.12) / k
-            slab(near, fr, 'Trim', s - 0.05, s + 0.05, yb, y1, d0, d1 + over, SLAT, leave='w')
+            slab(near, fr, 'Trim', s - 0.05, s + 0.05, yb, y1, d0, d1 + over, SLAT, leave='' if free else 'w')
     if far is not None:
         slab(far, fr, 'Trim', s0, s1, yb, y1, d0, d1 + over, SLAT, leave='w')
 

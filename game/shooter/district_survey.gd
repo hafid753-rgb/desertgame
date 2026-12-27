@@ -15,6 +15,9 @@ const VIEWS := [
 	[Vector3(6.65,1.65,9.8),Vector3(6.7,3.42,17)]
 ]
 
+## The Sheraton's forecourt (key H), some 470 m from FASQ.
+const SHERATON := [Vector3(-410.5,2.4,-159.3),Vector3(-436.6,15.0,-202.2)]
+
 func _ready() -> void:
 	fov = 64
 	far = 950
@@ -42,6 +45,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		_view(event.keycode-KEY_1)
 	if event is InputEventKey and event.pressed and event.keycode==KEY_0:
 		_view(9)
+	if event is InputEventKey and event.pressed and event.keycode==KEY_H:
+		if walker: _toggle_walk()
+		look_at_from_position(SHERATON[0], SHERATON[1])
 
 func _process(dt: float) -> void:
 	if walker: return
@@ -67,6 +73,9 @@ func _toggle_walk() -> void:
 	shape.position.y = 0.88
 	walker.add_child(shape)
 	get_parent().add_child(walker)
+	if global_position.length() > 150.0:             # away from FASQ one walks on from where one is
+		walker.global_position = global_position-Vector3.UP*1.62
+		return
 	walker.global_position = Vector3(0,0.06,-8)
 	look_at_from_position(Vector3(0,1.64,-8),Vector3(0,1.64,10))
 

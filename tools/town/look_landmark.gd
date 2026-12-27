@@ -95,6 +95,10 @@ func _light(v: Dictionary) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure = 0.92
 	env.tonemap_white = 8.0
+	if v.get("flat", false):                                       # the surfaces' own colours, without any light (to compare with standalone.py's file)
+		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+		env.tonemap_exposure = 1.0
+	root.debug_draw = Viewport.DEBUG_DRAW_UNSHADED if v.get("flat", false) else Viewport.DEBUG_DRAW_DISABLED
 	var w := WorldEnvironment.new()
 	w.environment = env
 	_lit.add_child(w)

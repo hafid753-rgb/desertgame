@@ -26,7 +26,7 @@ DECK = 0.45                                                    # the terraces be
 FOOT_H = Polygon([(-14.29, -1.55), (14.3, -1.55), (14.3, 0), (24.6, 0), (24.6, -4.55), (32.0, -4.55), (32.0, 0), (42.2, 0), (42.2, 1.9), (43.4, 1.9), (43.4, -1.75), (56.4, -1.75), (56.4, 17.85), (52.1, 17.85), (52.1, 21.2), (55.75, 21.2), (55.75, 27.0),
                   (54.65, 27.0), (54.65, 56.6), (56.25, 56.6), (56.25, 73.4), (38.0, 73.4), (38.0, 79.37), (26.4, 79.37), (26.4, 32.63), (25.69, 33.34), (21.31, 28.96), (22.02, 28.25), (-18.69, 28.25), (-18.69, 9.69), (-14.29, 9.69)])
 FOOT_C = Polygon([(59.35, 0.96), (72.25, 0.96), (72.25, -1.55), (117.9, -1.55), (117.9, 0), (119.7, 0), (119.7, -1.55), (130.35, -1.55), (130.35, 7.9), (127.1, 7.9), (127.1, 26.9), (130.5, 26.9), (130.5, 56.5), (69.2, 56.5), (69.2, 5.8), (59.35, 5.8)])
-ARCADE = Polygon([(-20.05, 29.2), (20.95, 29.2), (25.4, 33.65), (25.4, 51.3), (14.6, 51.3), (14.6, 58.4), (25.4, 58.4), (25.4, 76.9), (26.4, 76.9), (26.4, 87.7), (24.5, 87.7), (24.5, 89.9), (38.6, 89.9), (38.6, 73.0), (26.0, 73.0), (26.0, 30.0), (20.0, 27.9),
+ARCADE = Polygon([(-20.05, 29.2), (20.95, 29.2), (25.4, 33.65), (25.4, 51.3), (14.6, 51.3), (14.6, 58.4), (25.4, 58.4), (25.4, 76.9), (26.4, 76.9), (26.4, 87.7), (24.5, 87.7), (24.5, 89.9), (38.6, 89.9), (38.6, 73.0), (26.8, 73.0), (26.8, 30.0), (20.0, 27.9),
                   (-18.6, 27.9), (-18.6, 9.6), (-14.2, 9.6), (-14.2, -1.2), (-20.05, -1.2), (-20.05, 3.9), (-21.65, 3.9), (-21.65, 5.7), (-20.05, 5.7)])
 RAMP2 = box(22.9, 76.9, 26.4, 87.7)                            # the two flights up to the bar at wing B's end
 FRONT = Polygon([(36.7, -2.95), (104.6, -2.95), (104.6, -1.0), (71.0, -1.0), (71.0, 2.0), (59.3, 2.0), (59.3, 6.1), (56.4, 6.1), (56.4, 0.2), (36.7, 0.2)])
@@ -393,11 +393,12 @@ class Grounds(Base):
         self.balustrade(d, SITE.frame((104.6, v), (104.6, -1.55)), [(0.1, DECK), (1.35, DECK)])
         self.steps((a, v), (b, v), DECK, 10, 0.155, near=d)
         # a wall closes the way between the hotel and the conference centre
-        s = self.side((59.35, 5.95), (56.4, 5.95), -0.4, 3.2)
+        s = self.side((59.35, 6.15), (56.4, 6.15), -0.6, 3.2, thick=0.2)
         s.cut.append(rect(0.9, 2.0, DECK, 2.65))
         s.draw(o, None)
         self.metal(o, s.fr, 0.9, 2.0, DECK, 2.65, -0.12)
-        s = self.side((56.4, 6.15), (59.35, 6.15), -0.6, 3.2)
+        s = self.side((56.4, 5.95), (59.35, 5.95), -0.4, 3.2, thick=0.2)
+        self.metal(o, s.fr, s.L - 2.0, s.L - 0.9, DECK, 2.65, -0.05)
         s.cut.append(rect(s.L - 2.0, s.L - 0.9, DECK, 2.65))
         s.draw(o, None)
         slab(o, SITE.frame((56.4, 5.95), (59.35, 5.95)), 'Trim', 0, 2.95, 3.2, 3.32, -0.24, 0.04, WHITE, leave='lr')
@@ -626,13 +627,13 @@ class Grounds(Base):
         uv = (0, -float(g.mean()))
         face(o, p, fr, 0, 1, 'Wall', col, mk, uv, None, True)
         face(o, p, fr, -thick, -1, 'Wall', col, mk, uv, None, True)
-        rim(o, p, fr, -thick, 0, 'Wall', lambda m, n: (col, mk), True, lambda m, n: n[1] < -0.8 or (n[1] > 0.9 and m[1] > top - 0.01 and not broken))
+        rim(o, p, fr, -thick, 0, 'Wall', lambda m, n: (col, mk), True, lambda m, n: (n[1] < -0.8 and m[1] < np.interp(m[0], s, g) - low + 0.35) or (n[1] > 0.9 and m[1] > top - 0.01 and not broken))
         whole = rect(-0.02, L + 0.02, top, top + cap)
         for q in broken:
             x0, y0, x1, y1 = q.bounds
             if y1 > top - 0.05:
                 whole = whole.difference(rect(x0, x1, top - 1, top + 3))
-        plate(o, whole, Frame(fr.o, fr.s, fr.t, fr.n), -thick - 0.05, 0.05, 'Trim', WHITE, back=True, skip=lambda m, n: n[1] < -0.9)
+        plate(o, whole, Frame(fr.o, fr.s, fr.t, fr.n), -thick - 0.05, 0.05, 'Trim', WHITE, back=True)
         if band:
             for q in polys(rect(0, L, float(g.max()) + 0.05, float(g.max()) + 0.95).intersection(p)):
                 face(o, q, fr, 0.03, 1, 'Trim', WHITE, (0, 0, 0, 0))
@@ -721,8 +722,9 @@ class Grounds(Base):
                 self.barrier(p, q, top, cap=0.12, band=False, broken=gone, posts=[0.0] if not any(abs(s0 - h) < 3.5 for h in holes) else None, low=0.35)
 
     # -- sand ---------------------------------------------------------------------------------------------
-    def drift(self, at, way, long, wide, high, seed, n=(9, 7)):
-        """A tongue of sand: from `at` along `way`, highest near its foot."""
+    def drift(self, at, way, long, wide, high, seed, n=(9, 7), free=False):
+        """A tongue of sand: from `at` along `way`, highest near its foot, which stands against a wall;
+        `free`: it lies in the open, and rises from the ground to its crest."""
         o = self.land
         d = np.asarray(way, float) / np.linalg.norm(way)
         m = np.array([-d[1], d[0]])
@@ -730,7 +732,8 @@ class Grounds(Base):
         X, Y = np.meshgrid(t, s)
         P = np.asarray(at, float) + X.reshape(-1, 1) * wide / 2 * m + Y.reshape(-1, 1) * long * d
         k = noise2(P[:, 0] * 0.55, P[:, 1] * 0.55, seed)
-        shape = (1 - Y) ** 1.35 * (0.4 + 0.6 * np.minimum(Y / 0.12, 1.0) ** 0.7) * np.clip(1 - np.abs(X) ** 2.2, 0, 1) ** 0.8
+        rise = soft(Y, 0.0, 0.36) * 1.5 if free else 0.4 + 0.6 * np.minimum(Y / 0.12, 1.0) ** 0.7
+        shape = (1 - Y) ** 1.35 * rise * np.clip(1 - np.abs(X) ** 2.2, 0, 1) ** 0.8
         y = high * shape.reshape(-1) * (0.60 + 0.80 * k) - 0.05
         W = np.stack([SITE.way(p) for p in P]) + SITE.o + np.outer(H(P) + y, UP)
         Q = W.reshape(n[0], n[1], 3)
@@ -767,7 +770,7 @@ class Grounds(Base):
 
     def dunes(self):
         for i, (at, way, long, wide, high, n) in enumerate(self.heaps):
-            self.drift(at, way, long, wide, high, 700 + i, n=n)
+            self.drift(at, way, long, wide, high, 700 + i, n=n, free=n == (7, 6))
         # into the pool, over its edge: here one climbs out
         c = np.array([-40.9, 81.0])
         d = np.array([0.78, 0.62])

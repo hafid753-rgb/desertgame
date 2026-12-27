@@ -143,8 +143,8 @@ class House(Centre, Grounds):
         for k in (3, 4):
             self.loggia(e, o, m(2.35), k, 2.65)
             self.loggia(e, o, m(T - 2.35), k, 2.65)
-            self.mnook(o, w, 42.2, E - 0.32, 0.32 - T, 2.9 - T, k, 'garden', ('front', 'end'))
-            self.mnook(o, w, 42.2, E - 0.32, -2.9, -0.32, k, 'front', ('garden', 'end'))
+            self.mnook(o, w, 42.2, E - 0.32, 0.32 - T, 3.9 - T, k, 'garden', ('front', 'end'))
+            self.mnook(o, w, 42.2, E - 0.32, -3.9, -0.32, k, 'front', ('garden', 'end'))
         e.draw(o, far)
         if w == 'a':
             self.crest(o, G(w, E, -D), G(w, E, -a), LOW, domes=[2.6], **k_)
@@ -155,7 +155,7 @@ class House(Centre, Grounds):
             self.floor(o, patch(w, cut if t[1] < 0 else gut, E, *t), L[5], kind=0)
         roof = patch(w, HIGH, E, -T, 0).difference(patch(w, cut, E + 1, -T - 1, D - T)).difference(patch(w, gut, E + 1, -D, 1))
         if w == 'a':
-            roof = roof.difference(box(-14, SLIM[2], -4.4, 14.0))
+            roof = roof.difference(box(-14, SLIM[2], -4.4, SLIM[3]).union(box(-9.80, SLIM[2], -4.4, 14.0)))      # (the link stands there)
         self.floor(o, roof, L[6])
 
     def bar_front(self, g, o, a, b):
@@ -241,7 +241,8 @@ class House(Centre, Grounds):
         # the narrow gap before the great tower
         self.yard(o, (E, 0), (E, 1.9), 0, BAND)
         self.yard(o, (E, 1.9), (43.45, 1.9), 0, BAND - 0.6)
-        self.crest(o, (E, 0), (E, 9.4), ends=(True, False), domes=[])
+        self.crest(o, (E, 1.9), (43.45, 1.9), BAND - 0.6, ends=(False, False), domes=[], h=0.2)
+        self.crest(o, (E, 0), (E, 1.9), ends=(True, False), domes=[])
 
         # the west stair tower
         t = [(-4.53, 1.04), (0.33, 1.04), (0.33, 8.10), (-4.53, 8.10)]
@@ -249,9 +250,9 @@ class House(Centre, Grounds):
         self.yard(o, t[1], (0.33, 0.0), 8.60, BAND)
         self.yard(o, t[1], t[2], BAND - 1.4, 37.30, top=37.5)
         self.yard(o, t[2], t[3], ROOF - 5.0, 37.30, top=37.5)
-        self.yard(o, t[3], t[0], L[6], 37.30, top=37.5)
+        self.yard(o, t[3], t[0], L[6] - 0.1, 37.30, top=37.5)
         cornice(o, far, SITE, t, 37.28, 1.80, [(a, h * 1.55) for a, h in CORN], (0.70, 0.60, 0.44, 0.85))
-        self.floor(o, Polygon(t).buffer(1.78, join_style='mitre'), 38.62)
+        self.floor(o, Polygon(t).buffer(0.03), 38.68)
         x = [(-4.10, 1.45), (-0.10, 1.45), (-0.10, 7.65), (-4.10, 7.65)]
         for i in range(4):
             self.yard(o, x[i], x[(i + 1) % 4], 38.6, 39.70)
@@ -260,7 +261,7 @@ class House(Centre, Grounds):
         # the low block at the west end, its front running on to a narrow pier before the stair tower
         self.low_end('a', 39.55, 44.20, HIGH - 0.50)
         p = [(-4.55, 0), (-4.05, 0), (-4.05, 1.04), (-4.55, 1.04)]
-        for i, h in ((0, LOW), (1, 8.60), (3, LOW)):
+        for i, h in ((0, L[6] - 0.1), (1, 8.60), (3, L[6] - 0.1)):
             self.yard(o, p[i], p[(i + 1) % 4], h, 32.76)
         self.floor(o, Polygon(p), 32.76)
         self.link(o)
@@ -271,11 +272,12 @@ class House(Centre, Grounds):
         self.yard(o, (a, DEEP), (a, 14.0), L[6], BAND)
         self.crest(o, (a, DEEP), (a, 14.0))
         self.yard(o, (a, SLIM[2]), (a, 8.0), L[6], BAND)
+        self.crest(o, (a, SLIM[2]), (a, 8.0), ends=(False, False), domes=[])
         self.floor(o, self.high.intersection(box(-9, -1, 36.3, 30)).difference(Polygon(t)).difference(box(-9, -1, 0.33, 1.04)), ROOF)
 
     # the high part's plan: two wings at right angles, a slanting wall across their inner corner
-    high = box(APEX[0] - HIGH, 0, EAST, DEEP).union(box(APEX[0], 0, EAST, APEX[1] + HIGH)).union(box(EAST, 9.46, 56.2, 11.41)).difference(
-        Polygon([(19.06, 14.23), (40.42, 35.59), (19.06, 35.59)])).difference(box(42.30, -1, 43.45, 1.9)).difference(box(43.45, -2, 60, 9.46))
+    high = box(APEX[0] - HIGH, 0, EAST, DEEP).union(box(APEX[0] - 6, 0, EAST, APEX[1] + HIGH)).difference(box(APEX[0] - 6, APEX[1] + 6, APEX[0], 99)).union(box(EAST, 9.46, 56.2, 11.41)).difference(
+        Polygon([(19.06, 14.23), (40.42, 35.59), (19.06, 35.59)])).difference(box(42.30, -1, 43.45, 1.9)).difference(box(43.45, -2, 60, 9.46)).difference(box(52.2, 17.87, 60, 21.2))
 
     def link(self, o):
         """The west end: a slim tower with the wreath, held by a slot of glass on both sides, and over
@@ -314,6 +316,8 @@ class House(Centre, Grounds):
         p = rect(0, s.L, 0, 0.31).union(raised(s.L - 1.30, -1)).union(rect(s.L - 1.36, s.L, 0.2, 0.30 + 0.95 * 0.88))
         for q in (o, far):
             plate(q, affinity.translate(p, 0, BACK), s.fr, -0.28, 0.05, 'Trim', WHITE, back=True)
+        self.yard(o, (e, v0), (e, g), ROOF - 0.1, BACK)        # its end over the high part's roof
+        self.crest(o, (e, v0), (e, g), BACK, ends=(False, False), domes=[], **low)
         self.floor(o, box(u1, v0, e, v1).union(box(-9.80, v0, e, g)), ROOF + 0.5)
         # the slim tower
         S = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
@@ -351,7 +355,8 @@ class House(Centre, Grounds):
             sd.draw(o, far)
         self.floor(o, rect(x0, x1, V, 0), 7.0)
         self.floor(o, rect(x0 + 0.16, x1 - 0.16, V, 0.4), 0.0, kind=0, far=False)
-        self.nook(o, [(x0 + 0.3, V + 0.32), (x1 - 0.3, V + 0.32), (x1 - 0.3, 0.3), (x0 + 0.3, 0.3)], 0, y=0.0, h=5.6, skip=(0, 2))
+        self.nook(o, [(x0 + 0.3, V + 0.32), (x1 - 0.3, V + 0.32), (x1 - 0.3, 0.3), (x0 + 0.3, 0.3)], 0, y=0.0, h=5.6, skip=(0,), doors=((2, (x1 - x0) / 2 - 0.3, 3.0),))      # (the inner doors are shut)
+        w.inner = rect(0.3, w.L - 0.3, 0, 5.6)
         w.draw(o, far)
         fr = w.fr
         a, b = a - x0, b - x0
@@ -373,7 +378,7 @@ class House(Centre, Grounds):
         P = lambda s, y, d: fr.o + fr.s * s + UP * y + fr.n * d
         for q in (o, far):
             tiles(q, [P(u0, 7.36, 1.8), P(u1, 7.36, 1.8), P(u1, 8.41, 0), P(u0, 8.41, 0)], fr.s, _unit3(UP * 1.05 - fr.n * 1.8))
-            slab(q, fr, 'Trim', u0, u1, 7.10, 7.36, 0, 1.84, (0.47, 0.375, 0.275, 0.7), leave='wt')
+            slab(q, fr, 'Trim', u0, u1, 7.10, 7.355, 0, 1.84, (0.47, 0.375, 0.275, 0.7), leave='w')
         for s in np.arange(u0 + 0.6, u1 - 0.2, 3.55):
             bracket(o, fr, s, 7.10, 1.35, 0.55, 0.14)
         face(o, Polygon([(0, 7.12), (1.8, 7.12), (1.8, 7.36), (0, 8.41)]), Frame(fr.o + fr.s * u0, fr.n, UP, -fr.s), 0, 1, 'Wall', f.col(), f.mk())
@@ -418,16 +423,18 @@ class House(Centre, Grounds):
             slab(o, fr, 'Trim', 0, w, TOP - 2.85, TOP - 2.77, 0, 0.06, (0.70, 0.58, 0.40, 0.85), leave='lrw')
             self.crest(o, T[i], T[(i + 1) % 4], TOP, h=0.28)
         self.floor(o, Polygon(T), TOP - 0.25)
-        self.floor(o, Polygon(T).buffer(2.2, join_style='mitre').difference(Polygon(T)), TOP - 1.43)
         # the glass at the corridor's end beside it, the lift tower with its spouts, the roof block over the lifts
         self.yard(o, (u1, v1), (56.2, v1), 0, BAND)
         q = [(u1, 11.41), (u1, 17.87), (u2, 17.87), (u2, 11.41)]
         self.strip(o, (56.2, v1), (56.2, q[0][1]), 8.6, BAND + 0.2, 1, 6)
+        slab(o, SITE.frame((56.2, v1), (56.2, q[0][1])), 'Trim', 0, q[0][1] - v1, ROOF - 0.1, BAND + 0.28, -0.30, -0.04, WHITE, leave='blr')       # its side to the roof
         self.yard(o, (56.2, v1), (56.2, q[0][1]), 0, 8.62)
         self.yard(o, (56.2, q[0][1]), q[0], 0, 38.75)
         for a, b, h in ((q[0], q[1], 0), (q[1], q[2], 0), (q[3], q[0], BAND)):
             self.yard(o, a, b, h, 38.75)
             self.crest(o, a, b, 38.75, h=0.34)
+        self.yard(o, q[2], q[3], 36.9, 38.75)                  # to the block beside it
+        self.crest(o, q[2], q[3], 38.75, h=0.34, domes=[])
         fr = SITE.frame(q[0], q[1])
         for s in np.linspace(0.40, 6.05, 6):
             slab(o, fr, 'Trim', s - 0.09, s + 0.09, 37.92, 38.10, 0, 0.42, WHITE, leave='w')
@@ -449,9 +456,11 @@ class House(Centre, Grounds):
             pic(far, s.fr, a, a + 0.72, L[k] + 0.97, L[k] + 2.47, 0.02, GLASS, 0.6, 1)
         s.draw(o, far)
         self.yard(o, K_[3], K_[4], 0, BAND)
+        self.crest(o, K_[0], K_[1], ends=(False, False), domes=[])
         self.crest(o, K_[1], K_[2], ends=(False, True), domes=[])
         self.crest(o, K_[2], K_[3], domes=[2.77])
         self.crest(o, K_[3], (50.5, 27.05), ends=(True, False), domes=[])
+        self.yard(o, K_[4], (50.5, 27.05), ROOF, BAND)
         self.floor(o, Polygon([(EAST - 0.1, 21.20), K_[2], K_[3], (EAST - 0.1, 27.05)]), ROOF)
 
     def triple(self, f, o):
@@ -506,18 +515,17 @@ class House(Centre, Grounds):
         self.crest(o, B(s0, 0), B(t0, 0), ends=(False, True))
         # its stair tower, the front flush with the wall
         T = [B(t0, 0), B(t1, 0), B(t1, tn), B(t0, tn)]
-        for i, h in ((0, BAND), (1, LOW - 1.0), (2, ROOF), (3, ROOF)):
+        for i, h in ((0, BAND), (1, L[6] - 0.1), (2, ROOF), (3, ROOF)):
             self.yard(o, T[i], T[(i + 1) % 4], h, 38.65, top=36.9)
             self.crest(o, T[i], T[(i + 1) % 4], 38.65, h=0.34)
         cornice(o, far, SITE, T, 36.65, 1.70, [(a, h * 1.55) for a, h in CORN], (0.72, 0.61, 0.44, 0.85))
         self.floor(o, Polygon(T), 38.5)
-        self.floor(o, Polygon(T).buffer(1.70, join_style='mitre').difference(Polygon(T)), 38.02)
         self.low_end('b', 38.73, 43.68, HIGH)
         self.garden_front('b')
         # the high part's end, the roof, the pergola on the low one
         self.yard(o, B(t1, tn), B(t1, DEEP), L[6], BAND)
         self.crest(o, B(t1, tn), B(t1, DEEP))
-        self.floor(o, self.high.difference(box(-9, -1, 36.3, 30)).difference(Polygon(T)).difference(box(36.3, -1, 43.5, 1.9)), ROOF)
+        self.floor(o, self.high.difference(box(-9, -1, 36.3, 30)).difference(Polygon(T)), ROOF)
         fr = SITE.frame((41.1, 66.5), (34.6, 66.5))
         y = L[6] + 2.05
         for x in (0.2, 6.3):
@@ -563,9 +571,9 @@ class House(Centre, Grounds):
             plate(o, affinity.translate(p, 0, 28.72), fl, -0.32, 0.05, 'Trim', WHITE, back=True)
         # the niche's back wall and cheeks
         v, D1 = W / 2 - e, D0 - 1.70
-        self.yard(o, K(v, D0), K(v, D1), 8.60, BAND - 1)
-        self.yard(o, K(-v, D1), K(-v, D0), 8.60, BAND - 1)
-        s = self.side(K(v, D1), K(-v, D1), 8.60, BAND - 1)
+        self.yard(o, K(v, D0), K(v, D1), 8.60, ROOF)
+        self.yard(o, K(-v, D1), K(-v, D0), 8.60, ROOF)
+        s = self.side(K(v, D1), K(-v, D1), 8.60, ROOF)
         for x in (v - 1.45, v + 1.45):
             for k in (2, 3, 4, 5):
                 self.window(s, o, x, k, 2.28)
@@ -574,6 +582,7 @@ class House(Centre, Grounds):
         pane(o, s.fr, v, 5.30, 28.92, 31.70, -0.1, self.n(), 4, 2, 0.45, (0.45, 0.42, 0.36))
         pic(far, s.fr, v - 2.65, v + 2.65, 28.92, 31.7, 0.02, GLASS, 0.02, 4)
         s.draw(o, far)
+        self.ceiling(o, Polygon([K(v, D1), K(-v, D1), K(-v, D0), K(v, D0)]), 33.36)
         self.crest(o, LB, R, domes=[W / 2])
         self.crest(o, FB, LB, ends=(False, True), domes=[])
         self.crest(o, R, FA, ends=(True, False), domes=[])
@@ -605,8 +614,9 @@ class House(Centre, Grounds):
             fr = SITE.frame(p + DB * 0.1, p - DB * 0.1)
             slab(o, fr, 'Trim', -0.18, 0.38, L[6] - 0.36, L[6] + 1.22, -0.28, 0.28, WHITE, solid=True)
         self.floor(o, Polygon([LB, R, K(-W / 2, P - 0.1), K(W / 2, P - 0.1)]), ROOF)
-        self.yard(o, K(-W / 2, P), R, ROOF, BAND)
-        self.yard(o, LB, K(W / 2, P), ROOF, BAND)
+        for a, b in ((FA, K(-W / 2, P)), (K(W / 2, P), FB)):   # the bay's sides on those terraces
+            self.yard(o, a, b, L[6] - 0.1, BAND)
+            self.crest(o, a, b, ends=(False, False), domes=[])
 
     # -- the front's low parts: the podium with its terrace, the portico ---------------------------
     def front(self):
@@ -650,8 +660,9 @@ class House(Centre, Grounds):
         holes = mid.union(lft).union(rgt)
         white = arch(q(c), 5.22, -0.02, 3.80, 5.55, n=14).union(rect(q(-13.38), q(-5.29), -0.02, 4.27)).difference(holes)
         f.cut.append(holes)
+        f.inner = rect(q(-13.36), q(-5.33), 0, 5.6)
         plate(o, white, f.fr, 0, 0.05, 'Trim', WHITE)
-        rim(o, holes, f.fr, -0.45, 0.05, 'Trim', lambda m, n: (WHITE, (0, 0, 0, 0)), False, lambda m, n: n[1] > 0.9 and m[1] < 0.1)
+        reveal(o, holes.buffer(-0.006), f.fr, -0.33, 0.05, 'Trim', lambda m, n: (WHITE, (0, 0, 0, 0)), lambda m, n: n[1] > 0.9 and m[1] < 0.1)
         face(far, white, f.fr, 0.04, 1, 'Trim', WHITE, (0, 0, 0, 0))
         face(far, holes, f.fr, 0.05, 1, 'Trim', (0.12, 0.10, 0.09, 0.6), (0, 0, 0, 0))
         # the lobby before its doors
@@ -664,9 +675,11 @@ class House(Centre, Grounds):
         pane(o, s.fr, m - 1.75, 1.3, 0, 4.1, -0.1, self.n(), 1, 2, 0.4, (0.2, 0.18, 0.15))
         pane(o, s.fr, m + 1.75, 1.3, 0, 4.1, -0.1, self.n(), 1, 2, 0.0, (0.2, 0.18, 0.15))
         pane(o, s.fr, m, 2.2, 3.0, 4.1, -0.1, self.n(), 2, 1, 0.0, (0.2, 0.18, 0.15))
+        s.inner = rect(m - 3.2, m + 3.2, 0, 4.6)
         s.draw(o, None)
         self.side((a, v0), (a, v), 0, 5.6).draw(o, None)
         self.side((b, v), (b, v0), 0, 5.6).draw(o, None)
+        self.nook(o, [(c - 3.2, v + 0.32), (c + 3.2, v + 0.32), (c + 3.2, v + 5.2), (c - 3.2, v + 5.2)], 0, y=0.0, h=4.6, skip=(0,), doors=((2, 3.2, 2.2),))
         # nine dark steps between low walls
         w = 4.70
         fr = SITE.frame((c - w / 2, v0), (c + w / 2, v0))
@@ -694,11 +707,13 @@ class House(Centre, Grounds):
         hole = rect(0.73, 8.59, 1.01, top).union(out_).intersection(rect(0, 99, -0.6, top))
         f.cut.append(hole.union(rect(c - 2.68, c + 2.68, -1.2, 0)))
         f.through = f.cut[0]
+        f.inner = rect(0.75, f.L - 0.75, y0, top + 0.12)
         f.draw(o, far)
         self.shoe(o, f, hole, inn, out_, T, top)
         sign(o, far, f.fr, lettered('SHERATON', [(a * 0.35, b * 0.35) for a, b in NAME], 0.0, 0.52, SANS), c - 0.05, 7.93, 0.12)
         for i, (a, b) in enumerate(((P[1], P[2]), (P[3], P[0]), (P[2], P[3]))):
             s = self.side(a, b, y0, y1, thick=0.75)
+            s.inner = rect(T if i == 0 else 0.75, s.L - (T if i == 1 else 0.75), y0, top + 0.12)
             if i < 2:
                 w = v1 - v0
                 p, q = (1.09, w - 1.10) if i == 0 else (1.10, w - 1.09)
@@ -738,6 +753,7 @@ class House(Centre, Grounds):
             g.band(4.18, 4.40, 0.04, q(a), q(b))
         for a, b in ((14.28, 13.30), (9.96, 8.72), (5.44, 4.08), (-3.86, -6.22), (-7.46, -10.80), (-12.04, WEST)):
             g.band(-0.3, 0.92, 0.05, q(a), q(b))
+        g.inner = rect(0, q(14.0), 0, 7.6)
         g.draw(o, far)
         w = self.side((WEST, V0), (WEST, SLIM[3]), -2.8, H)
         for c in (21.54, 17.16):
@@ -753,7 +769,7 @@ class House(Centre, Grounds):
         u = float(APEX[0] - END)                               # round the west end; its last bay has no roof
         fw = SITE.frame((u, V0), (u, SLIM[3]))
         pw, d = [0.31, 5.38, 10.08], u - WEST
-        pergola(o, far, fw, OUT - 0.1, pw[2] + 0.31, H, 12.50, 0.0, d, pw[1:])
+        pergola(o, far, fw, OUT - 0.1, pw[2] + 0.31, H, 12.50, 0.0, d, pw[1:], free=True)
         slab(o, fw, 'Trim', 0.2, OUT, 11.92, 12.30, d - 0.42, d - 0.20, WHITE)
         self.rails(o, fw, pw + [V0 - SLIM[3]], H, d - 0.31)
         # wing B's half and the terrace beyond its end
@@ -768,6 +784,7 @@ class House(Centre, Grounds):
         slab(o, h.fr, 'Trim', q(59.1), q(50.8), 7.10, 7.22, 0, 1.1, WOOD, leave='w')
         for s in np.linspace(q(58.2), q(51.7), 5):
             bracket(o, h.fr, s, 7.10, 0.8, 0.36, 0.11, WOOD)
+        h.inner = rect(0.32, h.L, 0, 7.6)
         h.draw(o, far)
         E, X = float(APEX[1] + END), 38.0                      # wing B's end, the terrace's far side
         e = self.side((X, NORTH), (U0, NORTH), -2.8, H)
@@ -775,9 +792,11 @@ class House(Centre, Grounds):
             self.arched(e, o, c, 3.80, 0.0, 4.90, 6.15, glass=False)
         e.band(4.18, 4.40, 0.04, 4.12, 6.98)
         e.band(-0.3, 0.92, 0.05, 4.12, 6.98)
+        e.inner = rect(0.32, e.L - 0.32, 0, 7.6)
         e.draw(o, far)
         i = self.side((X, E), (X, NORTH), -2.8, H)
-        self.arched(i, o, 5.4, 5.2, 0.0, 4.8, 6.2, glass=False)
+        self.arched(i, o, 7.80, 4.4, 0.0, 4.8, 6.2, glass=False)     # (clear of the terrace block, which reaches to 73.5)
+        i.inner = rect(0, i.L - 0.32, 0, 7.6)
         i.draw(o, far)
         fr = SITE.frame((APEX[0], NORTH), (APEX[0], y))
         posts = [q(v) for v in self.PIERS_B]
@@ -785,7 +804,7 @@ class House(Centre, Grounds):
         self.rails(o, fr, posts, H, OUT - 0.31)
         fe = SITE.frame((X, E), (U0, E))
         pe, d = [0.31, 4.0, 7.7], NORTH - E
-        pergola(o, far, fe, 0, X - APEX[0], H, 12.50, 0.0, d, pe[:2], pitch=0.42)
+        pergola(o, far, fe, 0, X - APEX[0], H, 12.50, 0.0, d, pe[:2], pitch=0.42, free=True)
         self.rails(o, fe, pe + [X - U0 - 0.31], H, d - 0.31)
         self.rails(o, SITE.frame((X, E), (X, NORTH)), [0.0, d / 2, d - 0.31], H, -0.31)
         for s in (g, w, h, e, i):
@@ -834,7 +853,7 @@ class House(Centre, Grounds):
         """Behind the arches: the covered terraces, the glass fronts of the restaurants, which meet at APEX."""
         U0, V0, H = self.U0, self.V0, 7.6
         x, y, E, W = float(APEX[0]), float(APEX[1]), float(APEX[1] + END), 14.0
-        for p in (shapely.union_all([box(W, y, x, V0), box(U0, y, x, NORTH), box(U0, E, 38.0, NORTH), Polygon(self.DOOR)]).buffer(0.001),):
+        for p in (shapely.union_all([box(W, y, x, V0), box(U0, y, x, NORTH), box(U0, E, 38.0, NORTH), Polygon(self.DOOR + [(U0, V0)]).convex_hull]).buffer(0.001),):
             p = p.simplify(0.01)
             self.floor(o, p, 0.0, kind=0, sandy=0.5, far=False)
             self.ceiling(o, p, H, (0.55, 0.44, 0.33))
@@ -847,8 +866,11 @@ class House(Centre, Grounds):
                     pane(o, sd.fr, s + k, 1.3, 0, 4.2, -0.2, self.n(), 1, 2, q, (0.2, 0.18, 0.15))
             else:
                 self.arched(sd, o, s, 6.4, 0.0, 4.4, 5.8, glass=True, bars=5)
+        b.inner = rect(END - 32.6 - 3.3, END - 32.6 + 3.3, 0, 6.1)
         for sd in (b, a, self.side((W, y), (W, V0), 0, H), self.side((38.0, E), (x, E), 0, H)):
             sd.draw(o, None)
+        v = E - (END - 32.6)                                   # behind the open door: a small lobby, its inner doors shut
+        self.nook(o, [(x + 0.32, v - 3.3), (x + 6.0, v - 3.3), (x + 6.0, v + 3.3), (x + 0.32, v + 3.3)], 0, y=0.0, h=6.1, skip=(3,), doors=((1, 3.3, 2.4),))
         # arches across the terrace at every pier, with a lantern on both sides
         w = OUT - 0.3
         p = rect(0, w, 0, H).difference(arch(w / 2, w - 1.5, -0.1, 4.6, 6.2))
@@ -856,7 +878,7 @@ class House(Centre, Grounds):
         for v in (41.13, 50.40, 59.58, 68.82):
             for fr in (SITE.frame((U0 + 0.3, v - 0.28), (x, v - 0.28)), SITE.frame((x, v + 0.28), (U0 + 0.3, v + 0.28))):
                 face(o, p, fr, 0, 1, 'Wall', *col)
-                rim(o, p, fr, -0.28, 0, 'Wall', lambda m, n: col, False, lambda m, n: abs(m[0]) < 0.01 or abs(m[0] - w) < 0.01 or m[1] > H - 0.1 or m[1] < 0.01)
+                rim(o, p, fr, -0.28, 0, 'Wall', lambda m, n: col, False, lambda m, n: abs(m[0]) < 0.01 and v < E or abs(m[0] - w) < 0.01 and v < E or m[1] > H - 0.1 or m[1] < 0.01)      # (the last one stands clear of the wall)
                 for s in (0.38, w - 0.38):
                     slab(o, fr, 'Trim', s - 0.09, s + 0.09, 2.35, 2.75, 0.04, 0.20, DARK, leave='')
 
@@ -871,9 +893,12 @@ class House(Centre, Grounds):
         k = affinity.translate(affinity.scale(key(KEY_IN), 0.85, 1.01, origin=(0, 0)), m, 0.0).union(rect(m - 2.13, m + 2.13, -0.1, 2.0))
         f.cut.append(k)
         f.draw(o, far)
+        face(o, rect(0, f.L, 0, 7.6).difference(k), f.fr, -0.9, -1, 'Wall', f.col(), (OUTER, 80, 40, 0))      # its side to the arcade
+        self.side((c[0], self.V0 - 0.32), (c[0], self.V0 + 0.14), 0, 7.6).draw(o, None)
+        self.side((self.U0 - 0.14, d[1]), (self.U0 + 0.32, d[1]), 0, 7.6).draw(o, None)
         ring = pn.difference(k)
         plate(o, ring, f.fr, 0, 0.09, 'Trim', WHITE)
-        rim(o, k, f.fr, -0.9, 0.09, 'Trim', lambda x, n: (WHITE, (0, 0, 0, 0)), False, lambda x, n: x[1] < 0)
+        reveal(o, k.buffer(-0.006), f.fr, -0.9, 0.09, 'Trim', lambda x, n: (WHITE, (0, 0, 0, 0)), lambda x, n: n[1] > 0.9 and x[1] < 0)
         face(far, ring.simplify(0.05), f.fr, 0.05, 1, 'Trim', WHITE, (0, 0, 0, 0))
         face(far, k.simplify(0.05), f.fr, 0.05, 1, 'Trim', (0.12, 0.10, 0.09, 0.6), (0, 0, 0, 0))
         self.crest(o, a, b, T, h=0.36, domes=[m])
@@ -903,7 +928,7 @@ class House(Centre, Grounds):
         self.floor(o, Polygon([B(s0, n0), B(s1, n0), B(s1, n1), B(END, n1), B(END, 0), B(s0, 0)]), H, kind=0)
         fr = SITE.frame(B(s0, 0), B(s1, 0))
         posts = [0.31, 5.75, 11.15, 16.54]
-        pergola(o, far, fr, 0, s1 - s0, H, 12.45, 0.0, -n0, posts[1:])
+        pergola(o, far, fr, 0, s1 - s0, H, 12.45, 0.0, -n0, posts[1:], free=True)
         slab(o, fr, 'Trim', 0, 0.62, H, H + 1.16, -n0 - 0.62, -n0, WHITE, leave='b', solid=True)
         self.rails(o, fr, posts, H, -n0 - 0.31)
         self.rails(o, SITE.frame(B(s1, n0), B(s1, n1)), [0.31, 6.2, 12.1, 17.94], H, -0.31)
@@ -918,6 +943,8 @@ class House(Centre, Grounds):
         self.garden()
         self.centre()
         self.grounds()
+        for s in self.sides:
+            s.over(self.decks)
         for o in list(self.near.values()) + list(self.fars.values()):
             self.sunny(o)
         return self
