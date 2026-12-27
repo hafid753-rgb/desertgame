@@ -58,6 +58,9 @@ class Room:
 
 
 class House:
+    shell = False                                      # only what is seen from outside (tools/town/villa.py)
+    coat = room_coat = 0                               # the walls' finish, outside and in: 0 old plaster, 20 kept, 40 painted lattice
+
     def __init__(self, o, U, V, W, D, floors, seed, y0, dmg=0.6, sand=0.25, clear=None, damp=0.0):
         """o: the front left corner in plan (x, z); U, V: unit vectors in plan;
         y0: height of the ground floor; clear(x, z): nothing stands there."""
@@ -409,7 +412,7 @@ class House:
             for w in here:
                 p = w.box()
                 for q in w.holes:
-                    p = p.difference(box(q['s'] - q['w'] / 2, q['y'] - (0.001 if q['y'] == 0 else 0), q['s'] + q['w'] / 2, q['y'] + q['h']))
+                    p = p.difference(q['cut'] if 'cut' in q else box(q['s'] - q['w'] / 2, q['y'] - (0.001 if q['y'] == 0 else 0), q['s'] + q['w'] / 2, q['y'] + q['h']))
                 gone = fallen_blocks(w.box(), self._blown(w))
                 if lev:
                     gone = gone.union(self._unheld(w, slabs[lev], [x for x in self.walls if x.lev == lev - 1], stand))
@@ -487,6 +490,8 @@ class House:
         dampk = self.damp
         for side in (1, -1):
             outside = w.ext == side or w in self.rails or w in self.hut
+            if self.shell and not outside:
+                continue
             # where the coat is off: round the breaks, and here and there
             off = []
             if not near.is_empty:
@@ -500,7 +505,7 @@ class House:
             if outside:
                 col, inn = self._paint_of(w, side)
                 for q, kind in sheets:
-                    face(self.out, q, fr, side * h, side, 'Wall', col, (kind, gid * 255, 0, dampk * 255), (run + 0.2, up0))
+                    face(self.out, q, fr, side * h, side, 'Wall', col, (kind or self.coat, gid * 255, 0, dampk * 255), (run + 0.2, up0))
             else:
                 # one sheet per room, so that each room has its own paint and light
                 spans = []
@@ -516,7 +521,7 @@ class House:
                         k = self.paint
                     ch = self.out.chart(fr.at([[a, 0]], side * h)[0], fr.s, fr.t, fr.n * side, b - a, w.h)
                     for q, kind in sheets:
-                        face(self.out, q.intersection(cut), fr, side * h, side, 'Wall', (*k, 0.15), (kind, gid * 255, 255 if not m.open else 128, dampk * 255), (run, 0.0), ch)
+                        face(self.out, q.intersection(cut), fr, side * h, side, 'Wall', (*k, 0.15), (kind or self.room_coat, gid * 255, 255 if not m.open else 128, dampk * 255), (run, 0.0), ch)
                     rest = rest.difference(cut)
                 if not rest.is_empty:
                     face(self.out, rest, fr, side * h, side, 'Wall', (*rgb(INSIDE[0]), 0.15), (255, gid * 255, 255, 0))
@@ -651,7 +656,7 @@ class House:
                 for m in under:
                     p = sl.intersection(m.box(0.0))
                     ch = self.out.chart(fr.at([[m.r[0], m.r[1]]], -thick)[0], fr.s, fr.t, (0, -1, 0), m.w, m.d)
-                    face(self.out, p, fr, -thick, -1, 'Wall', (0.80, 0.78, 0.73, 0.15), (0 if lev % 2 else 128, gid, 255, self.damp * 160), (3.3, 1.7), ch)
+                    face(self.out, p, fr, -thick, -1, 'Wall', (0.80, 0.78, 0.73, 0.15), (self.room_coat if lev % 2 or self.room_coat else 128, gid, 255, self.damp * 160), (3.3, 1.7), ch)
                     left = left.difference(m.box(0.0))
                 face(self.out, left, fr, -thick, -1, 'Wall', (0.6, 0.57, 0.52, 0.15), (128, gid, 0, 0))
             edge = box(0, 0, self.W, self.D).exterior

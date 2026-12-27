@@ -42,6 +42,8 @@ static func material(name_: String) -> Material:
 			m.set_shader_parameter("rubble_diff", _tex("rubble_diff"))
 			m.set_shader_parameter("rubble_nh", _tex("rubble_nh"))
 			m.set_shader_parameter("sand", name_ == "Drift")
+		"Glass":
+			m.shader = preload("res://game/shooter/town/window.gdshader")
 		"Soot":
 			m.shader = preload("res://game/shooter/ruins/ruin_soot.gdshader")
 		"Iron":
@@ -49,6 +51,7 @@ static func material(name_: String) -> Material:
 			m.set_shader_parameter("base", Color(1, 1, 1))
 			m.set_shader_parameter("foot", 0.0)
 			m.set_shader_parameter("rough", 0.75)
+			m.set_shader_parameter("dust", 0.7)
 		"Pane":
 			var s := StandardMaterial3D.new()
 			s.albedo_color = Color(0.42, 0.50, 0.48, 0.34)

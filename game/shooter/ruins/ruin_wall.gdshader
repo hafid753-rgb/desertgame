@@ -69,6 +69,7 @@ void fragment() {
 		n3 = vec3(texture(cast_nh, u / 3.1).xy, 1.0);
 	} else {
 		vec3 paint = COLOR.rgb;
+		float kept = step(0.04, mark.r);                  // looked after until lately (0.078, tools/town)
 		vec3 tx = texture(plaster_diff, u / 2.6).rgb;
 		float v = dot(tx, vec3(0.333)) / 0.27;
 		vec3 nh = texture(plaster_nh, u / 2.6).rgb;
@@ -78,17 +79,26 @@ void fragment() {
 		vec3 pn = texture(peeling_nh, u / 3.1).rgb;
 		float wet = 1.0 - smoothstep(0.2, 1.7 + mark.a * 1.6, up);
 		if (inside < 0.5) {
+			if (mark.r > 0.12) {
+				// a painted lattice (0.157: tools/town/villa.py), white on the house's colour, plain near the foot
+				vec2 g = abs(fract(vec2(UV.x + up, UV.x - up) / 0.42) - 0.5);
+				float line = 1.0 - smoothstep(0.055, 0.055 + max(fwidth(UV.x), fwidth(up)) * 3.0 + 0.012, min(g.x, g.y));
+				paint = mix(paint, vec3(0.74, 0.72, 0.66), line * step(1.2, up));
+			}
 			// two-tone houses: a darker band to the height of a hand
-			float dado = step(fract(id * 7.31), 0.45) * (1.0 - step(1.12, up));
+			float dado = (1.0 - kept) * step(fract(id * 7.31), 0.45) * (1.0 - step(1.12, up));
 			paint = mix(paint, paint * mix(vec3(0.62, 0.50, 0.42), vec3(0.50, 0.58, 0.62), step(0.5, fract(id * 3.7))), dado);
 			col = paint * mix(1.0, v, 0.55) * (0.90 + 0.22 * lo);
-			col = mix(col, col * (st / vec3(0.70, 0.58, 0.44)), 0.35);
+			col = mix(col, col * (st / vec3(0.70, 0.58, 0.44)), 0.35 - 0.15 * kept);
 			float run = smoothstep(0.52, 0.80, texture(noise, vec2(u.x * 1.9, up * 0.05 + id)).r * 0.6 + texture(noise, vec2(u.x * 7.0, up * 0.11)).r * 0.4);
-			col *= 1.0 - run * vec3(0.52, 0.56, 0.62) * smoothstep(5.0, 0.0, tall - up);
-			col *= 1.0 - grime * 0.50 * smoothstep(0.30, 0.70, mi);
+			col *= 1.0 - (1.0 - 0.45 * kept) * run * vec3(0.52, 0.56, 0.62) * smoothstep(5.0, 0.0, tall - up);
+			col *= 1.0 - grime * (0.50 - 0.34 * kept) * smoothstep(0.30, 0.70, mi);
 			// years of wind and smoke: no wall is white any more
 			float worn = smoothstep(0.28, 0.72, lo * 0.55 + mi * 0.45);
+			worn = mix(worn, 1.0, 0.75 * kept);
 			col *= mix(vec3(0.60, 0.55, 0.48), vec3(0.86, 0.84, 0.80), worn);
+			// the dust the wind leaves on every wall of the town, in clouds
+			col = mix(col, vec3(0.56, 0.43, 0.29) * (0.85 + 0.3 * v), kept * (0.10 + 0.26 * smoothstep(0.35, 0.75, lo * 0.7 + hi * 0.3)));
 			col = mix(col, vec3(0.50, 0.37, 0.24) * (0.8 + 0.4 * v), 0.30 * smoothstep(2.4, 0.2, up + (mi - 0.5) * 1.6));
 		} else {
 			// oil paint to the height of the chest, whitewash over it
@@ -103,7 +113,7 @@ void fragment() {
 			col *= 1.0 - grime * 0.35 * smoothstep(0.40, 0.8, mi);
 			col *= 1.0 - 0.28 * smoothstep(0.42, 0.0, up);
 		}
-		float k = mi * 0.55 + lo * 0.35 + wet * (0.22 + mark.a * 0.2) + (0.5 - pn.z) * 0.12 - inside * 0.045;
+		float k = mi * 0.55 + lo * 0.35 + wet * (0.22 + mark.a * 0.2) + (0.5 - pn.z) * 0.12 - inside * 0.045 - kept * 0.12;
 		float off = smoothstep(0.60, 0.64, k);
 		float rim = smoothstep(0.575, 0.60, k) - off;
 		col = mix(col, pd * vec3(0.72, 0.68, 0.62), off);
