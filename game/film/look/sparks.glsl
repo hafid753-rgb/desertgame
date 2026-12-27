@@ -59,12 +59,12 @@ void main() {
 		float ph = V[o + 3]; float tw = V[o + 7] > 0.0 ? 1.0 + (0.10 + 0.22 * exp(-max(d.z, 0.0) / 0.20)) * sin(ph + TIME * (9.0 + 5.0 * sin(ph * 7.0))) : 1.0;
 		sg = abs(V[o + 7]) * max(SIZE.x / 1920.0, 0.8); w = v3(o + 4) * tw * pow(SIZE.x / 1920.0, 1.2) * U[6].w * PRINT1.z; float row = clamp((sg - 0.50) / 0.10, 0.0, 15.0); reach = 3.3 * sg + (R_INF > 0.7 ? R_INF + 0.5 : 0.0); light = vec4(w, -1.0 - row);
 	} else if (kind == 1) {                                                                                 // a meteor: head, wake and the train that hangs after it
-		int e = int(p.ev + 0.5); bool big = EV(e, 0).w > 0.5; float t0 = EV(e, 0).x; float dur = EV(e, 0).y; float t1 = min(TIME + 1.0 / 96.0, t0 + dur * 1.02); float life = big ? 2.6 : 1.0; float s0 = max(t0, t1 - life);
-		if (t1 <= t0 || TIME > t0 + dur + life) { return; }
+		int e = int(p.ev + 0.5); bool big = EV(e, 0).w > 0.5; float t0 = EV(e, 0).x; float dur = EV(e, 0).y; float now = TIME + 1.0 / 96.0; float t1 = min(now, t0 + dur * 1.02); float life = big ? 2.6 : 1.0; float s0 = max(t0, t1 - life);
+		if (t1 <= t0 || TIME > t0 + dur + life) { return; }                                                     // (its train goes on ageing after it has burnt out, and has faded to nothing by then)
 		float dt = (t1 - s0) / (p.count - 1.0); float s = s0 + dt * float(i); vec3 a = seen_at(head(e, max(s - dt, s0))); vec3 b = seen_at(head(e, min(s + dt, t1))); xyz = seen_at(head(e, s)); if (xyz.z <= 0.0) { return; }
-		vec2 g = (b.xy - a.xy) / (i == 0 || i == int(p.count) - 1 ? 1.0 : 2.0); float st = length(g); vec2 tn = g / max(st, 1e-6); float age = t1 - s; vec4 c = curve(e, s); float pw = c.a; float alive = TIME <= t0 + dur ? 1.0 : 0.0;
+		vec2 g = (b.xy - a.xy) / (i == 0 || i == int(p.count) - 1 ? 1.0 : 2.0); float st = length(g); vec2 tn = g / max(st, 1e-6); float age = now - s; vec4 c = curve(e, s); float pw = c.a; float alive = TIME <= t0 + dur ? 1.0 : 0.0;
 		vec3 white = c.rgb * 0.42 + 0.58 * max(c.r, max(c.g, c.b)); vec3 train = c.rgb * 0.5 + vec3(0.30, 0.95, 0.72) * 0.5; float A = pow(EV(e, 0).z / 4.0, 0.8) * (big ? 2.75 : 1.0);
-		float hd = exp(-age / (big ? 0.020 : 0.016)) * alive; float wk = exp(-age / (big ? 0.16 : 0.085)); float tr = exp(-age / (big ? 1.05 : 0.42)); float n = exp((0.34 * cube(0, s * 23.0) + 0.30 * cube(1, s * 61.0) + 0.22 * cube(2, s * 140.0)) * ss(0.02, 0.35, age));
+		float hd = exp(-age / (big ? 0.020 : 0.016)) * alive; float wk = exp(-age / (big ? 0.16 : 0.085)); float tr = exp(-age / (big ? 1.05 : 0.42)) * (1.0 - ss(0.0, life, now - t1)); float n = exp((0.34 * cube(0, s * 23.0) + 0.30 * cube(1, s * 61.0) + 0.22 * cube(2, s * 140.0)) * ss(0.02, 0.35, age));
 		vec3 I = pw * (white * 34.0 * hd + (c.rgb * 0.75 + white * 0.25) * 5.5 * wk) + pw * train * (big ? 0.105 : 0.060) * tr * n; int q = 4 + e * 4;
 		float off = K * pow(age, 1.3) * ((big ? 3.0 : 1.6) * cube(q, s * 3.1) + (big ? 1.3 : 0.8) * cube(q + 1, s * 7.5) + 0.45 * cube(q + 2, s * 19.0)); float al = K * pow(age, 1.1) * (big ? 2.6 : 1.4) * cube(q + 3, s * 5.0);
 		xyz.xy += vec2(-tn.y, tn.x) * off + tn * al + K * vec2(2.0, 1.2) * pow(age, 1.5);
