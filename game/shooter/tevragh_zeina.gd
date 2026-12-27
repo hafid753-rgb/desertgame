@@ -33,7 +33,7 @@ func build() -> void:
 		city.name = "LastCity"
 		add_child(city)
 		city.read()
-	green.seed = 41
+	hotel = Furniture.new(self)
 	cover.name = "StreetCover"
 	structure.name = "HotelAndDistrict"
 	add_child(cover)
@@ -45,6 +45,7 @@ func build() -> void:
 	_terraces()
 	_ruin()
 	_interiors()
+	hotel.finish()
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
 	shape.set_faces(shell)
@@ -113,6 +114,8 @@ func build() -> void:
 	dress.build(self)
 
 const Dress := preload("res://game/shooter/zeina_dress.gd")
+const Furniture := preload("res://game/shooter/zeina_hotel.gd")
+var hotel: Furniture            # what stands in FASQ
 
 func _paint() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -347,15 +350,14 @@ func _hotel() -> void:
 		_box(Vector3(x,1.98,12),Vector3(1,3.96,11),STONE,true)
 	_box(Vector3(0,1.94,15),Vector3(9,3.88,0.48),IRON,true)
 	_label(Vector3(0,2.36,14.72),"F A S Q",0.75,BRASS)
-	_box(Vector3(0,0.55,12),Vector3(7,1.1,1.15),SOOT,true,0,"Plaster",true)
-	for i in 60:
-		_box(Vector3(-3.45+0.117*i,0.52,11.39),Vector3(0.055,1.03,0.06),BRASS,false,0,"Steel")
+	hotel.stop(Vector3(0,0.55,12),Vector3(7,1.1,1.15),0,true)
+	hotel.reception(Vector3(0,0,12))
 	for i in 31:
 		var t := i*2.4
 		var p := Vector3(sin(t),0,cos(t))*sqrt(i*0.18)+Vector3(0,3.9,8)
-		var q := p-Vector3.UP*rng.randf_range(0.25,1.12)
-		_rod(p,q,0.012,BRASS)
-		_box(q,Vector3(0.15,0.22,0.15),BRASS,false,t,"Light" if i%5==0 else "Steel")
+		var q := p-Vector3.UP*(rng.randf_range(0.25,1.12)-0.24)*0.62
+		_rod(p,q,0.005,BRASS,4)
+		hotel.put("h_pendant_lit" if i%5==0 else "h_pendant",q,t,0.6)
 	for i in 32:
 		_box(Vector3((i-16)*0.19,3.87,9),Vector3(0.095,0.12,17),COPPER,false,0,"Steel")
 	# Porte cochere, illuminated reveal and freestanding hotel totem.
@@ -569,7 +571,8 @@ func _ruin() -> void:
 	for i in 90:
 		var q := Vector3(rng.randf_range(-7,7),0.034,rng.randf_range(0.1,11.2))
 		var r := rng.randf_range(0.08,0.38)
-		_tri(q,q+Vector3.RIGHT*r,q+Vector3(0.04,0.01,r),GLASS if i%4 else STONE,"Glazing")
+		r *= 0.34
+		_tri(q,q+(Vector3.RIGHT*r).rotated(Y,i*2.4),q+Vector3(0.04,0.004,r).rotated(Y,i*2.4),Color.WHITE,"Rail")      # broken panes
 
 # 16 m local terrain lattice. Sample the same two triangles for drawing,
 # ground queries, foundations, roads and physics.
@@ -789,34 +792,6 @@ func _shopfront(x: float) -> void:
 	_box(Vector3(x,2.92,3.88),Vector3(3.94,0.06,0.08),IRON,false,0,"Steel")
 	_box(Vector3(x,0.13,3.87),Vector3(3.94,0.26,0.05),IRON,false,0,"Steel")
 
-# A trough of planting: soil, then arching leaves in clumps. Its own random
-# stream, so the rest of the street keeps its layout.
-var green := RandomNumberGenerator.new()
-
-func _planting(top: Vector3, size: Vector2, tall := 1.0) -> void:
-	_box(top+Y*0.004,Vector3(size.x-0.12,0.012,size.y-0.12),Color("4a3626"))
-	var clumps := maxi(2,roundi(size.x/0.42))
-	for i in clumps:
-		var p := top+Vector3((i+0.5)/clumps*size.x-size.x*0.5+green.randf_range(-0.08,0.08),0,green.randf_range(-0.22,0.22)*size.y)
-		var tint := Color("5d6b3b").lerp(Color("8d8350"),green.randf()*0.7)
-		var h := tall*green.randf_range(0.42,0.88)
-		var blades := green.randi_range(16,24)
-		for j in blades:
-			var yaw := TAU*j/blades+green.randf_range(-0.2,0.2)
-			var out := Vector3(cos(yaw),0,sin(yaw))
-			var wide := out.cross(Y)*green.randf_range(0.013,0.026)*(1.0+h)
-			var reach := h*green.randf_range(0.35,0.95)
-			var lift := h*green.randf_range(0.55,1.0)
-			var last := p
-			var lw := wide
-			for k in range(1,5):
-				var f := k/4.0
-				var q := p+out*reach*pow(f,1.35)+Y*lift*(f*1.55-0.75*f*f)
-				var w := wide*(1.0-f*0.94)
-				_quad(last-lw,last+lw,q+w,q-w,tint.lightened(0.16*f+green.randf()*0.05),"Fabric")
-				last = q
-				lw = w
-
 func _forecourt() -> void:
 	# Opposite FASQ, parking bays flank the Palais des Congrès approach.
 	for lot in ([] if city else geo.parking):          # (the sand has them)
@@ -857,30 +832,14 @@ func _terraces() -> void:
 		for k in 31:
 			_box(base+Vector3(0,3.18,0.14*k-2.1),Vector3(6.24,0.09,0.085),SOOT,false,0,"Steel")
 		for k in [-1,0,1]:
-			var p := base+Vector3(1.86*k,0.57,0)
-			for x in [-0.49,0.49]:
-				_rod(p+Vector3(x,0,-0.4),p+Vector3(x,2.6,0),0.017,IRON)
-				_rod(p+Vector3(x,0,0.4),p+Vector3(x,2.6,0),0.017,IRON)
-			_box(p,Vector3(1.08,0.14,0.92),COPPER,true)
-			for i in 14:
-				_rod(p+Vector3(-0.51+i*0.078,0,0.42),p+Vector3(-0.51+i*0.078,0.79,0.68),0.025,IRON,5)
+			var p := base+Vector3(1.86*k,3.08,0)
+			hotel.put("h_swing",p,PI+0.55*k+0.2*side)
+			hotel.stop(p-Y*1.72,Vector3(0.95,1.1,0.85))
 	for y in [PORCH,ROOF]:
-		for x in [-20,-15,-10,10,15,20]:
-			var p := Vector3(x,y,2.0 if y==PORCH else 10.65)
-			_box(p+Y*0.77,Vector3(1.4,0.095,0.84),STONE,true)
-			for i in [-1,1]:
-				_rod(p+Vector3(i*0.54,0,0),p+Vector3(i*0.54,0.75,0),0.047,IRON)
-				var seat := p+Vector3(i*1.05,0,0)
-				_box(seat+Y*0.45,Vector3(0.54,0.09,0.53),IRON)
-				for k in [-1,1]:
-					for s in [-1,1]:
-						var leg := seat+Vector3(k*0.22,0,s*0.22)
-						_rod(leg,leg+Y*(0.98 if k==i else 0.43),0.024,IRON)
-				_box(seat+Vector3(i*0.22,0.81,0),Vector3(0.06,0.32,0.5),Color("86694e"))
-		for x in [-18,-12,12,18]:
-			var p := Vector3(x,y,0.78)
-			_box(p+Y*0.36,Vector3(2.6,0.72,0.75),SOOT,true)
-			_planting(p+Y*0.72,Vector2(2.6,0.75))
+		for i in 6:
+			hotel.terrace(Vector3([-20,-15,-10,10,15,20][i],y,2.0 if y==PORCH else 10.65),i+(6 if y==ROOF else 0))
+		for i in 4:
+			hotel.trough(Vector3([-18,-12,12,18][i],y,0.78),i+(4 if y==ROOF else 0))
 
 # A continuous walkable route. The treads use a smooth collision plane
 # so feet can advance without a separate step-up controller.
@@ -929,70 +888,22 @@ func _lamp(p: Vector3, color: Color, energy: float, radius: float) -> void:
 	light.distance_fade_length = 8
 	add_child(light)
 
-func _debris(p: Vector3, radius: float, amount: int) -> void:
-	for i in amount:
-		var at := p+Vector3.RIGHT.rotated(Y,rng.randf()*TAU)*rng.randf_range(0,radius)
-		var s := rng.randf_range(0.045,0.28)
-		var u := Vector3.RIGHT.rotated(Y,rng.randf()*TAU)*s
-		var v := Y.cross(u)*rng.randf_range(0.3,1.0)
-		var top := at+Y*rng.randf_range(0.02,s*0.65)
-		var col := STONE.lerp(SOOT,rng.randf())
-		_tri(at-u,at+u,top,col)
-		_tri(at+u,at+v,top,col)
-		_tri(at+v,at-u,top,col)
-		if i%4==0:
-			_quad(at+Y*0.018,at+u+Y*0.02,at+u+v+Y*0.025,at+v+Y*0.018,STONE,"Fabric")
-
 func _suite(x: float,y: float,rear: bool,number: int) -> void:
 	var d := -1 if rear else 1
 	var door := Vector3(x,y,12.3 if rear else 8.1)
 	var p := door-Vector3.BACK*d*2.9
 	var burnt := x< -8 and not rear and y>11 and y<19
-	var cloth := SOOT if burnt else Color("e3ddca")
-	var blue := CHAR if burnt else Color("21516a")
 	# Doorway at the left of the bed, opening onto the through corridor.
 	_box(door+Vector3(0.75,1.68,0),Vector3(3.7,3.36,0.16),STONE,true)
 	_box(door+Vector3(-1.85,2.94,0),Vector3(1.5,0.84,0.16),IRON,true)
 	_box(door+Vector3(-1.05,1.26,0),Vector3(0.1,2.52,0.22),COPPER,true)
 	_label(door+Vector3(-0.64,1.54,d*0.095),str(number),0.18,CHAR,0 if d>0 else PI)
 	_box(door+Vector3(-2.6,1.68,-d*2.82),Vector3(0.13,3.36,5.68),STONE,true)
-	# Upholstered headboard, turned-down linen and woven bed runner.
-	_box(p+Vector3(2.39,1.04,0),Vector3(0.19,2.08,3.7),blue,true,0,"Fabric")
-	_box(p+Vector3(1.2,0.25,0),Vector3(2.21,0.5,1.95),blue,true,0,"Fabric")
-	_box(p+Vector3(1.13,0.56,0),Vector3(2.17,0.19,1.97),cloth,false,0,"Fabric")
-	for i in [-1,1]:
-		_pillow(p+Vector3(1.87,0.739,i*0.45),cloth,rng.randf_range(-0.28,0.28))
-		var lamp := p+Vector3(1.97,0.63,i*1.41)
-		_rod(lamp,lamp+Y*0.49,0.028,BRASS,5)
-		_rod(lamp+Y*0.29,lamp+Y*0.59,0.22,COPPER,9,0.13)
-		_box(p+Vector3(1.97,0.31,i*1.41),Vector3(0.64,0.62,0.61),IRON,true)
-	_box(p+Vector3(0.57,0.67,0),Vector3(0.62,0.034,2.03),blue,false,0,"Fabric")
-	for side in [-1,1]:
-		for i in 13:
-			var a := p+Vector3(0.045+i*0.157,0.649,side*0.985)
-			var b := a+Vector3.RIGHT*0.157
-			var drop := Vector3(0,-0.22,side*0.046)
-			_quad(a,b,b+drop+Y*0.044*sin(i+1),a+drop+Y*0.044*sin(i),cloth.darkened(0.1),"Fabric")
-	for i in 11:
-		_box(p+Vector3(0.57,0.692,i*0.18-0.9),Vector3(0.123,0.009,0.123),BRASS,false,PI/4,"Fabric")
-	# Round vanity mirror opposite the bed.
-	_box(p+Vector3(-2.25,0.81,0),Vector3(0.55,0.1,2.5),IRON,true)
-	var mirror := p+Vector3(-2.51,1.56,0)
-	for j in 20:
-		var a := mirror+Vector3.BACK.rotated(Vector3.RIGHT,j*TAU/20)*0.47
-		var b := mirror+Vector3.BACK.rotated(Vector3.RIGHT,(j+1)*TAU/20)*0.47
-		_tri(mirror,a,b,GLASS,"Glazing")
-		_rod(a,b,0.021,BRASS,4)
+	hotel.suite(x,y,rear,number,burnt)
 	if burnt:
-		_debris(p,1.75,42)
 		_wire(p+Vector3(-1,3.36,0),p+Vector3(0.5,3.36,0.7),1.35)
-	elif number%3==0:
-		_debris(p-Vector3.RIGHT,1,12)
-		_box(p+Vector3(-0.55,0.18,1.2),Vector3(0.81,0.36,0.54),COPPER,true,0.3)
-	if not rear:
-		for i in 10:
-			var a := p+Vector3(-2.43+0.093*i,0.1,-2.42+0.09*sin(i*2.1))
-			_panel(a,a+Vector3(0.098,0,0.09*(sin((i+1)*2.1)-sin(i*2.1))),3.23,cloth.darkened(0.38),"Fabric")
+	# parquet, wall to wall, over the slab
+	hotel.lay("h_parquet",Rect2(x-2.53,12.4,5.06,7.2) if rear else Rect2(x-2.53,2.62,5.06,5.4),y+0.008,1.5,0.5 if rear else 0.95,0.85 if rear else 0.5,Color(0.35,0.32,0.30) if burnt else Color.WHITE)
 
 
 func _interiors() -> void:
@@ -1009,15 +920,16 @@ func _interiors() -> void:
 			_suite(-5.1-j*5.2,y,true,floor_no*100+7+j)
 			_box(Vector3(-7.7-j*5.2,y+1.68,18.8),Vector3(0.14,3.36,1.75),STONE,true)
 		_box(Vector3(-2.5,y+1.68,15.94),Vector3(0.14,3.36,7.33),STONE,true)
-		_box(Vector3(0,y+0.014,10.15),Vector3(42,0.028,2.15),Color("67372a"),false,0,"Fabric")
-		for side in [-1,1]:
-			_box(Vector3(0,y+0.03,10.15+side*0.94),Vector3(42,0.012,0.04),BRASS,false,0,"Fabric")
+		hotel.lay("h_carpet",Rect2(-23,9.02,46,2.26),y+0.012,1.0,0.5,0.4)
+		for i in 9:
+			for side in [-1,1]:                                       # wall lamps by the doors
+				hotel.put("h_sconce",Vector3(-20.4+5.2*i,y+1.95,8.19 if side<0 else 12.21),0.0 if side<0 else PI,0.4)
 		for x in [-17,-10,-3,4,11,18]:
 			var lit: bool = (x+floor_no)%3!=0
 			_box(Vector3(x,y+3.31,10.1),Vector3(1.3,0.1,0.18),IRON,false,0,"Light" if lit else "Steel")
 			if lit: _lamp(Vector3(x,y+2.85,10.1),Color("ffc17b"),2.3,5.8)
 		_label(Vector3(7.6,y+2.42,11.29),"↑   TOIT   /   %02d" % floor_no,0.21,STONE)
-		_debris(Vector3(-12,y+0.03,9.1),1.3,25)
+		hotel.rubble(Vector3(-12,y+0.02,9.1),1.3,16,0.4)
 		_drift(Vector3(-0.6,y,19.7),2.1,2.2,0.145)
 	# Roof stair shelter, open toward the avenue.
 	for x in [5.5,9.7]:
@@ -1028,26 +940,18 @@ func _interiors() -> void:
 	for side in [-1,1]:
 		_box(Vector3(side*22,PORCH+1.68,12),Vector3(0.2,3.36,13),SOOT,true)
 		_box(Vector3(side*12,PORCH+1.68,18.6),Vector3(20,3.36,0.18),STONE,true)
-		for x in [5,12,17,20]:
-			for z in [7.3,13.5,16.4]:
+		for i in 4:
+			var x: int = [5,12,17,20][i]
+			for k in 3:
+				var z: float = [7.3,13.5,16.4][k]
 				if side>0 and x==5 and z>10: continue
-				var p := Vector3(side*x,PORCH,z)
-				_box(p+Y*0.78,Vector3(1.37,0.09,0.95),STONE,true)
-				_rod(p,p+Y*0.78,0.12,IRON)
-				for s in [-1,1]:
-					var chair := p+Vector3(0,0,s*0.86)
-					_box(chair+Y*0.24,Vector3(0.55,0.48,0.5),Color("375054"),true)
-					_box(chair+Vector3(0,0.7,s*0.21),Vector3(0.55,0.51,0.09),IRON)
-				_rod(p+Y*3.37,p+Y*2.25,0.015,IRON)
-				_rod(p+Y*2.25,p+Y*1.99,0.09,COPPER,10,0.29)
-				_box(p+Y*1.98,Vector3(0.18,0.06,0.18),BRASS,false,0,"Light")
+				hotel.table(Vector3(side*x,PORCH,z),i*3+k+(12 if side>0 else 0),0.75-0.17*k)
 		_lamp(Vector3(13*side,6.4,9.4),Color("ffd399"),3.4,8)
-	_debris(Vector3(-6,PORCH,9),2,62)
+	hotel.rubble(Vector3(-6,PORCH+0.01,9.6),2,34,0.6)
+	hotel.lay("h_floor",Rect2(-21.9,5.5,43.8,13.0),PORCH+0.008,1.6,0.9,0.45,Color(0.86,0.80,0.74))
 	_drift(Vector3(0,PORCH,5.4),3,3.2,0.16)
 	# Dust-blown lobby, inset tile joints, emergency lighting and dead foliage.
-	for x in range(-13,13):
-		for z in range(2,9):
-			_box(Vector3(2*x+1,0.008,2*z+1),Vector3(1.988,0.016,1.987),STONE.darkened(rng.randf_range(0.06,0.19)),false,0,"Glazing")
+	hotel.lay("h_floor",Rect2(-25.8,4,51.6,14.8),0.016,1.6,0.95,0.42)
 	for side in [-1,1]:
 		_lamp(Vector3(side*2.7,2.98,10),Color("ffb866"),3.2,7)
 		_box(Vector3(side*3.8,1.97,3.87),Vector3(0.21,3.94,0.46),BRASS,true)
@@ -1058,37 +962,10 @@ func _interiors() -> void:
 				_rod(a,b,0.025,BRASS if k==12 else COPPER,4)
 				a=b
 		_drift(Vector3(side*3.9,0.03,4.7),2.9,3.5,0.34)
-		_debris(Vector3(side*3.75,0.025,6),2.6,75)
+		hotel.rubble(Vector3(side*3.75,0.02,6),2.6,34,0.7)
 		for j in 4:
-			var p := Vector3(side*(8.5+j*4.6),0.02,8.6)
-			_box(p+Y*0.26,Vector3(2.5,0.52,0.94),Color("335257"),true)
-			_box(p+Vector3(0,0.74,0.39),Vector3(2.52,0.54,0.23),Color("2b424a"),true)
-			for s in [-1,1]:
-				_box(p+Vector3(s*1.18,0.57,0),Vector3(0.22,0.42,0.95),IRON)
-			_debris(p+Vector3.BACK*1.35,1.2,25)
-	for x in [-2,0,2]:
-		_box(Vector3(x,1.35,11.95),Vector3(0.63,0.4,0.06),CHAR,false,0.18,"Glazing")
-		_rod(Vector3(x,1.09,11.95),Vector3(x,1.32,11.95),0.045,IRON)
+			hotel.salon(Vector3(side*(8.5+j*4.6),0.02,8.6),j+(4 if side>0 else 0),0.62)
+			hotel.rubble(Vector3(side*(8.5+j*4.6)+0.4,0.02,9.9),1.2,8,0.5)
 	_wire(Vector3(-3,3.84,7),Vector3(-0.5,3.84,5.2),1.6)
-	_debris(Vector3(-2.1,0.024,10.6),1.6,72)
+	hotel.rubble(Vector3(-2.1,0.02,10.4),1.6,30,0.55)
 	_label(Vector3(3.15,1.48,14.72),"ESCALIER   →",0.19,STONE)
-
-
-# Rounded seams and varying loft keep the bedding from reading as solid masonry.
-func _pillow(p: Vector3, tint: Color, yaw: float) -> void:
-	var prev := PackedVector3Array()
-	for j in 5:
-		var ring := PackedVector3Array()
-		for k in 13:
-			var angle := k*TAU/12
-			var scale_x := sin(j*PI/4)
-			var a := cos(angle)
-			var b := sin(angle)
-			var pt := Vector3(signf(a)*sqrt(absf(a))*0.293*scale_x,
-				-0.118*cos(j*PI/4)+0.018*sin(3*angle)*scale_x,
-				signf(b)*sqrt(absf(b))*0.424*scale_x)
-			ring.append(p+pt.rotated(Y,yaw))
-			if k>0 and j>0:
-				_quad(prev[k-1],prev[k],ring[k],ring[k-1],tint.darkened(0.08*(4-j)),"Fabric")
-		prev = ring
-

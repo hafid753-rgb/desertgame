@@ -3,7 +3,8 @@ decimated (its normal map keeps the detail), set on its own base, and all of
 them go into one props.glb without materials; the textures go beside it as
 <name>_diff|nor|arm.jpg and zeina_props.gd puts them together.
 Usage: python3 slim.py <folder with the polyhaven-models-* clones> [name…]
-       python3 slim.py <folder> house      what stands in the houses (furniture.glb)"""
+       python3 slim.py <folder> house      what stands in the houses (furniture.glb)
+       python3 slim.py <folder> hotel      what stands in the hotels (hotel_props.glb)"""
 import glob, json, os, re, struct, sys
 import bpy, cv2
 import numpy as np
@@ -121,6 +122,31 @@ HOUSE = {
 }
 
 
+HOTEL = {
+    'modern_arm_chair_01': ([['armchair_wood', '.', 2000]], 512),
+    'mid_century_lounge_chair': ([['armchair_lounge', '.', 2200]], 512),
+    'sofa_02': ([['sofa_leather', '.', 2000]], 512),
+    'coffee_table_round_01': ([['coffee_round', '.', 900]], 512),
+    'modern_coffee_table_01': ([['coffee_wood', '.', 700]], 512),
+    'side_table_tall_01': ([['side_table', '.', 900]], 512),
+    'modern_wooden_cabinet': ([['sideboard', '.', 2600]], 512),
+    'dining_chair_02': ([['chair_dining', '.', 1900]], 512),
+    'bar_chair_round_01': ([['stool_bar', '.', 1500]], 512),
+    'outdoor_table_chair_set_01': ([['chair_folding', 'chair_01', 1500], ['table_folding', 'table', 1100]], 512),
+    'planter_box_01': ([['planter_wood', '.', 800]], 512),
+    'ornate_mirror_01': ([['mirror_gilt', '.', 1300]], 512),
+    'vintage_suitcase': ([['suitcase_a', '_01_', 1300], ['suitcase_b', '_02_', 1300]], 512),
+    'ceramic_vase_01': ([['vase_white', '.', 600]], 256),
+    'antique_ceramic_vase_01': ([['vase_blue', '.', 700]], 512),
+    'brass_vase_01': ([['vase_brass', '.', 800]], 256),
+    'hanging_picture_frame_02': ([['frame_white', '.', 260]], 256),
+    'vintage_electric_kettle': ([['kettle_electric', '.', 1200]], 256),
+    'alarm_clock_01': ([['alarm_clock', '.', 800]], 256),
+    'wine_bottles_01': ([['wine_a', 'alsace', 420], ['wine_b', 'bordeaux', 420], ['wine_c', 'champagne', 420]], 256),
+    'wooden_bowl_01': ([['bowl_wood', '.', 600]], 256),
+}
+
+
 def save(g, path, doc):
     doc.update(accessors=g.accs, bufferViews=g.views, buffers=[{'byteLength': len(g.bin)}])
     js = json.dumps(doc, separators=(',', ':')).encode()
@@ -153,7 +179,7 @@ def arrays(ob):
         N = u[:, 1:4]; N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-6)
         U = u[:, 4:6].copy(); U[:, 1] = 1 - U[:, 1]
         name = me.materials[m].name if m < len(me.materials) and me.materials[m] else 'x'
-        out[re.sub(r'\.\d+$', '', name)] = (P[:, [0, 2, 1]] * [1, 1, -1], N[:, [0, 2, 1]] * [1, 1, -1], U, inv.reshape(-1, 3))
+        out[re.sub(r'\.\d+$', '', name).replace(' ', '_')] = (P[:, [0, 2, 1]] * [1, 1, -1], N[:, [0, 2, 1]] * [1, 1, -1], U, inv.reshape(-1, 3))
     return out
 
 
@@ -172,13 +198,13 @@ def slim(ob, want):
 
 def main():
     only = sys.argv[2:]
-    house = only == ['house']
-    if house:
+    kind = only[0] if only in (['house'], ['hotel']) else ''
+    if kind:
         only = []
-    whole = 'furniture' if house else 'props'
+    whole = {'house': 'furniture', 'hotel': 'hotel_props'}.get(kind, 'props')
     g, meta = Glb(), {}
     mats, meshes, nodes = [], [], []
-    for model, (parts, size) in (HOUSE if house else SET).items():
+    for model, (parts, size) in {'house': HOUSE, 'hotel': HOTEL}.get(kind, SET).items():
         if only and model not in only:
             continue
         src = glob.glob('%s/polyhaven-models-*/%s/1k/*.gltf' % (SRC, model))
@@ -220,7 +246,7 @@ def main():
             print('%-22s %7d -> %5d tris  %s' % (name, a, b, (P.max(0) - P.min(0)).round(2)))
         # its textures
         for m in j['materials']:
-            nm = m['name']
+            nm = m['name'].replace(' ', '_')
             if nm not in used:
                 continue
             pb = m.get('pbrMetallicRoughness', {})
@@ -238,6 +264,8 @@ def main():
                 cv2.imwrite(os.path.join(OUT, 'tex', fn), im, [cv2.IMWRITE_JPEG_QUALITY, 90])
                 ent[slot] = fn
             ent['metal'] = pb.get('metallicFactor', 1.0); ent['rough'] = pb.get('roughnessFactor', 1.0); ent['color'] = pb.get('baseColorFactor', [1, 1, 1, 1])
+            if kind == 'hotel':
+                ent['dust'] = 0.32                      # (under a roof)
             meta[nm] = ent
     doc = {'asset': {'version': '2.0', 'generator': 'slim.py'}, 'scene': 0, 'scenes': [{'nodes': list(range(len(nodes)))}], 'nodes': nodes, 'meshes': meshes, 'materials': [{'name': m} for m in mats]}
     save(g, os.path.join(OUT, whole + ('.glb' if not only else '_part.glb')), doc)

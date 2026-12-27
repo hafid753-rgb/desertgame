@@ -1183,6 +1183,7 @@ func _build_head() -> void:
 	hm.set_shader_parameter("specular_val", 0.12)
 	for mi in hair.find_children("*", "MeshInstance3D", true, false):
 		var m := mi as MeshInstance3D
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # (217 thousand triangles, drawn again for every split: the head's own shadow does)
 		for s in m.mesh.get_surface_count():
 			m.set_surface_override_material(s, hm)
 	ride(att)

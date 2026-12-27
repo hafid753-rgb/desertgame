@@ -16,6 +16,7 @@ uniform float relief = 1.0;
 uniform float dust = 0.55;
 uniform float foot = 0.22;                      // how high the sand creeps, metres
 uniform vec3 dust_color : source_color = vec3(0.70, 0.55, 0.39);
+uniform float glow = 0.0;                       // a lamp's glass or shade
 uniform float paint = 0.0;                      // 1: COLOR is paint worn off the texture
 varying vec3 wpos;
 varying float tall;
@@ -53,6 +54,7 @@ void fragment() {
 	ROUGHNESS = mix(clamp(m.g * rough, 0.12, 1.0), 0.97, d);
 	METALLIC = m.b * metal * (1.0 - d);
 	SPECULAR = mix(0.5, 0.25, d);
+	EMISSION = col * glow;
 	NORMAL_MAP = vec3(tn.xy * 0.5 + 0.5, 1.0);
 	NORMAL_MAP_DEPTH = mix(1.0, 0.45, d);
 }

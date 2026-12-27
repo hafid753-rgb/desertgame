@@ -1,0 +1,608 @@
+{
+ "Bar_Chair": {
+  "alpha": "OPAQUE",
+  "arm": "Bar_Chair_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "Bar_Chair_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "Bar_Chair_nor.jpg",
+  "rough": 1.0
+ },
+ "alarm_clock_01": {
+  "alpha": "OPAQUE",
+  "arm": "alarm_clock_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "alarm_clock_01_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "alarm_clock_01_nor.jpg",
+  "rough": 1.0
+ },
+ "alarm_clock_01_Glass": {
+  "alpha": "BLEND",
+  "arm": "alarm_clock_01_Glass_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "alarm_clock_01_Glass_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "alarm_clock_01_Glass_nor.jpg",
+  "rough": 1.0
+ },
+ "antique_ceramic_vase_01": {
+  "alpha": "OPAQUE",
+  "arm": "antique_ceramic_vase_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "antique_ceramic_vase_01_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "antique_ceramic_vase_01_nor.jpg",
+  "rough": 1.0
+ },
+ "brass_vase_001": {
+  "alpha": "OPAQUE",
+  "arm": "brass_vase_001_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "brass_vase_001_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "brass_vase_001_nor.jpg",
+  "rough": 1.0
+ },
+ "ceramic_vase_01": {
+  "alpha": "OPAQUE",
+  "arm": "ceramic_vase_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "ceramic_vase_01_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "ceramic_vase_01_nor.jpg",
+  "rough": 1.0
+ },
+ "coffee_table_round_01": {
+  "alpha": "OPAQUE",
+  "arm": "coffee_table_round_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "coffee_table_round_01_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "coffee_table_round_01_nor.jpg",
+  "rough": 1.0
+ },
+ "dining_chair_02": {
+  "alpha": "OPAQUE",
+  "arm": "dining_chair_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "dining_chair_02_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "dining_chair_02_nor.jpg",
+  "rough": 1.0
+ },
+ "hanging_picture_frame_02": {
+  "alpha": "OPAQUE",
+  "arm": "hanging_picture_frame_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "hanging_picture_frame_02_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "hanging_picture_frame_02_nor.jpg",
+  "rough": 1.0
+ },
+ "hanging_picture_frame_02_artwork": {
+  "alpha": "OPAQUE",
+  "arm": "hanging_picture_frame_02_artwork_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "hanging_picture_frame_02_artwork_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 0,
+  "nor": "hanging_picture_frame_02_artwork_nor.jpg",
+  "rough": 1.0
+ },
+ "hanging_picture_frame_02_glass": {
+  "alpha": "BLEND",
+  "arm": "hanging_picture_frame_02_glass_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "hanging_picture_frame_02_glass_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "hanging_picture_frame_02_glass_nor.jpg",
+  "rough": 1.0
+ },
+ "mid_century_lounge_chair": {
+  "alpha": "OPAQUE",
+  "arm": "mid_century_lounge_chair_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "mid_century_lounge_chair_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "mid_century_lounge_chair_nor.jpg",
+  "rough": 1.0
+ },
+ "modern_arm_chair_01_legs": {
+  "alpha": "OPAQUE",
+  "arm": "modern_arm_chair_01_legs_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "modern_arm_chair_01_legs_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "modern_arm_chair_01_legs_nor.jpg",
+  "rough": 1.0
+ },
+ "modern_arm_chair_01_pillow": {
+  "alpha": "OPAQUE",
+  "arm": "modern_arm_chair_01_pillow_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "modern_arm_chair_01_pillow_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "modern_arm_chair_01_pillow_nor.jpg",
+  "rough": 1.0
+ },
+ "modern_coffee_table_01": {
+  "alpha": "OPAQUE",
+  "arm": "modern_coffee_table_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "modern_coffee_table_01_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 0,
+  "nor": "modern_coffee_table_01_nor.jpg",
+  "rough": 1.0
+ },
+ "modern_wooden_cabinet": {
+  "alpha": "OPAQUE",
+  "arm": "modern_wooden_cabinet_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "modern_wooden_cabinet_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 0,
+  "nor": "modern_wooden_cabinet_nor.jpg",
+  "rough": 1.0
+ },
+ "ornate_mirror_01": {
+  "alpha": "OPAQUE",
+  "arm": "ornate_mirror_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "ornate_mirror_01_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "ornate_mirror_01_nor.jpg",
+  "rough": 1.0
+ },
+ "outdoor_table_chair_set_01_chair": {
+  "alpha": "OPAQUE",
+  "arm": "outdoor_table_chair_set_01_chair_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "outdoor_table_chair_set_01_chair_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "outdoor_table_chair_set_01_chair_nor.jpg",
+  "rough": 1.0
+ },
+ "outdoor_table_chair_set_01_table": {
+  "alpha": "OPAQUE",
+  "arm": "outdoor_table_chair_set_01_table_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "outdoor_table_chair_set_01_table_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "outdoor_table_chair_set_01_table_nor.jpg",
+  "rough": 1.0
+ },
+ "planter_box_01": {
+  "alpha": "OPAQUE",
+  "arm": "planter_box_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "planter_box_01_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "planter_box_01_nor.jpg",
+  "rough": 1.0
+ },
+ "side_table_tall_01": {
+  "alpha": "OPAQUE",
+  "arm": "side_table_tall_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "side_table_tall_01_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "side_table_tall_01_nor.jpg",
+  "rough": 1.0
+ },
+ "sofa_02": {
+  "alpha": "OPAQUE",
+  "arm": "sofa_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "sofa_02_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "sofa_02_nor.jpg",
+  "rough": 1.0
+ },
+ "vintage_electric_kettle": {
+  "alpha": "OPAQUE",
+  "arm": "vintage_electric_kettle_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "vintage_electric_kettle_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "vintage_electric_kettle_nor.jpg",
+  "rough": 1.0
+ },
+ "vintage_electric_kettle_glass": {
+  "alpha": "BLEND",
+  "arm": "vintage_electric_kettle_glass_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "vintage_electric_kettle_glass_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "vintage_electric_kettle_glass_nor.jpg",
+  "rough": 1.0
+ },
+ "vintage_suitcase_01": {
+  "alpha": "OPAQUE",
+  "arm": "vintage_suitcase_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "vintage_suitcase_01_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "vintage_suitcase_01_nor.jpg",
+  "rough": 1.0
+ },
+ "vintage_suitcase_02": {
+  "alpha": "OPAQUE",
+  "arm": "vintage_suitcase_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "vintage_suitcase_02_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "vintage_suitcase_02_nor.jpg",
+  "rough": 1.0
+ },
+ "wine_bottles_01_clearwater": {
+  "alpha": "MASK",
+  "arm": "wine_bottles_01_clearwater_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wine_bottles_01_clearwater_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "wine_bottles_01_clearwater_nor.jpg",
+  "rough": 1.0
+ },
+ "wine_bottles_01_ftero_vinea_01": {
+  "alpha": "MASK",
+  "arm": "wine_bottles_01_ftero_vinea_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wine_bottles_01_ftero_vinea_01_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "wine_bottles_01_ftero_vinea_01_nor.jpg",
+  "rough": 1.0
+ },
+ "wine_bottles_01_ftero_vinea_02": {
+  "alpha": "MASK",
+  "arm": "wine_bottles_01_ftero_vinea_02_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wine_bottles_01_ftero_vinea_02_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "wine_bottles_01_ftero_vinea_02_nor.jpg",
+  "rough": 1.0
+ },
+ "wine_bottles_01_glass_green": {
+  "alpha": "OPAQUE",
+  "arm": "wine_bottles_01_glass_green_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wine_bottles_01_glass_green_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "wine_bottles_01_glass_green_nor.jpg",
+  "rough": 1.0
+ },
+ "wine_bottles_01_glass_orange": {
+  "alpha": "OPAQUE",
+  "arm": "wine_bottles_01_glass_orange_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wine_bottles_01_glass_orange_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "wine_bottles_01_glass_orange_nor.jpg",
+  "rough": 1.0
+ },
+ "wine_bottles_01_glass_yellow": {
+  "alpha": "OPAQUE",
+  "arm": "wine_bottles_01_glass_yellow_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wine_bottles_01_glass_yellow_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "wine_bottles_01_glass_yellow_nor.jpg",
+  "rough": 1.0
+ },
+ "wine_bottles_01_seal_cork": {
+  "alpha": "MASK",
+  "arm": "wine_bottles_01_seal_cork_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wine_bottles_01_seal_cork_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 1.0,
+  "nor": "wine_bottles_01_seal_cork_nor.jpg",
+  "rough": 1.0
+ },
+ "wine_bottles_01_wine_clear": {
+  "alpha": "OPAQUE",
+  "color": [
+   1,
+   0.9324522614479065,
+   0.7874122262001038,
+   1
+  ],
+  "cutoff": 0.5,
+  "double": true,
+  "dust": 0.32,
+  "metal": 0,
+  "rough": 0.20512822270393372
+ },
+ "wine_bottles_01_wine_red": {
+  "alpha": "OPAQUE",
+  "color": [
+   0.5224650502204895,
+   0.04925941303372383,
+   0.024301469326019287,
+   1
+  ],
+  "cutoff": 0.5,
+  "double": true,
+  "dust": 0.32,
+  "metal": 0,
+  "rough": 0.12820515036582947
+ },
+ "wooden_bowl_01": {
+  "alpha": "OPAQUE",
+  "arm": "wooden_bowl_01_arm.jpg",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "cutoff": 0.5,
+  "diff": "wooden_bowl_01_diff.jpg",
+  "double": true,
+  "dust": 0.32,
+  "metal": 0,
+  "nor": "wooden_bowl_01_nor.jpg",
+  "rough": 1.0
+ }
+}
