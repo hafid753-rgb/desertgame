@@ -17,10 +17,13 @@ World: FASQ (18.1083432, -15.983465) is 0,0; +X runs to the east-north-east, -Z 
 - **In the game:** `Landmark` (`game/shooter/town/landmark.gd`), made by `LastCity` from `city.json`'s `plots`. `far_*.ruin` stands
   there all the time (14 k triangles for the Sheraton, seen over the roofs), `near_*.ruin` takes its place part by part within
   62 m, `both_ground.ruin` is the land. Collision, ways of the dead, room light and loot go through the same `RuinBlock` as the houses.
+- **On a phone** its parts and its land come and go with the player, as the town's blocks do (`CityStream`).
 - **Room for it:** `tools/ruins/plots.py` takes the plot out of the baked town: relief under the building's land, marsh and dunes kept
   outside, old houses, cars, poles and trees on it gone. Only the blocks it touches change. It needs the town as it was *before*.
 - **How things look from afar:** `tools/ruins/lods.py` writes a `.lod` beside each block; Godot picks by pixel error. A view over the
   whole town went from 3.4 to 1.5 million triangles with the same picture. Run it after every bake (city.py does).
+- **After a change to the town or a landmark:** `python3 tools/ruins/hides.py` (what the walls hide) and
+  `godot --headless --path . res://tools/ruins/far.tscn` (the far shapes on the phone; else houses that are gone still show there).
 
 ## The Sheraton
 

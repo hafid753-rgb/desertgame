@@ -4,8 +4,10 @@ extends Node3D
 ## the town has left the place free (tools/ruins/plots.py). A light drawing of
 ## it stands there all the time and can be seen over the roofs; its parts are
 ## drawn in full near by, each for itself. What stops a man is there as soon
-## as a part is up, whichever of the two one sees.
+## as a part is up, whichever of the two one sees. On a phone the parts come
+## and go with him, as the town's blocks do (CityStream).
 signal raised(b: RuinBlock)
+signal gone(b: RuinBlock)
 
 const DIR := "res://game/shooter/town/landmarks/"
 const NEAR := 62.0                         # a part is drawn in full from here on, metres from its walls ...
@@ -14,7 +16,9 @@ var blocks: Array[RuinBlock] = []          # what one walks on and into: its lan
 var boxes: Array[AABB] = []                # and where each of them lies
 var box := AABB()
 var _dir := ""
-var _waiting: PackedStringArray = []
+var _waiting: Array[String] = []           # its files still to come, the land first
+var _where := {}                           # file -> where it will stand
+var _kept := {}                            # file -> how he left it
 var _parts: Array[Dictionary] = []         # {"box", "near": RuinBlock, "far": Node3D}
 var _far := {}
 var _t := 0
@@ -51,10 +55,21 @@ func _ready() -> void:
 			n.add_child(mi)
 		add_child(n)
 		_far[f.trim_prefix("far_")] = n
+	for f in _waiting:
+		var light: Node3D = _far.get(f.trim_prefix("near_"))
+		_where[f] = _around(light) if light else box
+		var hides := RuinBlock.hiding(_dir + f)
+		if hides:
+			add_child(hides)
 
 
 func up() -> bool:
 	return _waiting.is_empty()
+
+
+## Is everything up that reaches into a place?
+func whole(area: AABB) -> bool:
+	return not _waiting.any(func(f: String) -> bool: return (_where[f] as AABB).intersects(area))
 
 
 func gap(p: Vector3, a := box) -> float:
@@ -62,33 +77,100 @@ func gap(p: Vector3, a := box) -> float:
 	return Vector2(maxf(absf(p.x - c.x) - a.size.x * 0.5, 0.0), maxf(absf(p.z - c.z) - a.size.z * 0.5, 0.0)).length()
 
 
-## Stands up the next of its files: the land first, then part after part.
-func raise(seed_: int) -> void:
+## Stands up the next of its files, or this one, all in one go: the land first, then part after part.
+func raise(seed_: int, f := "") -> void:
 	if _waiting.is_empty():
 		return
-	var f := _waiting[0]
-	_waiting.remove_at(0)
+	if f == "":
+		f = _waiting[0]
+	var b := blank(f)
+	b.stand(_dir + f)
+	if arrive(f, b, seed_):
+		while b.lay():
+			pass
+
+
+## The same in steps, for a phone. What is nearest to come for one at `p` who
+## will soon be `ahead`: [how far off, file], no farther than `within`.
+func next(p: Vector3, ahead: Vector3, within: float) -> Array:
+	var best := [INF, ""]
+	for f in _waiting:
+		var d := gap(p, _where[f])
+		if d < within:
+			d = minf(d, gap(ahead, _where[f]))
+			if d < float(best[0]):
+				best = [d, f]
+	return best
+
+
+## Makes what its files share with others, so that a thread need not.
+func prepare() -> void:
+	for f in _waiting:
+		RuinBlock.prepare(_dir + f)
+
+
+func blank(f: String) -> RuinBlock:
 	var b := RuinBlock.new()
 	b.apart = true
 	b.name = "%s_%s" % [name, f.get_basename()]
-	add_child(b)
-	if not b.stand(_dir + f):
-		return
-	b.hang(seed_)
+	return b
+
+
+func path_of(f: String) -> String:
+	return _dir + f
+
+
+## A file has been put together (RuinBlock.stand): now it belongs to the town.
+func arrive(f: String, b: RuinBlock, seed_: int) -> bool:
+	_waiting.erase(f)
+	if b.head.is_empty():
+		b.free()
+		return false
 	var a := _around(b)
+	_where[f] = a                                    # (of what has no light drawing one learns it only now)
+	add_child(b)
+	b.hang(seed_)
+	if _kept.has(f):
+		b.as_left(_kept[f])
+	b.set_meta("file", f)
 	blocks.append(b)
 	boxes.append(a)
 	if f.begins_with("near_"):
 		_parts.append({"box": a, "near": b, "far": _far.get(f.trim_prefix("near_"))})
 		_swap(_parts[-1], false)
 	raised.emit(b)
+	return true
 
 
-static func _around(b: RuinBlock) -> AABB:
+## What is farther off than `away` goes again, one at a time; its light drawing stays.
+func let_go(p: Vector3, away: float) -> bool:
+	for i in blocks.size():
+		if gap(p, boxes[i]) <= away:
+			continue
+		var b := blocks[i]
+		var f: String = b.get_meta("file")
+		_kept[f] = b.leave()
+		blocks.remove_at(i)
+		boxes.remove_at(i)
+		for q in _parts:
+			if q["near"] == b:
+				_swap(q, false)
+				_parts.erase(q)
+				break
+		_waiting.append(f)
+		_waiting.sort()
+		gone.emit(b)
+		b.queue_free()
+		return true
+	return false
+
+
+static func _around(n: Node3D) -> AABB:
 	var a := AABB()
-	for c in b.get_children():
-		if c is MeshInstance3D:
-			a = (c as MeshInstance3D).get_aabb() if not a.has_volume() else a.merge((c as MeshInstance3D).get_aabb())
+	for c in n.get_children():
+		if c is MeshInstance3D and (c as MeshInstance3D).mesh:
+			var one := (c as MeshInstance3D).transform * (c as MeshInstance3D).get_aabb()
+			a = one if not a.has_volume() else a.merge(one)
 	return a
 
 

@@ -1,9 +1,11 @@
 class_name PhoneLite
 extends Node
-## The low-end phone's share of PhoneLook: everything small goes out of sight
-## early, nothing casts a shadow but a dark spot under people, the picture's
-## size follows the frame rate. On with the export feature "lite" (-- lite).
+## What a weak phone gives up beyond the phone's own picture (Look): everything
+## small goes out of sight early, nothing casts a shadow but a dark spot under
+## people, the picture's size follows the frame rate. On with the export
+## feature "lite" (`-- phone lite`).
 
+## Settings in place of the command line's (Shooter.with).
 const WITH := {"enemies": "0", "zombies": "2", "dead": "3"}
 const REACH := 85.0                # the town that stands round him, metres
 const FAR := 230.0
@@ -29,11 +31,11 @@ static func apply(main_: Node3D, env: Environment, sun: DirectionalLight3D) -> v
 	sun.shadow_enabled = false
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_64
 	env.sky.process_mode = Sky.PROCESS_MODE_QUALITY
-	env.adjustment_enabled = false
 	env.fog_depth_begin = 25.0
 	env.fog_depth_end = FAR
 	env.fog_sky_affect = 0.5
 	var v := main_.get_viewport()
+	v.msaa_3d = Viewport.MSAA_DISABLED
 	v.mesh_lod_threshold = 8.0
 	v.positional_shadow_atlas_size = 0
 	v.anisotropic_filtering_level = Viewport.ANISOTROPY_DISABLED

@@ -24,7 +24,7 @@ they write.
 | Step | Made by | Result |
 |---|---|---|
 | Measures of the house and its land | `sheraton_plan.py`, `sheraton_site.py`, `sheraton_hall.py` | numbers in the scripts |
-| Building and land | `python3 tools/town/sheraton.py` (8 s) | 13 `.ruin` files in `game/shooter/town/landmarks/sheraton/` |
+| Building and land | `python3 tools/town/sheraton.py` (8 s) | 13 `.ruin` files and `hides.bin` in `game/shooter/town/landmarks/sheraton/` |
 | Plants and garden furniture | `python3 tools/town/garden.py` | `game/art/third_party/polyhaven/garden.glb` and three pictures |
 | Room for it in the town | `tools/ruins/plots.py`, called at the end of `tools/ruins/city.py` | the town's blocks, heights and masks |
 | The one file for everybody | `python3 tools/town/standalone.py` (15 s) | `standalone/sheraton/Sheraton_Nouakchott.glb` |
@@ -163,7 +163,7 @@ while not m.up():
 	m.raise(seed)                             # one more file: first the land, then part after part
 ```
 
-**In another Godot project** the hotel stands as well, with nothing but its own 148 files (tried in an empty one):
+**In another Godot project** the hotel stands as well, with nothing but its own 153 files (tried in an empty one):
 
 ```
 python3 tools/town/landmark_files.py --copy <folder of the project>
@@ -171,7 +171,9 @@ godot --headless --path <folder of the project> --import
 ```
 
 Then use the lines above, with an outline round the hotel, for instance
-`[[-560, -330], [-300, -330], [-300, -90], [-560, -90]]`; sun and sky are the project's own.
+`[[-560, -330], [-300, -330], [-300, -90], [-560, -90]]`; sun and sky are the project's own. `--copy` also writes the one
+number its shaders ask of the whole project into that project's `project.godot` (`eye_open`, under `[shader_globals]`: how
+far an eye has got used to a dark room, 0 outdoors).
 
 - `far_*.ruin`: five light drawings, always there, seen over the roofs.
 - `near_*.ruin`: seven parts. A part is shown in full when the camera is within 62 m of it and simply again from 70 m
@@ -181,7 +183,15 @@ Then use the lines above, with an outline round the hotel, for instance
   extra triangles in the file (`solid`: stairs, furniture, rails), and `sand`, which sounds and shows prints like sand.
 - **The dead** find their way over the same triangles (`CityPaths`, `WalkMap` ask `Landmark.reaching`).
 - While the game runs, the town's blocks rise one per picture, then the hotel's files one per picture; close to the start
-  they are there at once. On a phone (`LastCity.reach`) the hotel is raised when one comes near.
+  they are there at once.
+- **On a phone** (`Phone.on`) its files come and go like the town's blocks (`CityStream`): one is put together on a second
+  thread when the player is within 138 m of it, what one walks on is laid down square by square, and from 162 m on it goes
+  again (85 and 105 m on a weak phone, `-- phone lite`). The light drawings stay all the time, and doors stay as they were
+  left. The steps are `Landmark.next`, `arrive` and `let_go`; `raise` does them in one go.
+- **What hides what:** `hides.bin` holds the walls' own large faces (3,980 triangles, `tools/ruins/hides.py`). The game draws
+  their depth small, on the processor, and leaves out everything that lies wholly behind them (occlusion culling, switched on
+  in the project's settings; without that nothing is missing, it only costs more). `sheraton.py` writes it with the rest.
+- **Small shadows:** where the town looks after them (`SmallShade`) what is small throws a shadow only within 26 m.
 - Plants and furniture of one kind are drawn together in squares of 32 m and vanish at a distance that fits their size
   (`RuinBlock.REACH`); palms change their model with the distance.
 
@@ -292,6 +302,7 @@ Compared with the game without any light, from the same four places, the colours
 |---|---|---|
 | `python3 tools/town/shell_check.py` | wrong-way-round faces, holes in roofs, places where one looks into a wall (12 s) | none, none, 65 of a million looks |
 | `godot --headless --fixed-fps 60 --path . res://tests/ruins_test.tscn` | the town with the hotel: all parts stand, its land meets the town's (nine of ten places within 34 cm), ten places can be reached on foot from the road | 44 passed, 0 failed |
+| `godot --headless --fixed-fps 60 --path . res://tests/phone_test.tscn -- phone` | the phone's game: the hotel's parts come near by, one stands on its ground, they go again, and nothing comes and goes without end (also with `-- phone lite`) | 27 passed, 0 failed |
 | `python3 tools/town/landmark_files.py --check origin/<branch>` | is every file in the repository, byte for byte | see [FILES.md](FILES.md) |
 | drop the file on <https://github.khronos.org/glTF-Validator/> | is the single file sound | 0 errors, 0 warnings |
 

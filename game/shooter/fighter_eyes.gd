@@ -33,3 +33,11 @@ func off() -> float:
 
 func shake(_amount: float) -> void:
 	pass
+
+
+func jolt(_what: String, _much := 1.0) -> void:
+	pass
+
+
+func kick(_much := 1.0) -> void:
+	pass

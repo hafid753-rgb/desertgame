@@ -77,7 +77,7 @@ func want(p: Vector3, reach: float) -> void:
 			r.queue_free()
 			_done.erase(b)
 			_since.erase(b)
-	if _jobs.size() >= clampi(OS.get_processor_count() - 2, 2, 6):
+	if _jobs.size() >= (1 if Phone.on else clampi(OS.get_processor_count() - 2, 2, 6)):
 		return
 	var s := float(city.city["block"])
 	var best := Vector2i.MAX
@@ -102,12 +102,14 @@ func want(p: Vector3, reach: float) -> void:
 
 ## Its neighbours are up (walls reach over from them).
 func _stands(b: Vector2i) -> bool:
-	for w: Array in city._waiting:
-		if absi((w[1] as Vector2i).x - b.x) < 2 and absi((w[1] as Vector2i).y - b.y) < 2:
-			return false
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			if not city.stands(b + Vector2i(i, j)):
+				return false
 	var s := float(city.city["block"])
+	var here := AABB(Vector3((b.x - 0.25) * s - 512.0, -50.0, (b.y - 0.25) * s - 512.0), Vector3(1.5 * s, 200.0, 1.5 * s))      # (as LastCity.round_about)
 	for m in city.landmarks:
-		if not m.up() and m.gap(Vector3((b.x + 0.5) * s - 512.0, 0.0, (b.y + 0.5) * s - 512.0)) < s:
+		if not m.whole(here):
 			return false
 	return true
 

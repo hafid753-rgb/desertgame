@@ -2,7 +2,8 @@
 
 python3 landmark_files.py                     writes docs/sheraton/FILES.md
 python3 landmark_files.py --check <branch>    is every one of them in that branch of the repository, just as it lies here?
-python3 landmark_files.py --copy <folder>     puts what the hotel needs to stand into another Godot project, at the same paths
+python3 landmark_files.py --copy <folder>     puts what the hotel needs to stand into another Godot project, at the same paths,
+                                              and into its project.godot the numbers its shaders ask of the whole project
 
 What it needs to stand is not kept by hand: the game raises the hotel and is
 asked what it has loaded (landmark_files.gd); the scripts are followed by the
@@ -33,6 +34,7 @@ SHOTS = {'plaster': 'smooth plaster (Poly Haven white_plaster_02)', 'peeling': '
          'bougain': 'bougainvillea cards, drawn by garden.py', 'fan_palm': 'fan palm fronds, drawn by garden.py', 'leaf_pale': 'shrub leaves, drawn by garden.py', 'h_linen': 'cloth of cushions and towels (Poly Haven rough_linen)',
          'm_canvas': 'canvas of the parasols (Poly Haven hessian_230)', 'm_planks': 'wood of loungers and tables (Poly Haven weathered_planks)', 'm_rust': 'metal (Poly Haven rust_coarse_01)', 'palm_trunk': 'palm bark (Poly Haven palm_tree_bark)'}
 SAID = {
+    SITE + '/hides.bin': 'the large faces of its walls, which hide what is behind them: the game leaves that out (made by tools/ruins/hides.py)',
     'game/art/third_party/polyhaven/garden.glb': 'palms, shrubs, grasses, bougainvillea, loungers, parasols, tables, lamps, signs: 35 kinds (made by tools/town/garden.py)',
     'game/art/third_party/polyhaven/inside.glb': 'three heaps of rubble in it are the hotel\'s, the rest belongs to the houses',
     'game/art/third_party/polyhaven/props.json': 'materials of the props, read before any of them is dressed',
@@ -64,7 +66,7 @@ SAID = {
 VIEWS = {'front': 'the hotel from its car park', 'front_east': 'the front from the east', 'portico': 'the portico and the terraces', 'air': 'all of it from the south-west', 'air_garden': 'all of it from the garden\'s side', 'pool': 'the pool and the garden front',
          'arcade': 'the arcades and the stair to the garden', 'conference': 'the conference centre', 'signs': 'emblem and letters on the great tower', 'plan': 'the plan with numbers', 'front_heights': 'heights of the front', 'street_heights': 'heights of the street side', 'colours': 'the building\'s paints'}
 TOWN = ['game/shooter/ruins/last_city.gd', 'game/shooter/ruins/city_paths.gd', 'game/shooter/ruins/room_light.gd', 'game/shooter/walk_map.gd', 'game/shooter/ruins/city/city.json', 'game/shooter/ruins/city/relief.bin', 'game/shooter/ruins/city/ground.png', 'game/shooter/ruins/city/marsh.png', 'export_presets.cfg']
-MAKE = ['tools/town/sheraton.py', 'tools/town/garden.py', 'tools/town/ground_textures.py', 'tools/town/cut.py', 'tools/ruins/plots.py', 'tools/ruins/lods.py', 'tools/zeina/imports.py']          # (and what they import)
+MAKE = ['tools/town/sheraton.py', 'tools/ruins/hides.py', 'tools/town/garden.py', 'tools/town/ground_textures.py', 'tools/town/cut.py', 'tools/ruins/plots.py', 'tools/ruins/lods.py', 'tools/zeina/imports.py']          # (and what they import)
 SHOW = ['tools/town/shell_check.py', 'game/shooter/district_survey.gd', 'tests/ruins_test.gd', 'tests/ruins_test.tscn', 'tools/town/look_landmark.gd', 'tools/town/look.gd', 'tools/town/compare.py', 'tools/zeina/look.gd', 'tools/zeina/look.tscn', 'tools/town/landmark_files.py', 'tools/town/landmark_files.gd']
 ALONE = ['standalone/sheraton/Sheraton_Nouakchott.glb', 'standalone/sheraton/contents.json', 'standalone/sheraton/README.md']
 DRAW = ['tools/town/standalone.py', 'tools/town/standalone_pictures.py', 'tools/town/standalone_drawings.py']
@@ -247,14 +249,22 @@ def check(branch):
 def copy(to):
     if not os.path.exists(os.path.join(to, 'project.godot')):
         sys.exit(to + ' has no project.godot')
-    n = 0
-    for _, _, l, need in groups():
-        for p in l if need else ():
-            for q in [p, *beside(p)]:
-                os.makedirs(os.path.dirname(os.path.join(to, q)), exist_ok=True)
-                shutil.copyfile(os.path.join(ROOT, q), os.path.join(to, q))
-                n += 1
-    print(n, 'files put into', to)
+    need = [p for _, _, l, need in groups() if need for p in l]
+    every = [q for p in need for q in [p, *beside(p)]]
+    for q in every:
+        os.makedirs(os.path.dirname(os.path.join(to, q)), exist_ok=True)
+        shutil.copyfile(os.path.join(ROOT, q), os.path.join(to, q))
+    print(len(every), 'files put into', to)
+    p = os.path.join(to, 'project.godot')
+    ours, theirs = open(os.path.join(ROOT, 'project.godot')).read(), open(p).read()
+    asked = sorted({g for q in need if '.gdshader' in q for g in re.findall(r'^global uniform \w+ (\w+)', open(os.path.join(ROOT, q)).read(), re.M)})
+    new = [re.search(r'^%s=\{.*?^\}' % g, ours, re.M | re.S)[0] for g in asked if not re.search(r'^%s=\{' % g, theirs, re.M)]
+    if new:
+        head_ = '[shader_globals]\n'
+        theirs = theirs.replace(head_, head_ + '\n' + '\n'.join(new) + '\n', 1) if head_ in theirs else theirs.rstrip('\n') + '\n\n' + head_ + '\n' + '\n'.join(new) + '\n'
+        with open(p, 'w') as f:
+            f.write(theirs)
+        print('its project.godot now has, under [shader_globals]:', ', '.join(n.split('=')[0] for n in new))
 
 
 if __name__ == '__main__':

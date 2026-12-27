@@ -72,6 +72,7 @@ var traversal: AglsTraversal
 var vehicle: AglsVehicle
 var drive_hands: DriveHands
 var wading := 0.0                # how deep he stands in water, metres (the level sets it)
+var _deep := false               # over his knees
 var looting: AglsLooting         # taking things and opening what holds them (the ruined city)
 var hint := ""                # what E would do here
 
@@ -114,7 +115,6 @@ var _half_target := HALF_HEIGHT
 var _cap: CapsuleShape3D
 var _col: CollisionShape3D
 var _last_vel_yaw := 0.0      # LastVelocityRotation (yaw)
-var _crawl_cam := 0.0
 var _cam_aim := 0.0
 var _fire_cd := 0.0
 var _reload_t := -1.0
@@ -240,7 +240,7 @@ func _ready() -> void:
 	_face_yaw = rotation.y
 	if cam:
 		cam.exclude = [get_rid()]
-	if not autopilot and DisplayServer.get_name() != "headless" and not ShooterTouch.wanted():
+	if not autopilot and DisplayServer.get_name() != "headless" and not Phone.on:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
@@ -255,10 +255,12 @@ func _unhandled_input(e: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-var touch: ShooterTouch            # a phone's controls
-
+var touch: PhoneTouch                 # the phone's controls, in place of the keys
 
 func _read_input() -> void:
+	if touch:
+		touch.fill(ctl)
+		return
 	var mv := Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)),
 		float(Input.is_key_pressed(KEY_W)) - float(Input.is_key_pressed(KEY_S)))
 	ctl["move"] = mv.limit_length(1.0)
@@ -286,8 +288,6 @@ func _read_input() -> void:
 	ctl["walk"] = Input.is_key_pressed(KEY_CTRL)      # IA_Walk
 	ctl["light"] = Input.is_key_pressed(KEY_F)
 	ctl["weapon"] = 1 if Input.is_key_pressed(KEY_1) else (2 if Input.is_key_pressed(KEY_2) else (3 if Input.is_key_pressed(KEY_3) else 0))      # IA_FastEquip
-	if touch:
-		touch.read(ctl)
 
 
 func _pressed(k: String) -> bool:
@@ -302,7 +302,7 @@ func _physics_process(delta: float) -> void:
 	var look: Vector2 = ctl.get("look", Vector2.ZERO)
 	if look != Vector2.ZERO:
 		cam.add_look(look)
-		if autopilot:
+		if autopilot or touch:
 			ctl["look"] = Vector2.ZERO
 	_since_hurt += delta
 	_butt_cd = maxf(0.0, _butt_cd - delta)
@@ -352,6 +352,7 @@ func _physics_process(delta: float) -> void:
 		cam_aim = 1.0
 	_cam_aim = move_toward(_cam_aim, cam_aim, delta * 4.0)
 	cam.aim_amount = _cam_aim
+	cam.aiming = _aim_on or (state == "ROLL" and cam_aim > 0.0)
 	hint = vehicle.prompt(delta) if AglsVehicle.available() else ""
 	if looting and hint == "":
 		hint = looting.prompt(delta)
@@ -1233,14 +1234,19 @@ func _move(delta: float) -> void:
 		gait = AglsMovement.Gait.SPRINT
 	elif bool(_prev.get("sprint", false)) and not bool(ctl["sprint"]):
 		gait = AglsMovement.Gait.RUN
-	movement.desired_gait = gait
+	# The marsh holds his legs. A gait's clips belong to its speeds: a run that
+	# water slows to a walk is played in tiny steps (Stride Warping shortens
+	# them). So, as AGLS takes the sprint away on stairs (AllowedGait), the water
+	# takes the sprint, and over the knees the run too.
+	_deep = wading > (0.28 if _deep else 0.34)
+	movement.desired_gait = gait if wading < 0.12 else mini(gait, AglsMovement.Gait.WALK if _deep else AglsMovement.Gait.RUN)
 	var am := model as AglsMan
 	var mods := am.curve_mods() if am else {}
 	_montage_braking(mods)
 	# AGLS: MovementParamsControl tick, then the CMC (spec 4.1)
 	movement.tick(delta, velocity, dir, _face_yaw, cam_yaw, is_on_floor(), mods)
-	if wading > 0.12:                                # the marsh holds his legs
-		movement.max_speed *= lerpf(1.0, 0.38, clampf((wading - 0.12) / 0.5, 0.0, 1.0))
+	if wading > 0.12:
+		movement.max_speed *= lerpf(1.0, 0.82, clampf((wading - 0.12) / 0.5, 0.0, 1.0))
 	var hv := movement.calc_velocity(velocity, dir, delta)
 	velocity.x = hv.x
 	velocity.z = hv.z
@@ -1508,7 +1514,7 @@ func _shoot() -> void:
 		else:
 			ShooterFx.impact(get_tree().current_scene, end, hit["normal"])
 	rifle.fire_fx(end)
-	cam.shake(0.22)
+	cam.kick(lerpf(1.0, 0.35, clampf(_spread * 1.4 - 0.35, 0.0, 1.0)))
 	ShooterFx.shot_sound(rifle.muzzle.global_position, person == "", rifle.sound)
 	get_tree().call_group("zombies", "hear", global_position)
 	shot.emit(hit_enemy, killed, head)
@@ -1676,10 +1682,11 @@ func _animate(delta: float) -> void:
 	# in cover the AGLS cover clip keeps the trunk; aiming takes it back
 	layer.spine_weight = lerpf(0.0, 1.0, aim_now) if state == "COVER" else 1.0
 	hands.left_ik = 0.0 if _reload_t >= 0.0 or (looting and looting.phase == "do") else 1.0
-	_crawl_cam = move_toward(_crawl_cam, 1.0 if crawling else 0.0, delta * 2.0)
-	cam.crouch_amount = _crouch
-	cam.crawl_amount = smoothstep(0.0, 1.0, _crawl_cam)
-	_roll_camera(delta)
+	cam.stance = "crawl" if crawling else ("crouch" if crouched or state == "COVER" and _crouch > 0.5 else "stand")
+	cam.gait = movement.gait
+	cam.covering = state == "COVER"
+	cam.climbing = state == "CLIMB"
+	cam.half = _half
 	# the step out past a high wall's end (the capsule stays in cover)
 	var along := AglsCover.right_of(AglsCover.normal_to_vector(cover_normal)) if cover_normal != Vector3.ZERO else Vector3.ZERO
 	model.position = model.mm_offset + global_basis.inverse() * (along * _peek * 0.65) + Vector3.UP * climbing.fit_hands(delta) + Vector3.FORWARD * climbing.hand_fit_fwd + climbing.source_lift
@@ -1755,28 +1762,9 @@ func _on_pose() -> void:
 	var rt := sk.find_bone("Root")
 	if hd >= 0:
 		var root_p := sk.global_transform * (sk.get_bone_global_pose(rt).origin if rt >= 0 else Vector3.ZERO)
-		_head_root = ((sk.global_transform * sk.get_bone_global_pose(hd).origin) + root_p) * 0.5
-
-
-## AGLS's camera pivot (BCN_PivotInitialPosition) is the average of the
-## mesh's head and root sockets, so it goes down and along with the body in a
-## roll. The port's pivot is the capsule plus a stance height; during a roll
-## it is moved by how far that average has gone from where it was at the
-## roll's start (relative to the capsule), and eases back after.
-## Audit: -- rollcam=capsule.
-var _head_root := Vector3.ZERO
-var _cam_ref := Vector3.INF
-var _cam_dev := Vector3.ZERO
-func _roll_camera(delta: float) -> void:
-	var rel := _head_root - global_position
-	if state == "ROLL" and not OS.get_cmdline_user_args().has("rollcam=capsule"):
-		if _cam_ref == Vector3.INF:
-			_cam_ref = rel
-		_cam_dev = rel - _cam_ref
-	else:
-		_cam_ref = Vector3.INF
-		_cam_dev *= exp(-8.0 * delta)
-	cam.body_offset = _cam_dev
+		# (the camera's pivot, BCN_PivotInitialPosition: half way between the two)
+		if cam:
+			cam.middle = model.global_transform.affine_inverse() * (((sk.global_transform * sk.get_bone_global_pose(hd).origin) + root_p) * 0.5)
 
 
 func _set_sling() -> void:

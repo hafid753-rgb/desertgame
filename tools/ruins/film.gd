@@ -4,8 +4,10 @@ extends Node3D
 ##   … --fixed-fps 30 res://tools/ruins/film.tscn -- shot=<name of reel.gd> out=/tmp/f        (thirty pictures a second of one shot)
 ## do: wait:<s>  go:<x>:<z> (walks there, the camera behind him)  run:, sprint:
 ##     look:<yaw>:<pitch> (degrees)  turn:<x>:<z>[:<pitch>] (faces a place)
-##     use (takes or opens what is before him)  jump  aim:<s>[:<x>:<y>:<z>]  shoot:<s>[:dead]
-##     call (the dead that were put there have noticed him)
+##     use (takes or opens what is before him)  jump  aim:<s>[:<x>:<y>:<z>]  shoot:<s>[:dead[:<x>:<y>]] (moving so, meanwhile)
+##     call (the dead that were put there have noticed him)  reload
+##     raise:<x>:<z>:<who>:<yaw>[:<y>] (one more, who is after him at once)
+## hand: the camera turns as a hand turns it, gathering speed and slowing down
 ## rec=from:to films (from:to+from:to: several pieces of one run, numbered on); fly=x,y,z,tx,ty,tz,fov,t/… a camera
 ## of its own along these places; dead=x:z:who:yaw,… puts some of the dead
 ## there; eye=x,y,z a camera beside him, clean no display, sound for
@@ -50,6 +52,8 @@ func _ready() -> void:
 		rec = Vector2(pieces[0].x, pieces[-1].y)
 	for p in String(arg.get("fly", "")).split("/", false):
 		fly.append(p.split_floats(","))
+	AglsDetail.spare = false
+	Look.asked = "film"
 	main = (load("res://game/shooter/zeina.tscn") as PackedScene).instantiate()
 	main.with = {"auto": "1", "enemies": arg.get("enemies", "0"), "zombies": arg.get("zombies", "0"), "dead": arg.get("keep", "0"), "seed": arg.get("seed", "7")}
 	if arg.has("at"):
@@ -75,26 +79,39 @@ func _begin() -> void:
 				var dr: RuinDoor = e.get("door", e.get("holder"))
 				print("FILM thing %s %s x%s at %s out %s in %s open %s" % [e["kind"], e["what"], e.get("count", "-"), (e["at"] as Vector3).snappedf(0.01), (e["out"] as Vector3).snappedf(0.01), e.get("where", "-"), dr.opened if dr else "-"])
 	for d in String(arg.get("dead", "")).split(",", false):
-		var q := d.split(":")
-		var z := Zombie.new()
-		z.who = q[2] if q.size() > 2 else "worker"
-		z.target = h
-		z.seed_value = 40 + _placed.size()
-		var at := Vector3(float(q[0]), 0, float(q[1]))
-		at.y = float(q[4]) if q.size() > 4 else main.district.height_at(at.x, at.z)
-		z.position = at + Vector3.UP * 0.08
-		z.rotation.y = deg_to_rad(float(q[3])) if q.size() > 3 else 0.0
-		main.add_child(z)
-		RoomLight.wear(z)
-		main.zombies.append(z)
-		h.cam.exclude.append(z.get_rid())
-		_placed.append(z)
+		_raise(d.split(":"))
 	if arg.has("eye") or not fly.is_empty():
 		cam2 = Camera3D.new()
 		cam2.near = 0.05
 		cam2.far = 2600.0
 		add_child(cam2)
 	_next()
+
+
+## One of the dead: x:z:who:yaw:y.
+func _raise(q: PackedStringArray) -> Zombie:
+	var h: ShooterHero = main.hero
+	var z := Zombie.new()
+	z.who = q[2] if q.size() > 2 else "worker"
+	z.target = h
+	z.seed_value = 40 + _placed.size()
+	var at := Vector3(float(q[0]), 0, float(q[1]))
+	at.y = float(q[4]) if q.size() > 4 else main.district.height_at(at.x, at.z)
+	z.position = at + Vector3.UP * 0.08
+	z.rotation.y = deg_to_rad(float(q[3])) if q.size() > 3 else 0.0
+	main.add_child(z)
+	RoomLight.wear(z)
+	main.zombies.append(z)
+	h.cam.exclude.append(z.get_rid())
+	_placed.append(z)
+	return _placed[-1]
+
+
+func _notice(z: Zombie) -> void:
+	z.alerted(main.hero.global_position)
+	z.detection = 1.0
+	z._heard_at = main.hero.global_position
+	z._set_mind(Zombie.Mind.HEARD)
 
 
 func _physics_process(delta: float) -> void:
@@ -280,11 +297,16 @@ func _step(h: ShooterHero, delta: float) -> void:
 				_next()
 		"call":
 			for z in _placed:
-				z.alerted(h.global_position)
-				z.detection = 1.0
-				z._heard_at = h.global_position
-				z._set_mind(Zombie.Mind.HEARD)
+				_notice(z)
 			_next()
+		"raise":
+			_raise(s.slice(1)).hunts = true
+			_next()
+		"reload":
+			h.ctl["reload"] = t < 0.06
+			if t > 0.1:
+				h.ctl["reload"] = false
+				_next()
 		"jump":
 			h.ctl["jump"] = t < 0.06
 			if t > 1.2:
@@ -302,9 +324,12 @@ func _step(h: ShooterHero, delta: float) -> void:
 				elif t > 0.5:
 					_next()
 					return
-			elif s.size() > 4:
+			elif s.size() > 4 and s[2] != "dead":
 				_aim_at(h, Vector3(float(s[2]), float(s[3]), float(s[4])), delta)
 			h.ctl["fire"] = s[0] == "shoot" and t > 0.55 and fmod(t, 0.55) < 0.22
+			if s.size() == 5 and s[2] == "dead":
+				h.ctl["move"] = Vector2(float(s[3]), float(s[4]))
+				h.ctl["walk"] = true
 			if t > float(s[1]):
 				_next()
 
@@ -312,13 +337,29 @@ func _step(h: ShooterHero, delta: float) -> void:
 func _aim_at(h: ShooterHero, at: Vector3, delta: float) -> void:
 	var to := at - h.cam.camera.global_position
 	var k := 1.0 - exp(-11.0 * delta)
+	if arg.has("hand"):
+		_by_hand(h, atan2(-to.x, -to.z), atan2(to.y, Vector2(to.x, to.z).length()), delta, 12.0)
+		return
 	h.cam.yaw = lerp_angle(h.cam.yaw, atan2(-to.x, -to.z), k)
 	h.cam.pitch = lerpf(h.cam.pitch, atan2(to.y, Vector2(to.x, to.z).length()), k)
 
 
 func _face(h: ShooterHero, to: Vector3, delta: float, rate: float) -> void:
+	if arg.has("hand"):
+		_by_hand(h, atan2(-to.x, -to.z) + 0.035 * sin(all * 1.3) + 0.02 * sin(all * 2.9), -0.075 + 0.015 * sin(all * 1.7), delta, rate * 1.9)
+		return
 	h.cam.yaw = lerp_angle(h.cam.yaw, atan2(-to.x, -to.z), 1.0 - exp(-rate * delta))
 	h.cam.pitch = lerpf(h.cam.pitch, -0.10, 1.0 - exp(-2.0 * delta))
+
+
+## Critically damped: it starts from rest, is quickest half way and settles.
+var _turning := Vector2.ZERO
+func _by_hand(h: ShooterHero, yaw: float, pitch: float, delta: float, quick: float) -> void:
+	var off := Vector2(angle_difference(h.cam.yaw, yaw), pitch - h.cam.pitch)
+	_turning += (off * quick * quick - _turning * 2.0 * quick) * delta
+	_turning = _turning.limit_length(9.0)
+	h.cam.yaw = wrapf(h.cam.yaw + _turning.x * delta, -PI, PI)
+	h.cam.pitch += _turning.y * delta
 
 
 func _next() -> void:

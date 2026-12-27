@@ -6,6 +6,108 @@ before changing anything. The owner, Mohamed, judged the current result
 as a starting point to improve, not as finished work.
 
 
+## The game is to be ONLINE: read docs/ONLINE.md first (26 December, 10:05)
+He: "The game should be an online game, that's the point of it". Today it is for one player, and AGLS has no online part. The study says what to use and in which
+order; nothing of it is built, and he has not yet said whether people play together or against each other.
+
+## The bigger town, the Sheraton, Android (27 December): read docs/TOWN.md and docs/sheraton/TECHNICAL.md
+The real Sheraton stands 470 m west of FASQ (`Landmark`, `game/shooter/town/landmarks/sheraton/`, written by `tools/town/sheraton.py`; the outside
+only so far), FASQ has new furniture, and the smoke over the windows is gone: he asked for that, leave it out.
+- **Both phones share one version:** `Phone.on` is the iPhone's way of playing; the Android presets "Android zombies" and "... lite" use the same
+  controls and streaming. `PhoneLite` (`-- phone lite`, feature `lite`) takes away more for weak phones: 30 steps a second, no shadows, 85 m of town.
+- **`Landmark` streams like the blocks** (`next`, `arrive`, `let_go`); `tests/phone_test.tscn` walks to the hotel and back.
+- **`hides.bin` lies beside the `.ruin` files it belongs to**, one for the town and one for each landmark. `RuinBlock` no longer names `LastCity`, so that a
+  landmark stands in an empty project too (`tools/town/landmark_files.py --copy`).
+- **The light is in `Look.afternoon()`**, so that the picture tools have the game's own; the survey of the map (`-- survey`) has a `Look` as well.
+- **iPhone:** `tools/phone/props_seen.gd` adds the pictures of new things to `props_seen.txt` (77 for the furniture and the hotel). Run it after adding any.
+  What they and the hotel cost in memory there has not been measured.
+
+## Broken walls: read docs/BROKEN_WALLS.md (26 December)
+He does not like how the town's walls break. The study, one sample house and what it costs are there; the town itself is not rebuilt yet.
+
+## On the iPhone: Saragiphone (26 December, 02:44: "Name it Saragiphone"; 01:06: "For now this is enough optimize it for an iphone 12/14 minimum and send file, i don't want a cheap low res version. I want actual optimization"; 01:29 "I'll use xcode"; 01:38 "Quickest as possible pls")
+`python3 tools/phone/build.py copy import bake import export zip` makes `build/Saragiphone.zip`: an Xcode project from Godot's own iOS template
+(`~/.local/share/godot/export_templates/4.7.2.stable/ios.zip`, out of the official export templates). It works on Linux; only compiling and signing need his Mac
+(Xcode 26: the template's library was built with the iOS 26.1 SDK). **It runs on his iPhone when opened from its icon** (26 December, 09:32); started from Xcode it
+stopped in the loading screen (05:10). Most likely Xcode's own checks of the graphics calls: `tidy()` now turns Metal API Validation and GPU Frame Capture off in the scheme
+(no log was seen, so this is not proven). Everything below was checked here, on lavapipe and without a screen. He was asked for a screenshot of the line of numbers in the upper left corner (`Look._phone_cost`).
+
+- **A project of its own.** `build/phone/` is a copy of what the shooter needs (never committed: AGLS's clips, the people), with its own `project.godot`
+  (Mobile renderer on Metal, `hdr_2d` for smooth dark rooms), stand-ins for Sky3D and LimboAI, and only the props' pictures that stand in the town
+  (`props_seen.txt`, from a trace of the files a whole game opens; `props_seen.gd` adds what is new). `Phone.on` is true there; on the PC `-- phone` plays the same way.
+- **Memory** (an iPhone 12 gives an app about 2 GB), standing before the hotel at 2532 x 1170 with everybody: graphics **1.8 GB -> 0.7**, the rest **1.5 -> 0.64**.
+  - Textures that lay uncompressed go into the chip's own formats (his colours ASTC 4x4, relief EAC, the rest ETC2), same size but for gloss maps.
+  - AGLS's clips are pressed (`press.gd`, `Animation.compress`): 300 -> 50 MB, off by at most 0.08 degrees. **One page to a clip**: with several, Godot 4.7.2 loses the
+    keys where a page ends (whole limbs stood still). Two keys half a turn apart get one in the middle first.
+  - The town comes and goes with him (`ruins/city_stream.gd`, as Unreal's World Partition): blocks within 138 m stand, 24 of 208; put together on a worker
+    thread, their ground laid square by square, one a picture. Farther off each block is one mesh (`tools/ruins/far.gd` -> `city/far.bin`, meshoptimizer, three
+    levels, no normals: `far_house.gdshader`). Loot he took and doors he opened stay so (`CityLoot.clear`, `RuinBlock.leave`).
+- **The picture:** `Look._phone`: the phone's own number of points, two samples (cheap in the chip's tiles), two shadow parts of 2048 to 62 m, the grade as on the PC. No SSAO, SSIL,
+  volumetric fog, bloom or motion blur (the Mobile renderer has none, or they would part its one pass). Nothing reads the picture or its depth back:
+  the marsh mirrors the sky only. If sixty pictures a second are not held, first the shadows' reach goes, then up to 14 % of the width, never more; in the end thirty, evenly.
+  The relief is a 16-bit texture there: Apple's chips do not blend between 32-bit numbers.
+- **Triangles before the hotel:** 9.5 million (the PC's best level) -> 3.3, measured with `mesh_lod_threshold` 3; it is 5 since, not counted again. `PhoneSlim` gives the raiders the coarser bodies they lacked; no shadows from hair, railings and blinds.
+- **Controls:** `phone/touch.gd` fills the hero's `ctl`, as the keys do. `phone/start.gd` is the screen shown while it loads.
+- **Checks:** `tests/phone_test.tscn -- phone` (21). `Run` in Xcode builds Release: the template's "Apple Distribution" would stop at "conflicting provisioning settings", so
+  `tidy()` writes "Apple Development" and leaves the team empty. A file can be sent to him up to 400 MiB.
+- **Known:** the release engine without a screen crashes when it *quits* (in the engine's own clean-up, with and without the streaming). Shaders cannot be translated for Metal
+  ahead of time on Linux, so the first start on a phone takes long.
+- **Next:** his numbers; then the ground's and walls' shaders (samples), the hotel's great meshes in pieces with levels, soft shade under feet in place of SSAO.
+
+## The picture (25 December, 21:04, with a recording of "Terminal War" by Albatross Interactive: "Camera work color grading player model ambient light ambient occlusion and overall optimization methods should be applied")
+What was taken from the recording are methods and measures, nothing of their game: they publish no technical details, it is Unreal Engine 5.
+Measured there: he stands at 0.385 of the picture's width, 2 m before the camera, lens 80 degrees across; aiming 0.8 to 1 m and 1.6 to 1.7 times
+nearer, in within 0.3 s, out in 0.9 s; a shot kicks 1.4 degrees; motion blur on every pixel; brightness L* 1-4 / 20 / 50 / 64 / 74 / 85 / 92 (percentiles
+1, 5, 25, 50, 75, 95, 99); the shade neutral to cool, the light warm.
+
+- **Camera: AGLS's own** (`game/agls/camera/agls_camera.gd`, `agls_camera_shake.gd`; `shooter_camera.gd` only wraps them). From
+  `Blueprints/CameraSystem/GameplayCamera`: a pivot (middle of head and root), lag by axis, boom, rotation damping, shoulder swap, the push out of
+  walls, one rig for each stance and gait, and its camera shakes (Unreal's oscillators and Perlin noise). `NEAR` and `LENS` set the framing of the recording;
+  `-- cam=agls` shows AGLS's own.
+- **Colour** (`game/shooter/look/`): `day.lut` is Unreal's film curve and `ColorCorrectAll` as one table, made by
+  `python3 tools/look/lut.py` from `tools/look/grades.py`. Godot's tone mapper is Reinhard with white 16, which the table undoes: checked in the
+  engine to one step of 255. `ue.lut` is Unreal's curve without a grade.
+- **Light:** the sky photograph's own sun lit everything a second time, without shadows (70 % of the light on a sunny wall).
+  `sky_photo.gdshader` takes it out of the light, not out of the picture. In rooms the walls and the people have a light of their own
+  (`ruin_light.gdshaderinc` `room_sky()`, `RoomLight.SKY`), and the eye opens (`eye_open`).
+- **Occlusion:** SSAO and SSIL; the houses' large shade stays baked.
+- **`Look`** (`look.gd`) holds it together: four levels (F9 changes them, kept in `user://shooter.cfg`), F3 shows what a picture costs. The
+  first time the game is played it measures the graphics card on itself and chooses. FSR 2 instead of multisampling at every level. `-- look=0..3|film`.
+- **Motion blur:** `addons/godot-motion-blur` with `addons/easy-compositor` (sphynx-owner, both MIT).
+- **The hero:** his coat is dyed in the desert's faded indigo (`scav_finish.gd` `DYES`), so that he does not melt into the sand he stands on; the rifle
+  has wood and steel (`look/gun.gdshader`; AGLS's AK has four plain colours and no texture coordinates).
+
+### What it costs
+Nothing drawn, this workspace, hero and twelve of the dead: **39.2 ms a step before, 8.5 now**; the hero alone 4.6 before, 2.3 now.
+- **The search** (`AglsMotionMatcher._search_db`): the k-d tree Unreal uses (`PoseSearchMode PCAKDTree`, leaves of 16, 200 neighbours) in place of
+  comparing every row in GDScript, 2.1 -> 0.6 ms for the hero and 1.9 -> 0.28 for each of the dead. The four components are orthonormal, so their distance is
+  never more than the full one, and what is already farther off than the best pose so far is left aside, branch by branch. Same choice as before: the
+  hero's pose over 21 s is the same to the last digit (`-- mmsearch=flat` searches the old way, `=check` does both and warns).
+- **AGLS's levels of detail for its dead** (`AglsDetail`, decompiled from `AGLS_ZombieCharacter_Base`): 15, 25 and 40 m from the camera, a long
+  lens counted in: smaller databases, then one database without foot IK and without looking at the hero, then posed 30 times a second; the farther, the rarer he
+  looks for him. Not in the picture he is not posed (its mesh has `OnlyTickPoseWhenRendered`), but near the hero one step in three, because his steps are
+  heard. `-- lod=0..3` fixes the state; films switch it off (`AglsDetail.spare`).
+- **The rifle layer** computes by bone number instead of by name, and each region only its own bones and those above them: 2.4 -> 0.3 ms, the pose the
+  same to 0.02 mm over 48 s of runs, rolls, reloads and pistols.
+- **Drawing:** walls hide what is behind them (`tools/ruins/hides.py` picks their large faces, `city/hides.bin`; occlusion culling in the project settings);
+  pieces stand by themselves (`ZeinaProps.one`: Godot draws all of a kind together, and each is left out by its own distance), what there is much of
+  (bricks, reeds) lies in squares of 16 or 32 m; what stands in a room is drawn to 48 m; small things and those in rooms throw shadows only round
+  the eye (`SmallShade`). `-- pieces=whole` is the old way.
+| level High, one picture | seen: objects / calls / triangles | shadows: objects / calls / triangles |
+|---|---|---|
+| on the square, before | 891 / 791 / 1.69 M | 1,751 / 1,564 / 3.21 M |
+| now | 761 / 467 / 1.34 M | 1,332 / 1,046 / 2.55 M |
+| in a corridor, before | 1,005 / 921 / 1.83 M | 2,350 / 2,152 / 4.20 M |
+| now | 332 / 259 / 0.65 M | 3,231 / 1,971 / 3.35 M |
+
+
+### For the next agent
+- **lavapipe and multisampling:** with MSAA the depth picture is empty here, so neither SSAO nor any shader that reads the depth shows. Without it all works
+  (`override.cfg`: `anti_aliasing/quality/msaa_3d=0`). Every film before 25 December was made without occlusion for that reason.
+- `worker_pool/max_threads=10` in `override.cfg`: with 4 Godot locks up while it compiles a new shader.
+- A drawing process of the town takes 11 GB here: `swapon /swapfile; swapon /swapfile2` after a restart, and never two at once.
+- Watch the log of a drawing run: a script that does not parse leaves an empty scene running for ever.
+
 ## The ruined square (24 December, 04:12, his words: "Develop the map [...] Make the map a square and the rest dunes like this is all that's left of nouakchott everything should be broken and apocalyptic with houses here and there enterable, dunes, swamps... loop randomizer ...", 04:13: "Enterable houses ...")
 On the same branch. Everything about it is in [TEVRAGH_ZEINA.md](TEVRAGH_ZEINA.md), "What is left of Nouakchott". In
 short: `tools/ruins/city.py` bakes the town, `LastCity` stands it up, `CityLoot` puts another set of things in it every
@@ -34,7 +136,7 @@ the dead in it, `RoomLight` lights people indoors, `AglsStepUp` is UE's StepUp.
   is there. Rehearse a shot without drawing first (`--headless ... sound=1`): ten seconds, and it shows script errors.
 - **Light on people indoors** was tuned on wrong pictures before that day: Godot ignores a reflection probe until it has
   been drawn once (`RoomLight._first_look`).
-- **Depth textures are empty here** (lavapipe): nothing that reads `hint_depth_texture` can be judged in this workspace.
+- **Depth textures are empty here (only with multisampling: see "The picture")** (lavapipe): nothing that reads `hint_depth_texture` can be judged in this workspace.
 - Private zip for him: `Loot_and_sounds_for_the_game.zip` (the clips `agls_loot`, its curves, 80 sounds: steps, doors,
   chests, wind); it unzips over the project folder.
 
@@ -50,9 +152,16 @@ the dead in it, `RoomLight` lights people indoors, `AglsStepUp` is UE's StepUp.
   row. `EInputQueryPose` has no interpolated kind any more. Now he takes his own row and jumps 0 to 0.4 times a second.
   Audit: `-- mmquery=lerp` brings the old way back. Epic's forum knows the same effect in GASP ("BlendStack will never blend
   in an asset that is requested each frame").
-- **Check: `tests/stride_test.tscn`**, with `--fixed-fps 60` *and* `30`: nine ways to move and one of the dead; hardly a jump
-  while they go on, and the feet travel as far as the playing clip's own. All films here are made at 30 pictures a second, the
-  owner approved the run from films at 60: **look at movement at both.**
+- **A second cause, in the marsh:** water took his speed down to 38 % and left him the run clip, so Stride Warping cut its
+  steps to a trot on the spot (70 % of the marsh is over his knees). A gait's clips belong to its speeds: now the water takes
+  the sprint from his shins up and the run over his knees (`ShooterHero._deep`), as AGLS takes the sprint away on stairs
+  (`AllowedGait`), and only 18 % of the speed.
+- **Check: `tests/stride_test.tscn`** (34), with `--fixed-fps 60` *and* `30`: nine ways to move, two depths of water and one of
+  the dead; hardly a jump while they go on, the feet travel as far as the playing clip's own, no run at a walk's pace. All films
+  here are made at 30 pictures a second, the owner approved the run from films at 60: **look at movement at both.**
+- When he really changes his way there are more jumps, as there should be: the camera swung round by 180 degrees at 900 a second
+  while he runs, 8 jumps, about 10 a second; a quarter turn, 2 to 4 in all. Twenty and more a second is the old fault again,
+  or a film script that lets the stick go and takes it up again (`way:` in `tools/ruins/film.gd` does, at sharp corners on stairs).
 - Slide of planted feet before and after (`loco_probe`): strafes 150 -> 124 cm, aimed 142 -> 109 cm, stops the same or less.
 - Not applied: where AGLS stores no `ContinuingPoseCostBias` / `LoopingCostBias`, `databases.json` has 0. The engine's class
   defaults are probably -0.01 and -0.005 (in 271 databases neither 0 nor -0.01 is ever stored for the first); the docs give no
@@ -101,7 +210,7 @@ into separate runs (the fog blends with the frame before). 2 to 3 s a frame at 1
 opens the street and says so.
 
 **Checks:** `tests/breakdown_test.tscn` (24) beside the older ones (climb 89, shooter 51, locomotion 24, zombies 36,
-pickup 18, tevragh; since 12-24 ruins 41 and stride 19), all passing on 12-24.
+pickup 18, tevragh; since 12-24 ruins 41 and stride 34), all passing on 12-24.
 
 **What he has:** the trailer `Fasq_pickup_trailer.mp4` (54 s; frames and sound joined by `tools/breakdown/cut.py`) and the
 private `Breakdown_for_the_game.zip`: the people, all five of the dead, and every file under `third_party/agls/` that differs from

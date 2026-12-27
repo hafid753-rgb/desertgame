@@ -966,6 +966,7 @@ def counts(o):
 
 def main():
     import blocks
+    import hides
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '../../game/shooter/town/landmarks/sheraton')
     os.makedirs(out, exist_ok=True)
     h = House().build()
@@ -985,6 +986,7 @@ def main():
     size = blocks.write(os.path.join(out, 'both_ground.ruin'), h.land, dict(props=h.props, doors=[], loot=[], rooms=[], flights=[]))
     print('land', sum(c.values()), c, len(h.props), 'things', '%.2f MB' % (size / 1e6))
     print('all: near', tot, 'far', far)
+    hides.write(os.path.normpath(out))                         # what its walls hide, the game leaves out
 
 
 if __name__ == '__main__':

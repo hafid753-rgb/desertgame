@@ -26,6 +26,7 @@ var db_pca_basis := {}   # db -> PackedFloat32Array (comps * dims)
 var db_row0 := {}        # db -> first float index into features
 var db_pca0 := {}        # db -> first float index into pca_rows
 var row_clip := {}       # db -> PackedInt32Array: entry index of each row
+var _trees := {}         # db -> Branches
 
 
 static func available(from := DIR) -> bool:
@@ -74,6 +75,121 @@ func _load() -> void:
 				b.append_array(PackedFloat32Array(row))
 			db_pca_basis[dn] = b
 			db_pca0[dn] = int(p["byte"]) / 4
+	for dn in index["dbs"]:
+		tree(dn)                         # (now, not in the middle of a step)
+
+
+## A database's rows in the order of a k-d tree over their four principal
+## components, as Unreal keeps them (PoseSearchMode PCAKDTree, leaves of at
+## most 16 rows: KDTreeMaxLeafSize), with each leaf's box and the boxes of
+## every sixteen leaves, which in this order are a branch of the tree. The
+## rows' features stand beside it four at a time, for Vector4's arithmetic.
+const LEAF := 16
+class Branches:
+	var rows: PackedInt32Array           # the rows, leaf by leaf
+	var at: PackedVector4Array           # their four components, in that order
+	var first: PackedInt32Array          # where each leaf begins, and the end
+	var mid: PackedVector4Array          # the leaves' boxes
+	var half: PackedVector4Array
+	var branch_mid: PackedVector4Array   # sixteen leaves together
+	var branch_half: PackedVector4Array
+	var wide := 0                        # Vector4s to a row
+	var full: PackedVector4Array         # the features, by row
+	var scale: PackedVector4Array
+	var mean: PackedVector4Array         # the components' own mean and axes
+	var axes: PackedVector4Array
+	var loops: PackedByteArray           # by entry
+
+
+## Four numbers at a time, the last filled up with nothing.
+static func fours(a: PackedFloat32Array) -> PackedVector4Array:
+	var b := a.duplicate()
+	b.resize((a.size() + 3) / 4 * 4)
+	return b.to_byte_array().to_vector4_array()
+
+
+func tree(dn: String) -> Branches:
+	if not _trees.has(dn):
+		_trees[dn] = _grow(dn) if db_pca_mean.has(dn) and int(index["dbs"][dn]["rows"]) > 0 else null
+	return _trees[dn]
+
+
+func _grow(dn: String) -> Branches:
+	var d: Dictionary = index["dbs"][dn]
+	var n := int(d["rows"])
+	var dims := int(d["dims"])
+	var t := Branches.new()
+	t.wide = (dims + 3) / 4
+	var pad := PackedFloat32Array()
+	pad.resize(t.wide * 4 - dims)
+	var flat := PackedFloat32Array()
+	var o: int = db_row0[dn]
+	for r in n:
+		flat.append_array(features.slice(o + r * dims, o + (r + 1) * dims))
+		flat.append_array(pad)
+	t.full = flat.to_byte_array().to_vector4_array()
+	t.scale = fours(db_scale[dn])
+	t.mean = fours(db_pca_mean[dn])
+	var basis: PackedFloat32Array = db_pca_basis[dn]
+	for c in 4:
+		t.axes.append_array(fours(basis.slice(c * dims, (c + 1) * dims)))
+	for e in d["entries"]:
+		t.loops.append(1 if bool(clip(String(e["anim"])).get("loop", false)) else 0)
+	var p0: int = db_pca0[dn]
+	var pts := pca_rows.slice(p0, p0 + n * 4).to_byte_array().to_vector4_array()
+	var order := PackedInt32Array()
+	order.resize(n)
+	for r in n:
+		order[r] = r
+	# halved again and again across the widest of the four
+	var parts := 1
+	var keys := PackedInt64Array()
+	while n > parts * LEAF:
+		for i in parts:
+			var a := n * i / parts
+			var b := n * (i + 1) / parts
+			var lo := pts[order[a]]
+			var hi := lo
+			for k in range(a, b):
+				var v := pts[order[k]]
+				lo = lo.min(v)
+				hi = hi.max(v)
+			var axis := (hi - lo).max_axis_index()
+			var l := lo[axis]
+			var s := 1.0e9 / maxf(hi[axis] - l, 1.0e-9)
+			keys.resize(b - a)
+			for k in range(a, b):
+				var r := order[k]
+				keys[k - a] = (int((pts[r][axis] - l) * s) << 24) | r
+			keys.sort()
+			for k in range(a, b):
+				order[k] = keys[k - a] & 0xffffff
+		parts *= 2
+	t.rows = order
+	t.at.resize(n)
+	for k in n:
+		t.at[k] = pts[order[k]]
+	for i in parts:
+		var a := n * i / parts
+		var b := n * (i + 1) / parts
+		t.first.append(a)
+		var lo := t.at[a]
+		var hi := lo
+		for k in range(a, b):
+			lo = lo.min(t.at[k])
+			hi = hi.max(t.at[k])
+		t.mid.append((lo + hi) * 0.5)
+		t.half.append((hi - lo) * 0.5)
+	t.first.append(n)
+	for g in range(0, parts, 16):
+		var lo := t.mid[g] - t.half[g]
+		var hi := t.mid[g] + t.half[g]
+		for l in range(g, mini(g + 16, parts)):
+			lo = lo.min(t.mid[l] - t.half[l])
+			hi = hi.max(t.mid[l] + t.half[l])
+		t.branch_mid.append((lo + hi) * 0.5)
+		t.branch_half.append((hi - lo) * 0.5)
+	return t
 
 
 func db_info(dn: String) -> Dictionary:

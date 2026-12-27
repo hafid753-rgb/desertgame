@@ -98,7 +98,11 @@ func _rounds() -> void:
 	await _frames(420)
 	_check("he walks his rounds at AGLS's 0.8 m/s", absf(Vector2(a.velocity.x, a.velocity.z).length() - 0.8) < 0.06 and _flat(from, a.global_position) > 2.5,
 		"%.2f m/s, %.1f m in 7 s, %s" % [Vector2(a.velocity.x, a.velocity.z).length(), _flat(from, a.global_position), a.model.stack.top_clip()])
+	_check("out of the picture he is not posed", not a.model.seen and a.model._rested and a.model.stack.players.is_empty())
+	AglsDetail.spare = false
+	await _frames(60)
 	_check("with the matcher's walking clips", a.model.stack.top_clip().contains("WalkSlow"), a.model.stack.top_clip())
+	AglsDetail.spare = true
 
 
 func _hearing() -> void:

@@ -61,7 +61,7 @@ pool. The whole outside is there. The rooms are not built yet ([what is missing]
 | Drawn near by | 91,619 triangles for the buildings, 36,294 for the land |
 | Drawn from afar | 13,931 triangles for all buildings |
 | Garden | 1,782 plants, pieces of furniture, lamps and heaps, of 38 kinds |
-| On disk | 1.8 MB for the hotel's own thirteen files |
+| On disk | 1.8 MB for the hotel's own fourteen files |
 
 ## How close it is to the real one
 

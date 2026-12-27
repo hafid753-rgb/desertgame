@@ -5,7 +5,10 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, shadows_disabled;
 uniform sampler2D relief : filter_linear, repeat_disable, hint_default_black;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
+// (on a phone the water mirrors the sky alone: to read the picture back would part the one pass it is drawn in)
+#if CURRENT_RENDERER != RENDERER_MOBILE
 uniform sampler2D before : hint_screen_texture, filter_linear, repeat_disable;
+#endif
 uniform float span = 1024.0;
 uniform float step_ = 2.0;
 uniform vec3 murk : source_color = vec3(0.115, 0.108, 0.066);
@@ -18,9 +21,14 @@ void vertex() {
 }
 
 float ripple(vec2 p) {
+#if CURRENT_RENDERER == RENDERER_MOBILE
+	return texture(noise, p * 0.31 + TIME * vec2(0.011, 0.007)).r * 1.3 + texture(noise, p * 0.052 + TIME * 0.003).r * 1.4;
+#else
 	return texture(noise, p * 0.31 + TIME * vec2(0.011, 0.007)).r + texture(noise, p * 0.83 - TIME * vec2(0.013, -0.018)).r * 0.55 + texture(noise, p * 0.052 + TIME * 0.003).r * 1.4;
+#endif
 }
 
+#if CURRENT_RENDERER != RENDERER_MOBILE
 // What stands on the shore, mirrored. The way over the water to the shore is known from the relief; there the mirrored
 // ray meets what the picture shows at that place. (Not SSR: it needs the picture's depth, and this does as well for
 // things at the water's edge.)
@@ -46,6 +54,7 @@ vec4 mirrored(vec3 at, vec3 r, vec3 r_world, mat4 proj) {
 	vec2 e = smoothstep(vec2(0.0), vec2(0.07, 0.10), uv) * smoothstep(vec2(0.0), vec2(0.07, 0.10), 1.0 - uv);
 	return vec4(textureLod(before, clamp(uv, 0.001, 0.999), 0.0).rgb, c.w > 0.0 ? e.x * e.y : 0.0);
 }
+#endif
 
 void fragment() {
 	vec2 p = wpos.xz;
@@ -78,9 +87,11 @@ void fragment() {
 	ALPHA = clamp(smoothstep(0.0, 0.30, deep) * 0.62 + 0.30 + scum * 0.5, 0.0, 0.97) * smoothstep(0.0, 0.02, deep);
 	ROUGHNESS = mix(mix(0.03, 0.09, wind), 0.75, max(scum * 0.95, lip));
 	SPECULAR = 0.5;
+#if CURRENT_RENDERER != RENDERER_MOBILE
 	if (scum < 0.9) {
 		vec3 r = reflect(-VIEW, NORMAL);
 		vec4 m = mirrored(VERTEX, r, (INV_VIEW_MATRIX * vec4(r, 0.0)).xyz, PROJECTION_MATRIX);
 		RADIANCE = vec4(m.rgb, m.a * (1.0 - scum));
 	}
+#endif
 }

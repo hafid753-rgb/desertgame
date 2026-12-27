@@ -41,6 +41,7 @@ var district: Node3D
 var loot: CityLoot
 var dead: CityDead
 var room_light: RoomLight
+var look: Look
 var game_seed := 7
 var with := {}                 # a test's settings, over those of the command line
 
@@ -51,9 +52,15 @@ func _args() -> Dictionary:
 	return a
 
 
+## (the phone's start screen puts the game beside itself: it is played all the same)
+func _enter_tree() -> void:
+	if Phone.on and get_parent() == get_tree().root:
+		get_tree().current_scene = self
+
+
 func _ready() -> void:
-	if ShooterTouch.wanted():
-		with = (PhoneLite.WITH if PhoneLite.on() else PhoneLook.WITH).merged(with, true)
+	if Phone.on and PhoneLite.on():
+		with = PhoneLite.WITH.merged(with, true)
 	var args := _args()
 	var t0 := Time.get_ticks_msec()
 	realistic = not args.has("painted")
@@ -74,6 +81,9 @@ func _ready() -> void:
 				room_light = RoomLight.new()
 				add_child(room_light)
 				room_light.setup(district.city, env)
+			look = Look.new()
+			add_child(look)
+			look.setup(env, sun, null, null)
 			print("[Tevragh Zeina] Map survey. Shooter mode requires the private AGLS export.")
 			add_child(preload("res://game/shooter/district_survey.gd").new())
 			return
@@ -102,6 +112,7 @@ func _ready() -> void:
 		covers.terrain_height = terrain.height
 	add_child(covers)
 
+	await _breathe()
 	hero = ShooterHero.new()
 	hero.autopilot = args.has("demo") or args.has("auto")
 	if map == "zeina":
@@ -121,6 +132,7 @@ func _ready() -> void:
 	hero.cam = cam
 	cam.exclude = [hero.get_rid()]
 
+	await _breathe()
 	var n := int(args.get("enemies", "7" if mode == "" else "0"))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = game_seed
@@ -139,6 +151,7 @@ func _ready() -> void:
 		raiders.append(r)
 	hero.enemies = raiders
 
+	await _breathe()
 	if ZombieModel.available():
 		_raise_zombies(int(args.get("zombies", ("2" if map == "zeina" else "0") if mode == "" else "0")), rng)
 	print("[shooter] actors %d ms" % (Time.get_ticks_msec() - t0))
@@ -146,18 +159,21 @@ func _ready() -> void:
 	shud.hero = hero
 	shud.main = self
 	add_child(shud)
-	if ShooterTouch.wanted():
-		PhoneLook.apply(self, env, sun)
-		PhoneLook.thin(hero.model)
-		if PhoneLite.on():
-			PhoneLite.apply(self, env, sun)
-			PhoneLite.spot(hero)
-		var pad := ShooterTouch.new()
+	if Phone.on and not hero.autopilot:
+		var pad := PhoneTouch.new()
 		pad.hero = hero
 		add_child(pad)
-		hero.touch = pad
+	if map == "zeina":
+		look = Look.new()
+		add_child(look)
+		look.setup(env, sun, cam, shud)
+		if Phone.on and PhoneLite.on():
+			PhoneLite.apply(self, env, sun)
+			PhoneLite.spot(hero)
 	if district and district.city:
 		_stock(district.city)
+	if Phone.on:
+		_spare()
 
 	# the walls' collision is in the physics space after one physics frame
 	await get_tree().physics_frame
@@ -176,7 +192,7 @@ func _ready() -> void:
 		paths.setup(district.city, district)
 		dead = CityDead.new()
 		add_child(dead)
-		dead.setup(self, district.city, paths, int(args.get("dead", "12" if get_tree().current_scene == self and not args.has("demo") else "0")), game_seed)
+		dead.setup(self, district.city, paths, int(args.get("dead", ("8" if Phone.on else "12") if get_tree().current_scene == self and not args.has("demo") else "0")), game_seed)
 	elif map == "zeina" and (not zombies.is_empty() or stopped):
 		_walkable()
 	print("[shooter] covers %d points, %d ms" % [covers.points.size(), Time.get_ticks_msec() - t0])
@@ -241,6 +257,9 @@ func _stock(city: LastCity) -> void:
 	for b in city.standing():
 		loot.stock(b, game_seed)
 	city.raised.connect(func(b: RuinBlock) -> void: loot.stock(b, game_seed))
+	city.gone.connect(loot.clear)
+	if city.stream:
+		city.stream.who = hero
 	if hero.looting:
 		hero.looting.store = loot
 	room_light = RoomLight.new()
@@ -255,6 +274,27 @@ func _stock(city: LastCity) -> void:
 	for r in raiders + zombies:
 		RoomLight.wear(r)
 	loot.taken.connect(func(what: String, n: int) -> void: shud.announce("%s%s" % [what, "  +%d" % n if n > 1 else ""], Color(1.0, 0.95, 0.82), 1.6))
+
+
+## What costs a phone more than it shows (PhoneSlim): the raiders' hair in the
+## shadows, the shadows of the hotel's railings and blinds.
+func _spare() -> void:
+	for r in raiders:
+		PhoneSlim.people(r)
+	PhoneSlim.man(hero.model)
+	for m: MeshInstance3D in hero.model.find_children("*hair*", "MeshInstance3D", true, false):
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for n in ["Steel", "Fabric", "Glazing", "Rail", "Light", "Window"]:
+		var m := district.get_node_or_null(n) as GeometryInstance3D
+		if m:
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## On a phone a picture is shown between the steps of the beginning (the start's
+## own screen lies over it), so that the system does not take it for hung.
+func _breathe() -> void:
+	if Phone.on:
+		await get_tree().process_frame
 
 
 func alive_zombies() -> int:
@@ -286,73 +326,15 @@ func _build_zeina() -> void:
 	district.ruined = not _args().has("old_district")
 	add_child(district)
 	district.call("build")
-	if district.city and ShooterTouch.wanted():
-		district.city.reach = PhoneLite.REACH if PhoneLite.on() else PhoneLook.REACH
-	elif district.city and get_tree().current_scene == self:
+	if district.city and get_tree().current_scene == self:
 		district.city.finish()                    # (played: no block rises while one walks)
 	ksar_center = Vector3.ZERO
 
 
-## Late afternoon in the dry season (the owner's sun, MAP.patch: 17 degrees
-## up, over the avenue): Poly Haven's qwantani_late_afternoon sky (CC0) gives
-## the light in the shadows, turned so that its sun is the level's; the haze
-## is dust, thicker towards the ground.
-const ZEINA_SKY := "res://game/art/third_party/polyhaven/sky/late_afternoon_2k.hdr"
-const ZEINA_SKY_SUN := 216.0        # where the picture's own sun is, degrees from -Z towards +X
-
-
+## (Look.afternoon: the tools' pictures have the same light)
 func _zeina_light() -> void:
-	sun.rotation_degrees = Vector3(-18, -129, 0)
-	sun.light_color = Color(1.0, 0.86, 0.68)
-	sun.light_energy = 3.1
-	# (no size for the sun: Godot's contact-hardening shadows let it through the houses' walls)
-	sun.light_angular_distance = 0.0
-	sun.shadow_blur = 1.2
-	sun.shadow_bias = 0.04
-	sun.shadow_normal_bias = 1.2
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 130
-	sun.directional_shadow_split_1 = 0.07
-	sun.directional_shadow_split_2 = 0.20
-	sun.directional_shadow_split_3 = 0.45
-	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-	var pano := PanoramaSkyMaterial.new()
-	pano.panorama = load(ZEINA_SKY)
-	pano.energy_multiplier = 1.0
-	env.sky.sky_material = pano
-	env.sky.radiance_size = Sky.RADIANCE_SIZE_256
-	var to_sun := sun.global_basis.z
-	env.sky_rotation = Vector3(0, deg_to_rad(ZEINA_SKY_SUN) - atan2(to_sun.x, -to_sun.z), 0)
-	env.background_energy_multiplier = 1.0
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 1.0
-	env.ambient_light_energy = 1.0
-	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 0.92
-	env.tonemap_white = 8.0
-	env.fog_light_color = Color(0.80, 0.68, 0.53)
-	env.fog_light_energy = 1.0
-	env.fog_sun_scatter = 0.22
-	env.fog_aerial_perspective = 0.45
-	env.fog_depth_begin = 18
-	env.fog_depth_end = 620
-	env.fog_depth_curve = 1.15
-	env.fog_density = 0.90
-	env.fog_sky_affect = 0.30
-	env.volumetric_fog_density = 0.0016
-	env.volumetric_fog_albedo = Color(1.0, 0.88, 0.74)
-	env.volumetric_fog_anisotropy = 0.72
-	env.volumetric_fog_length = 150.0
-	env.volumetric_fog_sky_affect = 0.0
-	env.ssao_radius = 1.6
-	env.ssao_intensity = 2.2
-	env.ssil_intensity = 0.9
-	env.ssr_enabled = false
-	env.glow_hdr_threshold = 1.2
-	env.glow_intensity = 0.35
-	env.adjustment_contrast = 1.07
-	env.adjustment_saturation = 1.10
+	Look.afternoon(sun, env)
+	AglsDetail.sun = sun
 
 
 func _build_desert() -> void:

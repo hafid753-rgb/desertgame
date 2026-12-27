@@ -8,12 +8,14 @@ uniform sampler2D nor : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D mask : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D rust_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
-uniform vec3 paint : source_color = vec3(0.8);
-uniform vec3 paint2 : source_color = vec3(0.8);     // below the belt line
-uniform float belt = -1.0;                          // metres; -1 one colour
-uniform float rust = 0.4;
-uniform float dust = 0.6;
-uniform float burnt = 0.0;
+// (each car's own, on one material for all: Godot then draws all of a kind together. Linear colours.)
+instance uniform vec3 paint : instance_index(4) = vec3(0.60);
+instance uniform vec3 paint2 : instance_index(5) = vec3(0.60);                  // below the belt line
+instance uniform vec4 wear : instance_index(6) = vec4(-1.0, 0.4, 0.6, 0.0);
+#define belt wear.x                                 // metres; -1 one colour
+#define rust wear.y
+#define dust wear.z
+#define burnt wear.w
 uniform vec3 dust_color : source_color = vec3(0.72, 0.57, 0.41);
 varying vec3 lp;
 varying vec3 ln;

@@ -1,14 +1,15 @@
 extends SceneTree
 ## Pictures of a landmark's drawings: godot --path . -s tools/town/look_landmark.gd -- <out folder> <folder of .ruin files> <views.json> <names,with,commas> [near|far]
 ## views.json (written by tools/town/compare.py): {"name": {"eye": [x, y, z], "at": [x, y, z], "up": [x, y, z], "f": pixels, "cx": pixels, "cy": pixels, "size": [w, h]}}
-const Look := preload("res://tools/town/look.gd")
 var stage: Node3D
+var look: GDScript                            # game/shooter/look/look.gd: read when the game's singletons are there, which it names
 
 func _initialize() -> void:
 	_go()
 
 func _go() -> void:
 	await process_frame
+	look = load("res://game/shooter/look/look.gd")
 	var a := OS.get_cmdline_user_args()
 	RenderingServer.render_loop_enabled = false
 	stage = Node3D.new()
@@ -61,43 +62,27 @@ func _light(v: Dictionary) -> void:
 	_lit = Node3D.new()
 	stage.add_child(_lit)
 	var sun := DirectionalLight3D.new()
-	var s: Array = v.get("sun", [-18, -129])
-	sun.rotation_degrees = Vector3(s[0], s[1], 0)
-	sun.light_color = Color(1.0, 0.86, 0.68) if s[0] > -30 else Color(1.0, 0.95, 0.88)
-	sun.light_energy = 3.1
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.2
-	sun.shadow_bias = 0.04
-	sun.shadow_normal_bias = 1.2
-	sun.directional_shadow_max_distance = v.get("shade", 260)
-	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	_lit.add_child(sun)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
-	var pano := PanoramaSkyMaterial.new()
-	pano.panorama = load(Look.SKY)
-	env.sky.sky_material = pano
-	var z := sun.basis.z
-	env.sky_rotation = Vector3(0, deg_to_rad(Look.SKY_SUN) - atan2(z.x, -z.z), 0)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	if v.get("fog", false):
-		env.fog_enabled = true
-		env.fog_mode = Environment.FOG_MODE_DEPTH
-		env.fog_light_color = Color(0.80, 0.68, 0.53)
-		env.fog_sun_scatter = 0.22
-		env.fog_aerial_perspective = 0.45
-		env.fog_depth_begin = 18
-		env.fog_depth_end = 620
-		env.fog_depth_curve = 1.15
-		env.fog_density = 0.90
-		env.fog_sky_affect = 0.30
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 0.92
-	env.tonemap_white = 8.0
+	env.fog_enabled = v.get("fog", false)
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	look.afternoon(sun, env)                                       # the game's own light and colours
+	look.paint(env)
+	env.glow_enabled = false
+	sun.directional_shadow_max_distance = v.get("shade", 260)
+	if v.has("sun"):                                               # another hour: the sun of a photograph to compare with
+		sun.rotation_degrees = Vector3(v["sun"][0], v["sun"][1], 0)
+		if v["sun"][0] < -30:
+			sun.light_color = Color(1.0, 0.95, 0.88)
+		var z := sun.basis.z
+		env.sky_rotation = Vector3(0, deg_to_rad(look.SKY_SUN) - atan2(z.x, -z.z), 0)
 	if v.get("flat", false):                                       # the surfaces' own colours, without any light (to compare with standalone.py's file)
 		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 		env.tonemap_exposure = 1.0
+		env.adjustment_enabled = false
 	root.debug_draw = Viewport.DEBUG_DRAW_UNSHADED if v.get("flat", false) else Viewport.DEBUG_DRAW_DISABLED
 	var w := WorldEnvironment.new()
 	w.environment = env

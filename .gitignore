@@ -48,3 +48,4 @@ tools/breakdown/__pycache__/
 
 # built from tools/town/map.json by tools/town/piece.py (two minutes a piece)
 game/shooter/town/pieces/
+tools/phone/__pycache__/

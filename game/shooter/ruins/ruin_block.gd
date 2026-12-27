@@ -12,6 +12,15 @@ const REACH := {"heap": 230.0, "power": 420.0, "water": 260.0, "dish": 200.0, "a
 	"cardboard": 50.0, "branch": 45.0, "grass": 45.0, "weed": 45.0, "rock": 80.0, "curtain": 70.0, "matla": 45.0, "bolster": 40.0, "cushion": 38.0, "rug": 60.0, "picture": 40.0, "wall": 40.0, "bulb": 40.0, "kettle": 36.0, "pot": 38.0,
 	"fanpalm": 420.0, "bougain": 110.0, "shrubcard": 90.0, "agave": 70.0, "banana": 130.0, "tuftgrass": 60.0, "lounger": 90.0, "parasol": 170.0, "totem": 150.0, "mast": 320.0, "garden": 110.0, "bollard": 90.0, "towel": 30.0, "stool": 60.0, "spot": 45.0, "sapling": 150.0}
 const STONES := ["stone_a", "stone_b", "stone_c", "tin", "bottle", "chunk_d", "chunk_f", "chunk_h", "cushion", "branch_a", "branch_b"]
+## What stands in a room is seen from the next room or through a window: not so far.
+const REACH_IN := 48.0
+## Of these there are many in a place: drawn together, by squares of 16 or 32
+## m, each left out or drawn coarser by its own distance.
+const MANY := ["chunk", "reeds", "stone", "tin", "bottle", "cardboard", "branch", "grass", "weed", "rock"]
+## What is smaller than this (m), rubble, and what stands in a room throws a
+## shadow only near by (SmallShade); what is tiny, none.
+const SMALL := 0.9
+const TINY := 0.19
 static var _mats := {}
 var head := {}
 var apart := false                            # the larger town: what stands in a house is drawn from near it only, trees change with the distance
@@ -137,6 +146,32 @@ static func mesh_of(raw: PackedByteArray, s: Dictionary, far := {}) -> ArrayMesh
 	return m
 
 
+## What a file says of itself, its corners left packed.
+static func head_of(path: String) -> Dictionary:
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null or f.get_buffer(4).get_string_from_ascii() != "RUIN":
+		return {}
+	var nh := f.get_32()
+	f.get_64()
+	return JSON.parse_string(f.get_buffer(nh).get_string_from_utf8())
+
+
+## Makes what a file needs and shares with others: this is not for a thread (CityStream).
+static func prepare(path: String) -> void:
+	var h := head_of(path)
+	for s: Dictionary in h.get("surfaces", []):
+		material(s["name"])
+	var kinds := {}
+	for p: Array in h.get("props", []):
+		kinds[String(p[0])] = true
+	for n: String in kinds:
+		if n.ends_with("_near"):
+			ZeinaProps.mesh(n.trim_suffix("_near") + "_far")
+		ZeinaProps.mesh(n)
+		if n.begins_with("heap_"):
+			_mound(n)
+
+
 ## The coarser drawings that lie beside a file, {} if there are none.
 static func lods_of(path: String) -> Dictionary:
 	var p := path.get_basename() + ".lod"
@@ -172,6 +207,12 @@ func stand(path: String) -> bool:
 		match String(s["name"]):
 			"Iron":
 				mi.visibility_range_end = 120.0
+				if not _WHOLE:                            # (the grilles' shadows, from near by)
+					var bare := mi.duplicate() as MeshInstance3D
+					bare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					bare.visibility_range_begin = 64.0
+					add_child(bare)
+					mi.visibility_range_end = 64.0
 			"Pane":
 				mi.visibility_range_end = 90.0
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -183,16 +224,81 @@ func stand(path: String) -> bool:
 	for p: Array in head.get("props", []):
 		if String(p[0]).begins_with("heap_"):
 			faces.append_array(_place(p) * _mound(p[0]))
-	solid = _body("Ruins", faces)
-	drift = _body("RuinSand", _cut(raw, head["sand"]).to_vector3_array())
-	if drift:
-		drift.add_to_group("sand")
+	_solid = faces
+	_squares = _split(_solid) if Phone.on else [_solid]
+	_sand = _cut(raw, head["sand"]).to_vector3_array()
 	_pieces()
+	if not apart:                                 # (a landmark hangs them up itself: they hide while its light drawing shows, too)
+		_hides(path)
 	for q: Dictionary in head.get("doors", []):
 		var n := RuinDoor.hang(q)
 		add_child(n)
 		doors.append(n)
 	return true
+
+
+## What one walks on, laid down after the block stands: in one go on the PC; on
+## a phone square by square, one to a call (Jolt sorts a mesh's triangles into
+## its tree when it comes into the world, ten thousand at once is a stutter).
+## True while there is more to come.
+var _solid := PackedVector3Array()
+var _sand := PackedVector3Array()
+var _squares: Array = []
+var _laid := 0
+func lay() -> bool:
+	if _laid == 0:
+		solid = StaticBody3D.new()
+		solid.name = "Ruins"
+		add_child(solid)
+	if _laid < _squares.size():
+		_shape(solid, _squares[_laid])
+		_laid += 1
+		return true
+	if drift == null and not _sand.is_empty():
+		drift = StaticBody3D.new()
+		drift.name = "RuinSand"
+		_shape(drift, _sand)
+		drift.add_to_group("sand")
+		add_child(drift)
+	_squares = []
+	return false
+
+
+static func _split(f: PackedVector3Array) -> Array:
+	var by := {}
+	for i in range(0, f.size(), 3):
+		var m := (f[i] + f[i + 1] + f[i + 2]) / 3.0
+		var k := Vector2i(floori(m.x / 16.0), floori(m.z / 16.0))
+		if not by.has(k):
+			by[k] = PackedVector3Array()
+		by[k].append(f[i])                       # (no cast here: that would be a copy)
+		by[k].append(f[i + 1])
+		by[k].append(f[i + 2])
+	return by.values()
+
+
+static func _shape(to: StaticBody3D, f: PackedVector3Array) -> void:
+	if f.is_empty():
+		return
+	var sh := ConcavePolygonShape3D.new()
+	sh.backface_collision = true
+	sh.set_faces(f)
+	var cs := CollisionShape3D.new()
+	cs.shape = sh
+	to.add_child(cs)
+
+
+## How he leaves it: the doors as they hang.
+func leave() -> Array:
+	return doors.map(func(d: RuinDoor) -> float: return d.opened)
+
+
+func as_left(l: Array) -> void:
+	for i in mini(l.size(), doors.size()):
+		doors[i].opened = l[i]
+		doors[i]._want = l[i]
+		if not doors[i].gone:
+			doors[i]._place()
 
 
 ## How the doors hang when the game begins: the same for the same seed.
@@ -215,21 +321,6 @@ func hang(seed_: int) -> void:
 				d.stand(0.0 if u < 0.75 else 1.0, rng.randi())
 
 
-func _body(n: String, faces: PackedVector3Array) -> StaticBody3D:
-	if faces.is_empty():
-		return null
-	var sh := ConcavePolygonShape3D.new()
-	sh.backface_collision = true
-	sh.set_faces(faces)
-	var cs := CollisionShape3D.new()
-	cs.shape = sh
-	var b := StaticBody3D.new()
-	b.name = n
-	b.add_child(cs)
-	add_child(b)
-	return b
-
-
 ## A heap stops a man with its mound, not with every block in it.
 static var _mounds := {}
 static func _mound(n: String) -> PackedVector3Array:
@@ -246,9 +337,9 @@ static func _mound(n: String) -> PackedVector3Array:
 ## What one walks on and into, for the ways of the dead.
 func faces() -> Array[PackedVector3Array]:
 	var out: Array[PackedVector3Array] = []
-	for b in [solid, drift]:
-		if b:
-			out.append(((b.get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D).get_faces())
+	for f in [_solid, _sand]:
+		if not f.is_empty():
+			out.append(f)
 	return out
 
 
@@ -259,31 +350,166 @@ static func _place(p: Array) -> Transform3D:
 	return Transform3D(b * Basis.from_scale(s), Vector3(at[0], at[1], at[2]))
 
 
-## Pieces of one kind in one draw call: [name, place, yaw, size, tint, pitch, roll].
+## The small pieces [name, place, yaw, size, tint, pitch, roll]: what there is
+## much of (bricks, reeds, stones) square by square, one draw call for a kind;
+## everything else by itself (ZeinaProps.one).
 func _pieces() -> void:
+	if apart:
+		_apart()
+		return
+	var by := {}
+	var rooms: Array = head.get("rooms", [])
+	for p: Array in head.get("props", []):
+		var first := String(p[0]).get_slice("_", 0)
+		var reach: float = REACH.get(first, 95.0)
+		var t: Array = p[4]
+		var tint := Color(t[0], t[1], t[2], t[3] if t.size() > 3 else 1.0)
+		var at: Array = p[1]
+		var k := [p[0], 0, 0]
+		if not _WHOLE:
+			if not MANY.has(first):
+				var inside := reach < 130.0 and _in_a_room(at, rooms)
+				var n := ZeinaProps.one(self, p[0], _place(p), tint, minf(reach, REACH_IN) if inside else reach)
+				if n and (inside or _size(n.mesh, n.transform) < SMALL):
+					_near_shade(n, n.position)
+				continue
+			var side := 16.0 if reach <= 60.0 else 32.0
+			k = [p[0], int(floor(at[0] / side)), int(floor(at[2] / side))]
+		if not by.has(k):
+			by[k] = [[] as Array[Transform3D], [], reach]
+		by[k][0].append(_place(p))
+		by[k][1].append(tint)
+	for k: Array in by:
+		var n := ZeinaProps.scatter(self, k[0], by[k][0], by[k][1], 0.0)
+		if n == null:
+			continue
+		n.visibility_range_end = by[k][2]
+		if _WHOLE:
+			continue
+		var size := _size(n.multimesh.mesh, by[k][0][0])
+		if size < TINY:
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		elif String(k[0]).get_slice("_", 0) != "reeds":
+			var mid := Vector3.ZERO
+			for q: Transform3D in by[k][0]:
+				mid += q.origin / by[k][0].size()
+			_near_shade(n, mid)
+
+
+## The same for the larger town and its real buildings (`apart`), where there
+## is much of everything: trees change with the distance, all else lies in
+## squares, those of what stands indoors (it has less than all the light) small
+## and seen from near by only.
+func _apart() -> void:
 	var by := {}
 	for p: Array in head.get("props", []):
-		var key := String(p[0])
-		if apart:
-			if key.ends_with("_near"):
-				ZeinaProps.tree(self, key.trim_suffix("_near"), _place(p))
-				continue
-			if p[4].size() > 3 and float(p[4][3]) < 1.0:
-				key += "|%d|%d" % [floori(p[1][0] / 16.0), floori(p[1][2] / 16.0)]
-			else:
-				key += "#%d#%d" % [floori(p[1][0] / 32.0), floori(p[1][2] / 32.0)]
-		if not by.has(key):
-			by[key] = [[] as Array[Transform3D], []]
-		by[key][0].append(_place(p))
+		if String(p[0]).ends_with("_near"):
+			ZeinaProps.tree(self, String(p[0]).trim_suffix("_near"), _place(p))
+			continue
 		var t: Array = p[4]
-		by[key][1].append(Color(t[0], t[1], t[2], t[3] if t.size() > 3 else 1.0))
-	for key: String in by:
-		var n := key.get_slice("|", 0).get_slice("#", 0)
-		var places: Array[Transform3D] = []
-		places.assign(by[key][0])
-		var small := ZeinaProps.scatter(self, n, places, by[key][1], 0.0)
-		if small:
-			small.visibility_range_end = REACH.get(n.get_slice("_", 0), 95.0)
-			if "|" in key:
-				small.visibility_range_end = 34.0 if n not in STONES else 20.0
-				small.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var tint := Color(t[0], t[1], t[2], t[3] if t.size() > 3 else 1.0)
+		var side := 16.0 if tint.a < 1.0 else 32.0
+		var k := [p[0], side, floori(p[1][0] / side), floori(p[1][2] / side)]
+		if not by.has(k):
+			by[k] = [[] as Array[Transform3D], []]
+		by[k][0].append(_place(p))
+		by[k][1].append(tint)
+	for k: Array in by:
+		var n := ZeinaProps.scatter(self, k[0], by[k][0], by[k][1], 0.0)
+		if n == null:
+			continue
+		n.visibility_range_end = REACH.get(String(k[0]).get_slice("_", 0), 95.0)
+		if k[1] < 32.0:
+			n.visibility_range_end = 34.0 if k[0] not in STONES else 20.0
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+static func _size(m: Mesh, at: Transform3D) -> float:
+	var s := m.get_aabb().size * at.basis.get_scale()
+	return maxf(s.x, maxf(s.y, s.z))
+
+
+## Who looks after its small shadows: the town it stands in, itself or as a
+## part of a landmark. Elsewhere (a tool, another game) nobody does: they stay.
+func _shades() -> SmallShade:
+	var p := get_parent()
+	if p is Landmark:
+		p = p.get_parent()
+	return p.get("shade") as SmallShade if p else null
+
+
+## (Put together outside the tree, or on a thread, it learns that only with the town around it.)
+var _small: Array = []
+func _near_shade(n: GeometryInstance3D, at: Vector3) -> void:
+	if not is_inside_tree():
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_small.append([n, at])
+	elif _shades():
+		_shades().keep(n, at)
+
+
+func _enter_tree() -> void:
+	var c := _shades()
+	for q: Array in _small:
+		if c:
+			c.keep(q[0], q[1])
+		else:
+			(q[0] as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_small = []
+
+
+## audit: a kind's pieces by the whole block, as before 2026-12-26
+static var _WHOLE := OS.get_cmdline_user_args().has("pieces=whole")
+
+
+static func _in_a_room(at: Array, rooms: Array) -> bool:
+	for r: Dictionary in rooms:
+		var c: Array = r["at"]
+		if at[1] < c[1] - 0.4 or at[1] > c[1] + 3.3:
+			continue
+		var q := Vector2(at[0] - c[0], at[2] - c[2]).rotated(float(r["yaw"]))
+		if absf(q.x) < float(r["size"][0]) * 0.5 + 0.1 and absf(q.y) < float(r["size"][1]) * 0.5 + 0.1:
+			return true
+	return false
+
+
+## The large faces of the walls hide what is behind them (occlusion culling, as
+## Unreal's: a small picture of the depths, made of these alone, is asked about
+## everything before it is drawn). They are the walls' own triangles, picked
+## out beforehand by tools/ruins/hides.py: a hides.bin for each folder of blocks.
+static var _hide := {}                        # folder -> [{file: [first corner, corners]}, the corners]
+static func hides(folder: String) -> Array:
+	if not _hide.has(folder):
+		_hide[folder] = [{}, PackedVector3Array()]
+		var f := FileAccess.open(folder.path_join("hides.bin"), FileAccess.READ)
+		if f and f.get_buffer(4).get_string_from_ascii() == "HIDE":
+			var nh := f.get_32()
+			var nr := f.get_32()
+			var nz := f.get_32()
+			var h: Dictionary = JSON.parse_string(f.get_buffer(nh).get_string_from_utf8())
+			_hide[folder] = [h, f.get_buffer(nz).decompress(nr, FileAccess.COMPRESSION_ZSTD).to_vector3_array()]
+	return _hide[folder]
+
+
+func _hides(path: String) -> void:
+	var n := hiding(path)
+	if n:
+		add_child(n)
+
+
+static func hiding(path: String) -> OccluderInstance3D:
+	var h := hides(path.get_base_dir())
+	var l: Array = h[0].get(path.get_file().get_basename(), [])
+	if l.is_empty():
+		return null
+	var pts := (h[1] as PackedVector3Array).slice(int(l[0]), int(l[0]) + int(l[1]))
+	var ix := PackedInt32Array()
+	ix.resize(pts.size())
+	for i in ix.size():
+		ix[i] = i
+	var o := ArrayOccluder3D.new()
+	o.set_arrays(pts, ix)
+	var n := OccluderInstance3D.new()
+	n.name = "Hides"
+	n.occluder = o
+	return n

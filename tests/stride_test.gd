@@ -6,7 +6,9 @@ extends Node
 ## of the run to the next, the blend stack never blended anything in, and at
 ## thirty pictures a second his feet travelled 22 cm instead of 77 ("tip toe",
 ## the owner). So: hardly a jump while he goes on, and the feet travel as far
-## as the playing clip's own do. "-- verbose" prints every case.
+## as the playing clip's own do. And no gait is played at another gait's
+## speed: Stride Warping would shorten its steps to a trot on the spot (the
+## marsh did that to him, over his knees).
 const CASES := [
 	["run", {"move": Vector2(0, 1)}],
 	["walk", {"move": Vector2(0, 1), "walk": true}],
@@ -17,6 +19,8 @@ const CASES := [
 	["aimed run back", {"move": Vector2(0, -1), "aim": true}],
 	["crouched walk", {"move": Vector2(0, 1), "crouch": true}],
 	["aimed walk left", {"move": Vector2(-1, 0), "aim": true, "walk": true}],
+	["run, water to his shins", {"move": Vector2(0, 1), "water": 0.25}],
+	["run, water to his thighs", {"move": Vector2(0, 1), "water": 0.60}],
 ]
 const SETTLE := 2.2          # seconds until he goes steadily
 const LOOK := 2.6            # so long he is watched
@@ -137,6 +141,7 @@ func _go(label: String, how: Dictionary) -> void:
 	for i in 20:
 		await get_tree().physics_frame
 	h.ctl["move"] = how["move"]
+	h.wading = float(how.get("water", 0.0))
 	var hz := float(Engine.physics_ticks_per_second)
 	for i in int(SETTLE * hz):
 		await get_tree().physics_frame
@@ -167,6 +172,8 @@ func _go(label: String, how: Dictionary) -> void:
 	var own := _own(clip)
 	scale /= n
 	speed /= n
+	h.wading = 0.0
+	_check(label + ": no run played at a walk's pace", scale > 0.78, "stride %.2f" % scale)
 	_check(label + ": he keeps to the loop he is in", jumps / LOOK <= 2.0, "%.1f jumps a second, %d blends at most, %s" % [jumps / LOOK, most, clip])
 	_check(label + ": his feet travel as far as the clip's", is_ > own * scale * 0.85 and is_ < own * scale * 1.20, "%.2f m, the clip %.2f x stride %.2f, at %.2f m/s" % [is_, own, scale, speed])
 

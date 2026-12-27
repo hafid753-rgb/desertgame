@@ -1,7 +1,7 @@
 extends SceneTree
 ## Light bodies for the low-end phone build: the CC0 man's meshes cut down to
 ## what a phone can skin, written to third_party/vitruvian/lite/ (AglsMan and
-## ZombieStandIn use them through PhoneLook.slim). Run after --import:
+## ZombieStandIn use them through PhoneLite.slim). Run after --import:
 ##   godot --headless --path . --script tools/phone/slim.gd
 const DIR := "res://game/art/third_party/vitruvian/"
 ## file -> triangles a mesh may keep (eyes and the like go by the smallest)

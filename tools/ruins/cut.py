@@ -47,7 +47,7 @@ def label(im, text, k, n):
 def main():
     d, out = sys.argv[1:3]
     all_ = shots()
-    names = sys.argv[3].split(',') if len(sys.argv) > 3 else list(all_)
+    names = sys.argv[3].split(',') if len(sys.argv) > 3 else [q for q in all_ if 'alone' not in all_[q]]
     at, total = [], 0
     for q in names:
         at.append(total / FPS); total += all_[q]['n']

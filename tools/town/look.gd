@@ -1,9 +1,8 @@
 extends SceneTree
 ## Pictures of a finished piece: godot --path . -s tools/town/look.gd -- <out folder> <piece, e.g. 2_0> <views.json> [names,with,commas]
 ## views.json: {"name": [[eye x, height over the ground, z], [at x, height, z], fov]}
-const SKY := "res://game/art/third_party/polyhaven/sky/late_afternoon_2k.hdr"      # (as in shooter.gd)
-const SKY_SUN := 216.0
 var stage: Node3D
+var look: GDScript                            # game/shooter/look/look.gd: read when the game's singletons are there, which it names
 var piece: TownPiece
 
 func _initialize() -> void:
@@ -19,6 +18,7 @@ func _y(x: float, z: float) -> float:
 
 func _go() -> void:
 	await process_frame
+	look = load("res://game/shooter/look/look.gd")
 	var a := OS.get_cmdline_user_args()
 	RenderingServer.render_loop_enabled = false
 	stage = Node3D.new()
@@ -69,40 +69,18 @@ func _go() -> void:
 func t1_(t0: int) -> int:
 	return Time.get_ticks_msec() - t0
 
-func _light() -> void:
+func _light() -> void:                                # the game's own (game/shooter/look/look.gd)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-18, -129, 0)
-	sun.light_color = Color(1.0, 0.86, 0.68)
-	sun.light_energy = 3.1
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.2
-	sun.shadow_bias = 0.04
-	sun.shadow_normal_bias = 1.2
-	sun.directional_shadow_max_distance = 90
-	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	stage.add_child(sun)
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
-	var pano := PanoramaSkyMaterial.new()
-	pano.panorama = load(SKY)
-	env.sky.sky_material = pano
-	var s := sun.global_basis.z
-	env.sky_rotation = Vector3(0, deg_to_rad(SKY_SUN) - atan2(s.x, -s.z), 0)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_light_color = Color(0.80, 0.68, 0.53)
-	env.fog_sun_scatter = 0.22
-	env.fog_aerial_perspective = 0.45
-	env.fog_depth_begin = 18
-	env.fog_depth_end = 620
-	env.fog_depth_curve = 1.15
-	env.fog_density = 0.90
-	env.fog_sky_affect = 0.30
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX
-	env.tonemap_exposure = 0.92
-	env.tonemap_white = 8.0
+	look.afternoon(sun, env)
+	look.paint(env)
+	env.glow_enabled = false
 	var w := WorldEnvironment.new()
 	w.environment = env
 	stage.add_child(w)

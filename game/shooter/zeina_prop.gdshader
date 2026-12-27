@@ -18,6 +18,8 @@ uniform float foot = 0.22;                      // how high the sand creeps, met
 uniform vec3 dust_color : source_color = vec3(0.70, 0.55, 0.39);
 uniform float glow = 0.0;                       // a lamp's glass or shade
 uniform float paint = 0.0;                      // 1: COLOR is paint worn off the texture
+global uniform float eye_open;
+instance uniform vec4 own : instance_index(0) = vec4(1.0);          // a piece that stands by itself has its tint and light here (ZeinaProps.one)
 varying vec3 wpos;
 varying float tall;
 
@@ -28,7 +30,8 @@ void vertex() {
 
 void fragment() {
 	vec4 c = texture(diff, UV) * base;
-	vec3 tint = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2));
+	vec4 made = COLOR * own;
+	vec3 tint = pow(max(made.rgb, vec3(0.0)), vec3(2.2));
 	if (cutoff > 0.0 && c.a < cutoff) {
 		discard;
 	}
@@ -49,8 +52,10 @@ void fragment() {
 		col = mix(c.rgb, tint * (0.75 + 0.5 * dot(c.rgb, vec3(0.3333))), paint * smoothstep(0.40, 0.47, w + 0.10 * (m.r - 0.5)));
 	}
 	ALBEDO = mix(col, dust_color * (0.82 + 0.3 * g), d);
-	AO = mix(m.r, 1.0, d * 0.5) * max(COLOR.a, 0.13);
+	AO = mix(m.r, 1.0, d * 0.5) * max(made.a, 0.13);
 	AO_LIGHT_AFFECT = 0.25;
+	// in a room: what comes in at its windows (ruins/ruin_light.gdshaderinc)
+	IRRADIANCE = vec4(mix(vec3(0.34, 0.335, 0.32), vec3(0.60, 0.595, 0.575), eye_open), 1.0 - smoothstep(0.55, 0.92, made.a));
 	ROUGHNESS = mix(clamp(m.g * rough, 0.12, 1.0), 0.97, d);
 	METALLIC = m.b * metal * (1.0 - d);
 	SPECULAR = mix(0.5, 0.25, d);

@@ -1,7 +1,7 @@
 # Every file of the Sheraton
 
 Written by `python3 tools/town/landmark_files.py`: the game stands the hotel up and is asked which files it has loaded.
-The first five tables are what the hotel needs to stand in the game: **148 files, 43 MB**; with everything else it is 226 files.
+The first five tables are what the hotel needs to stand in the game: **153 files, 43 MB**; with everything else it is 232 files.
 Beside pictures, models, scripts and shaders lies a small `.import` or `.uid` file of Godot's; they are counted and checked, not listed.
 
 - Are all of them in a branch? `python3 tools/town/landmark_files.py --check origin/<branch>`
@@ -19,6 +19,7 @@ Written by `tools/town/sheraton.py`. `near_` is drawn within 62 m, `far_` from f
 | [far_c.ruin](../../game/shooter/town/landmarks/sheraton/far_c.ruin) | from afar: the conference centre with porch, dome and hall; 3,721 triangles | 45 kB |
 | [far_f.ruin](../../game/shooter/town/landmarks/sheraton/far_f.ruin) | from afar: the front's low parts: the portico, the first-floor terraces, the west gate; 1,110 triangles | 15 kB |
 | [far_g.ruin](../../game/shooter/town/landmarks/sheraton/far_g.ruin) | from afar: the garden's low parts: the arcades and the terraces on them; 1,342 triangles | 19 kB |
+| [hides.bin](../../game/shooter/town/landmarks/sheraton/hides.bin) | the large faces of its walls, which hide what is behind them: the game leaves that out (made by tools/ruins/hides.py) | 31 kB |
 | [near_a.ruin](../../game/shooter/town/landmarks/sheraton/near_a.ruin) | wing A, the main front, with the great tower, the slim tower and the west stair tower; 32,166 triangles | 332 kB |
 | [near_b.ruin](../../game/shooter/town/landmarks/sheraton/near_b.ruin) | wing B, the street side with its stair tower, and the garden corner; 23,179 triangles | 228 kB |
 | [near_c.ruin](../../game/shooter/town/landmarks/sheraton/near_c.ruin) | the conference centre with porch, dome and hall; 13,417 triangles | 154 kB |
@@ -31,10 +32,12 @@ Written by `tools/town/sheraton.py`. `near_` is drawn within 62 m, `far_` from f
 
 | File | What it is | Size |
 |---|---|---:|
-| [game/shooter/town/landmark.gd](../../game/shooter/town/landmark.gd) | A real building with land of its own, for which the town has left the place free | 4 kB |
-| [game/shooter/ruins/ruin_block.gd](../../game/shooter/ruins/ruin_block.gd) | A block of ruined houses | 12 kB |
-| [game/shooter/ruins/ruin_door.gd](../../game/shooter/ruins/ruin_door.gd) | What turns on hinges in the ruins | 5 kB |
-| [game/shooter/zeina_props.gd](../../game/shooter/zeina_props.gd) | finds a small thing by its name in the models and dresses it in its material | 16 kB |
+| [game/shooter/town/landmark.gd](../../game/shooter/town/landmark.gd) | A real building with land of its own, for which the town has left the place free | 6 kB |
+| [game/shooter/ruins/ruin_block.gd](../../game/shooter/ruins/ruin_block.gd) | A block of ruined houses | 19 kB |
+| [game/shooter/phone/phone.gd](../../game/shooter/phone/phone.gd) | Whether this is the phone's game | 1 kB |
+| [game/shooter/ruins/ruin_door.gd](../../game/shooter/ruins/ruin_door.gd) | What turns on hinges in the ruins | 6 kB |
+| [game/shooter/ruins/small_shade.gd](../../game/shooter/ruins/small_shade.gd) | The shadows of small things, and of what stands in rooms | 2 kB |
+| [game/shooter/zeina_props.gd](../../game/shooter/zeina_props.gd) | finds a small thing by its name in the models and dresses it in its material | 17 kB |
 | [game/shooter/shooter_fx.gd](../../game/shooter/shooter_fx.gd) | named by the doors' script for their sound; the hotel itself makes none | 11 kB |
 
 ## Its materials
@@ -57,7 +60,7 @@ Shaders; the houses of the town share most of them. Without those that are "only
 | [game/shooter/town/vitre.gdshader](../../game/shooter/town/vitre.gdshader) | The panes of the large buildings and what lies behind them | 4 kB |
 | [game/shooter/town/window.gdshader](../../game/shooter/town/window.gdshader) | only named: A window of a house one cannot enter, or one far off | 2 kB |
 | [game/shooter/zeina_blot.gdshader](../../game/shooter/zeina_blot.gdshader) | only named: The soft shade under a piece of furniture (its real shadow is not drawn indoors) | 1 kB |
-| [game/shooter/zeina_car.gdshader](../../game/shooter/zeina_car.gdshader) | only named: A car's painted sheet | 3 kB |
+| [game/shooter/zeina_car.gdshader](../../game/shooter/zeina_car.gdshader) | only named: A car's painted sheet | 4 kB |
 | [game/shooter/zeina_carglass.gdshader](../../game/shooter/zeina_carglass.gdshader) | only named: Car windows | 1 kB |
 | [game/shooter/zeina_leaf.gdshader](../../game/shooter/zeina_leaf.gdshader) | Leaves and fronds | 2 kB |
 | [game/shooter/zeina_prop.gdshader](../../game/shooter/zeina_prop.gdshader) | Poly Haven's props in the district | 3 kB |
@@ -142,6 +145,7 @@ Run `python3 tools/town/sheraton.py` and all files of the first table are writte
 | File | What it is | Size |
 |---|---|---:|
 | [tools/town/sheraton.py](../../tools/town/sheraton.py) | The Sheraton of Nouakchott (opened in November 2025), drawn from photographs | 58 kB |
+| [tools/ruins/hides.py](../../tools/ruins/hides.py) | The faces of the ruins that hide what stands behind them | 3 kB |
 | [tools/town/garden.py](../../tools/town/garden.py) | What stands in a hotel's grounds, light to draw | 30 kB |
 | [tools/town/ground_textures.py](../../tools/town/ground_textures.py) | Packs the ground textures of the landmarks (Poly Haven, CC0) | 1 kB |
 | [tools/town/cut.py](../../tools/town/cut.py) | the map from open data to the game's metres; `place(lon, lat)` | 5 kB |
@@ -167,11 +171,11 @@ Run `python3 tools/town/sheraton.py` and all files of the first table are writte
 | [tests/ruins_test.gd](../../tests/ruins_test.gd) | the town's checks; `_sheraton()` is the hotel's: its parts stand, its land joins the town's, ten places can be reached on foot from the road | 27 kB |
 | [tests/ruins_test.tscn](../../tests/ruins_test.tscn) | the scene that runs ruins_test.gd | 1 kB |
 | [tools/town/look_landmark.gd](../../tools/town/look_landmark.gd) | pictures of the hotel alone, in the game's own materials | 4 kB |
-| [tools/town/look.gd](../../tools/town/look.gd) | the light of look_landmark.gd's pictures | 4 kB |
+| [tools/town/look.gd](../../tools/town/look.gd) | the light of look_landmark.gd's pictures | 3 kB |
 | [tools/town/compare.py](../../tools/town/compare.py) | Cameras for looking at a landmark | 2 kB |
 | [tools/zeina/look.gd](../../tools/zeina/look.gd) | pictures of the whole game map from any place | 4 kB |
 | [tools/zeina/look.tscn](../../tools/zeina/look.tscn) | the scene that runs look.gd | 1 kB |
-| [tools/town/landmark_files.py](../../tools/town/landmark_files.py) | Every file of the Sheraton | 19 kB |
+| [tools/town/landmark_files.py](../../tools/town/landmark_files.py) | Every file of the Sheraton | 20 kB |
 | [tools/town/landmark_files.gd](../../tools/town/landmark_files.gd) | Which files a landmark uses when it stands in the game, asked of the game itself | 2 kB |
 
 ## The standalone file
@@ -192,9 +196,9 @@ Run `python3 tools/town/sheraton.py` and all files of the first table are writte
 | File | What it is | Size |
 |---|---|---:|
 | [docs/sheraton/README.md](../../docs/sheraton/README.md) | the hotel's documentation | 8 kB |
-| [docs/sheraton/TECHNICAL.md](../../docs/sheraton/TECHNICAL.md) | file formats, materials, how it is built and how to build another one | 19 kB |
+| [docs/sheraton/TECHNICAL.md](../../docs/sheraton/TECHNICAL.md) | file formats, materials, how it is built and how to build another one | 21 kB |
 | [docs/sheraton/FILES.md](../../docs/sheraton/FILES.md) | this list |  |
-| [docs/TOWN.md](../../docs/TOWN.md) | the bigger town it stands in | 2 kB |
+| [docs/TOWN.md](../../docs/TOWN.md) | the bigger town it stands in | 3 kB |
 | [docs/TEVRAGH_ZEINA.md](../../docs/TEVRAGH_ZEINA.md) | the game's map of Tevragh Zeina, how to start it | 14 kB |
 | [LICENSES.md](../../LICENSES.md) | licences of everything not made for the game | 5 kB |
 | [game/art/third_party/polyhaven/CREDITS.md](../../game/art/third_party/polyhaven/CREDITS.md) | where the pictures and models come from | 5 kB |

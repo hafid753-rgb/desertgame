@@ -6,6 +6,7 @@ extends Node3D
 ## which doors are shut and where the dead are is drawn anew every game. The
 ## town's real buildings (Landmark) stand on plots it has left free.
 signal raised(b: RuinBlock)
+signal gone(b: RuinBlock)                  # on a phone a block goes again when he is far off (CityStream)
 
 const DIR := "res://game/shooter/ruins/city/"
 const GROUND := "res://game/art/third_party/polyhaven/ground/"
@@ -21,6 +22,9 @@ var blocks := {}                           # Vector2i -> RuinBlock
 var landmarks: Array[Landmark] = []
 var start := Vector3.ZERO
 var seed_ := 7
+var shade: SmallShade
+var stream: CityStream
+var kept := {}                             # block -> how he left it
 var _waiting: Array = []
 var _tex: ImageTexture
 
@@ -111,22 +115,33 @@ func depth_at(p: Vector3) -> float:
 func build(at: Vector3, seed_value: int) -> void:
 	start = at
 	seed_ = seed_value
+	shade = SmallShade.new()
+	shade.name = "SmallShade"
+	add_child(shade)
 	_ground()
 	_water()
+	for q: Dictionary in city.get("plots", []):
+		var m := Landmark.open(q["name"], q["ring"])
+		add_child(m)
+		landmarks.append(m)
+		m.raised.connect(func(b: RuinBlock) -> void: raised.emit(b))
+		m.gone.connect(func(b: RuinBlock) -> void: gone.emit(b))
 	var list: Array = city["blocks"]
 	var size := float(city["block"])
+	if Phone.on:
+		stream = CityStream.new()
+		add_child(stream)
+		stream.setup(self)
+		stream.begin(at)
+		list = []
 	for b: Array in list:
 		var c := Vector3((int(b[0]) + 0.5) * size - 512.0, 0, (int(b[1]) + 0.5) * size - 512.0)
 		_waiting.append([Vector2(c.x - at.x, c.z - at.z).length(), Vector2i(int(b[0]), int(b[1]))])
 	_waiting.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	while not _waiting.is_empty() and float(_waiting[0][0]) < NEAR:
 		_raise(_waiting.pop_front()[1])
-	for q: Dictionary in city.get("plots", []):
-		var m := Landmark.open(q["name"], q["ring"])
-		add_child(m)
-		landmarks.append(m)
-		m.raised.connect(func(b: RuinBlock) -> void: raised.emit(b))
-		while not m.up() and m.gap(at) < NEAR:
+	for m in landmarks:
+		while not stream and not m.up() and m.gap(at) < NEAR:
 			m.raise(seed_)
 	_wrecks()
 	_trees()
@@ -134,49 +149,31 @@ func build(at: Vector3, seed_value: int) -> void:
 
 ## The rest of the town rises while the game runs, one block at a time.
 func _process(_delta: float) -> void:
-	if reach > 0.0:
-		_raise_near()
-	elif not _waiting.is_empty():
+	if not _waiting.is_empty():
 		_raise(_waiting.pop_front()[1])
-	else:
-		for m in landmarks:
-			if not m.up():
-				m.raise(seed_)
-				return
-		set_process(false)
-
-
-## A phone holds only the part of the town he has come near (metres; 0: all of
-## it): the nearest block still waiting rises once he is within reach.
-var reach := 0.0
-
-
-func _raise_near() -> void:
-	var cam := get_viewport().get_camera_3d()
-	if cam == null or Engine.get_process_frames() % 15 != 0:
 		return
 	for m in landmarks:
-		if not m.up() and m.gap(cam.global_position) < reach:
+		if not stream and not m.up():
 			m.raise(seed_)
 			return
-	var size := float(city["block"])
-	var best := -1
-	var near := reach
-	for i in _waiting.size():
-		var k: Vector2i = _waiting[i][1]
-		var d := Vector2((k.x + 0.5) * size - 512.0 - cam.global_position.x, (k.y + 0.5) * size - 512.0 - cam.global_position.z).length()
-		if d < near:
-			near = d
-			best = i
-	if best >= 0:
-		_raise(_waiting.pop_at(best)[1])
+	set_process(false)
+
+
+## Nothing more is to come at this block (on a phone it may stand another time).
+func stands(k: Vector2i) -> bool:
+	if stream:
+		return blocks.has(k) or not stream._all.has(k)
+	for w: Array in _waiting:
+		if w[1] == k:
+			return false
+	return true
 
 
 func finish() -> void:
 	while not _waiting.is_empty():
 		_raise(_waiting.pop_front()[1])
 	for m in landmarks:
-		while not m.up():
+		while not stream and not m.up():
 			m.raise(seed_)
 
 
@@ -209,6 +206,8 @@ func _raise(k: Vector2i) -> void:
 	b.name = "Block_%d_%d" % [k.x, k.y]
 	add_child(b)
 	if b.stand(DIR + "block_%d_%d.ruin" % [k.x, k.y]):
+		while b.lay():
+			pass
 		blocks[k] = b
 		b.hang(seed_)
 		raised.emit(b)
@@ -221,7 +220,10 @@ static func _load(name_: String) -> Texture2D:
 
 
 func _ground() -> void:
-	_tex = ImageTexture.create_from_image(Image.create_from_data(n, n, false, Image.FORMAT_RF, relief.to_byte_array()))
+	var heights := Image.create_from_data(n, n, false, Image.FORMAT_RF, relief.to_byte_array())
+	if Phone.on:
+		heights.convert(Image.FORMAT_RH)          # (the phone's chip does not blend between 32-bit numbers)
+	_tex = ImageTexture.create_from_image(heights)
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://game/shooter/ruins/city_ground.gdshader")
 	for l in ["asphalt", "shells", "mud"]:
