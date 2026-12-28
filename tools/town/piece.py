@@ -6,7 +6,8 @@ near_<a>_<b>.ruin (64 m blocks in full) and far_<a>_<b>.ruin (their shapes).
 
 What the map gives: outline, place, angle, road, name, sometimes the floors.
 What is drawn from chance (the same every time): floors where the map has
-none, the state (enterable, shut, in ruins), paint, rooms, yard walls."""
+none, the state (enterable, shut, in ruins), rooms, yard walls, and what it wears
+(study.py: as often as the photographs of the quarter show it)."""
 import json
 import math
 import multiprocessing
@@ -24,6 +25,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [here, os.path.join(here, '../ruins')]
 import blocks                                               # noqa: E402
 import light                                                # noqa: E402
+import study                                                # noqa: E402
 from furnish import Home                                    # noqa: E402
 from house import House                                     # noqa: E402
 from shape import Out, bar                                  # noqa: E402
@@ -31,6 +33,7 @@ from villa import Fitted                                    # noqa: E402
 
 SIZE, BLOCK, EDGE = 256.0, 64.0, 60.0
 PAVED = ('trunk', 'primary', 'secondary', 'tertiary')
+KSAR = 2100.0                                               # east of it lies Le Ksar, the older quarter: other houses (study.py)
 cv2.setNumThreads(1)
 
 
@@ -128,8 +131,8 @@ class Map:
             if not h['floors']:
                 h['floors'] = 1 if a < 70 else int(rng.choice([1, 2, 3, 4], p=[0.10, 0.40, 0.35, 0.15] if main else ([0.42, 0.50, 0.08, 0.0] if a < 420 else [0.15, 0.5, 0.3, 0.05])))
             h['state'] = str(rng.choice(['open', 'shut', 'ruin'], p=[0.62, 0.23, 0.15] if a < 650 else [0.0, 0.8, 0.2]))
-            h['style'] = int(rng.choice([0, 1, 2], p=[0.62, 0.12, 0.26]))
             h.setdefault('shops', False)
+            h['wear'] = study.wear(h['id'] % 100003, h['floors'], a, main, int(h['o'][0] > KSAR), h['shops'], h['yard'][1])
             yp = self.yard(h, dict(zip('lfrb', h['yard'])))
             c = np.array(yp.exterior.coords)[:4]
             h['y'] = float(np.max(self.ground(c[:, 0], c[:, 1]))) + 0.03
@@ -145,7 +148,7 @@ class Map:
         i = self.homes.index(h)
         near = [self.homes[k]['r'] for k in self.tree.query(h['r'].buffer(3)) if k != i]
         clear = lambda x, z: not any(q.distance(Point(x, z)) < 0.25 for q in near)
-        return Fitted(h['o'], h['U'], h['V'], h['W'], h['D'], h['floors'], h['id'] % 100003, state or h['state'], h['style'], h['y'] + 0.2, h['yard'], h['shops'], clear)
+        return Fitted(h['o'], h['U'], h['V'], h['W'], h['D'], h['floors'], h['id'] % 100003, state or h['state'], h['wear'], h['y'] + 0.2, h['yard'], h['shops'], clear)
 
 
 M = None
@@ -217,6 +220,32 @@ def block(job):
     return dict(key=[a, b], homes=len(mine), near=n(o), far=n(far), kb=kb // 1024, farkb=fb // 1024, props=len(props), doors=len(doors), loot=len(loot), s=round(time.time() - t0, 1))
 
 
+def pole_at(o, at, y, t, nrm, rng, lamp):
+    """A pole of the street's line as on the photographs: a trunk seldom quite upright, dark, two hooks for the cable, sometimes a lamp.
+    Returns where the cables hang. (The model of a western pole that stood here had 9000 triangles; this one has about 60.)"""
+    col = [(0.42, 0.35, 0.29, 1.0), (0.36, 0.31, 0.27, 1.0), (0.50, 0.47, 0.42, 1.0)][int(rng.integers(3))]
+    lean = rng.normal(0, 0.018, 2)
+    P = lambda h: np.array([at[0] + lean[0] * h, y + h, at[1] + lean[1] * h])
+    for h0, h1, r in ((-0.6, 3.4, 0.125), (3.4, 7.3, 0.10)):
+        bar(o, P(h0), P(h1), r, col, sides=7 if h0 < 0 else 6, solid=h0 < 0)
+    n3, t3 = np.array([nrm[0], 0, nrm[1]]), np.array([t[0], 0, t[1]])
+    hang = [P(7.05) - n3 * 0.20, P(6.55) - n3 * 0.20]
+    for q in hang:
+        bar(o, q + n3 * 0.22, q, 0.02, (0.55, 0.54, 0.52, 1.0), sides=3)
+    if lamp:                                                  # its arm over the street
+        a, b = P(6.0) - n3 * 0.08, P(6.5) - n3 * 1.15
+        bar(o, a, b, 0.028, (0.55, 0.54, 0.52, 1.0), sides=4)
+        bar(o, b + n3 * 0.05, b - n3 * 0.50 + np.array([0, 0.06, 0]), 0.075, (0.62, 0.62, 0.60, 1.0), sides=5)
+    return hang
+
+
+def cable(o, A, B, r=0.013, n=6):
+    L = np.linalg.norm(B - A)
+    pts = [A + (B - A) * f - np.array([0, L * 0.10 * f * (1 - f), 0]) for f in np.linspace(0, 1, n)]
+    for c, d in zip(pts, pts[1:]):
+        bar(o, c, d, r, (0.22, 0.22, 0.22, 1.0), sides=3)
+
+
 def street(M, key, o, props):
     """Poles with their wires along the unpaved streets, trees and what lies about, in this block."""
     a, b = key
@@ -247,26 +276,20 @@ def street(M, key, o, props):
             nrm = np.array([t[1], -t[0]]) * side
             pole = np.array([p.x, p.y]) + nrm * (wide / 2 + 0.25)
             if free(pole, 0.25) and not any(r is not ln and r.distance(Point(pole)) < w / 2 for _, w, _, r in M.roads):
-                yaw = math.atan2(t[0], t[1])
-                top = y(pole) + 5.95 * 1.2
-                if inside(pole):
-                    props.append([str(rng.choice(['power_pole_a', 'power_pole_b', 'power_pole_c'])), [round(float(pole[0]), 2), round(y(pole), 2), round(float(pole[1]), 2)], round(yaw, 2), 1.2, tint, 0.0, 0.0])
-                    if last is not None and np.linalg.norm(pole - last[0]) < 45:
-                        for off in (-0.55, 0.0, 0.55):            # each wire hangs through
-                            A = np.array([last[0][0] + last[2][0] * off, last[1], last[0][1] + last[2][1] * off])
-                            B = np.array([pole[0] + nrm[0] * off, top, pole[1] + nrm[1] * off])
-                            L = np.linalg.norm(B - A)
-                            pts = [A + (B - A) * f - np.array([0, L * 0.09 * f * (1 - f), 0]) for f in np.linspace(0, 1, 6)]
-                            for c, d in zip(pts, pts[1:]):
-                                bar(o, c, d, 0.011, (0.25, 0.25, 0.25, 1.0), sides=3)
-                last = (pole, top, nrm)
+                r2 = np.random.default_rng(int(abs(pole[0] * 100) * 31 + abs(pole[1] * 100)) % (1 << 31))
+                here_ = inside(pole)
+                hang = pole_at(o if here_ else Out(), pole, y(pole), t, nrm, r2, i % 2 == 1)
+                if here_ and last is not None and np.linalg.norm(pole - last[0]) < 45:
+                    for A, B in zip(last[1], hang):
+                        cable(o, A, B)
+                last = (pole, hang)
             else:
                 last = None
             for _ in range(5):
                 u = rng.random()
                 at = ln.interpolate(min(s + rng.uniform(0, 33), ln.length))
                 spot = np.array([at.x, at.y]) + nrm * rng.choice([-1, 1]) * (wide / 2 + rng.uniform(-0.4, 1.4))
-                name_, room, size = [('street_tree_near', 1.0, rng.uniform(0.9, 1.25)), ('covered_car', 1.3, 1.0), ('trash_can', 0.5, 1.0), ('trash_bag', 0.3, 1.0), ('tyre', 0.4, 1.0), ('shrub_dry_d', 0.4, 1.0), ('weed_b', 0.1, 1.0), ('cement_bag', 0.4, 1.0), ('bush_green_c', 0.5, 1.2)][int(rng.choice(9, p=[.20, .06, .06, .12, .08, .14, .14, .06, .14]))]
+                name_, room, size = [(str(rng.choice(['street_tree_near', 'sapling_a', 'sapling_b'], p=[0.7, 0.15, 0.15])), 1.0, rng.uniform(0.9, 1.25)), ('covered_car', 1.3, 1.0), ('trash_can', 0.5, 1.0), ('trash_bag', 0.3, 1.0), ('tyre', 0.4, 1.0), ('shrub_dry_d', 0.4, 1.0), ('weed_b', 0.1, 1.0), ('cement_bag', 0.4, 1.0), (str(rng.choice(['shrubcard_b', 'shrubcard_c'])), 0.5, rng.uniform(1.1, 1.8))][int(rng.choice(9, p=[.20, .06, .06, .12, .08, .14, .14, .06, .14]))]
                 if inside(spot) and free(spot, room) and M.lanes.distance(Point(spot)) >= 0 and (name_ in ('trash_bag', 'weed_b', 'tyre', 'shrub_dry_d') or not any(r.distance(Point(spot)) < w / 2 - 0.5 for _, w, _, r in M.roads)):
                     props.append([name_, [round(float(spot[0]), 2), round(y(spot) - (0.32 * size if name_ == 'bush_green_c' else 0.02), 2), round(float(spot[1]), 2)], round(math.atan2(t[0], t[1]) + (rng.normal(0, 0.06) if name_ == 'covered_car' else rng.uniform(0, 6.28)), 2), round(float(size), 2), tint, 0.0, 0.0])
 

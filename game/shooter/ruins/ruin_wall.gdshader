@@ -15,6 +15,7 @@ uniform sampler2D peeling_nh : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D stained_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D cast_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D cast_nh : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D roughcast : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec4 mark;
 varying float tall;
@@ -80,6 +81,13 @@ void fragment() {
 		vec3 tx = texture(plaster_diff, u / 2.6).rgb;
 		float v = dot(tx, vec3(0.333)) / 0.27;
 		vec3 nh = texture(plaster_nh, u / 2.6).rgb;
+		// thrown on with the broom and left so (0.118): the terracotta houses
+		float thrown = step(abs(mark.r - 0.118), 0.008) * (1.0 - inside);
+		if (thrown > 0.5) {
+			vec3 g = texture(roughcast, u / 1.2).rgb;
+			nh.xy = clamp((nh.xy - 0.5) * 0.4 + g.xy, 0.0, 1.0);
+			v = mix(1.0, v, 0.45) * (0.42 + 0.92 * g.z);
+		}
 		vec3 st = texture(stained_diff, u / vec2(6.1, 5.3) + 0.3).rgb;
 		float grime = clamp(1.0 - dot(st, vec3(0.333)) / 0.62, 0.0, 1.0);
 		vec3 pd = texture(peeling_diff, u / 3.1).rgb;
@@ -111,7 +119,8 @@ void fragment() {
 			// where one storey's plaster meets the next
 			col *= 1.0 + grand * 0.07 * (1.0 - smoothstep(0.012, 0.02 + fwidth(UV.y), abs(mod(UV.y + 1.70, 4.0) - 2.0)));
 			// the dust the wind leaves on every wall of the town, in clouds
-			col = mix(col, vec3(0.56, 0.43, 0.29) * (0.85 + 0.3 * v), kept * (1.0 - 0.60 * grand) * (0.10 + 0.26 * smoothstep(0.35, 0.75, lo * 0.7 + hi * 0.3)));
+			// (a veil: a strong paint stays what it is under it)
+			col = mix(col, vec3(0.56, 0.43, 0.29) * (0.85 + 0.3 * v), kept * mix(0.03 + 0.10 * smoothstep(0.35, 0.75, lo * 0.7 + hi * 0.3), 0.40 * (0.10 + 0.26 * smoothstep(0.35, 0.75, lo * 0.7 + hi * 0.3)), grand));
 			col = mix(col, vec3(0.50, 0.37, 0.24) * (0.8 + 0.4 * v), 0.30 * smoothstep(2.4, 0.2, up + (mi - 0.5) * 1.6));
 		} else {
 			// oil paint to the height of the chest, whitewash over it

@@ -7,6 +7,7 @@ extends Node3D
 ## by all blocks.
 const GROUND := "res://game/art/third_party/polyhaven/ground/"
 const PBR := "res://game/art/third_party/pbr/"
+const FRONTS := "res://game/shooter/town/fronts/"
 ## How far off a piece is still drawn, by the first word of its name (metres).
 const REACH := {"heap": 230.0, "power": 420.0, "water": 260.0, "dish": 200.0, "aerial": 200.0, "aircon": 120.0, "reeds": 130.0, "shrub": 90.0, "bush": 90.0, "chunk": 75.0, "stone": 34.0, "tin": 34.0, "bottle": 36.0,
 	"cardboard": 50.0, "branch": 45.0, "grass": 45.0, "weed": 45.0, "rock": 80.0, "curtain": 70.0, "matla": 45.0, "bolster": 40.0, "cushion": 38.0, "rug": 60.0, "picture": 40.0, "wall": 40.0, "bulb": 40.0, "kettle": 36.0, "pot": 38.0,
@@ -34,6 +35,26 @@ static func _tex(n: String) -> Texture2D:
 	return load(GROUND + n + ".jpg") as Texture2D
 
 
+## The sheet of doors, gates, windows and grilles (tools/town/fronts.py) and where each of them lies on it.
+static func _fronts(m: ShaderMaterial) -> void:
+	var at := PackedVector4Array()
+	var l := fronts()
+	for q: Array in l:
+		at.append(Vector4(q[1], q[4], -float(q[5]) if q[7] else float(q[5]), q[6]))
+	at.resize(64)
+	m.set_shader_parameter("cells", at)
+	m.set_shader_parameter("per_metre", Vector2((l[0][3] - l[0][1]) / l[0][5], (l[0][4] - l[0][2]) / l[0][6]))
+	m.set_shader_parameter("fronts_col", load(FRONTS + "fronts_col.webp"))
+	m.set_shader_parameter("fronts_nor", load(FRONTS + "fronts_nor.webp"))
+
+
+static var _things: Array = []
+static func fronts() -> Array:
+	if _things.is_empty():
+		_things = JSON.parse_string(FileAccess.get_file_as_string(FRONTS + "fronts.json"))
+	return _things
+
+
 static func material(name_: String) -> Material:
 	if _mats.has(name_):
 		return _mats[name_]
@@ -43,6 +64,7 @@ static func material(name_: String) -> Material:
 			m.shader = preload("res://game/shooter/ruins/ruin_wall.gdshader")
 			for l in ["plaster_diff", "plaster_nh", "peeling_diff", "peeling_nh", "stained_diff", "cast_diff", "cast_nh"]:
 				m.set_shader_parameter(l, _tex(l))
+			m.set_shader_parameter("roughcast", load(FRONTS + "roughcast.webp"))
 		"Floor":
 			m.shader = preload("res://game/shooter/ruins/ruin_floor.gdshader")
 			for l in ["tile_a", "tile_b", "tile_c"]:
@@ -57,6 +79,16 @@ static func material(name_: String) -> Material:
 			m.set_shader_parameter("sand", name_ == "Drift")
 		"Glass":
 			m.shader = preload("res://game/shooter/town/window.gdshader")
+			_fronts(m)
+		"Front":
+			m.shader = preload("res://game/shooter/town/front.gdshader")
+			_fronts(m)
+		"Grille":
+			m.shader = preload("res://game/shooter/town/grille.gdshader")
+			_fronts(m)
+		"GrilleNear":
+			m.shader = preload("res://game/shooter/town/grille_near.gdshader")
+			_fronts(m)
 		"Soot":
 			m.shader = preload("res://game/shooter/ruins/ruin_soot.gdshader")
 		"Trim":
@@ -222,6 +254,13 @@ func stand(path: String) -> bool:
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			"Soot", "Facade", "Grounds", "Basin":
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			"Grille":                                     # (once more, solid, for what is near: grille.gdshaderinc)
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				var bars := MeshInstance3D.new()
+				bars.name = "GrilleNear"
+				bars.mesh = mi.mesh
+				bars.material_override = material("GrilleNear")
+				add_child(bars)
 			"Drift":
 				mi.visibility_range_end = 130.0
 		add_child(mi)

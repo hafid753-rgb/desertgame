@@ -471,6 +471,9 @@ class House:
         k = int(abs(hash((self.seed, w.lev, round(w.c, 2), w.ax, side))) % len(INSIDE))
         return (*rgb(INSIDE[k]), 0.15), 1
 
+    def coat_of(self, w):
+        return self.coat
+
     def _room_at(self, w, s, side):
         for m in self.rooms:
             x = self._beside(w, m)
@@ -506,7 +509,7 @@ class House:
             if outside:
                 col, inn = self._paint_of(w, side)
                 for q, kind in sheets:
-                    face(self.out, q, fr, side * h, side, 'Wall', col, (kind or self.coat, gid * 255, 0, dampk * 255), (run + 0.2, up0))
+                    face(self.out, q, fr, side * h, side, 'Wall', col, (kind or self.coat_of(w), gid * 255, 0, dampk * 255), (run + 0.2, up0))
             else:
                 # one sheet per room, so that each room has its own paint and light
                 spans = []
@@ -527,19 +530,25 @@ class House:
                 if not rest.is_empty:
                     face(self.out, rest, fr, side * h, side, 'Wall', (*rgb(INSIDE[0]), 0.15), (255, gid * 255, 255, 0))
         # its edges: plaster in the doorways, blocks where it broke
-        wall_out = (*self.paint, 0.5)
-
         def style(mid, n2):
             if broken is not None and broken.contains(Point(mid[0], mid[1])):
                 return (0.62, 0.58, 0.52, 0.5), (255, gid * 255, 0, 0)
-            return wall_out, (0, gid * 255, 64 if w.ext else 255, 0)              # (64: half in, half out)
-        rim(self.out, p, fr, -h, h, 'Wall', style, False, lambda mid, n2: n2[1] < -0.9 and mid[1] < 0.02)
+            return self._edge(w, mid, n2)
+        rim(self.out, p, fr, -h, h, 'Wall', style, False, lambda mid, n2: self._unseen(w, mid, n2))
         for q in w.holes:
             self._fill(w, fr, q, near)
         if self.burnt and w.ext and w not in self.rails and w not in self.hut:
             for q in w.holes:
                 if q['kind'] != 'walled' and not near.intersects(box(q['s'] - 0.2, q['y'], q['s'] + 0.2, q['y'] + q['h'])) and self.rng.random() < 0.8:
                     soot(self.out, p, fr, w.ext * h, w.ext, q['s'], q['y'] + q['h'], q['w'], self.rng.uniform(1.1, 2.2))
+
+    def _edge(self, w, mid, n2):
+        """Paint and coat of a wall's edge where nothing broke it."""
+        return (*self.paint, 0.5), (0, self.id * 255, 64 if w.ext else 255, 0)              # (64: half in, half out)
+
+    def _unseen(self, w, mid, n2):
+        """Edges of a wall that are not drawn: those it stands on."""
+        return n2[1] < -0.9 and mid[1] < 0.02
 
     def _fill(self, w, fr, q, near):
         """What is in a doorway or a window: grilles, frames, blocks, leaves."""

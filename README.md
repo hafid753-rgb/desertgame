@@ -15,6 +15,7 @@ and rest until dawn. Godot 4.7.2.
 | Android build | `releases/hafid-the-room-3.5.4.apk` (old). CI builds a fresh APK for every push: GitHub, *Actions*, latest run, *Artifacts*. |
 | **Shooter proof of concept** | `res://game/shooter/shooter.tscn`: a third-person cover shooter in the journey's desert. See [docs/SHOOTER.md](docs/SHOOTER.md). |
 | **The Sheraton of Nouakchott** | a real hotel at its true size on its real place in the shooter's town. Documentation: [docs/sheraton/](docs/sheraton/README.md). The whole hotel in one file for Blender, a browser or another engine: [standalone/sheraton/](standalone/sheraton/README.md). |
+| **The town's houses** | how houses in Nouakchott look, studied on photographs, and drawn by script: paints, doors, gates, windows, grilles. [docs/HOUSES.md](docs/HOUSES.md) |
 | Videos | `media/videos/`. Only a few older clips are tracked; new reels are made locally and sent separately. |
 
 Your three repositories:

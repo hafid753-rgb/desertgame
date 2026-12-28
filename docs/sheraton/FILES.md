@@ -1,7 +1,7 @@
 # Every file of the Sheraton
 
 Written by `python3 tools/town/landmark_files.py`: the game stands the hotel up and is asked which files it has loaded.
-The first five tables are what the hotel needs to stand in the game: **162 files, 46 MB**; with everything else it is 246 files.
+The first five tables are what the hotel needs to stand in the game: **174 files, 46 MB**; with everything else it is 258 files.
 Beside pictures, models, scripts and shaders lies a small `.import` or `.uid` file of Godot's; they are counted and checked, not listed.
 
 - Are all of them in a branch? `python3 tools/town/landmark_files.py --check origin/<branch>`
@@ -34,10 +34,10 @@ Written by `tools/town/sheraton.py`. `near_` is drawn within 62 m, `far_` from f
 | File | What it is | Size |
 |---|---|---:|
 | [game/shooter/town/landmark.gd](../../game/shooter/town/landmark.gd) | A real building with land of its own, for which the town has left the place free | 7 kB |
-| [game/shooter/ruins/ruin_block.gd](../../game/shooter/ruins/ruin_block.gd) | A block of ruined houses | 20 kB |
+| [game/shooter/ruins/ruin_block.gd](../../game/shooter/ruins/ruin_block.gd) | A block of ruined houses | 21 kB |
 | [game/shooter/town/lamps.gd](../../game/shooter/town/lamps.gd) | A landmark's lamps, when the game is played at night (-- night) | 4 kB |
 | [game/shooter/phone/phone.gd](../../game/shooter/phone/phone.gd) | Whether this is the phone's game | 1 kB |
-| [game/shooter/ruins/ruin_door.gd](../../game/shooter/ruins/ruin_door.gd) | What turns on hinges in the ruins | 6 kB |
+| [game/shooter/ruins/ruin_door.gd](../../game/shooter/ruins/ruin_door.gd) | What turns on hinges in the ruins | 9 kB |
 | [game/shooter/ruins/small_shade.gd](../../game/shooter/ruins/small_shade.gd) | The shadows of small things, and of what stands in rooms | 2 kB |
 | [game/shooter/zeina_props.gd](../../game/shooter/zeina_props.gd) | finds a small thing by its name in the models and dresses it in its material | 17 kB |
 | [game/shooter/shooter_fx.gd](../../game/shooter/shooter_fx.gd) | named by the doors' script for their sound; the hotel itself makes none | 11 kB |
@@ -55,7 +55,12 @@ Shaders; the houses of the town share most of them. Without those that are "only
 | [game/shooter/ruins/ruin_wall.gdshader](../../game/shooter/ruins/ruin_wall.gdshader) | The walls of the ruins | 9 kB |
 | [game/shooter/town/basin.gdshader](../../game/shooter/town/basin.gdshader) | What is left of a pool's water | 1 kB |
 | [game/shooter/town/facade.gdshader](../../game/shooter/town/facade.gdshader) | windows, lattices and wooden bays as they look from afar, each painted on one flat piece | 5 kB |
+| [game/shooter/town/front.gdshader](../../game/shooter/town/front.gdshader) | only named: Doors, gates, shutters and tiles of the town's houses, off the shared sheet (fronts.gdshaderinc) | 1 kB |
+| [game/shooter/town/fronts.gdshaderinc](../../game/shooter/town/fronts.gdshaderinc) | only named: The sheet of doors, gates, shutters, windows, grilles, pierced blocks and tiles that all houses share | 1 kB |
 | [game/shooter/town/glow.gdshader](../../game/shooter/town/glow.gdshader) | only named: The lamps of a landmark as one sees them | 2 kB |
+| [game/shooter/town/grille.gdshader](../../game/shooter/town/grille.gdshader) | only named: Windows, grilles and pierced blocks, blended | 1 kB |
+| [game/shooter/town/grille.gdshaderinc](../../game/shooter/town/grille.gdshaderinc) | only named: What one can look through | 2 kB |
+| [game/shooter/town/grille_near.gdshader](../../game/shooter/town/grille_near.gdshader) | only named: The same bars once more, solid, for what is near | 1 kB |
 | [game/shooter/town/grounds.gdshader](../../game/shooter/town/grounds.gdshader) | The made ground of a landmark | 7 kB |
 | [game/shooter/town/lamp_air.gdshaderinc](../../game/shooter/town/lamp_air.gdshaderinc) | The light of a landmark's lamps in the open air, for what stands, grows or walks there | 1 kB |
 | [game/shooter/town/lamps.gdshaderinc](../../game/shooter/town/lamps.gdshaderinc) | A landmark's lamps at night, worked out beforehand | 1 kB |
@@ -63,7 +68,7 @@ Shaders; the houses of the town share most of them. Without those that are "only
 | [game/shooter/town/tiles.gdshader](../../game/shooter/town/tiles.gdshader) | Clay roof tiles | 1 kB |
 | [game/shooter/town/trim.gdshader](../../game/shooter/town/trim.gdshader) | Mouldings, wood and metal of the large buildings | 2 kB |
 | [game/shooter/town/vitre.gdshader](../../game/shooter/town/vitre.gdshader) | The panes of the large buildings and what lies behind them | 4 kB |
-| [game/shooter/town/window.gdshader](../../game/shooter/town/window.gdshader) | only named: A window of a house one cannot enter, or one far off | 2 kB |
+| [game/shooter/town/window.gdshader](../../game/shooter/town/window.gdshader) | only named: A window of a house one cannot enter, or one far off, all in one flat piece | 4 kB |
 | [game/shooter/zeina_blot.gdshader](../../game/shooter/zeina_blot.gdshader) | only named: The soft shade under a piece of furniture (its real shadow is not drawn indoors) | 1 kB |
 | [game/shooter/zeina_car.gdshader](../../game/shooter/zeina_car.gdshader) | only named: A car's painted sheet | 4 kB |
 | [game/shooter/zeina_carglass.gdshader](../../game/shooter/zeina_carglass.gdshader) | only named: Car windows | 1 kB |
@@ -126,6 +131,7 @@ Shaders; the houses of the town share most of them. Without those that are "only
 | [game/art/third_party/polyhaven/tex/m_rust_nor.jpg](../../game/art/third_party/polyhaven/tex/m_rust_nor.jpg) | metal (Poly Haven rust_coarse_01) | 32 kB |
 | [game/art/third_party/polyhaven/tex/palm_trunk_diff.jpg](../../game/art/third_party/polyhaven/tex/palm_trunk_diff.jpg) | palm bark (Poly Haven palm_tree_bark) | 106 kB |
 | [game/art/third_party/polyhaven/tex/palm_trunk_nor.jpg](../../game/art/third_party/polyhaven/tex/palm_trunk_nor.jpg) | palm bark (Poly Haven palm_tree_bark) | 37 kB |
+| [game/shooter/town/fronts/roughcast.webp](../../game/shooter/town/fronts/roughcast.webp) | relief of the terracotta houses' rough coat (made by tools/town/fronts.py) | 134 kB |
 
 ## Its place in the town
 

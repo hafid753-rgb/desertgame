@@ -44,6 +44,7 @@ SAID = {
     'game/shooter/ruins/city/ground.png': 'what lies on the town\'s ground, cleared on the plot',
     'game/shooter/ruins/city/marsh.png': 'the marsh, kept off the plot',
     'game/shooter/zeina_props.gd': 'finds a small thing by its name in the models and dresses it in its material',
+    'game/shooter/town/fronts/roughcast.webp': 'relief of the terracotta houses\' rough coat (made by tools/town/fronts.py)',
     'game/shooter/town/facade.gdshader': 'windows, lattices and wooden bays as they look from afar, each painted on one flat piece',
     'tools/town/sheraton_grounds.py': 'the land round the Sheraton: drives, lawns, kerbs, terraces, stairs, the pool, walls and gates, what grows and what stands in the garden',
     'tools/ruins/blocks.py': 'writes a `.ruin` file',
@@ -158,7 +159,7 @@ def groups():
     own = [p for p in used if p.startswith(SITE)]
     shaders = [p for p in used if '.gdshader' in p]
     models = [p for p in used if p.endswith('.glb')] + ['game/art/third_party/polyhaven/props.json']
-    pictures = [p for p in used if p.endswith(('.jpg', '.png'))]
+    pictures = [p for p in used if p.endswith(('.jpg', '.png', '.webp'))]
     rest = set(used) - {*own, *shaders, *models, *pictures}
     assert not rest, rest
     make = modules(MAKE)

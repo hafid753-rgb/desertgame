@@ -170,7 +170,7 @@ while not m.up():
 	m.raise(seed)                             # one more file: first the land, then part after part
 ```
 
-**In another Godot project** the hotel stands as well, with nothing but its own 162 files (tried in an empty one, by day and
+**In another Godot project** the hotel stands as well, with nothing but its own 174 files (tried in an empty one, by day and
 by night):
 
 ```

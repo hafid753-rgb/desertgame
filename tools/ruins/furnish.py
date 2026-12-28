@@ -16,6 +16,7 @@ BIG = {'wardrobe': (1.36, 0.63, 2.0), 'buffet': (2.02, 0.67, 2.23), 'bookshelf':
        'crate_wood': (0.62, 0.45, 0.42), 'crate_yellow': (0.42, 0.32, 0.27), 'crate_red': (0.42, 0.32, 0.27), 'cardboard': (0.5, 0.42, 0.36), 'sack': (0.6, 0.42, 0.22), 'tool_chest': (0.68, 0.41, 0.42), 'crate_long': (0.53, 1.17, 0.46),
        'box_plastic': (0.89, 0.63, 0.43), 'jerrycan_plastic': (0.24, 0.16, 0.34), 'bucket': (0.31, 0.31, 0.27), 'basin': (0.65, 0.65, 0.15), 'pot': (0.46, 0.4, 0.24), 'kettle': (0.35, 0.23, 0.25), 'toilet': (0.56, 0.72, 0.08),
        'tyre': (0.6, 0.6, 0.18), 'tv': (0.40, 0.36, 0.41), 'mat_roll': (1.72, 0.2, 0.19), 'broom': (0.4, 0.3, 1.2), 'pot_plant': (0.5, 0.5, 0.8), 'crate_military': (0.8, 0.45, 0.4), 'desk_school': (0.71, 0.55, 0.88)}
+CLOTHS = [(0.55, 0.42, 0.30), (0.34, 0.10, 0.10), (0.20, 0.30, 0.34), (0.62, 0.60, 0.52)]       # curtains
 WEAVE = [(0.62, 0.13, 0.12), (0.58, 0.40, 0.12), (0.16, 0.30, 0.22), (0.17, 0.22, 0.42), (0.46, 0.20, 0.36), (0.52, 0.44, 0.34)]
 
 
@@ -406,7 +407,7 @@ class Home:
                     p = c + inw * 0.07
                     o = r.choice([-1, 1]) * q['w'] * 0.32
                     u, v = (q['s'] + o, p) if ax == 'u' else (p, q['s'] + o)
-                    self.put('curtain', u, self.y + q['y'] + q['h'] + 0.16, v, face, 0.0, float(np.clip(q['w'] / 1.6, 0.6, 1.0)), tuple(np.array([(0.55, 0.42, 0.30), (0.34, 0.10, 0.10), (0.20, 0.30, 0.34), (0.62, 0.60, 0.52)][int(r.integers(4))])), 0.0, r.normal(0, 0.03), 0.5)
+                    self.put('curtain', u, self.y + q['y'] + q['h'] + 0.16, v, face, 0.0, float(np.clip(q['w'] / 1.6, 0.6, 1.0)), tuple(np.array(getattr(self.h, 'cloths', CLOTHS)[int(r.integers(4))])), 0.0, r.normal(0, 0.03), 0.5)
 
     def above(self, m):
         r = self.r
