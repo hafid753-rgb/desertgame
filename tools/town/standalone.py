@@ -296,7 +296,7 @@ class Export:
         # the rain's dark streaks below the parapets and the dirt at the foot: told at the corners, so the walls are cut there
         up, tall = a['UV'][:, 1], a['C'][:, 3] * 40.0
         a = dict(a, up=up[:, None], down=(tall - up)[:, None])
-        for k, at in (('up', 0.5), ('up', 2.4), ('down', 2.0), ('down', 5.0)):
+        for k, at in (('up', 0.5), ('up', 2.4), ('down', 2.0), ('down', 5.0)) if self.paints is PAINT else (('up', 0.5),):      # (the street wall is low, and all in flutes)
             a = cut(a, a[k][:, 0], at)
         s = lambda x, lo, hi: (lambda t: t * t * (3 - 2 * t))(np.clip((x - lo) / (hi - lo), 0, 1))
         outdoors = np.abs(a['N'][:, 1]) < 0.5

@@ -4,12 +4,12 @@
 
 The real hotel, built at its true size from photographs and put on its real place in the game's town: the main
 building with two wings and four towers, the conference centre, the forecourt with its car parks, the garden with the
-pool. The whole outside is there. The rooms are not built yet ([what is missing](#not-built-yet)).
+pool. The whole outside is there, by day and at night. The rooms are not built yet ([what is missing](#not-built-yet)).
 
 | You want to | Go to |
 |---|---|
 | see it in the game | [In the game](#in-the-game) |
-| open it in Blender, a browser or another engine | [`standalone/sheraton/`](../../standalone/sheraton/README.md): the whole hotel in one file, 23.7 MB |
+| open it in Blender, a browser or another engine | [`standalone/sheraton/`](../../standalone/sheraton/README.md): the whole hotel in one file, 23.8 MB |
 | change it, or build another real building the same way | [TECHNICAL.md](TECHNICAL.md) |
 | see every file it is made of, and check that none is missing | [FILES.md](FILES.md) |
 
@@ -49,6 +49,7 @@ pool. The whole outside is there. The rooms are not built yet ([what is missing]
 | 22 | Blue shade sails, half of them torn | `near_d` |
 | 23 | The way in from the ring road, palms on the middle strip | `both_ground` |
 | 24 | Palm square before the café | `both_ground` |
+| 25 | Wall towards the street in the west, with its fence, kerb and street lamps | `both_ground` |
 
 ![Heights of the front](front_heights.jpg)
 
@@ -58,10 +59,11 @@ pool. The whole outside is there. The rooms are not built yet ([what is missing]
 |---|---|
 | Main building | 75.1 m along the front, 70.3 m along the street, 42.97 m from the ground floor to the highest point |
 | Land | 235 × 144 m walled ground and forecourt, 256 × 232 m with the car parks |
-| Drawn near by | 91,619 triangles for the buildings, 36,294 for the land |
+| Drawn near by | 91,635 triangles for the buildings, 40,030 for the land |
 | Drawn from afar | 13,931 triangles for all buildings |
-| Garden | 1,782 plants, pieces of furniture, lamps and heaps, of 38 kinds |
-| On disk | 1.8 MB for the hotel's own fourteen files |
+| Garden | 1,785 plants, pieces of furniture, lamps and heaps, of 38 kinds |
+| Lamps at night | 176, and 1,479 m of light strips |
+| On disk | 4.1 MB for the hotel's own fifteen files, 2.0 of them its light at night |
 
 ## How close it is to the real one
 
@@ -83,6 +85,29 @@ ruined town, so the lawns are dry, sand has blown in, some panes are broken, the
 
 The photographs themselves are not in this repository; they belong to the hotel. They can be seen at the
 [sources](#sources).
+
+## At night
+
+![The hotel at night, from the street in the west](night.jpg)
+
+The lamps follow a photograph the game's owner took from the street: strips of light along the crests, the balconies and
+the sills, warm lamps under the towers' eaves, beams up the towers, lit porches, bollards along the drives, the town's
+brown haze behind. The wall with its white posts, the red-and-white kerb and the double street lamps before the car park
+(25 on the plan) were built after the same photograph.
+
+The light on the walls is worked out beforehand and lies in one picture, so all these lamps cost the game next to nothing.
+How: [TECHNICAL.md](TECHNICAL.md#9-the-lamps-at-night).
+
+So far the game's normal hour stays the late afternoon. The night is there to look at and to play with one word more on
+the start command:
+
+```
+godot --path . res://game/shooter/zeina.tscn -- at=-410,-160 night
+```
+
+| | |
+|---|---|
+| ![The front at night](night_front.jpg) | ![The pool garden at night](night_pool.jpg) |
 
 ## In the game
 
@@ -112,7 +137,8 @@ The building's paints as they were read off the photographs; the game's light, d
 
 ## More pictures
 
-All pictures here were taken in Blender from the [standalone file](../../standalone/sheraton/README.md) alone.
+The pictures by day were taken in Blender from the [standalone file](../../standalone/sheraton/README.md) alone, those at
+night in Godot with the game's own materials and light.
 
 | | |
 |---|---|
@@ -126,7 +152,8 @@ All pictures here were taken in Blender from the [standalone file](../../standal
 - The inside: lobby, restaurants, corridors, rooms, conference hall. Behind the windows the game draws rooms that are
   not really there.
 - The tennis courts, the children's pool and the playground west of the garden.
-- The lighting at night.
+- At night: the town's other houses have no lamps yet, the hero has no torch, and the hour cannot be chosen in the game's
+  menu.
 - How many pictures a second it reaches on a real phone or graphics card has not been measured.
 
 ## Rights

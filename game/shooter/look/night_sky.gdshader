@@ -3,10 +3,10 @@ shader_type sky;
 // thicker towards the horizon, a few stars through it higher up, the moon.
 // What it gives in light (the cube map) is more than one sees of it: the
 // lamps of all the streets around, which are not there one by one.
-uniform vec3 low = vec3(0.080, 0.0655, 0.0475);          // over the roofs
-uniform vec3 high = vec3(0.0235, 0.0190, 0.0150);       // overhead
-uniform vec3 town = vec3(0.40, 0.400, 0.400);           // the streets' lamps, from the side ...
-uniform vec3 ground = vec3(0.115, 0.111, 0.103);        // ... and from the ground
+uniform vec3 low = vec3(0.068, 0.0548, 0.0390);          // over the roofs
+uniform vec3 high = vec3(0.0194, 0.0154, 0.0118);       // overhead
+uniform vec3 town = vec3(0.33, 0.325, 0.315);           // the streets' lamps, from the side ...
+uniform vec3 ground = vec3(0.095, 0.091, 0.083);        // ... and from the ground
 uniform vec3 moon = vec3(0.55, 0.60, 0.70);
 uniform float strength = 1.0;
 

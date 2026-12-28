@@ -147,15 +147,15 @@ static func night(sun: DirectionalLight3D, env: Environment) -> void:
 	RenderingServer.global_shader_parameter_set("night", 1.0)
 	sun.rotation_degrees = Vector3(-46, 118, 0)
 	sun.light_color = Color(0.86, 0.90, 1.0)
-	sun.light_energy = 0.16
+	sun.light_energy = 0.13
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://game/shooter/look/night_sky.gdshader")
 	env.sky.sky_material = m
 	env.sky.radiance_size = Sky.RADIANCE_SIZE_128
 	env.sky_rotation = Vector3.ZERO
-	env.tonemap_exposure = 2.0
-	env.fog_light_color = Color(0.30, 0.285, 0.25)
+	env.tonemap_exposure = 2.5
+	env.fog_light_color = Color(0.272, 0.258, 0.227)          # (Color is sRGB: a fifth less light, for the longer exposure)
 	env.fog_sun_scatter = 0.0
 	env.fog_aerial_perspective = 0.0
 	env.fog_density = 0.80
@@ -171,7 +171,7 @@ static func paint(e: Environment) -> void:
 	e.adjustment_enabled = true
 	e.adjustment_brightness = 1.0
 	e.adjustment_contrast = 1.0
-	e.adjustment_saturation = 0.84 if Lamps.lit else 1.0         # (an eye sees less colour in the dark)
+	e.adjustment_saturation = 0.70 if Lamps.lit else 1.0         # (an eye sees less colour in the dark)
 	e.adjustment_color_correction = grade("day")
 	# bloom as Unreal's: a little of everything bright, laid over in light, not in paint
 	e.glow_enabled = true

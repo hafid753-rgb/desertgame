@@ -25,8 +25,8 @@ VIEWS = {
 # without any perspective, to measure on: looks along, middle, metres across the picture, sun, what is left away
 FLAT = {
     'flat_above': ((0, -1, 0), (48, 0, 11.2), 268, (-0.5, 0.75, -0.43), ()),
-    'flat_front': ((0, 0, -1), (56, 19.2, 0), 178, (-0.62, 0.55, 0.60), ('Garden', 'Forecourt', 'Pool garden', 'Drifted sand', 'Land', 'desert')),
-    'flat_street': ((-1, 0, 0), (0, 19.2, -29), 98, (0.70, 0.55, 0.45), ('Garden', 'Forecourt', 'Pool garden', 'Drifted sand', 'Land', 'desert', 'Conference')),
+    'flat_front': ((0, 0, -1), (56, 19.2, 0), 178, (-0.62, 0.55, 0.60), ('Garden', 'Forecourt', 'Pool garden', 'Drifted sand', 'Land', 'Street wall', 'desert')),
+    'flat_street': ((-1, 0, 0), (0, 19.2, -29), 98, (0.70, 0.55, 0.45), ('Garden', 'Forecourt', 'Pool garden', 'Drifted sand', 'Land', 'Street wall', 'desert', 'Conference')),
 }
 
 

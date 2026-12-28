@@ -16,7 +16,7 @@ World: FASQ (18.1083432, -15.983465) is 0,0; +X runs to the east-north-east, -Z 
 
 - **In the game:** `Landmark` (`game/shooter/town/landmark.gd`), made by `LastCity` from `city.json`'s `plots`. `far_*.ruin` stands
   there all the time (14 k triangles for the Sheraton, seen over the roofs), `near_*.ruin` takes its place part by part within
-  62 m, `both_ground.ruin` is the land. Collision, ways of the dead, room light and loot go through the same `RuinBlock` as the houses.
+  62 m, `both_ground.ruin` is the land, `night.bin` its lamps (loaded with `-- night` only). Collision, ways of the dead, room light and loot go through the same `RuinBlock` as the houses.
 - **On a phone** its parts and its land come and go with the player, as the town's blocks do (`CityStream`).
 - **Room for it:** `tools/ruins/plots.py` takes the plot out of the baked town: relief under the building's land, marsh and dunes kept
   outside, old houses, cars, poles and trees on it gone. Only the blocks it touches change. It needs the town as it was *before*.
@@ -25,10 +25,13 @@ World: FASQ (18.1083432, -15.983465) is 0,0; +X runs to the east-north-east, -Z 
 - **After a change to the town or a landmark:** `python3 tools/ruins/hides.py` (what the walls hide) and
   `godot --headless --path . res://tools/ruins/far.tscn` (the far shapes on the phone; else houses that are gone still show there).
 
+- **At night** (`-- night`): `Look.night`, and `tools/town/night.py` for the lamps' light. Only landmarks have lamps so far; the
+  town's houses are dark, and there is no torch.
+
 ## The Sheraton
 
 The first of them: ground floor and six storeys, conference centre, forecourt, pool garden, at its true size on its real
-place, 470 m west of FASQ. The inside is still to come.
+place, 470 m west of FASQ, by day and at night. The inside is still to come.
 
 - What it is, plan, heights, pictures: [sheraton/README.md](sheraton/README.md)
 - How it is made and how to build the next one: [sheraton/TECHNICAL.md](sheraton/TECHNICAL.md)

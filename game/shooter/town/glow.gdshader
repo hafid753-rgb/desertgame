@@ -30,7 +30,8 @@ void vertex() {
 void fragment() {
 	float d = length(vec2(at.x, max(max(-at.y, at.y - size.y), 0.0)));
 	float edge = max(fwidth(at.x), 1e-4);
-	float core = 1.0 - smoothstep(size.x - edge * 0.5, size.x + edge * 0.5, d);
+	float core = 1.0 - smoothstep(size.x - edge, size.x + edge * 0.75, d);
+	core *= core * core;                         // (a tenth of something so bright is still white: its edge has to fall faster)
 	float t = clamp((d - size.x) / (size.z - size.x), 0.0, 1.0);
 	float halo = 0.0016 * (1.0 - t) * (1.0 - t) * (1.0 - t) / (0.005 + t * t);
 	ALBEDO = lamp.rgb * max(core, halo);

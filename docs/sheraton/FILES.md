@@ -1,7 +1,7 @@
 # Every file of the Sheraton
 
 Written by `python3 tools/town/landmark_files.py`: the game stands the hotel up and is asked which files it has loaded.
-The first five tables are what the hotel needs to stand in the game: **162 files, 46 MB**; with everything else it is 243 files.
+The first five tables are what the hotel needs to stand in the game: **162 files, 46 MB**; with everything else it is 246 files.
 Beside pictures, models, scripts and shaders lies a small `.import` or `.uid` file of Godot's; they are counted and checked, not listed.
 
 - Are all of them in a branch? `python3 tools/town/landmark_files.py --check origin/<branch>`
@@ -166,7 +166,7 @@ Run `python3 tools/town/sheraton.py` and all files of the first table are writte
 | [tools/town/sheraton_site.py](../../tools/town/sheraton_site.py) | The Sheraton's grounds in plan | 20 kB |
 | [tools/ruins/shape.py](../../tools/ruins/shape.py) | From drawings to solids | 13 kB |
 | [tools/town/parts.py](../../tools/town/parts.py) | The parts a big Moorish front is put together from | 40 kB |
-| [tools/town/night.py](../../tools/town/night.py) | A landmark's lamps at night, worked out beforehand | 22 kB |
+| [tools/town/night.py](../../tools/town/night.py) | A landmark's lamps at night, worked out beforehand | 23 kB |
 | [tools/town/map.json](../../tools/town/map.json) | the quarter's streets, houses and names (c) OpenStreetMap contributors, ODbL; the hotel's place comes from it | 2.3 MB |
 
 ## What checks it and takes pictures of it
@@ -189,7 +189,7 @@ Run `python3 tools/town/sheraton.py` and all files of the first table are writte
 
 | File | What it is | Size |
 |---|---|---:|
-| [standalone/sheraton/Sheraton_Nouakchott.glb](../../standalone/sheraton/Sheraton_Nouakchott.glb) | the whole hotel in one file, pictures inside | 24.3 MB |
+| [standalone/sheraton/Sheraton_Nouakchott.glb](../../standalone/sheraton/Sheraton_Nouakchott.glb) | the whole hotel in one file, pictures inside | 23.8 MB |
 | [standalone/sheraton/contents.json](../../standalone/sheraton/contents.json) | what is in it, counted when it is made | 6 kB |
 | [standalone/sheraton/README.md](../../standalone/sheraton/README.md) | how to open and use it | 4 kB |
 | [tools/town/standalone.py](../../tools/town/standalone.py) | The whole Sheraton as ONE file that needs nothing else | 34 kB |
@@ -202,23 +202,26 @@ Run `python3 tools/town/sheraton.py` and all files of the first table are writte
 
 | File | What it is | Size |
 |---|---|---:|
-| [docs/sheraton/README.md](../../docs/sheraton/README.md) | the hotel's documentation | 8 kB |
-| [docs/sheraton/TECHNICAL.md](../../docs/sheraton/TECHNICAL.md) | file formats, materials, how it is built and how to build another one | 21 kB |
+| [docs/sheraton/README.md](../../docs/sheraton/README.md) | the hotel's documentation | 10 kB |
+| [docs/sheraton/TECHNICAL.md](../../docs/sheraton/TECHNICAL.md) | file formats, materials, how it is built and how to build another one | 26 kB |
 | [docs/sheraton/FILES.md](../../docs/sheraton/FILES.md) | this list |  |
 | [docs/TOWN.md](../../docs/TOWN.md) | the bigger town it stands in | 3 kB |
 | [docs/TEVRAGH_ZEINA.md](../../docs/TEVRAGH_ZEINA.md) | the game's map of Tevragh Zeina, how to start it | 14 kB |
 | [LICENSES.md](../../LICENSES.md) | licences of everything not made for the game | 5 kB |
 | [game/art/third_party/polyhaven/CREDITS.md](../../game/art/third_party/polyhaven/CREDITS.md) | where the pictures and models come from | 5 kB |
 | [game/art/third_party/pbr/CREDITS.md](../../game/art/third_party/pbr/CREDITS.md) | where the sand comes from | 2 kB |
-| [docs/sheraton/air.jpg](../../docs/sheraton/air.jpg) | all of it from the south-west | 211 kB |
-| [docs/sheraton/air_garden.jpg](../../docs/sheraton/air_garden.jpg) | all of it from the garden's side | 211 kB |
+| [docs/sheraton/air.jpg](../../docs/sheraton/air.jpg) | all of it from the south-west | 213 kB |
+| [docs/sheraton/air_garden.jpg](../../docs/sheraton/air_garden.jpg) | all of it from the garden's side | 212 kB |
 | [docs/sheraton/arcade.jpg](../../docs/sheraton/arcade.jpg) | the arcades and the stair to the garden | 347 kB |
 | [docs/sheraton/colours.png](../../docs/sheraton/colours.png) | the building's paints | 41 kB |
 | [docs/sheraton/conference.jpg](../../docs/sheraton/conference.jpg) | the conference centre | 266 kB |
 | [docs/sheraton/front.jpg](../../docs/sheraton/front.jpg) | the hotel from its car park | 241 kB |
 | [docs/sheraton/front_east.jpg](../../docs/sheraton/front_east.jpg) | the front from the east | 263 kB |
 | [docs/sheraton/front_heights.jpg](../../docs/sheraton/front_heights.jpg) | heights of the front | 159 kB |
-| [docs/sheraton/plan.jpg](../../docs/sheraton/plan.jpg) | the plan with numbers | 397 kB |
+| [docs/sheraton/night.jpg](../../docs/sheraton/night.jpg) | at night, from the street in the west | 142 kB |
+| [docs/sheraton/night_front.jpg](../../docs/sheraton/night_front.jpg) | the front at night | 244 kB |
+| [docs/sheraton/night_pool.jpg](../../docs/sheraton/night_pool.jpg) | the pool garden at night | 249 kB |
+| [docs/sheraton/plan.jpg](../../docs/sheraton/plan.jpg) | the plan with numbers | 402 kB |
 | [docs/sheraton/pool.jpg](../../docs/sheraton/pool.jpg) | the pool and the garden front | 256 kB |
 | [docs/sheraton/portico.jpg](../../docs/sheraton/portico.jpg) | the portico and the terraces | 323 kB |
 | [docs/sheraton/signs.jpg](../../docs/sheraton/signs.jpg) | emblem and letters on the great tower | 174 kB |

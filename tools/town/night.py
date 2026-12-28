@@ -39,8 +39,8 @@ WARM, AMBER, COOL = (1.0, 0.95, 0.85), (1.0, 0.87, 0.64), (0.90, 0.96, 1.0)     
 UP = np.array([0.0, 1.0, 0.0])
 
 # lines of lamps: colour, light a metre, how narrow (1: as a wall throws it back), half the strip's width as one sees it, how bright it looks
-LINES = {'crest': (WARM, 0.80, 1.0, 0.095, 9.0), 'deck': (WARM, 0.95, 1.0, 0.10, 9.0), 'edge': (WARM, 0.75, 1.0, 0.085, 8.0), 'sill': (WARM, 0.50, 1.0, 0.07, 8.0),
-         'hood': (WARM, 0.40, 1.0, 0.025, 3.0), 'eave': (WARM, 8.0, 1.0, 0.0, 0.0)}
+LINES = {'crest': (WARM, 1.25, 1.0, 0.095, 9.0), 'deck': (WARM, 1.45, 1.0, 0.10, 9.0), 'edge': (WARM, 1.15, 1.0, 0.085, 8.0), 'sill': (WARM, 0.75, 1.0, 0.07, 8.0),
+         'hood': (WARM, 0.60, 1.0, 0.025, 3.0), 'eave': (WARM, 9.0, 1.0, 0.0, 0.0)}
 # single lamps: colour, light, how narrow, the lamp's radius as one sees it, how bright it looks
 SPOTS = {'up': (AMBER, 160.0, 60.0, 0.11, 14.0), 'tall': (AMBER, 200.0, 60.0, 0.11, 14.0), 'down': (AMBER, 12.0, 1.6, 0.09, 6.0), 'porch': ((1.0, 0.86, 0.62), 22.0, 1.4, 0.10, 8.0), 'lantern': (AMBER, 1.3, 0.0, 0.06, 5.0),
          'bollard': (WARM, 1.3, 0.0, 0.065, 8.0), 'garden_lamp': (WARM, 4.2, 0.0, 0.08, 10.0), 'spot_low': (AMBER, 5.5, 5.0, 0.06, 6.0), 'mast': (COOL, 34.0, 1.3, 0.12, 16.0), 'street': ((0.86, 1.0, 0.88), 60.0, 1.2, 0.13, 18.0), 'dome': (AMBER, 9.0, 1.2, 0.0, 0.0),
@@ -252,6 +252,7 @@ def _close(p, R):
 
 
 LEAST = 0.0015                                   # less than this from one piece of a strip is not looked for
+PARTS = 24                                       # the work is cut up the same way on every computer, so that the light comes out the same
 
 
 def _part(E, i, p, half, way, k, rgb, own):
@@ -366,14 +367,14 @@ def light(places, sheet, tris, tex, gives, lamps, rays=40, say=''):
     ctx = get_context('fork')
     n = os.cpu_count() or 1
     with ctx.Pool(n) as pool:
-        E = np.sum(pool.map(_shine, np.array_split(js, n), 1), 0)
+        E = np.sum(pool.map(_shine, np.array_split(js, PARTS), 1), 0)
     t1 = time.time()
     on = places.T >= 0
     W = np.bincount(places.T[on], minlength=sheet.high * WIDE)
     lay = lambda V: np.stack([np.bincount(places.T[on], V[on, c], sheet.high * WIDE) for c in range(V.shape[1])], 1) / np.maximum(W, 1)[:, None]
     direct = lay(E).astype(np.float32)
     _direct, _tex, _gives = direct.reshape(sheet.high, WIDE, 3), tex, gives.astype(np.float32)
-    cut = np.linspace(0, len(_P), n * 6 + 1).astype(int)
+    cut = np.linspace(0, len(_P), PARTS + 1).astype(int)
     with ctx.Pool(n) as pool:
         got = pool.map(_throw, [(a, b, rays, 100 + i) for i, (a, b) in enumerate(zip(cut[:-1], cut[1:]))], 1)
     B, back, free = (np.concatenate([g[i] for g in got]) for i in range(3))

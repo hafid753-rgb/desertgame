@@ -8,9 +8,9 @@ picture on them. Nothing else is needed, not this game either.
 | | |
 |---|---|
 | Format | glTF 2.0, binary (`.glb`), no extensions |
-| Size | 23.7 MB, of that 11.8 MB pictures |
-| Drawn | 651,362 triangles in 1,801 nodes, 47 meshes |
-| Look | 87 ordinary PBR materials with names, 63 pictures inside |
+| Size | 23.8 MB, of that 11.9 MB pictures |
+| Drawn | 663,205 triangles in 1,805 nodes, 48 meshes |
+| Look | 96 ordinary PBR materials with names, 65 pictures inside |
 | Unit | 1 = 1 metre, true size |
 | Axes | +Y up, +X along the main front to the east, −Z from the front into the garden |
 | Origin | west end of the main front, at the ground floor's level |
@@ -22,7 +22,7 @@ picture on them. Nothing else is needed, not this game either.
 - **Blender** (tried with 5.3): *File → Import → glTF 2.0*.
 - **In a browser:** drop the file on <https://gltf-viewer.donmccurdy.com/> or any other glTF viewer. Tried with three.js.
 - **Godot** (tried with 4.7, all three renderers): copy the file into a project, wait for the import, drag it into a
-  scene. Godot puts the 63 pictures beside it. If the project uses the *Mobile* renderer and the computer has four
+  scene. Godot puts the 65 pictures beside it. If the project uses the *Mobile* renderer and the computer has four
   processor threads or fewer, first set *Project Settings → Threading → Worker Pool → Max Threads* to 8: with four,
   Godot 4.7 stood still while it loaded the file for the first time, with six and more it never did.
 - **Unity, Unreal and others** read the same format (Unity through its glTFast package). Not tried.
@@ -43,6 +43,7 @@ Sheraton Nouakchott
 ├─ Grounds
 │  ├─ Forecourt: railings, signs, shade sails
 │  ├─ Pool garden: glass balustrades, bar
+│  ├─ Street wall in the west, kerb, lamps
 │  ├─ Drifted sand
 │  └─ Land
 └─ Garden
@@ -55,7 +56,8 @@ Sheraton Nouakchott
 ```
 
 - Hide `Drifted sand` and the hotel is swept clean.
-- Hide `Garden` and only stone and paving are left: 160,000 triangles instead of 651,000.
+- Hide `Garden` and only stone and paving are left: 167,000 triangles instead of 663,000.
+- Hide `Street wall in the west, kerb, lamps` if the car park is to lie open towards the street.
 - Every plant, lounger and lamp is a node of its own that can be moved or deleted. Things of one kind share one mesh.
 - The materials are named after what they are (`Ochre plaster`, `Windows`, `Lattice, front, dark taupe`, `Stamped stone`),
   so a colour is changed in one place.
@@ -63,6 +65,7 @@ Sheraton Nouakchott
 ## Good to know
 
 - **The inside is not in it.** Rooms behind the windows are painted on the panes. Behind the open doors lies a small lobby.
+- **By day only.** The light of its lamps at night is a matter of the game's own shaders and not in here.
 - **One drawing only**, without lighter versions for far away. The game's own files have those
   ([docs/sheraton/](../../docs/sheraton/README.md)).
 - **Nothing in it stops a player.** In an engine let it make collision from the meshes of `Building` and `Land`; that is
@@ -73,7 +76,7 @@ Sheraton Nouakchott
 
 ## Making it again
 
-From the game's files, in 15 seconds:
+From the game's files, in 18 seconds:
 
 ```
 python3 tools/town/standalone.py

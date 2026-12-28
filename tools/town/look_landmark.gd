@@ -1,7 +1,9 @@
 extends SceneTree
-## Pictures of a landmark's drawings: godot --path . -s tools/town/look_landmark.gd -- <out folder> <folder of .ruin files> <views.json> <names,with,commas> [near|far] [night]
+## Pictures of a landmark's drawings: godot --path . -s tools/town/look_landmark.gd -- <out folder> <folder of .ruin files> <views.json> <names,with,commas> [near|far] [night] [fine]
+## (fine: at twice the size and made smaller again, with the desktop game's bloom; best with --rendering-method forward_plus)
 ## views.json (written by tools/town/compare.py): {"name": {"eye": [x, y, z], "at": [x, y, z], "up": [x, y, z], "f": pixels, "cx": pixels, "cy": pixels, "size": [w, h]}}
 var stage: Node3D
+var fine := false
 var look: GDScript                            # game/shooter/look/look.gd: read when the game's singletons are there, which it names
 
 func _initialize() -> void:
@@ -16,6 +18,7 @@ func _go() -> void:
 	stage = Node3D.new()
 	root.add_child(stage)
 	var which := a[4] if a.size() > 4 else "near"
+	fine = a.has("fine")
 	var lamps := Lamps.of(a[1])
 	if lamps:
 		stage.add_child(lamps.glow())
@@ -48,11 +51,14 @@ func _go() -> void:
 			for i in 25:
 				await process_frame
 			OS.delay_msec(1500)
-		root.size = wh
+		root.size = wh * (2 if fine else 1)
 		for i in 3:
 			await process_frame
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png(a[0] + "/" + n + ".png")
+		var img := root.get_texture().get_image()
+		if fine:
+			img.resize(wh.x, wh.y, Image.INTERPOLATE_LANCZOS)
+		img.save_png(a[0] + "/" + n + ".png")
 		RenderingServer.render_loop_enabled = false
 		print(n, ": triangles ", Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	quit()
@@ -76,7 +82,7 @@ func _light(v: Dictionary) -> void:
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	look.light(sun, env)                                           # the game's own light and colours
 	look.paint(env)
-	env.glow_enabled = false
+	env.glow_enabled = fine and env.glow_enabled
 	sun.directional_shadow_max_distance = v.get("shade", 260)
 	if v.has("sun") and not Lamps.lit:                                               # another hour: the sun of a photograph to compare with
 		sun.rotation_degrees = Vector3(v["sun"][0], v["sun"][1], 0)

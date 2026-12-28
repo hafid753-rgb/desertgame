@@ -18,7 +18,10 @@ only so far), FASQ has new furniture, and the smoke over the windows is gone: he
 - **`Landmark` streams like the blocks** (`next`, `arrive`, `let_go`); `tests/phone_test.tscn` walks to the hotel and back.
 - **`hides.bin` lies beside the `.ruin` files it belongs to**, one for the town and one for each landmark. `RuinBlock` no longer names `LastCity`, so that a
   landmark stands in an empty project too (`tools/town/landmark_files.py --copy`).
-- **The light is in `Look.afternoon()`**, so that the picture tools have the game's own; the survey of the map (`-- survey`) has a `Look` as well.
+- **The light is in `Look.light()`** (afternoon or night), so that the picture tools have the game's own; the survey of the map (`-- survey`) has a `Look` as well.
+- **Night** (`-- night`, after his own photograph of the hotel from the street, 27 December): `Look.night`, `Lamps`, `tools/town/night.py`. He has not yet said
+  whether the game is to be played at night; the afternoon stays the normal hour. The hotel's wall towards the street is from the same photograph.
+  The photograph itself is his and not in the repository.
 - **iPhone:** `tools/phone/props_seen.gd` adds the pictures of new things to `props_seen.txt` (77 for the furniture and the hotel). Run it after adding any.
   What they and the hotel cost in memory there has not been measured.
 
