@@ -32,6 +32,7 @@ THROUGH = ('window', 'grille', 'vent', 'spears', 'rail', 'meter')
 CONCRETE = tuple(float(c) for c in tone('a8a296'))
 PLAIN = 'dcd5c6'                                           # what a house with a pattern wears below and round its yard
 GROUND = -0.20                                             # the plot below the ground floor
+WRECK = 0.55                                               # a ruin with so much damage has lost its porch and its gate too
 FRAMES = dict(white=(rgb('e4e1d8'), 0.0), bronze=(rgb('54402f'), 0.33), alu=(rgb('a9aba6'), 0.66), iron=(None, 1.0))
 SIGNS = ['a8503c', '3f7a5a', '3d6a94', 'c9a040', 'd8d2c2', '5a4a86', 'b8743a']
 
@@ -79,15 +80,19 @@ def leaf(out, name, o, s, n, w, h, col, t=0.04, gid=0.0, sky=(1.0, 0.8), part=No
 
 class Facade(House):
     state, shell, bare = 'open', False, False                # shell: cannot be entered; bare: only its shape, for the distance
+    wreck, kept = None, None                                  # a ruin through and through (None: every ruin is); its coat is still whole (None: but for a ruin's)
     walled, shops = False, False
     front = 'step'
+    trees = True                                              # may a tree stand in the yard
     cloths = [(0.74, 0.71, 0.63), (0.40, 0.12, 0.11), (0.22, 0.34, 0.44), (0.60, 0.46, 0.24)]      # curtains: tools/ruins/furnish.py
 
     # --- what it wears --------------------------------------------------------------------------------------
     def put_on(self, wear):
         self.wear = wear
-        self.finish = 0 if self.state == 'ruin' else 20
-        self.coat = wear['coat'] if wear['coat'] >= 30 or self.state != 'ruin' else 0
+        if self.wreck is None:
+            self.wreck = self.state == 'ruin'
+        self.finish = 20 if (self.state != 'ruin' if self.kept is None else self.kept) else 0
+        self.coat = wear['coat'] if wear['coat'] >= 30 else min(wear['coat'], self.finish)
         self.room_coat = self.finish
         self.trim = tone(wear['trim'])
         self.iron = tone(wear['iron'], 0.6)
@@ -97,7 +102,7 @@ class Facade(House):
         self.paint = tone(self.wear['paint'])
         self.low = tone(PLAIN) if self.wear['coat'] == 40 else self.paint       # the wall round the yard, what stands before the house
         self.block = bool(self.wear['raw'])
-        self.burnt = self.state == 'ruin' and self.seed % 2 == 0
+        self.burnt = self.state == 'ruin' and self.seed % (2 if self.wreck else 5) == 0
 
     def side(self, w):
         """A wall's outer face: s along it, y up from the house's floor, d out of it."""
@@ -181,6 +186,12 @@ class Facade(House):
                 n = np.array([(b - a)[1], -(b - a)[0]]) / L
                 P = [self.at(a[0], y - thick, a[1]), self.at(b[0], y - thick, b[1]), self.at(b[0], y, b[1]), self.at(a[0], y, a[1])]
                 self.flat('Wall', P, self.dir(*n), [[0, y - thick + 0.2], [L, y - thick + 0.2], [L, y + 0.2], [0, y + 0.2]], col, (coat, gid, 0, 0), self.dir(*((b - a) / L)))
+
+    def _gaps(self, w, high):
+        """Where a wall is broken below a height, as (middle, half its width)."""
+        c = getattr(w, 'cutter', None)
+        c = None if c is None or c.is_empty else c.intersection(box(w.s0, 0, w.s1, high))
+        return [] if c is None else [((q.bounds[0] + q.bounds[2]) / 2, (q.bounds[2] - q.bounds[0]) / 2 + 0.05) for q in (c.geoms if hasattr(c, 'geoms') else [c]) if not q.is_empty]
 
     def _stands(self, w, s0, s1, y0, y1):
         """Has nothing fallen out of the wall there? (y above the wall's own foot)"""
@@ -333,7 +344,7 @@ class Facade(House):
             return
         F, out, gid = self.side(w), self.out, self.id
         pane, frame, code, bars = self._things_of(q)
-        q['bars'] = barred = u[0] < (0.88 if w.lev == 0 else 0.45) * (0.6 if self.state == 'ruin' else 1.0)
+        q['bars'] = barred = u[0] < (0.88 if w.lev == 0 else 0.45) * (0.6 if self.wreck else 1.0)
         no = (s * 0.37 + y * 0.71 + self.id + F.o[0] * 0.13 + F.o[1] * 0.29) % 1.0
         x0, x1 = s - ww / 2, s + ww / 2
         shut = self._shutters(w, q, F, u[1], u[2]) if a['shutters'] != 'none' and 0.95 < ww < 1.8 and 'cut' not in q else 0
@@ -348,7 +359,7 @@ class Facade(House):
             self.flat('Glass', F.at([[x0, y], [x1, y], [x1, y + hh], [x0, y + hh]], d), F.n, [[0, 0], [tw, 0], [tw, th], [0, th]], (*self.iron, code),
                       (NO[pane], no * 255, ww / 4 * 255, NO[bars] if barred else 255), F.s, True)
             return
-        left = 1.0 if u[1] > (0.72 if self.state == 'ruin' else 0.24) else 0.15 + 0.6 * u[2]
+        left = 1.0 if u[1] > (0.72 if self.wreck else 0.24 if self.state != 'ruin' else 0.50) else 0.15 + 0.6 * u[2]
         S = lambda name, d, col, side, sky, left=1.0: show(out, name, F, x0, x1, y, y + hh, d, col, side, None, False, no, sky, left)
         # (from outside the pane first, from inside the grille: the order they are drawn in)
         if not self.wear['raw']:
@@ -469,9 +480,9 @@ class Facade(House):
             self._porch()
         else:
             self._step()
-        if a['foot'] != 'none' and not self.walled and not ruin and not self.shops:
+        if a['foot'] != 'none' and not self.walled and not self.wreck and not self.shops:
             w = self.walls[0]
-            self._skirt(self.side(w), w.s0, w.s1, [(q['s'], q['w'] / 2 + 0.16) for q in w.holes if q['y'] < 0.5])
+            self._skirt(self.side(w), w.s0, w.s1, [(q['s'], q['w'] / 2 + 0.16) for q in w.holes if q['y'] < 0.5] + self._gaps(w, 0.7))
 
     def _surround(self, F, q, y, front):
         """The frame of a window and its sill."""
@@ -641,11 +652,11 @@ class Facade(House):
                     s = w.s0 + L * (k + r.uniform(0.3, 0.7)) / max(1, int(L / 5.5))
                     p = F.at([[s, y + 0.06]], -0.05)[0]
                     bar(self.out, p, p + F.n * 0.42 - UP * 0.05, 0.045, (*steel('9a958a'), 1.0), sides=5)
-        if a['pipe'] and self.state != 'ruin':
+        if a['pipe'] and not self.wreck:
             w = self.walls[0]
             F = self.side(w)
             s = next((s for s in (w.s0 + 0.32, w.s1 - 0.32, w.s0 + 1.0, w.s1 - 1.0) if all(abs(s - q['s']) > q['w'] / 2 + 0.25 for v in self.walls if v.ax == 'u' and v.ext < 0 for q in v.holes)), None)
-            if s is not None and self.front == 'step':
+            if s is not None and self.front == 'step' and all(self._stands(v, s - 0.1, s + 0.1, 0, v.h) for v in self.walls if v.ax == 'u' and v.ext < 0):
                 p = F.at([[s, 0]], 0.075)[0]
                 bar(self.out, p + UP * GROUND, p + UP * (y - 0.35), 0.055, (*steel('8f8f8c'), 1.0), sides=6)
 
@@ -699,7 +710,7 @@ class Facade(House):
     def _porch(self):
         """Columns before the door, the balcony or a small roof on them, two steps."""
         c, deep, wide = self.entry['s'], 1.7, 3.6
-        gid, ruin = self.id * 255, self.state == 'ruin'
+        gid, ruin = self.id * 255, self.wreck
         square = self.seed % 2 == 0
         self.slab(box(c - wide / 2 - 0.2, -deep - 0.3, c + wide / 2 + 0.2, 0), 0.0, 0.2, CONCRETE, 40 * self.tile, None)
         self._box(self.at(c, -0.15, -deep - 0.45), self.dir(1, 0), self.dir(0, 1), (2.2, 0.10, 0.32), 'Wall', (*CONCRETE, 0.3), (128, gid, 0, 0))
@@ -736,7 +747,7 @@ class Facade(House):
     def _arcade(self):
         """A veranda of round arches along the whole front."""
         W, deep, gid = self.W, min(2.0, self.gv - 1.0), self.id * 255
-        ruin = self.state == 'ruin'
+        ruin = self.wreck
         n = max(2, round(W / 2.75))
         bay, pier, t = W / n, 0.40, 0.26
         self.slab(box(0.0, -deep - 0.12, W, 0.0), 0.0, 0.2, CONCRETE, 40 * self.tile, None)
@@ -780,7 +791,7 @@ class Facade(House):
         """A door straight onto the street, or into a narrow yard: a step, something over it."""
         c, gid = self.entry['s'], self.id * 255
         self._box(self.at(c, -0.13, -0.24), self.dir(1, 0), self.dir(0, 1), (1.7, 0.16, 0.48), 'Wall', (*CONCRETE, 0.3), (128, gid, 0, 0), True)
-        if self.state == 'ruin' or self.wear['window'] == 'arch':
+        if self.wreck or self.wear['window'] == 'arch' or not self._stands(self.walls[0], c - 1.1, c + 1.1, 2.2, 3.0):
             return
         k = self.seed % 4
         if k < 2 and self.wear['family'] not in ('terracotta', 'blocks'):
@@ -804,7 +815,7 @@ class Facade(House):
         for q in shops:
             k, s, x = int(q['s'] * 11 + self.seed), q['s'], q['w'] / 2 + 0.12
             self.strip(F, s - x, s + x, 2.52, 2.98, 0.10, tone(SIGNS[k % len(SIGNS)]))
-            if self.state == 'ruin' or k % 5 > 1:
+            if self.wreck or k % 5 > 1 or not self._stands(f, s - x, s + x, 2.0, 2.9):
                 continue
             # sheets of ribbed steel on two arms
             a, b, y0, y1, d = s - x, s + x, 2.12, 2.50, 1.25
@@ -859,7 +870,7 @@ class Facade(House):
 
     def _yard(self):
         """The wall round it, the gate, the guard's room, what grows there."""
-        a, ruin = self.wear, self.state == 'ruin'
+        a, ruin, worn = self.wear, self.wreck, self.state == 'ruin' and not self.wreck
         u0, v0, u1, v1 = self.plot_box
         gid, H, T_, r = self.id * 255, self.yard_high, 0.16, self.rng
         face(self.out, box(u0, v0, u1, v1).difference(box(0, 0, self.W, self.D)), self.ground(GROUND + 0.03), 0.0, 1, 'Floor', (1, 1, 1, 0.55 if not ruin else 0.8), (160, gid, 0, 0), (0, 0), None, True)
@@ -874,6 +885,10 @@ class Facade(House):
                 sd = self.seed + i
                 hit = w.s0 + (w.s1 - w.s0) * r.uniform(0.2, 0.8)
                 cut = fallen_blocks(w.box(), lambda s, y, sd=sd, hit=hit: (np.abs(s - hit) < 1.5 * (0.4 + noise2(y * 1.1, y * 0 + 2, sd)) * (0.35 + y / 2.0)) | (y > 1.5 + 2.2 * noise2(s * 0.35, s * 0 + 5, sd)))
+            elif worn:                                            # a few blocks off its top, one breach at most
+                sd = self.seed + i
+                hit = w.s0 + (w.s1 - w.s0) * (r.uniform(0.2, 0.8) if r.random() < 0.4 else 9.0)
+                cut = fallen_blocks(w.box(), lambda s, y, sd=sd, hit=hit: (np.abs(s - hit) < 1.2 * (0.4 + noise2(y * 1.1, y * 0 + 2, sd)) * (0.1 + y / 2.4)) | (y > 1.9 + 2.6 * noise2(s * 0.45, s * 0 + 5, sd)))
             bare_ = raw or i and a['family'] in ('cement', 'terracotta', 'yellow') and self.seed % 2
             self._loose(w, cut, None if not bare_ else rgb('a59c8f'), 255 if bare_ else (30 if a['coat'] == 30 else None))
             if bare_:
@@ -889,9 +904,11 @@ class Facade(House):
                 n = max(1, round((s1 - s0) / 3.0))
                 for i in range(n + 1):
                     s = s0 + 0.10 + (s1 - s0 - 0.20) * i / n
+                    if not self._stands(f, s - 0.2, s + 0.2, 0, H - 0.5):
+                        continue
                     self.strip(F, s - 0.16, s + 0.16, GROUND, GROUND + H + 0.16, 0.07, self.trim, leave='b', d0=-T_ - 0.04, back=True)
         if a['foot'] != 'none' and not ruin and not raw:
-            self._skirt(F, u0, u1, [(q['s'], q['w'] / 2 + (0.40 if q['w'] > 2 else 0.14)) for q in f.holes if q['kind'] == 'gate'], 0.60)
+            self._skirt(F, u0, u1, [(q['s'], q['w'] / 2 + (0.40 if q['w'] > 2 else 0.14)) for q in f.holes if q['kind'] == 'gate'] + self._gaps(f, 0.7), 0.60)
         self._gates(F)
         self._drifts(u0, v0, u1, v1, [(q['s'], q['w']) for q in f.holes if q['kind'] == 'gate'])
         e = self.entry['s']
@@ -901,7 +918,7 @@ class Facade(House):
 
     def _gates(self, F):
         """The gate for the car and the small door, with what stands round them."""
-        a, ruin, H, T_ = self.wear, self.state == 'ruin', self.yard_high, 0.16
+        a, ruin, H, T_ = self.wear, self.wreck, self.yard_high, 0.16
         v = self.plot_box[1] + T_ / 2
         name, col = 'gate_' + a['gate'], tone(a['gatepaint'], 0.6)
         kind = a['portal']
@@ -943,7 +960,7 @@ class Facade(House):
             else:
                 self.strip(F, s - x, s + x, hi, hi + 0.10, 0.20, self.trim, d0=-T_ - 0.20, back=True)
         # the leaves
-        swing = dict(open=(1.25, 0.12), shut=(0.0, 0.0), ruin=(0.5, None))[self.state]
+        swing = dict(open=(1.25, 0.12), shut=(0.0, 0.0), ruin=(0.5, None))['open' if self.state == 'ruin' and not ruin else self.state]
         gid = self.id
         for sg, t in zip((-1, 1), swing):
             if t is None or not self.car:
@@ -958,7 +975,7 @@ class Facade(House):
                 for k in (1, -1):
                     show(self.out, 'spears', G, 0.0, 1.575, 2.24, 2.48, 0.004 * k, self.iron, k, (0.0, 1.56, 0.0, 0.24), gid=gid)
         if not ruin:
-            t = 1.35 if self.state == 'open' else 0.0
+            t = 1.35 if self.state != 'shut' else 0.0
             s = self.dir(math.cos(t), math.sin(t))
             n = np.cross(s, UP) * (1 if np.cross(self.dir(1, 0), UP) @ F.n > 0 else -1)
             small = name if a['gate'] != 'panels' or self.seed % 2 else 'door_' + ('steel' if a['door'] == 'glass' else a['door'])
@@ -970,13 +987,13 @@ class Facade(House):
 
     def _grow(self, u0, v0, u1, v1):
         """Hedges and flowers along the wall, on the street and over its top, what stands in the yard."""
-        a, r, ruin = self.wear, np.random.default_rng(self.seed + 57), self.state == 'ruin'
+        a, r, ruin = self.wear, np.random.default_rng(self.seed + 57), self.wreck
         rich = a['family'] in ('ochre', 'lace', 'yellow', 'blue', 'rose', 'lattice')
         H = self.yard_high + GROUND
         gates = [(q['s'], q['w'] / 2 + 0.5) for q in self.yard_walls[0].holes if q['kind'] == 'gate']
         free = lambda s, m=0.0: all(abs(s - g) > h + m for g, h in gates)
         if rich and r.random() < 0.55:                            # a hedge at the foot of the wall, on the street: of one kind, seldom something else in it
-            dry = ruin or self.state == 'shut' and r.random() < 0.6
+            dry = ruin or self.state != 'open' and r.random() < 0.6
             kind, other = (r.choice(['shrubcard_c', 'shrubcard_b'], 2, p=[0.7, 0.3]) if not dry else ('bougain_dry', 'shrub_dry_d'))
             for s in np.arange(u0 + 0.6, u1 - 0.4, 0.85):
                 if free(s) and r.random() < (0.85 if not dry else 0.5):
@@ -990,7 +1007,7 @@ class Facade(House):
                 if u0 + 0.6 < x < u1 - 0.6 and free(x, 0.3):
                     self.put_out(k, x, H - 0.62 + r.uniform(-0.15, 0.15), v0 + 0.42, r.uniform(0.95, 1.35))
         side = self.pw - self.gu - self.W
-        if self.gv > 3.4 and r.random() < (0.45 if rich else 0.2):
+        if self.gv > 3.4 and self.trees and r.random() < (0.45 if rich else 0.2):
             k = str(r.choice(['street_tree_near', 'fanpalm_a_near', 'fanpalm_c_near', 'palm_a_near'], p=[0.5, 0.2, 0.2, 0.1]))
             s = u0 + 1.3 if abs(u0 + 1.3 - self.gate) > 2.4 or not self.car else u1 - 1.3
             if abs(s - self.small) > 1.4 and (not self.car or abs(s - self.gate) > 2.3):
@@ -1003,7 +1020,7 @@ class Facade(House):
 
     def _drifts(self, u0, v0, u1, v1, gates, bare=False):
         """The sand the wind has laid against the walls: along the street, at the back, beside the house."""
-        k = 1.5 if self.state == 'ruin' else 1.0
+        k = 0.9 + self.sandy * 1.714 if self.state == 'ruin' else 1.0
         for ax, c, a, b, way, high, reach, gaps in [('u', v0, u0 + 0.02, u1 - 0.02, -1, 0.42, 1.8, gates)] if bare else (('u', v0, u0 + 0.02, u1 - 0.02, -1, 0.50, 2.6, gates), ('u', v1 - 0.16, u0 + 0.2, u1 - 0.2, -1, 0.42, min(1.9, v1 - self.D - 0.3), ()),
                                                     ('v', u0 + 0.16, v0 + 3.0, v1 - 0.2, 1, 0.40, min(1.7, -u0 - 0.3), ()), ('u', -0.03, 0.0, self.W, -1, 0.16, 1.1, [(self.entry['s'], 4.6)])):
             if reach < 0.5 or b - a < 1.0:
@@ -1037,7 +1054,7 @@ class Facade(House):
         ws[0].holes += [dict(kind='gate', s=v + 1.75, w=0.9, y=0.0, h=2.05), dict(kind='gate', s=v + 0.7, w=0.6, y=1.1, h=0.6)]
         for q in ws:
             self._loose(q)
-        if self.state != 'ruin':
+        if not self.wreck:
             self.slab(box(u - 0.16, v - 0.16, u + w + 0.15, v + d + 0.15), GROUND + hi + 0.17, 0.14)
         if self.state == 'open':
             self.props.append(['matla', self.at(u + 0.6, GROUND + 0.04, v + 1.2).round(3).tolist(), 1.57, 1.0, [0.5, 0.35, 0.3, 0.4], 0.0, 0.0])

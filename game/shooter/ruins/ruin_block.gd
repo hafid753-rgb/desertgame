@@ -260,6 +260,7 @@ func stand(path: String) -> bool:
 				bars.name = "GrilleNear"
 				bars.mesh = mi.mesh
 				bars.material_override = material("GrilleNear")
+				bars.visibility_range_end = mi.mesh.get_aabb().size.length() * 0.5 + 17.0      # (counted from its middle; the shader draws to 16 m)
 				add_child(bars)
 			"Drift":
 				mi.visibility_range_end = 130.0
@@ -403,6 +404,9 @@ func _pieces() -> void:
 	var by := {}
 	var rooms: Array = head.get("rooms", [])
 	for p: Array in head.get("props", []):
+		if String(p[0]).ends_with("_near"):
+			ZeinaProps.tree(self, String(p[0]).trim_suffix("_near"), _place(p))
+			continue
 		var first := String(p[0]).get_slice("_", 0)
 		var reach: float = REACH.get(first, 95.0)
 		var t: Array = p[4]

@@ -27,7 +27,7 @@ void fragment() {
 	float mi = texture(noise, p * 0.23).r;
 	float hi = texture(noise, p * 1.1).r;
 	vec3 s = texture(sand_diff, p / 5.5).rgb;                 // (as the drifts have it: ruin_heap.gdshader)
-	s = mix(vec3(dot(s, vec3(0.333))), s, 0.45) * vec3(1.0, 0.875, 0.70) * (0.94 + 0.30 * lo) * 1.16;
+	s = mix(vec3(dot(s, vec3(0.333))), s, 0.45) * vec3(1.0, 0.738, 0.448) * (0.94 + 0.30 * lo) * 1.16;
 	vec2 sn = (texture(sand_nor, p / 2.4).xy * 2.0 - 1.0) * 0.6;
 	vec3 e = texture(shells_diff, p / 3.2).rgb * vec3(1.0, 0.90, 0.76) * 1.05;
 	vec3 en = texture(shells_nh, p / 3.2).rgb;

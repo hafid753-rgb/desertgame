@@ -25,7 +25,7 @@ import blocks                                               # noqa: E402
 import light                                                # noqa: E402
 import plans                                                # noqa: E402
 import study                                                # noqa: E402
-from facade import Facade                                   # noqa: E402
+from facade import WRECK, Facade                            # noqa: E402
 from furnish import Home                                    # noqa: E402
 from house import STOREY, TE, TI, House, Room, Wall         # noqa: E402
 
@@ -189,8 +189,11 @@ class Fitted(Villa):
     (tools/ruins/house.py), the front is a villa's. yard: metres of it to the
     left, before, to the right, behind."""
 
-    def __init__(self, o, U, V, W, D, floors, seed, state='open', wear=None, y0=0.2, yard=(0, 0, 0, 0), shops=False, clear=None):
-        self.texts, self.state, self.shops = None, state, shops
+    def __init__(self, o, U, V, W, D, floors, seed, state='open', wear=None, y0=0.2, yard=(0, 0, 0, 0), shops=False, clear=None, dmg=None, sand=None, damp=0.0, kept=None):
+        """dmg, sand, damp: how far it is gone (tools/ruins/city.py); kept: its coat is still whole but for patches."""
+        self.texts, self.state, self.shops, self.kept = None, state, shops, kept
+        dmg = {'ruin': 0.8}.get(state, 0.12) if dmg is None else dmg
+        self.wreck = state == 'ruin' and dmg >= WRECK
         self.things = ['guard'] if seed % 3 == 0 else []
         self.shell, self.bare = state in ('shut', 'far'), state == 'far'
         self.plain = self.bare
@@ -199,7 +202,7 @@ class Fitted(Villa):
         self.walled = f >= 1.6
         self.gu, self.gv, self.pw, self.pd = l, f, l + W + r, f + D + b
         self.sides = (int(l > 0.6), int(r > 0.6), int(b > 0.6))
-        House.__init__(self, o, U, V, W, D, floors, seed, y0, {'ruin': 0.8}.get(state, 0.12), 0.35 if state == 'ruin' else 0.12, clear)
+        House.__init__(self, o, U, V, W, D, floors, seed, y0, dmg, (0.35 if state == 'ruin' else 0.12) if sand is None else sand, clear, damp)
 
     def _plan(self):
         if min(self.W, self.D) < 5.6 or self.W < 4.2:            # one room

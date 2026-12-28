@@ -27,7 +27,7 @@ func setup(c: LastCity) -> void:
 	for b: Array in city.city["blocks"]:
 		_all[Vector2i(int(b[0]), int(b[1]))] = Vector2((int(b[0]) + 0.5) * s - 512.0, (int(b[1]) + 0.5) * s - 512.0)
 	# what all blocks share is made here, not on the thread
-	for n in ["Wall", "Floor", "Rubble", "Drift", "Soot", "Iron", "Pane"]:
+	for n in ["Wall", "Floor", "Rubble", "Drift", "Soot", "Iron", "Pane", "Front", "Grille", "GrilleNear", "Glass", "Tile"]:
 		RuinBlock.material(n)
 	var kinds: Array = _far_shapes()
 	for n: String in (kinds if not kinds.is_empty() else ZeinaProps.names()):

@@ -63,7 +63,7 @@ void fragment() {
 	float deep = sandy * 0.95 + (lo - 0.5) * 0.9 + (mi - 0.5) * 0.45 + (hi - 0.5) * 0.12 - 0.10;
 	float cover = smoothstep(low * 0.55, low * 0.55 + 0.22, deep);
 	vec3 s = texture(sand_diff, p / 5.5).rgb;
-	s = mix(vec3(dot(s, vec3(0.333))), s, 0.45) * vec3(1.0, 0.875, 0.70) * (0.94 + 0.30 * lo) * 1.16;
+	s = mix(vec3(dot(s, vec3(0.333))), s, 0.45) * vec3(1.0, 0.738, 0.448) * (0.94 + 0.30 * lo) * 1.16;
 	float film = clamp(0.20 + 0.5 * smoothstep(-0.2, 0.4, deep), 0.0, 0.7);
 	col = mix(col, s * 0.85, film * 0.6);
 	col = mix(col, s, cover);

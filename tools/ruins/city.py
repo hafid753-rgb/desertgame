@@ -25,13 +25,17 @@ from shapely.strtree import STRtree
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.normpath(os.path.join(here, '../..'))
 sys.path.insert(0, os.path.join(here, '../terrain'))
+sys.path.append(os.path.join(here, '../town'))
 import blocks
 import light
+import study
 from bake_dunes import barchan_patch, fbm, profile, smax
+from facade import WRECK
 from furnish import Home
-from house import WIND, House
+from house import WIND
 from shape import Out, bar, noise2
 from shell import Building, fence, mound
+from villa import Fitted
 
 ARG = dict(a.split('=', 1) for a in sys.argv[1:] if '=' in a)
 HALF = float(ARG.get('half', 448))
@@ -315,6 +319,65 @@ for w, i, c, side, k in cand:
 is_home = {h[0] for h in homes}
 say(len(cand), 'could be entered,', len(homes), 'can')
 
+
+# --- their yards: before the house, beside it and behind it, as far as the neighbours, the street and the sand leave room ---------------------
+def aside(x):
+    """How far a turned place moves along z, by its new x (see "the right way round")."""
+    x = np.asarray(x, float)
+    return np.where(x < 0, 1.0, -1.0) * 3.6 * np.exp(-np.maximum(np.abs(x) - CORE[2], 0) / 90.0)
+
+
+def wider(c, ext):
+    """A house's corners, each side moved out by its share of the yard."""
+    o = []
+    for q in range(4):
+        d = c[(q + 1) % 4] - c[q]
+        o.append(np.array([d[1], -d[0]]) / np.linalg.norm(d))
+    return np.array([c[q] + o[q] * ext[q] + o[q - 1] * ext[q - 1] for q in range(4)])
+
+
+def yards():
+    """What each house one can enter has of a yard, by the sides of its footprint; and which have shops instead."""
+    import plots
+    c = [(-np.asarray(q.outline.exterior.coords)[:, 0], np.asarray(q.outline.exterior.coords)) for q in plots.rooms()]
+    land = shapely.union_all([box(*CORE).buffer(4.0)] + [Polygon(np.stack([x, q[:, 1] - aside(q[:, 0])], 1)).buffer(3.0) for x, q in c])      # (what brings its own land, as it lies before the turn)
+    ext, shops, taken = {}, {}, {}
+    for i, c, side in homes:
+        r = np.random.default_rng(RAW[i]['id'] % 100003 + 5)
+        W = float(np.linalg.norm(c[(side + 1) % 4] - c[side]))
+        front = (c[side] + c[(side + 1) % 4]) / 2
+        near = 0.6 if main_road.distance(Point(front)) < 11.0 else 0.12 if road_area.distance(Point(front)) < 7.0 else 0.0
+        shops[i] = bool(W > 7.5 and r.random() < near)
+        most = [0.0] * 4
+        for q, a, b in ((0, 3.6, 6.6), (1, 2.0, 5.0), (2, 1.5, 4.0), (3, 1.5, 4.0)):          # before, right, behind, left
+            most[(side + q) % 4] = r.uniform(a, b)
+        e = [0.0] * 4
+        me = Polygon(c)
+        reach = me.buffer(12.0)
+        others = [RAW[int(k)]['p'].buffer(0.75, join_style='mitre') for k in tree.query(reach) if int(k) != i] + [p.buffer(0.9, join_style='mitre') for k, p in taken.items() if p.intersects(reach)]
+        others += [Polygon(h[1]).buffer(0.9, join_style='mitre') for h in homes if h[0] != i and Polygon(h[1]).intersects(reach)]
+        others = shapely.union_all(others + [road_area.intersection(reach).buffer(0.9), land])
+        hit = me.intersection(others).area
+        ok = lambda p: p.intersection(others).area < hit + 0.02 and square.buffer(-7).contains(p) and all(float(sample(SAND, *v)) < 1.3 and float(sample(MARSH, *v)) < 0.7 for v in p.exterior.coords[:-1])
+        for _ in range(0 if shops[i] else 24):
+            for q in range(4):
+                k = (side + q) % 4
+                if e[k] + 0.3 <= most[k]:
+                    t = list(e)
+                    t[k] += 0.3
+                    if ok(Polygon(wider(c, t))):
+                        e = t
+        if e[side] < 1.6:
+            e = [0.0] * 4
+        e = [v if v >= 0.7 else 0.0 for v in e]
+        ext[i] = e
+        taken[i] = Polygon(wider(c, e))
+    return ext, shops
+
+
+EXT, SHOPS = yards()
+say(sum(max(e) > 0 for e in EXT.values()), 'have a yard,', sum(SHOPS.values()), 'have shops')
+
 # --- pads: a house that can be entered has been kept clear by the wind itself ----------------------------------------------------------------
 floor_of = {}
 street = base.copy()
@@ -327,16 +390,17 @@ for i, c, side in homes:
     if wet > 0.34:
         y = WATER - 0.16                                   # its floor is under water
     floor_of[i] = y
-    p = Polygon(c)
-    R = 24
+    p = Polygon(wider(c, EXT[i]))
+    R = 34
     i0, i1 = np.searchsorted(xs, [x - R, x + R])
     j0, j1 = np.searchsorted(xs, [z - R, z + R])
     s = np.s_[j0:j1, i0:i1]
     d = shapely.distance(p, shapely.points(X[s], Z[s]))
-    k = 1 - smooth(2.6, 8.0, d)
+    k = 1 - smooth(2.6, 8.0, d) + (d < 1.5)                  # (its own ground before all, also where a neighbour's reaches as far)
     m = k > pad[s]
     pad[s] = np.where(m, k, pad[s])
-    pad_y[s] = np.where(m, y - 0.17, pad_y[s])
+    pad_y[s] = np.where(m, y - (0.21 if max(EXT[i]) > 0 else 0.17), pad_y[s])          # (a yard has its own floor, a hand's breadth lower than the house's)
+pad = np.minimum(pad, 1.0)
 
 # --- sand banked against what stands, behind it and before it ---------------------------------------------------------------------------------
 occ = np.zeros((N, N), np.uint8)
@@ -372,12 +436,6 @@ KEEP = box(*CORE)
 own = [i for i, b in enumerate(RAW) if b['p'].intersects(KEEP)]
 
 
-def aside(x):
-    """How far a turned place moves along z, by its new x."""
-    x = np.asarray(x, float)
-    return np.where(x < 0, 1.0, -1.0) * 3.6 * np.exp(-np.maximum(np.abs(x) - CORE[2], 0) / 90.0)
-
-
 def turned(ring, whole=True):
     c = np.asarray(ring, float).copy()
     c[:, 0] *= -1
@@ -402,6 +460,8 @@ for i, c, side in homes:
     if i in gone_:
         continue
     new.append((i, c, side) if i in own else (i, turned(c)[::-1], (2 - side) % 4))
+    if i not in own:
+        EXT[i] = [EXT[i][(2 - q) % 4] for q in range(4)]
 homes = new
 is_home = {h[0] for h in homes}
 tree = STRtree([b['p'] for b in RAW])
@@ -484,6 +544,13 @@ def beside(i):
     return f
 
 
+class Ruin(Fitted):
+    """A house of the town one can enter; its trees are the town's own (streets.py)."""
+    trees = False
+
+
+main_way = shapely.union_all([ln for _, k, w, ln in ROADS if k in ('secondary', 'primary', 'tertiary', 'trunk')])
+YARDS = {i: Polygon(wider(c, EXT[i])) for i, c, side in homes}
 CITY = dict(half=HALF, water=WATER, cell=CELL, span=SPAN, block=BLOCK, blocks=[], houses=[], posts=[], cars=[], trees=[], credit=g['credit'])
 stats = {}
 for i, c, side in homes:
@@ -498,12 +565,18 @@ for i, c, side in homes:
     near = beside(i)
     wet = float(sample(MARSH, x, z))
     damp = 0.0 if wet < 0.16 else min(0.5, (WATER + 0.42 + 0.35 * wet - floor_of[i]) / 3.0)
-    dm = float(np.clip(0.45 + 0.4 * noise2(x / 60, z / 60, SEED) + prio.normal(0, 0.12), 0.25, 0.95))
+    dm = float(np.clip(0.38 + 0.4 * noise2(x / 60, z / 60, SEED) + prio.normal(0, 0.12), 0.22, 0.95))
     sd = float(np.clip(0.16 + 0.75 * math.exp(-max(float(sample(INNER, x, z)), 0) / 120) + 0.10 * prio.random(), 0.1, 0.8))
     if wet > 0.3:
         sd = 0.05
-    h = House(a, U, V, W, D, min(b['floors'], 3), abs(b['id']) % 100003 + SEED, floor_of[i], dm, sd, lambda p, q, near=near: not near(p, q), damp)
+    seed = abs(b['id']) % 100003 + SEED
+    yard = [EXT[i][(side + q) % 4] for q in (3, 0, 1, 2)]         # to the left, before, to the right, behind
+    main = main_way.distance(Point((a + e) / 2)) < 16.0
+    b['wear'] = study.wear(seed, min(b['floors'], 3), W * D, main, 0, SHOPS[i], yard[1])
+    h = Ruin(a, U, V, W, D, min(b['floors'], 3), seed, 'ruin', b['wear'], floor_of[i], yard, SHOPS[i], lambda p, q, near=near: not near(p, q), dm, sd, damp, dm < 0.62)
     Home(h)
+    stats['yard'] = stats.get('yard', 0) + (yard[1] > 0)
+    stats['wreck'] = stats.get('wreck', 0) + (dm >= WRECK)
     no = h.no = len(CITY['houses'])
     k['homes'].append(h)
     n0 = len(k['doors'])
@@ -515,7 +588,7 @@ for i, c, side in homes:
         k['loot'].append(l | {'house': no})
     k['out'].merge(h.out)
     k['props'] += h.props
-    ent = [d for d in h.doors if d['kind'] == 'street'][0]
+    ent = min((d for d in h.doors if d['kind'] == 'street'), key=lambda d: d['at'][1])
     CITY['houses'].append(dict(at=[round(float(x), 1), round(floor_of[i], 2), round(float(z), 1)], size=[round(W, 1), round(D, 1)], yaw=round(math.atan2(-V[0], -V[1]), 3), floors=h.floors, door=np.round(ent['at'], 2).tolist(), block=[int((x + 512) // BLOCK), int((z + 512) // BLOCK)],
                                rooms=[[m.kind, m.lev, np.round(h.at((m.r[0] + m.r[2]) / 2, m.lev * 3.2, (m.r[1] + m.r[3]) / 2), 2).tolist()] for m in h.rooms if m.kind != 'stair']))
     stats['house'] = stats.get('house', 0) + 1
@@ -542,14 +615,16 @@ for i, b in enumerate(RAW):
     elif deep > 2.0:
         kind = 'shell'
     else:
-        kind = 'shell' if q < 0.40 else ('shut' if q < 0.64 else 'fallen')
+        kind = 'shell' if q < 0.40 else ('shut' if q < 0.70 else 'fallen')
     if b['area'] < 40 and kind == 'shell':
         kind = 'shut' if q < 0.2 else 'fallen'
     c = np.asarray(shapely.geometry.polygon.orient(b['p'], 1.0).exterior.coords)[:-1]
     k = cell(x, z)
     dm = float(np.clip(0.52 + 0.35 * noise2(x / 60, z / 60, SEED) + r.normal(0, 0.1), 0.35, 0.95))
     damp = 0.0 if wet < 0.16 else min(0.5, (WATER + 0.42 + 0.35 * wet - was(x, z)) / 3.0)
-    Building(k['out'], k['props'], b['p'], b['floors'], abs(b['id']) % 100003 + SEED, ground, kind, dm, max(damp, 0.0), facing(c)[1], beside(i), was)
+    seed = abs(b['id']) % 100003 + SEED
+    b['wear'] = study.wear(seed, b['floors'], b['area'], main_way.distance(b['p']) < 14.0, 0)
+    Building(k['out'], k['props'], b['p'], b['floors'], seed, ground, kind, dm, max(damp, 0.0), facing(c)[1], beside(i), was, b['wear'])
     stats[kind] = stats.get(kind, 0) + 1
     standing.append(b['p'])
     # something may lie in the open ruins too

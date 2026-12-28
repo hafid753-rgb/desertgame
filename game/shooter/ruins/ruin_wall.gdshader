@@ -110,7 +110,9 @@ void fragment() {
 #else
 			float run = smoothstep(0.52, 0.80, texture(noise, vec2(u.x * 1.9, up * 0.05 + id)).r * 0.6 + texture(noise, vec2(u.x * 7.0, up * 0.11)).r * 0.4);
 #endif
-			col *= 1.0 - (1.0 - 0.45 * kept) * run * vec3(0.52, 0.56, 0.62) * smoothstep(5.0, 0.0, tall - up);
+			// (here and there, and not all as long: side by side over a whole wall they look like ribbed iron)
+			run *= smoothstep(0.34, 0.62, lo * 0.55 + mi * 0.45) * smoothstep(1.0 + 5.0 * mi, 0.0, tall - up);
+			col *= 1.0 - (1.0 - 0.45 * kept) * run * vec3(0.46, 0.50, 0.56);
 			col *= 1.0 - grime * (0.50 - 0.34 * kept - 0.11 * grand) * smoothstep(0.30, 0.70, mi);
 			// years of wind and smoke: no wall is white any more
 			float worn = smoothstep(0.28, 0.72, lo * 0.55 + mi * 0.45);

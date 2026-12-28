@@ -2,30 +2,39 @@
   shell    roofless walls with real openings, one stands in the sand inside
   shut     a house that kept its doors closed; nobody gets in
   fallen   storeys lying on one another over a heap
-  fence    the walls round the plots, broken in places
+  fence    the walls round the plots, broken in places, and their gates
+What they wear comes from the study of the town's streets (tools/town/study.py),
+doors, windows, gates and grilles from its sheet (tools/town/facade.py).
 All heights are the world's; `ground(x, z)` is the sand's height."""
 import math
+import os
+import sys
 
 import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon, box
 
 from house import INSIDE, PAINTS, SLAB, STOREY, TE, rgb
-from shape import Frame, Out, bar, cuboid, face, fallen_blocks, field, held, noise2, polys, ragged, rim, soot, triangles
+from shape import UP, Frame, Out, bar, cuboid, face, fallen_blocks, field, held, noise2, polys, ragged, rim, soot, triangles
 
-STEEL = ['5f7d9a', '4d7058', '8a4a3a', '7a7466', '9a8f78']
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../town'))
+import study                                                # noqa: E402
+from facade import CONCRETE, FRAMES, NO, PLAIN, SIZE, leaf, round_top, show      # noqa: E402
+from tone import tone                                       # noqa: E402
 
 
 class Building:
-    def __init__(self, out, props, poly, floors, seed, ground, kind='shell', dmg=0.6, damp=0.0, front=None, party=None, street=None):
+    def __init__(self, out, props, poly, floors, seed, ground, kind='shell', dmg=0.6, damp=0.0, front=None, party=None, street=None, wear=None):
         self.out, self.props, self.seed, self.kind, self.dmg, self.damp = out, props, seed, kind, dmg, damp
         self.r = np.random.default_rng(seed)
         self.id = (seed * 0.6180339) % 1.0
         self.poly = shapely.geometry.polygon.orient(poly, 1.0)
         self.ground, self.floors = ground, floors
-        self.paint = rgb(PAINTS[int(self.r.integers(len(PAINTS)))])
+        self.r.integers(len(PAINTS))                                         # (its own lots: what falls stays the same)
         self.inner = [rgb(INSIDE[int(self.r.integers(len(INSIDE)))]) for _ in range(3)]
-        self.block = self.r.random() < 0.14
+        bare = self.r.random() < 0.05
+        self.put_on(wear or study.wear(seed, floors, poly.area))
+        self.block |= bare
         self.burnt = self.r.random() < 0.34
         self.c = np.asarray(self.poly.exterior.coords)[:-1]
         g = np.array([(street or ground)(x, z) for x, z in self.c])           # (`street`: the ground before the sand came)
@@ -45,6 +54,116 @@ class Building:
             p = a + (b - a) * self.r.random()
             self.blasts.append((p[0], p[1], self.floor + self.r.uniform(0.6, max(1.2, floors * STOREY - 0.8)), self.r.uniform(1.1, 2.2) + dmg * self.r.random(), int(self.r.integers(1 << 30))))
         getattr(self, kind)()
+
+    # --- what it wears ---------------------------------------------------------------------------------------
+    def put_on(self, wear):
+        self.wear = a = wear
+        self.paint, self.trim, self.iron = tone(a['paint']), tone(a['trim']), tone(a['iron'], 0.6)
+        self.block = bool(a['raw'])
+        self.finish = 20 if self.seed % 3 == 0 and self.kind != 'fallen' else 0            # its coat still holds, or it peels
+        self.coat = a['coat'] if a['coat'] >= 30 else min(a['coat'], self.finish)
+        self.under = tone(PLAIN) if a['coat'] == 40 else self.paint
+        self.fine = a['family'] not in ('terracotta', 'cement', 'blocks')                  # with mouldings and frames in a second colour
+
+    def skins(self, q, y):
+        """A stretch of the outer wall's face as [(shape, paint, coat)]: a painted lattice is on the upper floors only (from y up)."""
+        if self.coat != 40 or self.floors < 2:
+            return [(q, self.paint, self.coat if self.coat != 40 else 20)]
+        x0, y0, x1, y1 = q.bounds if not q.is_empty else (0, 0, 0, 0)
+        return [(q.intersection(box(x0 - 1, y, x1 + 1, y1 + 1)), self.paint, 40), (q.intersection(box(x0 - 1, y0 - 1, x1 + 1, y)), self.under, 20)]
+
+    def frames(self, holes, L, y0, H, front):
+        """What of the outer wall is painted in the second colour: round the windows and the door, at the corners."""
+        a, out = self.wear, []
+        if not self.fine:
+            return Polygon()
+        kind = a['window']
+        for q in holes:
+            if kind == 'plain' and q['kind'] != 'entry' or not front and self.seed % 3:
+                continue
+            m = 0.17 if kind == 'hood' or q['kind'] == 'entry' else 0.13
+            if 'cut' in q:
+                out.append(round_top(q['s'], q['w'] + 2 * m, q['y'], q['y'] + q['h'] - q['round'], q['y'] + q['h'] + m, 6))
+            else:
+                out.append(box(q['s'] - q['w'] / 2 - m, q['y'] - 0.06, q['s'] + q['w'] / 2 + m, q['y'] + q['h'] + m))
+        if a['pilasters'] and front:
+            out += [box(s, y0 - 0.2, s + 0.34, H) for s in (0.0, L - 0.34)]
+        return shapely.union_all(out).intersection(box(0, 0, L, H)) if out else Polygon()
+
+    def bands(self, p, fr, y0, H, cap):
+        """Mouldings between the storeys and under the roof, along what still stands."""
+        if not self.fine or self.block:
+            return
+        for lev in range(1, self.floors + 1):
+            top = lev == self.floors
+            y, h, d = y0 + lev * STOREY - (0.18 if top else 0.10), 0.08 if top else 0.06, 0.17 if top else 0.07
+            self.ledge(p, fr, y, h, d)
+        if cap:
+            self.ledge(p, fr, H - 0.05, 0.06, 0.05)
+
+    def ledge(self, p, fr, y, h, d):
+        g = p.intersection(LineString([(-1, y), (999, y)]))
+        for q in (g.geoms if hasattr(g, 'geoms') else [g]):
+            if q.is_empty or q.length < 0.4:
+                continue
+            s0, s1 = q.bounds[0], q.bounds[2]
+            m, c = (self.finish, self.id * 255, 0, 0), (*self.trim, 0.4)
+            for P, n, w in (([[s0, y - h, d], [s1, y - h, d], [s1, y + h, d], [s0, y + h, d]], fr.n, 2 * h), ([[s0, y + h, d], [s1, y + h, d], [s1, y + h, 0], [s0, y + h, 0]], UP, d)):
+                P = [fr.at([k[:2]], k[2])[0] for k in P]
+                self.out.add('Wall', P, n, [[0, 1, 2], [0, 2, 3]], [[s0, y], [s1, y], [s1, y + w], [s0, y + w]], c, m, fr.s)
+            for s, sg in ((s0, -1), (s1, 1)):
+                P = [fr.at([k[:2]], k[2])[0] for k in ([s, y - h, 0], [s, y - h, d], [s, y + h, d], [s, y + h, 0])]
+                self.out.add('Wall', P, fr.s * sg, [[0, 1, 2], [0, 2, 3]], [[0, y - h], [d, y - h], [d, y + h], [0, y + h]], c, m, fr.n)
+
+    def foot(self, p, fr, L, holes, y0):
+        """Tiles along the foot of the front."""
+        a = self.wear
+        if a['foot'] == 'none' or self.block or self.seed % 2:
+            return
+        z = y0 + 0.4
+        g = p.intersection(LineString([(0, z), (L, z)]))
+        for q in (g.geoms if hasattr(g, 'geoms') else [g]):
+            if q.is_empty or q.length < 0.8:
+                continue
+            s0, s1 = q.bounds[0] + 0.1, q.bounds[2] - 0.1
+            show(self.out, 'tiles_' + a['foot'], fr, s0, s1, y0 - 0.2, y0 + 0.4, 0.02, (1, 1, 1), 1, (s0, s1, 0.0, 0.6), gid=self.id)
+
+    def window(self, fr, q, glass=True):
+        """What is left in a window one can look through: a frame with splinters, a grille, shutters."""
+        a, r = self.wear, self.r
+        x0, x1, y0, y1 = q['s'] - q['w'] / 2, q['s'] + q['w'] / 2, q['y'], q['y'] + q['h']
+        no = (q['s'] * 0.37 + q['y'] * 0.71 + self.id) % 1.0
+        size = 'small' if q['w'] < 0.7 else ('tall' if q['w'] < 1.0 else '')
+        u, v = r.random(2)
+        if u < 0.40:
+            for d, side, sky in ((-0.05, 1, 0.9), (-0.055, -1, 0.5)):
+                show(self.out, 'grille_' + (size or a['grille']), fr, x0, x1, y0, y1, d, self.iron, side, None, False, no, sky)
+            P = fr.at([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], -0.05)
+            self.out.solid.append(P[[0, 1, 2, 0, 2, 3]])
+        elif u < 0.72 and glass:
+            f = FRAMES[a['frame']][0]
+            for d, side, sky in ((-0.10, 1, 0.8), (-0.105, -1, 0.5)):
+                show(self.out, 'window_' + (size or ('wood' if a['frame'] == 'iron' else 'slide')), fr, x0, x1, y0, y1, d, self.iron if f is None else f, side, None, False, no, sky, 0.05 + 0.5 * v)
+        if a['shutters'] != 'none' and 'cut' not in q and 0.95 < q['w'] < 1.8 and v < 0.5:
+            self.shutters(fr, q, no, (1.0 if v < 0.3 else 0.0, r.uniform(0.02, 1.2)))
+
+    def shutters(self, fr, q, no, hang, shut=False):
+        """Two leaves, open against the wall or closed; hang: one of them may be gone, the other hangs loose (radians)."""
+        a, h2 = self.wear, q['w'] / 2
+        for k, sg in enumerate((-1, 1)):
+            t = 0.0 if shut else (math.radians(5) if k == 0 else hang[1])
+            if not shut and k == 0 and not hang[0]:
+                continue
+            o = fr.at([[q['s'] + sg * h2, q['y']]], -0.02 if shut else 0.055)[0]
+            s, n = (-fr.s * sg, fr.n) if shut else (fr.s * sg * math.cos(t) + fr.n * math.sin(t), fr.n * math.cos(t) - fr.s * sg * math.sin(t))
+            leaf(self.out, 'shutter_' + a['shutters'], o, s, n, h2 - 0.004, q['h'], tone(a['wood'], 0.6), 0.03, no, (1.0, 0.6), solid=shut, edges=False)
+
+    def rounded(self, q):
+        """The front's windows with a round head, for the families that have them."""
+        if self.wear['window'] == 'arch' and q['kind'] == 'window' and q['w'] >= 1.0:
+            q.update(h=q['h'] + 0.18, round=q['w'] * 0.32)
+            q['cut'] = round_top(q['s'], q['w'], q['y'], q['y'] + q['h'] - q['round'], q['y'] + q['h'], 6)
+        return q
 
     # --- a wall for every side ------------------------------------------------------------------------------
     def sides(self):
@@ -88,7 +207,8 @@ class Building:
                 w, h, sill = (1.5, 1.35, 0.9) if (i == self.front and r.random() < 0.4) else (1.15, 1.15, 0.95)
                 if L / n < w + 0.8:
                     w = max(0.7, L / n - 0.9)
-                out.append(dict(kind='window', s=s, w=w, y=y0 + lev * STOREY + sill, h=h))
+                q = dict(kind='window', s=s, w=w, y=y0 + lev * STOREY + sill, h=h)
+                out.append(self.rounded(q) if i == self.front else q)
         return out
 
     def shell(self):
@@ -113,7 +233,7 @@ class Building:
             cut = fallen_blocks(whole, gone)
             p = whole
             for q in holes:
-                p = p.difference(box(q['s'] - q['w'] / 2, q['y'], q['s'] + q['w'] / 2, q['y'] + q['h']))
+                p = p.difference(q['cut'] if 'cut' in q else box(q['s'] - q['w'] / 2, q['y'], q['s'] + q['w'] / 2, q['y'] + q['h']))
             p = held(p.difference(cut), LineString([(0, 0), (s1, 0)]), 0.06)
             strewn(self.props, cut.intersection(box(0, self.floor - self.base, s1, min(H, self.floor - self.base + 1.7 * STOREY))), a, d, o, self.ground, r, 0.10, 34)
             if p.is_empty:
@@ -127,9 +247,16 @@ class Building:
             tall = (self.top + 0.7 - self.floor) / 20.0
             y_ = -(self.floor - self.base)                          # the paint's heights count from the floor
             row = 0.4 * round(y_ / 0.4)
+            front, whole_ = i == self.front, [q for q in holes if not cut.intersects(box(q['s'] - q['w'] / 2 - 0.2, q['y'] - 0.1, q['s'] + q['w'] / 2 + 0.2, q['y'] + q['h'] + 0.2))]
             for q, kind in ((p.difference(off), 0), (p.intersection(off), 255)):
-                face(out, q, fr, 0.0, 1, 'Wall', (*self.paint, tall), (kind, gid, 0, self.damp * 255), (0.8 * i, row if kind else y_))
                 face(out, q, fr, -TE, -1, 'Wall', (*self.inner[i % 3], 0.15), (kind, gid, 128, self.damp * 255), (0.8 * i, row if kind else y_))
+            ring = self.frames(whole_, L, -y_, H, front) if not self.block else Polygon()
+            left = p.difference(off)
+            for q, col, kind in self.skins(left.difference(ring), -y_ + STOREY - 0.1) + [(left.intersection(ring), self.trim, self.finish), (p.intersection(off), self.paint, 255)]:
+                face(out, q, fr, 0.0, 1, 'Wall', (*col, tall), (kind, gid, 0, self.damp * 255), (0.8 * i, row if kind == 255 else y_))
+            self.bands(p, fr, -y_, H, True)
+            if front:
+                self.foot(p, fr, L, holes, -y_)
             near = cut.buffer(0.03, join_style='mitre')
 
             def style(mid, n2):
@@ -139,10 +266,12 @@ class Building:
             rim(out, p, fr, -TE, 0.0, 'Wall', style, False, lambda mid, n2: n2[1] < -0.9 and mid[1] < 0.02)
             for q in holes:
                 g = box(q['s'] - q['w'] / 2, q['y'], q['s'] + q['w'] / 2, q['y'] + q['h'])
-                if q['kind'] == 'window' and not cut.intersects(g.buffer(0.15)):
+                if q['kind'] == 'window' and q in whole_:
                     self.sill(fr, q)
-                    if r.random() < 0.35:
-                        self.grille(fr, q)
+                    self.window(fr, q)
+                elif q['kind'] == 'entry' and q in whole_ and r.random() < 0.6:          # its door hangs open
+                    t = r.uniform(0.9, 1.9)
+                    leaf(out, 'door_' + self.wear['door'], fr.at([[q['s'] - q['w'] / 2 + 0.01, q['y']]], -0.10)[0], fr.s * math.cos(t) - fr.n * math.sin(t), fr.n * math.cos(t) + fr.s * math.sin(t), q['w'] - 0.02, q['h'], tone(self.wear['doorpaint'], 0.6), 0.04, self.id, (0.8, 0.8))
                 if self.burnt and not cut.intersects(g) and r.random() < 0.8:
                     soot(out, p, fr, 0.0, 1, q['s'], q['y'] + q['h'], q['w'], r.uniform(1.1, 2.4))
         self.ledges()
@@ -151,24 +280,7 @@ class Building:
 
     def sill(self, fr, q):
         P = fr.at([[q['s'], q['y'] - 0.03]], 0.02)[0]
-        cuboid(self.out, 'Wall', P, (q['w'] + 0.16, 0.06, 0.16), (*np.minimum(self.paint * 1.05, 1), 0.3), (128, self.id * 255, 0, 0), R=np.stack([fr.s, (0, 1.0, 0), fr.n], 1))
-
-    def grille(self, fr, q, d=-0.05):
-        r = self.r
-        a, b, y0, y1 = q['s'] - q['w'] / 2 + 0.02, q['s'] + q['w'] / 2 - 0.02, q['y'] + 0.02, q['y'] + q['h'] - 0.02
-        col = (*rgb(STEEL[int(self.seed) % 5]) * 0.7, 0.0)
-        P = lambda s, y: fr.at([[s, y]], d)[0]
-        for y in (y0, y1, y0 + (y1 - y0) * 0.36, y0 + (y1 - y0) * 0.70):
-            bar(self.out, P(a, y), P(b, y), 0.012, col, sides=4)
-        n = max(3, int(round((b - a) / 0.15)))
-        for i in range(0, n + 1):
-            if r.random() < 0.06:
-                continue
-            s = a + (b - a) * i / n
-            bar(self.out, P(s, y0), P(s, y1), 0.008, col, sides=3)
-        A, B = P(a, y0), P(b, y0)
-        up = np.array([0, y1 - y0, 0])
-        self.out.solid.append(np.array([A, B, B + up, A, B + up, A + up]))
+        cuboid(self.out, 'Wall', P, (q['w'] + 0.16, 0.06, 0.16), (*(self.trim if self.fine and not self.block else np.minimum(self.paint * 1.05, 1)), 0.3), (self.finish if self.fine else 128, self.id * 255, 0, 0), R=np.stack([fr.s, (0, 1.0, 0), fr.n], 1))
 
     def ledges(self):
         """What is left of the floors along the walls."""
@@ -268,7 +380,6 @@ class Building:
         H = self.top + 0.7 - self.base
         y0 = self.floor - self.base
         tall = (self.top + 0.7 - self.floor) / 20.0
-        steel = rgb(STEEL[int(r.integers(5))])
         for i, a, d, o, L, reflex in self.sides():
             fr = Frame((a[0], self.base, a[1]), (d[0], 0, d[1]), (0, 1, 0), (o[0], 0, o[1]))
             whole = box(0.0, 0.0, L, H)
@@ -281,22 +392,28 @@ class Building:
             cut = fallen_blocks(box(0, H - 0.8, L, H), gone, 0.0)
             p = whole.difference(cut)
             for q in holes:
-                p = p.difference(box(q['s'] - q['w'] / 2, q['y'], q['s'] + q['w'] / 2, q['y'] + q['h']))
+                p = p.difference(q['cut'] if 'cut' in q else box(q['s'] - q['w'] / 2, q['y'], q['s'] + q['w'] / 2, q['y'] + q['h']))
             off = [cut.buffer(0.18, join_style='mitre')]
-            for _ in range(int(L / 4) + 1):
+            for _ in range(int(L / (4 if not self.finish else 9)) + 1):
                 off.append(ragged((r.uniform(0, L), r.uniform(0.3, H)), r.uniform(0.3, 1.1), int(r.integers(1 << 30)), 18, 0.5))
             off = shapely.union_all(off) if not self.block else whole
             row = 0.4 * round(-y0 / 0.4)
-            for q, kind in ((p.difference(off), 0), (p.intersection(off), 255)):
-                face(out, q, fr, 0.0, 1, 'Wall', (*self.paint, tall), (kind, gid, 0, self.damp * 255), (0.8 * i, row if kind else -y0))
-            # the parapet's back, the reveals
+            front = i == self.front
+            ring = self.frames(holes, L, y0, H, front) if not self.block else Polygon()
+            left = p.difference(off)
+            for q, col, kind in self.skins(left.difference(ring), y0 + STOREY - 0.1) + [(left.intersection(ring), self.trim, self.finish), (p.intersection(off), self.paint, 255)]:
+                face(out, q, fr, 0.0, 1, 'Wall', (*col, tall), (kind, gid, 0, self.damp * 255), (0.8 * i, row if kind == 255 else -y0))
+            self.bands(p, fr, y0, H, True)
+            if front:
+                self.foot(p, fr, L, holes, y0)
+            # the reveals, the parapet's back
+            edge = shapely.union_all([q.exterior for q in polys(p)])
+            rim(out, p, fr, -0.16, 0.0, 'Wall', lambda m, n: ((*self.under, 0.5), (self.finish, gid, 64, 0)), False, lambda m, n: edge.distance(Point(m[0], m[1])) < 1e-3)
             face(out, p.intersection(box(0, H - 0.72, L, H)), fr, -0.15, -1, 'Wall', (*self.paint, 0.05), (0, gid, 0, 0), (0.8 * i, 1.0))
             rim(out, p.intersection(box(0, H - 0.72, L, H)), fr, -0.15, 0.0, 'Wall', lambda m, n: ((0.62, 0.58, 0.52, 0.5), (255 if m[1] < H - 0.08 else 0, gid, 0, 0)), False, lambda m, n: n[1] < 0.5)
             out.solid.append(np.array([fr.at([[0, 0]])[0], fr.at([[L, 0]])[0], fr.at([[L, H]])[0], fr.at([[0, 0]])[0], fr.at([[L, H]])[0], fr.at([[0, H]])[0]]))
             for q in holes:
-                g = box(q['s'] - q['w'] / 2, q['y'], q['s'] + q['w'] / 2, q['y'] + q['h'])
-                rim(out, g, fr, -0.16, 0.0, 'Wall', lambda m, n: ((*self.paint, 0.5), (0, gid, 0, 0)), False)
-                self.stop(fr, q, g, steel)
+                self.stop(fr, q, box(q['s'] - q['w'] / 2, q['y'], q['s'] + q['w'] / 2, q['y'] + q['h']), front)
                 if self.burnt and r.random() < 0.5:
                     soot(out, p, fr, 0.0, 1, q['s'], q['y'] + q['h'], q['w'], r.uniform(1.0, 2.0))
         fr = Frame((0, self.top, 0), (1, 0, 0), (0, 0, 1), (0, 1, 0))
@@ -314,33 +431,34 @@ class Building:
                         self.props.append([n, [round(x, 2), round(self.top + (0.45 if tip and n == 'water_tank' else 0), 2), round(z, 2)], round(r.uniform(0, 6.28), 2), 1.0, [1, 1, 1, 1], round((math.pi / 2 if n == 'water_tank' else 1.1) if tip else 0.0, 2), 0.0])
                         break
 
-    def stop(self, fr, q, g, steel):
+    def stop(self, fr, q, g, front):
         """What closes an opening for good."""
-        r = self.r
-        gid = self.id * 255
+        r, a, gid = self.r, self.wear, self.id * 255
+        x0, y0, x1, y1 = g.bounds
         if q['kind'] == 'entry':
-            face(self.out, g, fr, -0.10, 1, 'Iron', (*steel * 0.62, 0.0), (0, 0, 0, 0))
-            for k in range(4):
-                y = q['y'] + 0.06 + k * 0.67
-                P = fr.at([[q['s'], y]], -0.09)[0]
-                cuboid(self.out, 'Iron', P, (q['w'], 0.05, 0.03), (*steel * 0.75, 0), (0, 0, 0, 0), R=np.stack([fr.s, (0, 1.0, 0), fr.n], 1))
-            for s in (-0.5, 0.0, 0.5):
-                P = fr.at([[q['s'] + s * (q['w'] - 0.05), q['y'] + q['h'] / 2]], -0.09)[0]
-                cuboid(self.out, 'Iron', P, (0.05, q['h'], 0.03), (*steel * 0.75, 0), (0, 0, 0, 0), R=np.stack([fr.s, (0, 1.0, 0), fr.n], 1))
+            show(self.out, 'door_' + a['door'], fr, x0, x1, y0, y1, -0.10, tone(a['doorpaint'], 0.6), 1, None, self.seed % 2 == 0, self.id, 0.9, solid=True)
+            if self.seed % 3 == 0:                                # boards across it: two of the shutter's own
+                for k, (h, tilt) in enumerate(((0.78, -0.12), (1.27, 0.10), (1.68, -0.05))):
+                    s, up = fr.s * math.cos(tilt) + UP * math.sin(tilt), UP * math.cos(tilt) - fr.s * math.sin(tilt)
+                    c, l, x = fr.at([[q['s'], y0 + h]], 0.012)[0], q['w'] / 2 + 0.16, 0.05 + 0.18 * k
+                    self.out.add('Front', [c - s * l - up * 0.085, c + s * l - up * 0.085, c + s * l + up * 0.085, c - s * l + up * 0.085], fr.n, [[0, 1, 2], [0, 2, 3]], [[x, 0.05], [x, 1.35], [x + 0.10, 1.35], [x + 0.10, 0.05]],
+                                 (*rgb('8a6f52'), 1), (NO['shutter_board'], gid, 255, 0), up)
             return
         self.sill(fr, q)
-        k = r.random()
-        if k < 0.38:                                      # blocks
-            face(self.out, g, fr, -0.06, 1, 'Wall', (0.62, 0.58, 0.52, 0.15), (255, gid, 0, 0), (0.0, 0.0))
-        elif k < 0.72:                                    # sheet iron
-            c = rgb(STEEL[int(r.integers(5))]) * r.uniform(0.35, 0.65)
-            face(self.out, g, fr, -0.10, 1, 'Iron', (*c, 0.0), (0, 0, 0, 0))
-            for j in range(3):
-                P = fr.at([[q['s'], q['y'] + 0.05 + j * (q['h'] - 0.1) / 2]], -0.088)[0]
-                cuboid(self.out, 'Iron', P, (q['w'], 0.045, 0.025), (*c * 1.25, 0), (0, 0, 0, 0), R=np.stack([fr.s, (0, 1.0, 0), fr.n], 1))
-        else:                                             # a dark hole with a grille before it
-            face(self.out, g, fr, -0.15, 1, 'Iron', (0.05, 0.045, 0.04, 0.0), (0, 0, 0, 0))
-            self.grille(fr, q)
+        k, no = r.random(), (q['s'] * 0.37 + q['y'] * 0.71 + self.id) % 1.0
+        if k < 0.20 or self.block and k < 0.45:                   # blocks
+            face(self.out, g, fr, -0.06, 1, 'Wall', (0.62, 0.58, 0.52, 0.15), (255, gid, 0, 0), (0.0, 0.0), None, True)
+        elif k < 0.32:                                            # a sheet of ribbed steel
+            show(self.out, 'gate_ribs', fr, x0, x1, y0, y1, -0.08, tone(a['gatepaint'], 0.6), 1, (0.05, 0.05 + q['w'], 0.4, 0.4 + q['h']), False, no, 0.9, solid=True)
+        elif a['shutters'] != 'none' and 'cut' not in q and 0.95 < q['w'] < 1.8 and k < 0.72:
+            self.shutters(fr, q, no, (1.0, 0.0), True)
+        else:                                                     # its panes, a grille before them, a room behind that is not there
+            size = 'small' if q['w'] < 0.7 else ('tall' if q['w'] < 1.0 else '')
+            f, code = FRAMES[a['frame']]
+            pane = 'window_' + (size or ('wood' if f is None or a['family'] in ('terracotta', 'lattice') else 'slide'))
+            tw, th = SIZE[pane]
+            bars = NO['grille_' + (size or a['grille'])] if q['y'] < 3.6 and r.random() < 0.8 or r.random() < 0.35 else 255
+            self.out.add('Glass', fr.at([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], -0.10 if bars == 255 else -0.045), fr.n, [[0, 1, 2], [0, 2, 3]], [[0, 0], [tw, 0], [tw, th], [0, th]], (*self.iron, code), (NO[pane], no * 255, q['w'] / 4 * 255, bars), fr.s, None, True)
 
     # --- fallen -------------------------------------------------------------------------------------------------
     def fallen(self):
@@ -417,10 +535,14 @@ class Building:
             if p.is_empty:
                 continue
             off = cut.buffer(0.22, join_style='mitre')
+            if self.block:
+                off = whole
             for q, kind in ((p.difference(off), 0), (p.intersection(off), 255)):
-                face(out, q, fr, 0.0, 1, 'Wall', (*self.paint, 0.3), (kind, gid, 0, self.damp * 255), (0.8 * i, 0.0 if kind else -y0))
+                face(out, q, fr, 0.0, 1, 'Wall', (*self.under, 0.3), (kind or (self.coat if self.coat != 40 else 20), gid, 0, self.damp * 255), (0.8 * i, 0.0 if kind else -y0))
                 face(out, q, fr, -TE, -1, 'Wall', (*self.inner[i % 3], 0.15), (kind, gid, 128, self.damp * 255), (0.8 * i, 0.0 if kind else -y0))
             rim(out, p, fr, -TE, 0.0, 'Wall', lambda m, n: ((0.62, 0.58, 0.52, 0.5), (255, gid, 0, 0)), False, lambda m, n2: n2[1] < -0.9 and m[1] < 0.02)
+            if i == self.front:
+                self.foot(p, fr, L, [], y0)
 
 
 def strewn(props, cut, a, d, o, ground, r, share=0.20, most=22, base=None, both=True, start=None):
@@ -468,13 +590,16 @@ def mound(out, props, x, z, R, top, ground, r, gid, n=15, lumps=True):
         props.append([kind, [round(u, 2), round(float(y), 2), round(v, 2)], round(r.uniform(0, 6.28), 2), round(s, 2), [round(t, 2), round(t * 0.97, 2), round(t * 0.92, 2), 1.0], round(r.normal(0, 0.35), 2), round(r.normal(0, 0.35), 2)])
 
 
-def fence(out, props, a, b, ground, seed, h=2.2, state=0.6, gate=None, paint=None):
-    """One straight stretch of a plot's wall, from a to b (x, z)."""
+def fence(out, props, a, b, ground, seed, h=2.2, state=0.6, gate=None, paint=None, wear=None, street=1):
+    """One straight stretch of a plot's wall, from a to b (x, z). gate: where its gate is (metres from a); wear: what the
+    house wears that it belongs to (study.py); street: on which side of it the street is (1: to the right of a-b)."""
     r = np.random.default_rng(seed)
     a, b = np.array(a, float), np.array(b, float)
     L = float(np.linalg.norm(b - a))
     if L < 0.8:
         return
+    if street < 0:                                                # (drawn with the street before its face)
+        a, b, gate = b, a, None if gate is None else L - gate
     d = (b - a) / L
     o = np.array([d[1], -d[0]])
     s = np.linspace(0, L, max(2, int(L / 1.5) + 1))
@@ -500,12 +625,97 @@ def fence(out, props, a, b, ground, seed, h=2.2, state=0.6, gate=None, paint=Non
     p = held(p, LineString([(0, 0), (L, 0)]), 0.1)
     if p.is_empty:
         return
-    gid = float(r.random()) * 255
-    col = (*(paint if paint is not None else rgb(PAINTS[int(r.integers(len(PAINTS)))])), h / 20.0)
+    no = float(r.random())
+    gid, t = no * 255, 0.075
+    any_ = paint if paint is not None else rgb(PAINTS[int(r.integers(len(PAINTS)))])
     bare = r.random() < 0.45
+    coat, trim = 0, None
+    if wear is not None:
+        lattice = wear['coat'] == 40
+        any_, trim = tone(PLAIN if lattice else wear['paint']), tone(wear['trim'])
+        bare = wear['raw'] or wear['wall'] == 'blocks' or bare and r.random() < 0.35
+        coat = 30 if wear['coat'] == 30 else (20 if wear['coat'] and state > 0.5 else 0)
+    col = (*any_, h / 20.0)
+    second = wear is not None and not bare and wear['family'] not in ('terracotta', 'cement')
+    stands = lambda s0, s1, y=H - 0.1: s0 > 0 and s1 < L and p.buffer(0.01).contains(box(s0, foot, s1, y))
+    # pierced blocks near its top, where it is whole
+    lace = []
+    if second and wear['wall'] == 'vents':
+        for k in range(int(L / 3.0)):
+            m = L * (k + 0.5) / int(L / 3.0)
+            if stands(m - 1.3, m + 1.3):
+                lace.append(m)
+        for m in lace:
+            p = p.difference(box(m - 1.0, H - 0.62, m + 1.0, H - 0.22))
     off = whole if bare else cut.buffer(0.2, join_style='mitre')
-    t = 0.075
     for side in (1, -1):
-        for q, kind in ((p.difference(off), 0), (p.intersection(off), 255)):
-            face(out, q, fr, side * t, side, 'Wall', col, (kind, gid, 0, 0), (0.0, 0.0 if kind else -foot))
-    rim(out, p, fr, -t, t, 'Wall', lambda m, n: ((0.62, 0.58, 0.52, 0.5), (255, gid, 0, 0)), False, lambda m, n2: n2[1] < -0.9 and m[1] < 0.02)
+        for q, kind in ((p.difference(off), coat), (p.intersection(off), 255)):
+            face(out, q, fr, side * t, side, 'Wall', col, (kind, gid, 0, 0), (0.0, 0.0 if kind == 255 else -foot))
+    near = cut.buffer(0.03, join_style='mitre')
+
+    def style(m, n):
+        if bare or near.contains(Point(m[0], m[1])):
+            return (0.62, 0.58, 0.52, 0.5), (255, gid, 0, 0)
+        return (*any_, 0.5), (coat, gid, 0, 0)
+    rim(out, p, fr, -t, t, 'Wall', style, False, lambda m, n2: n2[1] < -0.9 and m[1] < 0.02)
+    for m in lace:
+        for k in (1, -1):
+            show(out, 'vent_' + wear['vent'], fr, m - 1.0, m + 1.0, H - 0.62, H - 0.22, 0.03 * k, tone(wear['ventpaint']), k, (0.0, 2.0, 0.0, 0.4), gid=no, sky=0.9, solid=k > 0)
+    if wear is None:
+        return
+    Q = lambda s, y, e: fr.at([[s, y]], e)[0]
+    R = np.stack([fr.s, UP, fr.n], 1)
+    if second:                                                    # its cap, and pillars
+        c = p.intersection(LineString([(0, H - 0.03), (L, H - 0.03)]))
+        for q in (c.geoms if hasattr(c, 'geoms') else [c]):
+            if not q.is_empty and q.length > 0.5:
+                s0, s1 = q.bounds[0], q.bounds[2]
+                cuboid(out, 'Wall', Q((s0 + s1) / 2, H + 0.02, 0), (s1 - s0, 0.11, 2 * t + 0.10), (*trim, 0.4), (coat, gid, 0, 0), R=R)
+        if wear['wall'] == 'bays':
+            n = max(1, round(L / 3.0))
+            for k in range(n + 1):
+                m = 0.2 + (L - 0.4) * k / n
+                if (gate is None or abs(m - gate) > 2.2) and p.buffer(0.01).contains(box(max(m - 0.12, 0), foot, min(m + 0.12, L), H - 0.6)):
+                    cuboid(out, 'Wall', Q(m, (foot - 0.3 + H + 0.14) / 2, 0), (0.32, H + 0.14 - foot + 0.3, 2 * t + 0.13), (*trim, 0.4), (coat, gid, 0, 0), R=R)
+    if not gate:
+        return
+    # the gate: its posts, what goes over them, two leaves, one of them often gone or down
+    y0 = float(np.interp(gate, s, g)) - base
+    kind = wear['portal']
+    post = (*(trim if wear['pilasters'] or kind == 'arch' else any_), 0.4) if not bare else (*CONCRETE, 0.4)
+    m_ = (coat if not bare else 128, gid, 0, 0)
+    top = y0 + 2.62
+    if kind != 'none':
+        up = [r.random() > 0.25 for _ in range(2)]
+        for k, sg in enumerate((-1, 1)):
+            hi = top if up[k] else y0 + r.uniform(0.6, 1.6)
+            cuboid(out, 'Wall', Q(gate + sg * 1.77, (y0 - 0.5 + hi) / 2, 0), (0.34, hi - y0 + 0.5, 2 * t + 0.20), post, m_, R=R, solid=True)
+            if up[k] and (kind == 'posts' or not all(up)):
+                cuboid(out, 'Wall', Q(gate + sg * 1.77, hi + 0.05, 0), (0.46, 0.10, 2 * t + 0.32), (*trim, 0.4), m_, R=R)
+        if kind != 'posts' and all(up):
+            cuboid(out, 'Wall', Q(gate, top + 0.14, 0), (3.9, 0.28, 2 * t + 0.22), post, m_, R=R, solid=True)
+            cuboid(out, 'Wall', Q(gate, top + 0.33, 0), (4.1, 0.10, 2 * t + 0.40), (*trim, 0.4), m_, R=R)
+    name, paint_ = 'gate_' + wear['gate'], tone(wear['gatepaint'], 0.6)
+    u = r.random(2)
+    for k, sg in enumerate((-1, 1)):
+        if u[k] < 0.22:                                           # gone
+            continue
+        c = Q(gate + sg * 1.585, y0 + 0.06, 0)
+        if u[k] < 0.40:                                           # it lies in the sand, inside
+            w = a + d * (gate + sg * 0.8) - o * r.uniform(1.0, 1.7)
+            e = np.array([w[0], ground(*w) + 0.05, w[1]])
+            q = r.uniform(-0.5, 0.5)
+            s3 = fr.s * math.cos(q) + fr.n * math.sin(q)
+            n3 = UP * 0.99 + fr.n * r.uniform(-0.10, 0.10)
+            n3 /= np.linalg.norm(n3)
+            up3 = np.cross(n3, s3)
+            up3 /= np.linalg.norm(up3)
+            F = Frame(e - s3 * 0.79 - up3 * 1.12, s3, up3, n3)
+            show(out, name, F, 0, 1.575, 0, 2.25, 0.02, paint_, 1, gid=no, solid=True)
+            show(out, name, F, 0, 1.575, 0, 2.25, -0.02, paint_, -1, gid=no, sky=0.4)
+            continue
+        q = r.uniform(1.0, 1.9) if u[k] < 0.80 or k and u[0] >= 0.80 else 0.10          # (never both closed)
+        s3 = -fr.s * sg * math.cos(q) - fr.n * math.sin(q)
+        n3 = np.cross(s3, UP)
+        n3 *= 1 if np.cross(-fr.s * sg, UP) @ fr.n > 0 else -1
+        leaf(out, name, c, s3, n3, 1.575, 2.25, paint_, 0.045, no)
