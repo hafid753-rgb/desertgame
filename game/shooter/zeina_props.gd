@@ -10,6 +10,9 @@ const LEAF := {
 	"reed": {"blade": true, "sway": 0.16, "through": 0.5, "dust": 0.08},
 	"palm_leaf": {"blade": true, "sway": 0.10, "through": 0.55, "dust": 0.20},
 	"palm_card": {"diff": "palm_card_diff.png", "blade": true, "sway": 0.10, "through": 0.5, "dust": 0.20, "cut": 0.38},
+	"fan_palm": {"diff": "fan_palm_diff.png", "blade": true, "sway": 0.09, "through": 0.5, "dust": 0.20, "cut": 0.42},
+	"bougain": {"diff": "bougain_diff.png", "blade": true, "sway": 0.03, "through": 0.55, "dust": 0.10, "cut": 0.42},
+	"leaf_pale": {"diff": "leaf_pale_diff.png", "blade": true, "sway": 0.03, "through": 0.4, "dust": 0.20, "cut": 0.40},
 }
 ## The street's own pieces (tools/zeina/made.py, made.glb): a texture set, or a
 ## plain colour; the pieces' vertex colours tint them.
@@ -24,6 +27,10 @@ const MADE := {
 	"carplain": {"base": Color(1, 1, 1), "rough": 0.6, "dust": 0.45, "foot": 0.5}, "carplain_dark": {"base": Color(0.055, 0.05, 0.045), "rough": 0.85, "dust": 0.35, "foot": 0.0}, "carmirror": {"base": Color(0.55, 0.57, 0.58), "metal": 1.0, "rough": 0.1, "dust": 0.3, "foot": 0.0}, "carlamp": {"base": Color(0.82, 0.83, 0.80), "metal": 0.3, "rough": 0.12, "dust": 0.25, "foot": 0.0},
 	"white": {"set": "tex/m_white", "rough": 0.6, "dust": 0.3, "foot": 0.0}, "check": {"set": "tex/m_check", "rough": 0.95, "dust": 0.25, "foot": 0.0}, "check2": {"set": "tex/m_check2", "rough": 0.95, "dust": 0.25, "foot": 0.0}, "canvas": {"set": "tex/m_canvas", "rough": 0.96, "dust": 0.3, "foot": 0.35},
 	"damask": {"set": "tex/m_damask", "rough": 0.95, "dust": 0.55, "foot": 0.0, "base": Color(1.25, 1.25, 1.25)}, "rug": {"set": "tex/m_rug", "rough": 0.98, "dust": 0.62, "foot": 0.0},
+	"h_linen": {"set": "tex/h_linen", "rough": 0.96, "dust": 0.34, "foot": 0.0}, "h_velvet": {"set": "tex/h_velvet", "rough": 0.92, "dust": 0.34, "foot": 0.10}, "h_leather": {"set": "tex/h_leather", "rough": 0.55, "dust": 0.32, "foot": 0.06}, "h_weave": {"set": "tex/h_weave", "rough": 0.96, "dust": 0.34, "foot": 0.0},
+	"h_walnut": {"set": "tex/h_walnut", "rough": 0.48, "dust": 0.34, "foot": 0.08}, "h_marble": {"set": "tex/h_marble", "rough": 0.24, "dust": 0.30, "foot": 0.06}, "h_floor": {"set": "tex/h_floor", "rough": 0.22, "dust": 0.42, "foot": 0.0}, "h_carpet": {"set": "tex/h_carpet", "rough": 0.98, "dust": 0.40, "foot": 0.0}, "h_parquet": {"set": "tex/h_parquet", "rough": 0.42, "dust": 0.42, "foot": 0.0},
+	"h_rattan": {"set": "tex/h_rattan", "png": true, "cutoff": 0.5, "rough": 0.8, "dust": 0.3, "foot": 0.0}, "h_rope": {"base": Color(1, 1, 1), "rough": 0.95, "dust": 0.25, "foot": 0.0}, "h_shade": {"set": "tex/h_linen", "rough": 0.95, "dust": 0.3, "foot": 0.0, "glow": 0.06}, "h_bulb": {"base": Color(1, 1, 1), "rough": 0.3, "dust": 0.1, "foot": 0.0, "glow": 2.6},
+	"brass": {"base": Color(0.74, 0.52, 0.25), "metal": 0.92, "rough": 0.36, "dust": 0.25, "foot": 0.0}, "gloss": {"base": Color(1, 1, 1), "rough": 0.14, "dust": 0.22, "foot": 0.0}, "mirror": {"base": Color(0.52, 0.55, 0.56), "metal": 1.0, "rough": 0.08, "dust": 0.38, "foot": 0.0},
 	"carpet": {"set": "tex/m_carpet", "rough": 0.98, "dust": 0.35, "foot": 0.0, "base": Color(2.0, 1.7, 1.5)}, "block": {"set": "tex/m_block", "rough": 0.95, "dust": 0.4, "foot": 0.2},
 }
 static var _meshes := {}
@@ -68,6 +75,8 @@ static func material(name_: String) -> Material:
 		for k in ["blade", "sway", "through", "dust", "tint", "cut"]:
 			if l.has(k):
 				m.set_shader_parameter(k, l[k])
+	elif name_ == "h_blot":
+		m.shader = preload("res://game/shooter/zeina_blot.gdshader")
 	elif name_ == "carglass":
 		m.shader = preload("res://game/shooter/zeina_carglass.gdshader")
 	elif name_ in ["car_saloon", "car_pickup"]:
@@ -80,17 +89,18 @@ static func material(name_: String) -> Material:
 		var e: Dictionary = MADE[name_]
 		m.shader = preload("res://game/shooter/zeina_prop.gdshader")
 		if e.has("set"):
-			m.set_shader_parameter("diff", load(DIR + String(e["set"]) + "_diff.jpg"))
+			m.set_shader_parameter("diff", load(DIR + String(e["set"]) + ("_diff.png" if e.has("png") else "_diff.jpg")))
 			m.set_shader_parameter("nor", load(DIR + String(e["set"]) + ("_nh.jpg" if String(e["set"]).begins_with("ground/") else "_nor.jpg")))
 		m.set_shader_parameter("metal", float(e.get("metal", 0.0)))
-		for k in ["rough", "dust", "foot", "paint", "base"]:
+		for k in ["rough", "dust", "foot", "paint", "base", "cutoff", "glow"]:
 			if e.has(k):
 				m.set_shader_parameter(k, e[k])
 	else:
 		if _meta.is_empty():
 			_meta = JSON.parse_string(FileAccess.get_file_as_string(DIR + "props.json"))
-			if FileAccess.file_exists(DIR + "furniture.json"):
-				_meta.merge(JSON.parse_string(FileAccess.get_file_as_string(DIR + "furniture.json")))
+			for f in ["furniture.json", "hotel_props.json"]:
+				if FileAccess.file_exists(DIR + f):
+					_meta.merge(JSON.parse_string(FileAccess.get_file_as_string(DIR + f)))
 		m.shader = preload("res://game/shooter/zeina_prop.gdshader")
 		if name_ == "street_tree_bark" or name_ == "palm_trunk":
 			m.set_shader_parameter("diff", _tex(name_ + "_diff.jpg"))
@@ -108,6 +118,8 @@ static func material(name_: String) -> Material:
 			if not e.has("arm"):
 				m.set_shader_parameter("metal", float(e.get("metal", 0.0)))
 				m.set_shader_parameter("rough", float(e.get("rough", 0.8)))
+			if e.has("dust"):
+				m.set_shader_parameter("dust", float(e["dust"]))
 			if e.has("color") and not e.has("diff"):
 				m.set_shader_parameter("base", Color(e["color"][0], e["color"][1], e["color"][2]))
 	m.set_shader_parameter("noise", noise())
@@ -117,7 +129,7 @@ static func material(name_: String) -> Material:
 
 static func mesh(name_: String) -> Mesh:
 	if _meshes.is_empty():
-		for f in ["props.glb", "trees.glb", "made.glb", "cars.glb", "furniture.glb", "inside.glb", "ruin_plants.glb"]:
+		for f in ["props.glb", "trees.glb", "made.glb", "cars.glb", "furniture.glb", "inside.glb", "ruin_plants.glb", "hotel.glb", "hotel_props.glb", "garden.glb"]:
 			if not ResourceLoader.exists(DIR + f):
 				continue
 			var root := (load(DIR + f) as PackedScene).instantiate()

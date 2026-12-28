@@ -3,7 +3,8 @@ extends Node3D
 ## What is left of Nouakchott (tools/ruins/city.py): a square of ruined
 ## streets between the dunes and the marsh, dunes to the horizon. The blocks
 ## of houses stand up from their files, the nearest first; what lies in them,
-## which doors are shut and where the dead are is drawn anew every game.
+## which doors are shut and where the dead are is drawn anew every game. The
+## town's real buildings (Landmark) stand on plots it has left free.
 signal raised(b: RuinBlock)
 signal gone(b: RuinBlock)                  # on a phone a block goes again when he is far off (CityStream)
 
@@ -18,6 +19,7 @@ var span := 1024.0
 var water := -0.45
 var half := 448.0
 var blocks := {}                           # Vector2i -> RuinBlock
+var landmarks: Array[Landmark] = []
 var start := Vector3.ZERO
 var seed_ := 7
 var shade: SmallShade
@@ -118,6 +120,12 @@ func build(at: Vector3, seed_value: int) -> void:
 	add_child(shade)
 	_ground()
 	_water()
+	for q: Dictionary in city.get("plots", []):
+		var m := Landmark.open(q["name"], q["ring"])
+		add_child(m)
+		landmarks.append(m)
+		m.raised.connect(func(b: RuinBlock) -> void: raised.emit(b))
+		m.gone.connect(func(b: RuinBlock) -> void: gone.emit(b))
 	var list: Array = city["blocks"]
 	var size := float(city["block"])
 	if Phone.on:
@@ -132,17 +140,23 @@ func build(at: Vector3, seed_value: int) -> void:
 	_waiting.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	while not _waiting.is_empty() and float(_waiting[0][0]) < NEAR:
 		_raise(_waiting.pop_front()[1])
+	for m in landmarks:
+		while not stream and not m.up() and m.gap(at) < NEAR:
+			m.raise(seed_)
 	_wrecks()
 	_trees()
-	_smoke()
 
 
 ## The rest of the town rises while the game runs, one block at a time.
 func _process(_delta: float) -> void:
-	if _waiting.is_empty():
-		set_process(false)
+	if not _waiting.is_empty():
+		_raise(_waiting.pop_front()[1])
 		return
-	_raise(_waiting.pop_front()[1])
+	for m in landmarks:
+		if not stream and not m.up():
+			m.raise(seed_)
+			return
+	set_process(false)
 
 
 ## Nothing more is to come at this block (on a phone it may stand another time).
@@ -158,6 +172,33 @@ func stands(k: Vector2i) -> bool:
 func finish() -> void:
 	while not _waiting.is_empty():
 		_raise(_waiting.pop_front()[1])
+	for m in landmarks:
+		while not stream and not m.up():
+			m.raise(seed_)
+
+
+## All that stands up to now.
+func standing() -> Array[RuinBlock]:
+	var out: Array[RuinBlock] = []
+	out.assign(blocks.values())
+	for m in landmarks:
+		out.append_array(m.blocks)
+	return out
+
+
+## A block and those round it, with whatever of a landmark reaches in there.
+func round_about(k: Vector2i) -> Array[RuinBlock]:
+	var out: Array[RuinBlock] = []
+	for i in range(-1, 2):
+		for j in range(-1, 2):
+			var b: RuinBlock = blocks.get(k + Vector2i(i, j))
+			if b:
+				out.append(b)
+	var s := float(city["block"])
+	var area := AABB(Vector3((k.x - 0.25) * s - 512.0, -50.0, (k.y - 0.25) * s - 512.0), Vector3(1.5 * s, 200.0, 1.5 * s))
+	for m in landmarks:
+		out.append_array(m.reaching(area))
+	return out
 
 
 func _raise(k: Vector2i) -> void:
@@ -201,7 +242,7 @@ func _ground() -> void:
 	m.set_shader_parameter("half_", half)
 	# three sizes of the same grid, each within the next (visibility parents)
 	var grids := [_grid(32, 2.0), _grid(32, 4.0), _grid(32, 8.0)]
-	var reach := [0.0, 170.0, 400.0]
+	var reach := [0.0, 170.0, 400.0] if not PhoneLite.on() else [0.0, 60.0, 150.0]
 	var root := Node3D.new()
 	root.name = "Ground"
 	add_child(root)
@@ -347,50 +388,6 @@ func _wrecks() -> void:
 			cs.transform = car.transform * Transform3D(Basis(), q[0])
 			body.add_child(cs)
 		i += 1
-
-
-## Something still burns: columns of smoke over the town, from wrecks that
-## have burnt out and from a few houses far off.
-func _smoke() -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = hash([seed_, "smoke"])
-	var at: Array[Vector3] = []
-	for c: Array in city.get("cars", []):
-		if c[1] == "burnt":
-			at.append(Vector3(c[3], float(c[5]) + 0.9, c[4]))
-	for h: Dictionary in city.get("houses", []):
-		if r.randf() < 0.12:
-			at.append(Vector3(h["at"][0], float(h["at"][1]) + 3.2 * float(h["floors"]), h["at"][2]))
-	var puffs := MultiMesh.new()                     # (their places are the shader's)
-	puffs.transform_format = MultiMesh.TRANSFORM_3D
-	puffs.mesh = QuadMesh.new()
-	puffs.instance_count = 56
-	for i in 56:
-		puffs.set_instance_transform(i, Transform3D.IDENTITY)
-	var n_ := 0
-	while n_ < 6 and not at.is_empty():
-		var p: Vector3 = at.pop_at(r.randi() % at.size())
-		if Vector2(p.x - start.x, p.z - start.z).length() < 95.0:
-			continue
-		var m := ShaderMaterial.new()
-		m.shader = preload("res://game/shooter/ruins/smoke_column.gdshader")
-		m.set_shader_parameter("noise", ZeinaProps.noise())
-		m.set_shader_parameter("id", r.randf() * 9.0)
-		m.set_shader_parameter("tall", r.randf_range(70.0, 130.0))
-		m.set_shader_parameter("wide", r.randf_range(0.8, 1.8))
-		m.set_shader_parameter("lean", r.randf_range(0.45, 0.8))
-		m.set_shader_parameter("thick", r.randf_range(0.8, 1.0))
-		m.set_shader_parameter("sun", (Basis.from_euler(Vector3(deg_to_rad(-18.0), deg_to_rad(-129.0), 0.0)) * Vector3.BACK))
-		var mi := MultiMeshInstance3D.new()
-		mi.name = "Smoke%d" % n_
-		mi.multimesh = puffs
-		mi.material_override = m
-		mi.position = p
-		mi.custom_aabb = AABB(Vector3(-130, -2, -130), Vector3(260, 140, 260))
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		add_child(mi)
-		n_ += 1
 
 
 func _trees() -> void:

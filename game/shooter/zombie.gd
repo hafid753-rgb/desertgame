@@ -129,6 +129,7 @@ func _ready() -> void:
 	add_child(model)
 	model.stepped.connect(_trod)
 	model.build(who)
+	PhoneLite.spot(self)
 	model.layer.posture = _rng.randi_range(1, 8)          # AddtivePostureFrameIndex: each his own
 	_yaw = rotation.y
 	model.core.mesh_yaw = _yaw                            # (a clip may carry him before he is first posed)

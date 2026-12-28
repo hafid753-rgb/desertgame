@@ -87,7 +87,7 @@ func want(p: Vector3, reach: float) -> void:
 	for i in range(c.x - k, c.x + k + 1):
 		for j in range(c.y - k, c.y + k + 1):
 			var b := Vector2i(i, j)
-			if _done.has(b) or i < 0 or j < 0 or i > 15 or j > 15:
+			if _done.has(b) or i < -1 or j < -1 or i > 16 or j > 16:
 				continue
 			var x0 := i * s - 512.0
 			var z0 := j * s - 512.0
@@ -106,6 +106,11 @@ func _stands(b: Vector2i) -> bool:
 		for j in range(-1, 2):
 			if not city.stands(b + Vector2i(i, j)):
 				return false
+	var s := float(city.city["block"])
+	var here := AABB(Vector3((b.x - 0.25) * s - 512.0, -50.0, (b.y - 0.25) * s - 512.0), Vector3(1.5 * s, 200.0, 1.5 * s))      # (as LastCity.round_about)
+	for m in city.landmarks:
+		if not m.whole(here):
+			return false
 	return true
 
 
@@ -115,11 +120,8 @@ func _start(b: Vector2i) -> void:
 	var area := AABB(Vector3(b.x * s - 512.0, -4.0, b.y * s - 512.0), Vector3(s, 26.0, s))
 	var around := area.grow(BORDER)
 	var faces: Array[PackedVector3Array] = []
-	for i in range(-1, 2):
-		for j in range(-1, 2):
-			var r: RuinBlock = city.blocks.get(b + Vector2i(i, j))
-			if r:
-				faces.append_array(r.faces())
+	for r in city.round_about(b):
+		faces.append_array(r.faces())
 	var more := []
 	for q: Array in _street:
 		if (q[0] as AABB).intersects(around):
@@ -182,13 +184,21 @@ func _process(_dt: float) -> void:
 ## the mesh wherever they do not lie along its grid. So each is a link of its
 ## own, up its middle (Godot docs, "Using NavigationLinks").
 func _flights(b: Vector2i, region: Node3D) -> void:
-	var r: RuinBlock = city.blocks.get(b)
-	for f: Array in (r.head.get("flights", []) if r else []):
-		var l := NavigationLink3D.new()
-		l.start_position = Vector3(f[0][0], f[0][1], f[0][2])
-		l.end_position = Vector3(f[1][0], f[1][1], f[1][2])
-		l.bidirectional = true
-		region.add_child(l)
+	var here: Array[RuinBlock] = []
+	if city.blocks.has(b):
+		here.append(city.blocks[b])
+	for m in city.landmarks:
+		here.append_array(m.blocks)
+	for r in here:
+		for f: Array in r.head.get("flights", []):
+			var l := NavigationLink3D.new()
+			l.start_position = Vector3(f[0][0], f[0][1], f[0][2])
+			l.end_position = Vector3(f[1][0], f[1][1], f[1][2])
+			l.bidirectional = true
+			if city.blocks.get(b) == r or block_of(l.start_position) == b:
+				region.add_child(l)
+			else:
+				l.free()
 
 
 func _exit_tree() -> void:

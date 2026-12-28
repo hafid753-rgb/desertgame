@@ -11,15 +11,16 @@ uniform float bounce = 1.0;
 // From the street a window is dark; to an eye that has got used to the room
 // (RoomLight, eye_open) it is not: what Unreal's local exposure does.
 global uniform float eye_open;
+global uniform float night;             // 0 by day, 1 at night (Look.night): what came in with the day is gone
 
 vec3 room_sky() {
-	return mix(vec3(0.34, 0.335, 0.32), vec3(0.60, 0.595, 0.575), eye_open);
+	return mix(vec3(0.34, 0.335, 0.32), vec3(0.60, 0.595, 0.575), eye_open) * mix(vec3(1.0), vec3(0.030, 0.026, 0.022), night);
 }
 
 vec4 room_light(vec2 at, float indoors) {
 	if (lit && at.x >= 0.0) {
 		vec4 b = texture(baked, at);
-		return vec4(b.rgb * b.rgb * 4.0 * bounce, max(room_floor, sqrt(b.a) * 0.94));
+		return vec4(b.rgb * b.rgb * 4.0 * bounce * (1.0 - night), max(room_floor, sqrt(b.a) * 0.94));
 	}
 	return vec4(0.0, 0.0, 0.0, indoors > 0.75 ? 0.17 : (indoors > 0.15 && indoors < 0.4 ? 0.45 : 1.0));
 }

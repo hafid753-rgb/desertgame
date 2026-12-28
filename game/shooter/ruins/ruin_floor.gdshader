@@ -6,6 +6,7 @@ shader_type spatial;
 // the joints and gathers where the noise is low.
 render_mode cull_back, diffuse_burley;
 #include "ruin_light.gdshaderinc"
+#include "../town/lamps.gdshaderinc"
 uniform sampler2D tile_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tile_a_nh : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tile_b : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -62,7 +63,7 @@ void fragment() {
 	float deep = sandy * 0.95 + (lo - 0.5) * 0.9 + (mi - 0.5) * 0.45 + (hi - 0.5) * 0.12 - 0.10;
 	float cover = smoothstep(low * 0.55, low * 0.55 + 0.22, deep);
 	vec3 s = texture(sand_diff, p / 5.5).rgb;
-	s = mix(vec3(dot(s, vec3(0.333))), s, 0.45) * vec3(1.0, 0.875, 0.70) * (0.94 + 0.30 * lo) * 1.16;
+	s = mix(vec3(dot(s, vec3(0.333))), s, 0.45) * vec3(1.0, 0.738, 0.448) * (0.94 + 0.30 * lo) * 1.16;
 	float film = clamp(0.20 + 0.5 * smoothstep(-0.2, 0.4, deep), 0.0, 0.7);
 	col = mix(col, s * 0.85, film * 0.6);
 	col = mix(col, s, cover);
@@ -70,8 +71,9 @@ void fragment() {
 	rgh = mix(mix(rgh, 0.95, film), 0.96, cover);
 	vec4 l = room_light(UV2, mark.b);
 	ALBEDO = col;
-	EMISSION = col * l.rgb;
-	AO = l.a;
+	vec4 lamp = lamp_light(UV2);
+	EMISSION = col * (l.rgb + lamp.rgb);
+	AO = l.a * lamp_open(lamp.a);
 	AO_LIGHT_AFFECT = 0.0;
 	if ((lit && UV2.x >= 0.0) || mark.b > 0.75) {
 		IRRADIANCE = vec4(room_sky(), 1.0);

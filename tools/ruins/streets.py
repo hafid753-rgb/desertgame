@@ -20,7 +20,7 @@ def joined(cells):
         return shapely.union_all([c.buffer(0.004, join_style='mitre') for c in cells])
 
 
-def held_places(C, r, put, clear, core, say):
+def held_places(C, r, put, clear, open_, core, say):
     """What people left when they still held the streets: barricades across them, camps under a tent, containers; and
     their things, carried out of the houses and dropped. Returns where all this stands: (x, z, radius)."""
     HALF, sample, SAND, MARSH, ground, cell, wanted, road_area = C['HALF'], C['sample'], C['SAND'], C['MARSH'], C['ground'], C['cell'], C['wanted'], C['road_area']
@@ -150,7 +150,7 @@ def held_places(C, r, put, clear, core, say):
         d /= max(np.linalg.norm(d), 1e-6)
         for _ in range(int(r.integers(2, 9))):
             x, z = np.array([x0, z0]) + d * (0.8 + r.exponential(2.2)) + np.array([d[1], -d[0]]) * r.normal(0, 2.0)
-            if not wanted(x, z) or not clear(Point(x, z), 0.4) or float(sample(MARSH, x, z)) > 0.5:
+            if not wanted(x, z) or not open_(Point(x, z), 0.4) or float(sample(MARSH, x, z)) > 0.5:
                 continue
             b = str(r.choice(things))
             t = r.uniform(0.7, 1.0)
@@ -169,10 +169,16 @@ def lay(C):
     ground, sample, cell, wanted = C['ground'], C['sample'], C['cell'], C['wanted']
     SAND, MARSH, H = C['SAND'], C['MARSH'], C['H']
     road_area = C['road_area']
-    homes = {h[0]: Polygon(h[1]) for h in C['homes']}
-    solid = [homes.get(i, b['p']) for i, b in enumerate(C['RAW']) if max(abs(b['c'][0]), abs(b['c'][1])) < HALF + 14]
+    homes = C['YARDS']                                        # a house one can enter, with its yard
     ids = [i for i, b in enumerate(C['RAW']) if max(abs(b['c'][0]), abs(b['c'][1])) < HALF + 14]
+    solid = [homes.get(i, C['RAW'][i]['p']) for i in ids]
     tree = STRtree(solid)
+    # what one can stand on: the yards too
+    ext = C['EXT']
+    house = {h[0]: Polygon(h[1]) for h in C['homes']}
+    walled = {i: p for i, p in homes.items() if max(ext[i]) > 0}
+    bodies = [house.get(i, C['RAW'][i]['p']) for i in ids] + [p.exterior.buffer(0.2) for p in walled.values()]
+    body_tree, yards, yard_tree = STRtree(bodies), list(walled.values()), STRtree(list(walled.values()))
     hotel = box(-34, -14, 34, 29)
     core = box(*C['CORE'])
     say = C['say']
@@ -180,6 +186,20 @@ def lay(C):
     def clear(p, m):
         return not any(solid[k].distance(p) < m for k in tree.query(p.buffer(m))) and hotel.distance(p) > m
 
+    def open_(p, m):
+        """The same, but a yard is a place, too."""
+        return not any(bodies[k].distance(p) < m for k in body_tree.query(p.buffer(m))) and hotel.distance(p) > m
+
+    def in_yard(p):
+        return any(yards[k].contains(p) for k in yard_tree.query(p))
+
+    # what lies before a yard's gate stays open
+    ways = {}
+    for i, c, side in C['homes']:
+        if i in walled:
+            a, e, f = c[side], c[(side + 1) % 4], c[(side + 2) % 4]
+            v = (f - e) / np.linalg.norm(f - e)
+            ways[i] = Polygon([a - v * (ext[i][side] - 0.5), e - v * (ext[i][side] - 0.5), e - v * (ext[i][side] + 7.0), a - v * (ext[i][side] + 7.0)])
     # --- the plots: every house its share of the block, walled ---------------------------------------------------------
     town = box(-HALF + 6, -HALF + 6, HALF - 6, HALF - 6)
     blocks = town.difference(shapely.union_all([ln.buffer(w / 2 + 1.7) for _, _, w, ln in C['ROADS']])).buffer(-0.3)
@@ -208,10 +228,10 @@ def lay(C):
             if c.geom_type == 'Polygon' and c.area > 1e-6:
                 by.setdefault(k, []).append(c)
         plots = {k: joined(v).intersection(blk) for k, v in by.items()}
-        # nobody walls in half a block: a plot reaches at most 7 m beyond its house
-        plots = {k: p.intersection(solid[k].buffer(7.0, join_style='mitre')).buffer(-0.02).simplify(0.7) for k, p in plots.items()}
+        # nobody walls in half a block: a plot reaches at most 7 m beyond its house; a house one can enter has its own wall
+        plots = {k: p.intersection(solid[k].buffer(7.0, join_style='mitre')).buffer(-0.02).simplify(0.7) for k, p in plots.items() if ids[k] not in walled}
         lines = shapely.union_all([q.exterior for p in plots.values() for q in (p.geoms if hasattr(p, 'geoms') else [p]) if q.geom_type == 'Polygon' and q.area > 25])
-        lines = lines.difference(shapely.union_all([solid[k].buffer(0.7) for k in inn])).difference(core.buffer(2)).difference(hotel.buffer(6))
+        lines = lines.difference(shapely.union_all([solid[k].buffer(0.7) for k in inn] + [ways[ids[k]] for k in inn if ids[k] in ways])).difference(core.buffer(2)).difference(hotel.buffer(6))
         lines = shapely.line_merge(lines) if lines.geom_type == 'MultiLineString' else lines
         done = []
         for ln in (lines.geoms if hasattr(lines, 'geoms') else [lines]):
@@ -233,11 +253,14 @@ def lay(C):
                 k = cell(*m)
                 state = float(np.clip(r.normal(0.52, 0.16), 0.2, 0.9))
                 # a house one can enter must be reached: its wall on the street has a gate or lies down
-                near_home = any(p.distance(seg) < 9 for p in homes.values())
+                near_home = any(p.distance(seg) < 9 for i, p in homes.items() if i not in walled)
                 gate = r.uniform(1.9, L - 1.9) if L > 4.6 and (street and (near_home or r.random() < 0.55)) else None
                 if near_home and gate is None:
                     state = min(state, 0.42)
-                fence(k['out'], k['props'], a, b, ground, int(r.integers(1 << 30)), r.uniform(1.8, 2.5), state, gate)
+                o = np.array([(b - a)[1], -(b - a)[0]]) / L * 1.5
+                out_ = 1 if road_area.distance(Point(m + o)) <= road_area.distance(Point(m - o)) else -1
+                whose = C['RAW'][ids[int(tree.nearest(Point(m)))]]
+                fence(k['out'], k['props'], a, b, ground, int(r.integers(1 << 30)), r.uniform(1.8, 2.5), state, gate, None, whose.get('wear'), out_)
                 count += 1
     say('plot walls', count)
 
@@ -397,7 +420,8 @@ def lay(C):
     # --- what grows, and what the wind has left ---------------------------------------------------------------------------------------
     def put(name, x, z, yaw, size, tint=(1, 1, 1), sink=0.03, pitch=0.0, roll=0.0):
         k = cell(x, z)
-        k['props'].append([name, [round(x, 2), round(ground(x, z) - sink, 2), round(z, 2)], round(yaw, 2), round(size, 2), [round(t, 2) for t in tint] + [1.0], round(pitch, 2), round(roll, 2)])
+        up = 0.04 if in_yard(Point(x, z)) else 0.0                # (a yard's own floor)
+        k['props'].append([name, [round(x, 2), round(ground(x, z) + up - sink, 2), round(z, 2)], round(yaw, 2), round(size, 2), [round(t, 2) for t in tint] + [1.0], round(pitch, 2), round(roll, 2)])
     n = 0
     for _ in range(26000):
         x, z = r.uniform(-HALF, HALF, 2)
@@ -435,13 +459,13 @@ def lay(C):
             put('reeds_a' if q.random() < 0.55 else 'reeds_b', x, z, q.uniform(0, 6.28), q.uniform(0.95, 1.3) * (1.12 - 0.42 * u / R), (t * (1.25 if dry else 1.0), t * (1.05 if dry else 1.0), t * (0.8 if dry else 1.0)), 0.05)
             n += 1
     say(n, 'reeds,', len(beds), 'beds of them')
-    held_ = held_places(C, r, put, clear, core, say)
+    held_ = held_places(C, r, put, clear, open_, core, say)
     for _ in range(10500):
         x, z = r.uniform(-HALF + 5, HALF - 5, 2)
         if not wanted(x, z) or core.buffer(3).contains(Point(x, z)):
             continue
         s, m = float(sample(SAND, x, z)), float(sample(MARSH, x, z))
-        if m > 0.45 or s > 1.2 or not clear(Point(x, z), 0.8) or any(math.hypot(x - q[0], z - q[1]) < q[2] for q in held_):
+        if m > 0.45 or s > 1.2 or not open_(Point(x, z), 0.8) or any(math.hypot(x - q[0], z - q[1]) < q[2] for q in held_):
             continue
         # where nothing stands near, little has fallen
         near = min((solid[k].distance(Point(x, z)) for k in tree.query(Point(x, z).buffer(16))), default=16.0)
@@ -492,7 +516,7 @@ def lay(C):
         x, z = r.uniform(-HALF + 25, HALF - 25, 2)
         if len(posts) > 640:
             break
-        if core.buffer(6).contains(Point(x, z)) or not clear(Point(x, z), 1.2) or float(sample(MARSH, x, z)) > 0.35 or float(sample(SAND, x, z)) > 1.0 or road_area.distance(Point(x, z)) > 5:
+        if core.buffer(6).contains(Point(x, z)) or not open_(Point(x, z), 1.2) or float(sample(MARSH, x, z)) > 0.35 or float(sample(SAND, x, z)) > 1.0 or road_area.distance(Point(x, z)) > 5:
             continue
         if any(math.hypot(x - q[0], z - q[2]) < 9 for q in posts):
             continue

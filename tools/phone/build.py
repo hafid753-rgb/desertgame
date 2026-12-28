@@ -27,7 +27,8 @@ TAKE = [
     'addons/godot-motion-blur', 'addons/easy-compositor',
 ]
 # (names, anywhere in the path)
-LEAVE = ['agls_mm.glb', 'agls_mm_index.json', 'agls_mm_curves.json', 'NorthRig', 'North.glb', '/journey/data/', '/actors/jinn/ai/', '.blend', '__pycache__', '/journey/art']
+LEAVE = ['agls_mm.glb', 'agls_mm_index.json', 'agls_mm_curves.json', 'NorthRig', 'North.glb', '/journey/data/', '/actors/jinn/ai/', '.blend', '__pycache__', '/journey/art',
+         '/town/pieces/', '/town/houses/']          # (the larger town, tools/town: not in the playable one)
 # single assets the trace of a run showed (scratch: strace, see docs)
 ALSO = [
     'game/art/survivor/Scavenger.glb', 'game/art/survivor/Scavenger.glb.import',
@@ -60,7 +61,7 @@ def files():
                 for r in (q, q + '.import'):
                     if os.path.exists(os.path.join(ROOT, r)):
                         out.add(r)
-    # the pictures of props that stand nowhere in the town (props_seen.txt: a trace of a whole game's opened files)
+    # the pictures of props that stand nowhere in the town (props_seen.txt: what a whole game opens; props_seen.gd adds what is new)
     seen = set(open(os.path.join(ROOT, 'tools', 'phone', 'props_seen.txt')).read().split())
     tex = 'game/art/third_party/polyhaven/tex/'
     out = {f for f in out if not (f.startswith(tex) and f[len(tex):].replace('.import', '') not in seen)}
@@ -262,7 +263,7 @@ advanced_options=true
 dedicated_server=false
 custom_features=""
 export_filter="all_resources"
-include_filter="*.json, *.bin, *.ruin, *.lut"
+include_filter="*.json, *.bin, *.ruin, *.lod, *.lut"
 exclude_filter="tools_phone/*, game/art/third_party/agls/agls_mmdb_*, %s"
 export_path="../ios/@NAME@.xcodeproj"
 patches=PackedStringArray()

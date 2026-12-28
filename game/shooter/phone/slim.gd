@@ -41,6 +41,14 @@ static func people(r: Node) -> void:
 			m.visibility_range_end = NEAR
 
 
+## The man who stands in where the hero's own body is missing: his hair alone
+## is 170,000 triangles, a phone draws its coarse levels.
+static func man(model: Node) -> void:
+	for m: MeshInstance3D in model.find_children("Man*", "MeshInstance3D", true, false):
+		m.lod_bias = 0.05
+		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 static func _heavy(m: ArrayMesh) -> bool:
 	var t := 0
 	for i in m.get_surface_count():

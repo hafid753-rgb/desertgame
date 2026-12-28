@@ -10,6 +10,21 @@ as a starting point to improve, not as finished work.
 He: "The game should be an online game, that's the point of it". Today it is for one player, and AGLS has no online part. The study says what to use and in which
 order; nothing of it is built, and he has not yet said whether people play together or against each other.
 
+## The bigger town, the Sheraton, Android (27 December): read docs/TOWN.md and docs/sheraton/TECHNICAL.md
+The real Sheraton stands 470 m west of FASQ (`Landmark`, `game/shooter/town/landmarks/sheraton/`, written by `tools/town/sheraton.py`; the outside
+only so far), FASQ has new furniture, and the smoke over the windows is gone: he asked for that, leave it out.
+- **Both phones share one version:** `Phone.on` is the iPhone's way of playing; the Android presets "Android zombies" and "... lite" use the same
+  controls and streaming. `PhoneLite` (`-- phone lite`, feature `lite`) takes away more for weak phones: 30 steps a second, no shadows, 85 m of town.
+- **`Landmark` streams like the blocks** (`next`, `arrive`, `let_go`); `tests/phone_test.tscn` walks to the hotel and back.
+- **`hides.bin` lies beside the `.ruin` files it belongs to**, one for the town and one for each landmark. `RuinBlock` no longer names `LastCity`, so that a
+  landmark stands in an empty project too (`tools/town/landmark_files.py --copy`).
+- **The light is in `Look.light()`** (afternoon or night), so that the picture tools have the game's own; the survey of the map (`-- survey`) has a `Look` as well.
+- **Night** (`-- night`, after his own photograph of the hotel from the street, 27 December): `Look.night`, `Lamps`, `tools/town/night.py`. He has not yet said
+  whether the game is to be played at night; the afternoon stays the normal hour. The hotel's wall towards the street is from the same photograph.
+  The photograph itself is his and not in the repository.
+- **iPhone:** `tools/phone/props_seen.gd` adds the pictures of new things to `props_seen.txt` (77 for the furniture and the hotel). Run it after adding any.
+  What they and the hotel cost in memory there has not been measured.
+
 ## Broken walls: read docs/BROKEN_WALLS.md (26 December)
 He does not like how the town's walls break. The study, one sample house and what it costs are there; the town itself is not rebuilt yet.
 
@@ -22,7 +37,7 @@ stopped in the loading screen (05:10). Most likely Xcode's own checks of the gra
 
 - **A project of its own.** `build/phone/` is a copy of what the shooter needs (never committed: AGLS's clips, the people), with its own `project.godot`
   (Mobile renderer on Metal, `hdr_2d` for smooth dark rooms), stand-ins for Sky3D and LimboAI, and only the props' pictures that stand in the town
-  (`props_seen.txt`, from a trace of the files a whole game opens). `Phone.on` is true there; on the PC `-- phone` plays the same way.
+  (`props_seen.txt`, from a trace of the files a whole game opens; `props_seen.gd` adds what is new). `Phone.on` is true there; on the PC `-- phone` plays the same way.
 - **Memory** (an iPhone 12 gives an app about 2 GB), standing before the hotel at 2532 x 1170 with everybody: graphics **1.8 GB -> 0.7**, the rest **1.5 -> 0.64**.
   - Textures that lay uncompressed go into the chip's own formats (his colours ASTC 4x4, relief EAC, the rest ETC2), same size but for gloss maps.
   - AGLS's clips are pressed (`press.gd`, `Animation.compress`): 300 -> 50 MB, off by at most 0.08 degrees. **One page to a clip**: with several, Godot 4.7.2 loses the

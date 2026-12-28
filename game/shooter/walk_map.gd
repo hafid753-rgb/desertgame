@@ -27,10 +27,15 @@ static func build(root: Node, area: AABB, parked: Array = [], city: LastCity = n
 		for q: Array in CityPaths.street(root, city):
 			src.merge(q[1])
 		src.add_faces(CityPaths.ground(city, area), Transform3D.IDENTITY)
-		for b: RuinBlock in city.blocks.values():
-			if area.grow(40.0).has_point(Vector3((int(b.name.get_slice("_", 1)) + 0.5) * 64.0 - 512.0, 0.0, (int(b.name.get_slice("_", 2)) + 0.5) * 64.0 - 512.0)):
-				for f in b.faces():
-					src.add_faces(f, Transform3D.IDENTITY)
+		var here: Array[RuinBlock] = []
+		for k: Vector2i in city.blocks:
+			if area.grow(40.0).has_point(Vector3((k.x + 0.5) * 64.0 - 512.0, 0.0, (k.y + 0.5) * 64.0 - 512.0)):
+				here.append(city.blocks[k])
+		for m in city.landmarks:
+			here.append_array(m.reaching(area))
+		for b in here:
+			for f in b.faces():
+				src.add_faces(f, Transform3D.IDENTITY)
 	else:
 		NavigationServer3D.parse_source_geometry_data(nm, src, root)
 	for p: Array in parked:

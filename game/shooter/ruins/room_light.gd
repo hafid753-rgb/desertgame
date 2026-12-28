@@ -11,6 +11,7 @@ extends Node3D
 ## the side it comes from (rays again; one soft lamp only people see).
 const LAYER := 1 << 9
 const SKY := Color(0.605, 0.592, 0.565)   # the sky's light with what the plaster and the sand throw back: as the walls have it (room_sky)
+const NIGHT := Color(0.030, 0.026, 0.022)      # at night that much of it is left (ruin_light.gdshaderinc, room_sky)
 const LEAST := 0.36                    # the light on people in a dark room, and what the room's own measure (0..1) adds:
 const GAIN := 0.88                      # bright enough to be seen by an eye that is wide open, white cloth not yet blown out
 const ROOMS := 9                       # so many rooms round the camera have their light
@@ -100,7 +101,7 @@ func _process(delta: float) -> void:
 	var p := cam.global_position
 	_t -= delta
 	if _t <= 0.0:
-		_t = 0.1
+		_t = 0.1 if not PhoneLite.on() else 0.3
 		_look(p)
 	_t2 -= delta
 	if _t2 <= 0.0:
@@ -138,7 +139,7 @@ func _window(delta: float) -> void:
 	_t3 -= delta
 	if _t3 <= 0.0:
 		# thirty rays, others every time, and the last eight times together: a window is small
-		_t3 = 0.08
+		_t3 = 0.08 if not PhoneLite.on() else 0.3
 		_turned += 1
 		var other := Basis(Vector3.UP, _turned * 2.39996)
 		var space := get_world_3d().direct_space_state
@@ -185,8 +186,8 @@ func _window(delta: float) -> void:
 		_much = lerpf(_much, _target[1], k)
 		_warm = lerpf(_warm, _target[2], k)
 	var indoors := 1.0 - smoothstep(0.25, 0.5, seen)
-	_lamp.light_energy = WINDOW * sqrt(clampf(_much * 2.2, 0.0, 1.0)) * indoors
-	_lamp.visible = _lamp.light_energy > 0.01
+	_lamp.light_energy = WINDOW * (NIGHT.r if Lamps.lit else 1.0) * sqrt(clampf(_much * 2.2, 0.0, 1.0)) * indoors
+	_lamp.visible = _lamp.light_energy > 0.0005
 	_lamp.light_color = Color(0.90, 0.94, 1.0).lerp(Color(1.0, 0.92, 0.80), clampf(_warm, 0.0, 1.0))
 	_lamp.global_position = at + _from * 2.4
 
@@ -265,18 +266,14 @@ func _in_sun(space: PhysicsDirectSpaceState3D, at: Vector3) -> bool:
 func _rooms(p: Vector3) -> void:
 	var near := []
 	var k := Vector2i(floori((p.x + 512.0) / 64.0), floori((p.z + 512.0) / 64.0))
-	for i in range(-1, 2):
-		for j in range(-1, 2):
-			var b: RuinBlock = city.blocks.get(k + Vector2i(i, j))
-			if b == null:
-				continue
-			for r: Dictionary in b.head.get("rooms", []):
-				# (as far as the room's nearest wall, or a long corridor would come last)
-				var at: Array = r["at"]
-				var q := Vector3(p.x - at[0], 0, p.z - at[2]).rotated(Vector3.UP, -float(r["yaw"]))
-				var d := Vector3(maxf(absf(q.x) - float(r["size"][0]) * 0.5, 0.0), (at[1] + 1.5 - p.y) * 1.6, maxf(absf(q.z) - float(r["size"][1]) * 0.5, 0.0)).length()
-				if d < 34.0:
-					near.append([d, r])
+	for b in city.round_about(k):
+		for r: Dictionary in b.head.get("rooms", []):
+			# (as far as the room's nearest wall, or a long corridor would come last)
+			var at: Array = r["at"]
+			var q := Vector3(p.x - at[0], 0, p.z - at[2]).rotated(Vector3.UP, -float(r["yaw"]))
+			var d := Vector3(maxf(absf(q.x) - float(r["size"][0]) * 0.5, 0.0), (at[1] + 1.5 - p.y) * 1.6, maxf(absf(q.z) - float(r["size"][1]) * 0.5, 0.0)).length()
+			if d < 34.0:
+				near.append([d, r])
 	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	near.resize(mini(near.size(), ROOMS))
 	var keep := {}
@@ -305,7 +302,7 @@ func _new() -> ReflectionProbe:
 	var q := ReflectionProbe.new()
 	q.interior = true
 	q.ambient_mode = ReflectionProbe.AMBIENT_COLOR
-	q.ambient_color = SKY
+	q.ambient_color = (SKY.srgb_to_linear() * NIGHT).linear_to_srgb() if Lamps.lit else SKY
 	q.cull_mask = 0
 	q.reflection_mask = LAYER
 	q.blend_distance = 0.12

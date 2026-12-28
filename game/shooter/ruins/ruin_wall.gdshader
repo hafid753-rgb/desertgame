@@ -7,6 +7,7 @@ shader_type spatial;
 // bond, so that a wall's broken edge runs along its own joints.
 render_mode cull_back, diffuse_burley;
 #include "ruin_light.gdshaderinc"
+#include "../town/lamps.gdshaderinc"
 uniform sampler2D plaster_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D plaster_nh : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D peeling_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -14,13 +15,14 @@ uniform sampler2D peeling_nh : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D stained_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D cast_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D cast_nh : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D roughcast : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec4 mark;
 varying float tall;
 
 void vertex() {
 	mark = CUSTOM0;
-	tall = COLOR.a * 20.0;
+	tall = COLOR.a * (abs(CUSTOM0.r - 0.094) < 0.01 ? 40.0 : 20.0);   // (24: a large building, tools/town/parts.py)
 }
 
 float hash(vec2 p) {
@@ -69,30 +71,58 @@ void fragment() {
 		n3 = vec3(texture(cast_nh, u / 3.1).xy, 1.0);
 	} else {
 		vec3 paint = COLOR.rgb;
+		float kept = step(0.04, mark.r);                  // looked after until lately (0.078, tools/town)
+		float grand = step(abs(mark.r - 0.094), 0.01);     // a large building's even plaster
+		if (grand > 0.5) {
+			lo = 0.5 + (lo - 0.5) * 0.25;
+			mi = 0.5 + (mi - 0.5) * 0.12;
+			hi = 0.5 + (hi - 0.5) * 0.20;
+		}
 		vec3 tx = texture(plaster_diff, u / 2.6).rgb;
 		float v = dot(tx, vec3(0.333)) / 0.27;
 		vec3 nh = texture(plaster_nh, u / 2.6).rgb;
+		// thrown on with the broom and left so (0.118): the terracotta houses
+		float thrown = step(abs(mark.r - 0.118), 0.008) * (1.0 - inside);
+		if (thrown > 0.5) {
+			vec3 g = texture(roughcast, u / 1.2).rgb;
+			nh.xy = clamp((nh.xy - 0.5) * 0.4 + g.xy, 0.0, 1.0);
+			v = mix(1.0, v, 0.45) * (0.42 + 0.92 * g.z);
+		}
 		vec3 st = texture(stained_diff, u / vec2(6.1, 5.3) + 0.3).rgb;
 		float grime = clamp(1.0 - dot(st, vec3(0.333)) / 0.62, 0.0, 1.0);
 		vec3 pd = texture(peeling_diff, u / 3.1).rgb;
 		vec3 pn = texture(peeling_nh, u / 3.1).rgb;
 		float wet = 1.0 - smoothstep(0.2, 1.7 + mark.a * 1.6, up);
 		if (inside < 0.5) {
+			if (mark.r > 0.12) {
+				// a painted lattice (0.157: tools/town/villa.py), white on the house's colour, plain near the foot
+				vec2 g = abs(fract(vec2(UV.x + up, UV.x - up) / 0.42) - 0.5);
+				float line = 1.0 - smoothstep(0.055, 0.055 + max(fwidth(UV.x), fwidth(up)) * 3.0 + 0.012, min(g.x, g.y));
+				paint = mix(paint, vec3(0.74, 0.72, 0.66), line * step(1.2, up));
+			}
 			// two-tone houses: a darker band to the height of a hand
-			float dado = step(fract(id * 7.31), 0.45) * (1.0 - step(1.12, up));
+			float dado = (1.0 - kept) * step(fract(id * 7.31), 0.45) * (1.0 - step(1.12, up));
 			paint = mix(paint, paint * mix(vec3(0.62, 0.50, 0.42), vec3(0.50, 0.58, 0.62), step(0.5, fract(id * 3.7))), dado);
 			col = paint * mix(1.0, v, 0.55) * (0.90 + 0.22 * lo);
-			col = mix(col, col * (st / vec3(0.70, 0.58, 0.44)), 0.35);
+			col = mix(col, col * (st / vec3(0.70, 0.58, 0.44)), 0.35 - 0.15 * kept - 0.13 * grand);
 #if CURRENT_RENDERER == RENDERER_MOBILE
 			float run = smoothstep(0.52, 0.80, texture(noise, vec2(u.x * 2.6, up * 0.06 + id)).r * 0.94);
 #else
 			float run = smoothstep(0.52, 0.80, texture(noise, vec2(u.x * 1.9, up * 0.05 + id)).r * 0.6 + texture(noise, vec2(u.x * 7.0, up * 0.11)).r * 0.4);
 #endif
-			col *= 1.0 - run * vec3(0.52, 0.56, 0.62) * smoothstep(5.0, 0.0, tall - up);
-			col *= 1.0 - grime * 0.50 * smoothstep(0.30, 0.70, mi);
+			// (here and there, and not all as long: side by side over a whole wall they look like ribbed iron)
+			run *= smoothstep(0.34, 0.62, lo * 0.55 + mi * 0.45) * smoothstep(1.0 + 5.0 * mi, 0.0, tall - up);
+			col *= 1.0 - (1.0 - 0.45 * kept) * run * vec3(0.46, 0.50, 0.56);
+			col *= 1.0 - grime * (0.50 - 0.34 * kept - 0.11 * grand) * smoothstep(0.30, 0.70, mi);
 			// years of wind and smoke: no wall is white any more
 			float worn = smoothstep(0.28, 0.72, lo * 0.55 + mi * 0.45);
-			col *= mix(vec3(0.60, 0.55, 0.48), vec3(0.86, 0.84, 0.80), worn);
+			worn = mix(worn, 1.0, 0.75 * kept);
+			col *= mix(vec3(0.60, 0.55, 0.48), vec3(0.86, 0.84, 0.80), worn) * (1.0 + 0.10 * grand);
+			// where one storey's plaster meets the next
+			col *= 1.0 + grand * 0.07 * (1.0 - smoothstep(0.012, 0.02 + fwidth(UV.y), abs(mod(UV.y + 1.70, 4.0) - 2.0)));
+			// the dust the wind leaves on every wall of the town, in clouds
+			// (a veil: a strong paint stays what it is under it)
+			col = mix(col, vec3(0.56, 0.43, 0.29) * (0.85 + 0.3 * v), kept * mix(0.03 + 0.10 * smoothstep(0.35, 0.75, lo * 0.7 + hi * 0.3), 0.40 * (0.10 + 0.26 * smoothstep(0.35, 0.75, lo * 0.7 + hi * 0.3)), grand));
 			col = mix(col, vec3(0.50, 0.37, 0.24) * (0.8 + 0.4 * v), 0.30 * smoothstep(2.4, 0.2, up + (mi - 0.5) * 1.6));
 		} else {
 			// oil paint to the height of the chest, whitewash over it
@@ -107,7 +137,7 @@ void fragment() {
 			col *= 1.0 - grime * 0.35 * smoothstep(0.40, 0.8, mi);
 			col *= 1.0 - 0.28 * smoothstep(0.42, 0.0, up);
 		}
-		float k = mi * 0.55 + lo * 0.35 + wet * (0.22 + mark.a * 0.2) + (0.5 - pn.z) * 0.12 - inside * 0.045;
+		float k = mi * 0.55 + lo * 0.35 + wet * (0.22 + mark.a * 0.2) + (0.5 - pn.z) * 0.12 - inside * 0.045 - kept * 0.12;
 		float off = smoothstep(0.60, 0.64, k);
 		float rim = smoothstep(0.575, 0.60, k) - off;
 		col = mix(col, pd * vec3(0.72, 0.68, 0.62), off);
@@ -129,8 +159,9 @@ void fragment() {
 	col = mix(col, dust * (0.9 + 0.3 * hi), clamp(foot * mix(0.8, 0.55, inside) + 0.07, 0.0, 0.9) * (1.0 - step(0.02, mark.a) * 0.8));
 	vec4 l = room_light(UV2, mark.b);
 	ALBEDO = col;
-	EMISSION = col * l.rgb;
-	AO = l.a;
+	vec4 lamp = lamp_light(UV2);
+	EMISSION = col * (l.rgb + lamp.rgb);
+	AO = l.a * lamp_open(lamp.a);
 	AO_LIGHT_AFFECT = 0.0;
 	if ((lit && UV2.x >= 0.0) || mark.b > 0.75) {
 		IRRADIANCE = vec4(room_sky(), 1.0);

@@ -1,8 +1,9 @@
 extends Node
 ## The phone's game (run with `-- phone`): the thumbs' controls reach the
 ## hero, the town comes and goes with him, and what he did in a block is
-## still so when he comes back.
+## still so when he comes back. The Sheraton comes and goes in the same way.
 ##   godot --headless --path . --fixed-fps 60 res://tests/phone_test.tscn -- phone
+##   ... -- phone lite       the same for a weak phone (PhoneLite)
 var passed := 0
 var failed := 0
 var main: Node3D
@@ -49,6 +50,7 @@ func _ready() -> void:
 	await _steps(30)
 	await _thumbs()
 	await _town()
+	await _landmark()
 	print("\nphone: %d passed, %d failed" % [passed, failed])
 	get_tree().quit(0 if failed == 0 else 1)
 
@@ -173,3 +175,46 @@ func _town() -> void:
 		var now: int = main.loot.things.filter(func(e: Dictionary) -> bool: return e["of"] == key and e["kind"] == "item").size()
 		_check("what he took is not there twice", now == had - 1, "%d, then %d" % [had, now])
 	_check("and nothing piles up", OS.get_static_memory_usage() - mem < 30 << 20, "%+d MB" % ((OS.get_static_memory_usage() - mem) / 1048576))
+
+
+## A real building: its light drawing stands always, its parts and its land only near by.
+func _landmark() -> void:
+	var c: LastCity = main.district.city
+	if c.landmarks.is_empty():
+		return
+	var m: Landmark = c.landmarks[0]
+	var files := m._waiting.size()
+	var light := m._far.values().all(func(n: Node3D) -> bool: return n.visible)
+	_check("far from it only the Sheraton's light drawing stands", m.blocks.is_empty() and files >= 8 and light, "%d files wait" % files)
+	var home := h.global_position
+	_go(Vector3(-285, 0, -186))                          # (the road at its gate)
+	h.velocity = Vector3.ZERO
+	var n := 0
+	var longest := 0
+	while n < 4000 and m.next(h.global_position, h.global_position, c.stream.stand)[1] != "" or c.stream._put != null or not c.stream._job.is_empty():
+		var t := Time.get_ticks_usec()
+		await get_tree().process_frame
+		longest = maxi(longest, Time.get_ticks_usec() - t)
+		n += 1
+	_check("near it its land and its nearest parts come", m.blocks.size() >= 3 and m.blocks.any(func(b: RuinBlock) -> bool: return b.get_meta("file") == "both_ground.ruin"), "%d parts after %d pictures, the longest %d ms" % [m.blocks.size(), n, longest / 1000])
+	_check("and then it is quiet", n < 3000)
+	await _steps(30)
+	var space := main.get_world_3d().direct_space_state as PhysicsDirectSpaceState3D
+	var on := space.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(-332.3, 5.5, -214.2), Vector3(-332.3, 0.0, -214.2), 1))
+	_check("one can stand before its conference centre", not on.is_empty() and absf((on["position"] as Vector3).y - 3.0) < 0.6, "%.2f m" % ((on["position"] as Vector3).y if on else NAN))
+	h.velocity = Vector3.ZERO
+	h.global_position = Vector3(-427.3, 3.1, -193.0)        # (the main door's porch)
+	h.reset_physics_interpolation()
+	n = 0
+	while n < 4000 and m.next(h.global_position, h.global_position, c.stream.stand)[1] != "" or c.stream._put != null or not c.stream._job.is_empty():
+		await get_tree().process_frame
+		n += 1
+	await _steps(60)
+	_check("before its door all of it stands, and he on its ground", (m.up() or c.stream.stand < 100.0) and absf(h.global_position.y - 3.0) < 0.3, "%d of %d parts, he at %.2f m" % [m.blocks.size(), files, h.global_position.y])
+	_go(home)
+	n = 0
+	while n < 4000 and (not m.blocks.is_empty() or c.stream._put != null or not c.stream._job.is_empty()):
+		await get_tree().process_frame
+		n += 1
+	light = m._far.values().all(func(q: Node3D) -> bool: return q.visible)
+	_check("and when he goes, it goes", m.blocks.is_empty() and m._waiting.size() == files and light, "after %d pictures" % n)

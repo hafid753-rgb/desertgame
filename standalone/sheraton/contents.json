@@ -1,0 +1,374 @@
+{
+ "file": "Sheraton_Nouakchott.glb",
+ "bytes": 23826360,
+ "triangles": 663205,
+ "nodes": 1805,
+ "meshes": 48,
+ "materials": [
+  "Beige floor tiles",
+  "Flat roof",
+  "Lattice, dark",
+  "Lattice, front, dark taupe",
+  "Lattice, garden, pale taupe",
+  "Clay roof tiles",
+  "Black metal",
+  "Dark letters",
+  "Dark letters 2",
+  "Wood",
+  "Dark wood slats",
+  "Taupe metal, front",
+  "Light wood",
+  "Light wood 2",
+  "Pale taupe metal, garden",
+  "Cornice ochre",
+  "Cornice ochre 2",
+  "Cornice ochre 3",
+  "White render",
+  "Windows",
+  "Ochre plaster",
+  "White plaster, indoors",
+  "Clear glass",
+  "Dark letters 3",
+  "Dark wood slats 2",
+  "Sandstone",
+  "Black metal 2",
+  "Dark letters 4",
+  "Brown plaster",
+  "Bronze",
+  "Taupe metal, front 2",
+  "Grey metal",
+  "Dark letters 5",
+  "Sandstone 2",
+  "Sandstone 3",
+  "Lamp post black",
+  "Fence green",
+  "Steel wire",
+  "Kerb red",
+  "Kerb red 2",
+  "Kerb white",
+  "Kerb white 2",
+  "White posts",
+  "Cream concrete, street wall",
+  "Pool water, stagnant",
+  "Stamped stone",
+  "Large slabs",
+  "Asphalt",
+  "Dry lawn",
+  "Bed earth",
+  "Bed earth 2",
+  "Pale kerb stone",
+  "Pale kerb stone 2",
+  "Pale kerb stone 3",
+  "Pale kerb stone 4",
+  "Pale kerb stone 5",
+  "Pale kerb stone 6",
+  "Pale kerb stone 7",
+  "Pale kerb stone 8",
+  "Pool mosaic",
+  "Road paint",
+  "Cement",
+  "Cement 2",
+  "Sand",
+  "Terrace tiles",
+  "Shade sail blue",
+  "Shade sail blue 2",
+  "Shade sail blue 3",
+  "Shade sail blue 4",
+  "Dark letters 6",
+  "Wood 2",
+  "Light wood 3",
+  "Grey metal 2",
+  "Sandstone 4",
+  "Sandstone 5",
+  "Cream stone",
+  "Sand plaster",
+  "Drifted sand",
+  "Palm trunk",
+  "Broad leaves",
+  "Fan palm fronds",
+  "Leaves",
+  "Bougainvillea",
+  "Painted metal",
+  "Grass blades",
+  "Weathered teak",
+  "Linen",
+  "Canvas",
+  "Rope weave",
+  "Lamp glass, unlit",
+  "Concrete",
+  "Glossy panel",
+  "Broken blocks",
+  "Rubble",
+  "Rusty iron",
+  "Broken plaster"
+ ],
+ "pictures": [
+  "Beige tiles",
+  "Beige tiles relief",
+  "Roof",
+  "Roof relief",
+  "Lattice",
+  "Clay tiles",
+  "Clay tiles relief",
+  "Streaks of dirt",
+  "Windows",
+  "Windows, how smooth",
+  "Ochre plaster",
+  "Ochre plaster relief",
+  "White plaster, indoors",
+  "White plaster, indoors relief",
+  "Brown plaster",
+  "Brown plaster relief",
+  "Cream concrete, street wall",
+  "Cream concrete, street wall relief",
+  "Pool water",
+  "Pool water, how smooth",
+  "Stamped stone",
+  "Stamped stone relief",
+  "Slabs",
+  "Slabs relief",
+  "Asphalt",
+  "Asphalt relief",
+  "Dry lawn",
+  "Dry lawn relief",
+  "Earth",
+  "Earth relief",
+  "Kerb stone",
+  "Kerb stone relief",
+  "Mosaic",
+  "Worn paint",
+  "Worn paint relief",
+  "Cement",
+  "Cement relief",
+  "Sand",
+  "Sand relief",
+  "Terrace tiles",
+  "Sand plaster",
+  "Sand plaster relief",
+  "Drifted sand",
+  "Drifted sand relief",
+  "Palm trunk",
+  "Palm trunk relief",
+  "Fan palm fronds",
+  "Leaves",
+  "Bougainvillea",
+  "Weathered teak",
+  "Weathered teak relief",
+  "Linen",
+  "Linen relief",
+  "Canvas",
+  "Canvas relief",
+  "Concrete",
+  "Concrete relief",
+  "Broken blocks",
+  "Broken blocks relief",
+  "Rubble",
+  "Rubble relief",
+  "Rusty iron",
+  "Rusty iron relief",
+  "Broken plaster",
+  "Broken plaster relief"
+ ],
+ "things": {
+  "agave_a": [
+   21,
+   528
+  ],
+  "agave_b": [
+   23,
+   384
+  ],
+  "banana_a": [
+   6,
+   492
+  ],
+  "bench_dark": [
+   11,
+   112
+  ],
+  "bollard": [
+   28,
+   68
+  ],
+  "bougain_a": [
+   68,
+   248
+  ],
+  "bougain_b": [
+   52,
+   216
+  ],
+  "bougain_c": [
+   39,
+   248
+  ],
+  "bougain_d": [
+   27,
+   216
+  ],
+  "bougain_dry": [
+   191,
+   176
+  ],
+  "fanpalm_a_near": [
+   14,
+   1026
+  ],
+  "fanpalm_b_near": [
+   20,
+   1110
+  ],
+  "fanpalm_c_near": [
+   28,
+   1054
+  ],
+  "garden_lamp": [
+   22,
+   148
+  ],
+  "heap_1": [
+   9,
+   1760
+  ],
+  "heap_2": [
+   9,
+   1708
+  ],
+  "heap_3": [
+   9,
+   1550
+  ],
+  "lounger": [
+   24,
+   212
+  ],
+  "lounger_bare": [
+   19,
+   216
+  ],
+  "mast": [
+   16,
+   96
+  ],
+  "parasol": [
+   13,
+   226
+  ],
+  "parasol_torn": [
+   6,
+   208
+  ],
+  "pot_square": [
+   5,
+   56
+  ],
+  "rope_chair": [
+   22,
+   276
+  ],
+  "sapling_a": [
+   3,
+   238
+  ],
+  "sapling_b": [
+   3,
+   238
+  ],
+  "shrubcard_a": [
+   300,
+   176
+  ],
+  "shrubcard_b": [
+   100,
+   152
+  ],
+  "shrubcard_c": [
+   266,
+   168
+  ],
+  "spot_low": [
+   16,
+   50
+  ],
+  "stool_white": [
+   17,
+   128
+  ],
+  "table_high": [
+   10,
+   134
+  ],
+  "table_round": [
+   6,
+   146
+  ],
+  "table_teak": [
+   15,
+   104
+  ],
+  "totem": [
+   4,
+   416
+  ],
+  "towel_roll": [
+   12,
+   32
+  ],
+  "tuftgrass_a": [
+   155,
+   464
+  ],
+  "tuftgrass_dry": [
+   196,
+   320
+  ]
+ },
+ "parts": [
+  {
+   "name": "Wing A, main front, three towers",
+   "game_file": "near_a.ruin",
+   "triangles": 32182
+  },
+  {
+   "name": "Wing B, street side and stair tower",
+   "game_file": "near_b.ruin",
+   "triangles": 23179
+  },
+  {
+   "name": "Low front: portico, terraces, gate",
+   "game_file": "near_f.ruin",
+   "triangles": 6706
+  },
+  {
+   "name": "Garden side: arcades and terraces",
+   "game_file": "near_g.ruin",
+   "triangles": 12107
+  },
+  {
+   "name": "Conference centre",
+   "game_file": "near_c.ruin",
+   "triangles": 13417
+  },
+  {
+   "name": "Forecourt: railings, signs, shade sails",
+   "game_file": "near_d.ruin",
+   "triangles": 1180
+  },
+  {
+   "name": "Pool garden: glass balustrades, bar",
+   "game_file": "near_e.ruin",
+   "triangles": 2864
+  },
+  {
+   "name": "Street wall in the west, kerb, lamps",
+   "game_file": "both_ground.ruin",
+   "triangles": 3736
+  },
+  {
+   "name": "Land: drives, paving, beds, pool",
+   "game_file": "both_ground.ruin",
+   "triangles": 36294
+  }
+ ],
+ "pictures_bytes": 11921056
+}

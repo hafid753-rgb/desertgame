@@ -58,6 +58,10 @@ class Room:
 
 
 class House:
+    plain = False                                      # no patches in its coat (what is only seen from afar)
+    shell = False                                      # only what is seen from outside (tools/town/villa.py)
+    coat = room_coat = 0                               # the walls' finish, outside and in: 0 old plaster, 20 kept, 40 painted lattice
+
     def __init__(self, o, U, V, W, D, floors, seed, y0, dmg=0.6, sand=0.25, clear=None, damp=0.0):
         """o: the front left corner in plan (x, z); U, V: unit vectors in plan;
         y0: height of the ground floor; clear(x, z): nothing stands there."""
@@ -409,7 +413,7 @@ class House:
             for w in here:
                 p = w.box()
                 for q in w.holes:
-                    p = p.difference(box(q['s'] - q['w'] / 2, q['y'] - (0.001 if q['y'] == 0 else 0), q['s'] + q['w'] / 2, q['y'] + q['h']))
+                    p = p.difference(q['cut'] if 'cut' in q else box(q['s'] - q['w'] / 2, q['y'] - (0.001 if q['y'] == 0 else 0), q['s'] + q['w'] / 2, q['y'] + q['h']))
                 gone = fallen_blocks(w.box(), self._blown(w))
                 if lev:
                     gone = gone.union(self._unheld(w, slabs[lev], [x for x in self.walls if x.lev == lev - 1], stand))
@@ -467,6 +471,9 @@ class House:
         k = int(abs(hash((self.seed, w.lev, round(w.c, 2), w.ax, side))) % len(INSIDE))
         return (*rgb(INSIDE[k]), 0.15), 1
 
+    def coat_of(self, w):
+        return self.coat
+
     def _room_at(self, w, s, side):
         for m in self.rooms:
             x = self._beside(w, m)
@@ -487,11 +494,13 @@ class House:
         dampk = self.damp
         for side in (1, -1):
             outside = w.ext == side or w in self.rails or w in self.hut
+            if self.shell and not outside:
+                continue
             # where the coat is off: round the breaks, and here and there
             off = []
             if not near.is_empty:
                 off.append(near.buffer(0.10, join_style='mitre').union(fallen_blocks(w.box(), self._blown(w, 0.30 if side == 1 else 0.24))))
-            for _ in range(int(self.rng.integers(0, 3 if outside else 2))):
+            for _ in range(0 if self.plain else int(self.rng.integers(0, 3 if outside else 2))):
                 off.append(ragged((self.rng.uniform(w.s0, w.s1), self.rng.uniform(0, w.h)), self.rng.uniform(0.25, 0.8), int(self.rng.integers(1 << 30)), 18, 0.5))
             off = shapely.union_all(off) if off else Polygon()
             if self.block and outside:
@@ -500,7 +509,7 @@ class House:
             if outside:
                 col, inn = self._paint_of(w, side)
                 for q, kind in sheets:
-                    face(self.out, q, fr, side * h, side, 'Wall', col, (kind, gid * 255, 0, dampk * 255), (run + 0.2, up0))
+                    face(self.out, q, fr, side * h, side, 'Wall', col, (kind or self.coat_of(w), gid * 255, 0, dampk * 255), (run + 0.2, up0))
             else:
                 # one sheet per room, so that each room has its own paint and light
                 spans = []
@@ -516,24 +525,30 @@ class House:
                         k = self.paint
                     ch = self.out.chart(fr.at([[a, 0]], side * h)[0], fr.s, fr.t, fr.n * side, b - a, w.h)
                     for q, kind in sheets:
-                        face(self.out, q.intersection(cut), fr, side * h, side, 'Wall', (*k, 0.15), (kind, gid * 255, 255 if not m.open else 128, dampk * 255), (run, 0.0), ch)
+                        face(self.out, q.intersection(cut), fr, side * h, side, 'Wall', (*k, 0.15), (kind or self.room_coat, gid * 255, 255 if not m.open else 128, dampk * 255), (run, 0.0), ch)
                     rest = rest.difference(cut)
                 if not rest.is_empty:
                     face(self.out, rest, fr, side * h, side, 'Wall', (*rgb(INSIDE[0]), 0.15), (255, gid * 255, 255, 0))
         # its edges: plaster in the doorways, blocks where it broke
-        wall_out = (*self.paint, 0.5)
-
         def style(mid, n2):
             if broken is not None and broken.contains(Point(mid[0], mid[1])):
                 return (0.62, 0.58, 0.52, 0.5), (255, gid * 255, 0, 0)
-            return wall_out, (0, gid * 255, 64 if w.ext else 255, 0)              # (64: half in, half out)
-        rim(self.out, p, fr, -h, h, 'Wall', style, False, lambda mid, n2: n2[1] < -0.9 and mid[1] < 0.02)
+            return self._edge(w, mid, n2)
+        rim(self.out, p, fr, -h, h, 'Wall', style, False, lambda mid, n2: self._unseen(w, mid, n2))
         for q in w.holes:
             self._fill(w, fr, q, near)
         if self.burnt and w.ext and w not in self.rails and w not in self.hut:
             for q in w.holes:
                 if q['kind'] != 'walled' and not near.intersects(box(q['s'] - 0.2, q['y'], q['s'] + 0.2, q['y'] + q['h'])) and self.rng.random() < 0.8:
                     soot(self.out, p, fr, w.ext * h, w.ext, q['s'], q['y'] + q['h'], q['w'], self.rng.uniform(1.1, 2.2))
+
+    def _edge(self, w, mid, n2):
+        """Paint and coat of a wall's edge where nothing broke it."""
+        return (*self.paint, 0.5), (0, self.id * 255, 64 if w.ext else 255, 0)              # (64: half in, half out)
+
+    def _unseen(self, w, mid, n2):
+        """Edges of a wall that are not drawn: those it stands on."""
+        return n2[1] < -0.9 and mid[1] < 0.02
 
     def _fill(self, w, fr, q, near):
         """What is in a doorway or a window: grilles, frames, blocks, leaves."""
@@ -651,7 +666,7 @@ class House:
                 for m in under:
                     p = sl.intersection(m.box(0.0))
                     ch = self.out.chart(fr.at([[m.r[0], m.r[1]]], -thick)[0], fr.s, fr.t, (0, -1, 0), m.w, m.d)
-                    face(self.out, p, fr, -thick, -1, 'Wall', (0.80, 0.78, 0.73, 0.15), (0 if lev % 2 else 128, gid, 255, self.damp * 160), (3.3, 1.7), ch)
+                    face(self.out, p, fr, -thick, -1, 'Wall', (0.80, 0.78, 0.73, 0.15), (self.room_coat if lev % 2 or self.room_coat else 128, gid, 255, self.damp * 160), (3.3, 1.7), ch)
                     left = left.difference(m.box(0.0))
                 face(self.out, left, fr, -thick, -1, 'Wall', (0.6, 0.57, 0.52, 0.15), (128, gid, 0, 0))
             edge = box(0, 0, self.W, self.D).exterior

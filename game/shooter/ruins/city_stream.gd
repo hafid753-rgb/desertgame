@@ -4,14 +4,17 @@ extends Node
 ## Partition loads its cells, and beyond them their far shapes, one mesh to a
 ## block (its HLOD; tools/ruins/far.gd). A block is read and put together on a
 ## worker thread; what must be done on the main one is spread over pictures:
-## its nodes, its loot, and what one walks on, square by square.
+## its nodes, its loot, and what one walks on, square by square. The parts of
+## the real buildings (Landmark) come and go in the same way.
 const STAND := 138.0                   # m from him to a block's nearest edge: it stands
 const LEAVE := 162.0                   # ... it is taken away again
 const FAR := "res://game/shooter/ruins/city/far.bin"
 var city: LastCity
 var who: Node3D
+var stand := STAND if not PhoneLite.on() else PhoneLite.REACH
+var leave := LEAVE if not PhoneLite.on() else PhoneLite.REACH + 20.0
 var _all := {}                         # Vector2i -> centre (x, z)
-var _job := {}                         # {block, task, node}
+var _job := {}                         # {block, task, node} or {landmark, file, task, node}
 var _put: RuinBlock                    # one whose ground is still being laid
 var _far := {}                         # Vector2i -> MeshInstance3D
 var _t := 0.0
@@ -24,14 +27,16 @@ func setup(c: LastCity) -> void:
 	for b: Array in city.city["blocks"]:
 		_all[Vector2i(int(b[0]), int(b[1]))] = Vector2((int(b[0]) + 0.5) * s - 512.0, (int(b[1]) + 0.5) * s - 512.0)
 	# what all blocks share is made here, not on the thread
-	for n in ["Wall", "Floor", "Rubble", "Drift", "Soot", "Iron", "Pane"]:
+	for n in ["Wall", "Floor", "Rubble", "Drift", "Soot", "Iron", "Pane", "Front", "Grille", "GrilleNear", "Glass", "Tile"]:
 		RuinBlock.material(n)
 	var kinds: Array = _far_shapes()
 	for n: String in (kinds if not kinds.is_empty() else ZeinaProps.names()):
 		ZeinaProps.mesh(n)
 		if n.begins_with("heap_"):
 			RuinBlock._mound(n)
-	RuinBlock.hides()
+	RuinBlock.hides(LastCity.DIR.trim_suffix("/"))
+	for m in c.landmarks:
+		m.prepare()
 
 
 func _gap(k: Vector2i, p: Vector3) -> float:
@@ -42,13 +47,18 @@ func _gap(k: Vector2i, p: Vector3) -> float:
 ## Before the game begins: all that is near, at once.
 func begin(p: Vector3) -> void:
 	for k: Vector2i in _all:
-		if _gap(k, p) < STAND:
+		if _gap(k, p) < stand:
 			var b := RuinBlock.new()
 			b.name = "Block_%d_%d" % [k.x, k.y]
 			if b.stand(LastCity.DIR + b.name.to_lower() + ".ruin"):
 				_arrive(k, b)
 				while b.lay():
 					pass
+	for m in city.landmarks:
+		var f: String = m.next(p, p, stand)[1]
+		while f != "":
+			m.raise(city.seed_, f)
+			f = m.next(p, p, stand)[1]
 
 
 func _process(delta: float) -> void:
@@ -63,6 +73,13 @@ func _process(delta: float) -> void:
 			return
 		WorkerThreadPool.wait_for_task_completion(_job["task"])
 		var b: RuinBlock = _job["node"]
+		if _job.has("landmark"):
+			var m: Landmark = _job["landmark"]
+			var f: String = _job["file"]
+			_job = {}
+			if m.arrive(f, b, city.seed_):
+				_put = b
+			return
 		var k: Vector2i = _job["block"]
 		_job = {}
 		if b.head.is_empty():
@@ -80,18 +97,26 @@ func _process(delta: float) -> void:
 	var v: Vector3 = who.get("velocity") if who.get("velocity") is Vector3 else Vector3.ZERO
 	var ahead := p + Vector3(v.x, 0, v.z) * 2.0
 	var best := Vector2i.MAX
-	var bd := STAND
+	var bd := stand
 	for k: Vector2i in _all:
 		var d := _gap(k, p)
 		if city.blocks.has(k):
-			if d > LEAVE:
+			if d > leave:
 				_go(k)
 				return
-		elif d < STAND:
+		elif d < stand:
 			d = minf(d, _gap(k, ahead))
 			if d < bd:
 				bd = d
 				best = k
+	for m in city.landmarks:
+		if m.let_go(p, leave):
+			return
+		var q := m.next(p, ahead, stand)
+		if q[1] != "" and float(q[0]) < bd:
+			var b := m.blank(q[1])
+			_job = {"landmark": m, "file": q[1], "node": b, "task": WorkerThreadPool.add_task(b.stand.bind(m.path_of(q[1])), false, "a part of " + m.name)}
+			return
 	if best != Vector2i.MAX:
 		var b := RuinBlock.new()
 		b.name = "Block_%d_%d" % [best.x, best.y]
