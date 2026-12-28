@@ -2,6 +2,7 @@ shader_type spatial;
 // What is left of a pool's water: still, green and brown, dust on it. COLOR.a:
 // how deep it is there (1 = one cannot see the floor).
 render_mode blend_mix, cull_back, depth_draw_opaque;
+#include "lamps.gdshaderinc"
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec3 wpos;
 
@@ -20,5 +21,6 @@ void fragment() {
 	ALBEDO = mix(water, vec3(0.23, 0.21, 0.10) * (0.6 + 0.8 * b), scum * 0.75);
 	ROUGHNESS = mix(0.045, 0.75, scum);
 	SPECULAR = 0.55;
+	EMISSION = ALBEDO * lamp_light(UV2).rgb;
 	ALPHA = clamp(mix(0.55, 0.97, COLOR.a) + scum * 0.3, 0.0, 1.0) * smoothstep(0.0, 0.08, COLOR.a);
 }

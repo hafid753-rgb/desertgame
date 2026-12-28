@@ -94,6 +94,7 @@ class Grounds(Base):
         self.walls()
         self.dunes()
         self.nets()
+        self.street()
         self.plants()
         self.things()
 
@@ -829,6 +830,76 @@ class Grounds(Base):
                 k = r.uniform(0.85, 1.12)
                 for e in (1, -1):
                     o.add('Trim', P + N * 0.004 * e, N * e, T, np.stack([X.ravel(), Y.ravel()], 1) * 4, (*[q * k for q in blue], 1.0), (0, 0, 0, 0), SITE.way((1, 0)))
+
+    def street(self):
+        """The wall towards the street in the west, as on the owner's own photograph from there: white posts under wide flat caps, cream
+        panels in broad flutes between them, green posts with wires on top; before it a red and white kerb and the street's black lamps."""
+        o, r = self.land, np.random.default_rng(83)            # (dice of its own: the garden stays as it was)
+        a, b = np.array([-54.45, -44.3]), np.array([-54.45, -123.85])
+        L, n, g, top = float(b[1] - a[1]) * -1, 13, -2.3, 0.30
+        fr = SITE.frame(a, b)                                  # it looks west
+        xs = np.linspace(0.25, L - 0.25, n + 1)
+        paint, mk, white = (0.80, 0.765, 0.655, 0.15), (OUTER, 0.62 * 255, 0, 0), (0.80, 0.775, 0.70, 0.9)
+        gone = 10                                              # one panel has come down
+        for i in range(n):
+            s0, s1 = xs[i] + 0.23, xs[i + 1] - 0.23
+            if i == gone:
+                for j in range(3):
+                    self.put('heap_%d' % (1 + j), a + (b - a) / L * (s0 + 1.0 + 1.7 * j) + np.array([r.uniform(-0.9, 0.9), 0]), size=[r.uniform(0.9, 1.4), r.uniform(0.28, 0.45), r.uniform(0.9, 1.4)], yaw=r.uniform(0, 6))
+                continue
+            p = (s1 - s0) / 8
+            at = np.array([(k + q, d) for k in range(8) for q, d in ((0, 0), (0.42, 0), (0.50, 0.09), (0.92, 0.09))] + [(8, 0)]) * [p, 1] + [s0, 0]
+            for (x0, d0), (x1, d1) in zip(at[:-1], at[1:]):
+                k = np.hypot(x1 - x0, d1 - d0)
+                m = fr.n * ((x1 - x0) / k) - fr.s * ((d1 - d0) / k)
+                for e, t in ((1, 0.0), (-1, -0.09)):
+                    P = np.stack([fr.at([[x, y]], d + t)[0] for x, d, y in ((x0, d0, g - 0.4), (x1, d1, g - 0.4), (x1, d1, top), (x0, d0, top))])
+                    o.add('Wall', P, m * e, [[0, 1, 2], [0, 2, 3]], np.array([[x0, -0.4], [x1, -0.4], [x1, top - g], [x0, top - g]]), paint, mk, fr.s)
+            slab(o, fr, 'Trim', s0, s1, top, top + 0.07, -0.13, 0.13, white, leave='lr')
+            slab(o, fr, None, s0, s1, g - 0.4, top + 0.07, -0.09, 0.09, white, leave='b', solid=True)
+        for x in xs:
+            slab(o, fr, 'Trim', x - 0.23, x + 0.23, g - 0.4, top + 0.14, -0.23, 0.23, white, leave='bt', solid=True)
+            for w, y0, y1 in ((0.29, 0.14, 0.21), (0.38, 0.21, 0.32), (0.27, 0.32, 0.38)):
+                slab(o, fr, 'Trim', x - w, x + w, top + y0, top + y1, -w, w, white, leave='b')
+        # wires over it, half of them down
+        green, wire = (0.11, 0.23, 0.13, 0.5), (0.30, 0.29, 0.27, 0.5)
+        stands = []
+        for i in range(2 * n):
+            x = xs[i // 2] + 0.36 if i % 2 == 0 else (xs[i // 2] + xs[i // 2 + 1]) / 2
+            if i // 2 == gone or r.random() < 0.10:
+                stands.append(None)
+                continue
+            lean = r.normal(0, 0.03) if r.random() < 0.85 else r.uniform(-0.35, 0.35)
+            foot, head = fr.at([[x, top + 0.05]], -0.03)[0], fr.at([[x + lean * 0.8, top + 0.86]], -0.03 + r.normal(0, 0.03))[0]
+            bar(o, foot, head, 0.022, green, 'Trim', sides=4)
+            stands.append((foot, head))
+        for p, q in zip(stands[:-1], stands[1:]):
+            if p is None or q is None or np.linalg.norm(p[0] - q[0]) > 4 or r.random() < 0.25:
+                continue
+            for k in (0.25, 0.45, 0.65, 0.85, 0.98):
+                if r.random() < 0.85:
+                    bar(o, p[0] + (p[1] - p[0]) * k, q[0] + (q[1] - q[0]) * k, 0.005, wire, 'Trim', sides=3)
+        # the kerb, a stone red, a stone white
+        m = int(L / 0.66)
+        for i in range(m):
+            f = 1.0 if r.random() < 0.55 else 0.88
+            slab(o, fr, 'Trim', i * L / m, (i + 1) * L / m, g - 0.3, g + 0.13, 0.37, 0.55, (*[c * f for c in ((0.52, 0.14, 0.10) if i % 2 else (0.76, 0.73, 0.67))], 0.8), leave='blr')
+        # the street's lamps, two arms each; not every one still burns
+        black = (0.045, 0.045, 0.045, 0.45)
+        for x, burns in ((9.4, (1, 0)), (30.8, (1, 1)), (52.2, (0, 1)), (73.4, (1, 1))):
+            c = fr.at([[x, 0.0]], 2.85)[0]
+            up = lambda y: c + UP * y
+            bar(o, up(g - 0.7), up(2.1), 0.095, black, 'Trim', sides=8, solid=True)
+            bar(o, up(2.1), up(4.45), 0.060, black, 'Trim', sides=6)
+            slab(o, Frame(up(0.0), fr.s, UP, fr.n), 'Trim', -0.12, 0.12, 2.02, 2.14, -0.12, 0.12, black)
+            for sg, on in zip((1, -1), burns):
+                tip_ = up(5.10) + fr.n * sg * 1.15
+                bar(o, up(4.40), tip_, 0.032, black, 'Trim', sides=5)
+                w = _unit3(fr.n * sg + UP * 0.20)
+                f2 = Frame(tip_, w, _unit3(UP - fr.n * sg * 0.20), _unit3(np.cross(w, _unit3(UP - fr.n * sg * 0.20))))
+                slab(o, f2, 'Trim', -0.08, 0.52, -0.02, 0.06, -0.12, 0.12, black)
+                if on:
+                    lamp(o, 'street', f2.at([[0.24, -0.07]], 0.0)[0], -UP - fr.n * sg * 0.12)
 
     # -- what grows and stands there ------------------------------------------------------------------------
     def put(self, name, at, y=None, way=None, yaw=0.0, size=1.0, col=(1, 1, 1, 1), pitch=0.0, roll=0.0):

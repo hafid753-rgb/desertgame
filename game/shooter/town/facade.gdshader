@@ -4,6 +4,7 @@ shader_type spatial;
 // UV = metres from its lower left corner; COLOR = the lattice's paint;
 // CUSTOM0 = what it is + 8 x how many across, a number, width / 16 m, height / 16 m.
 render_mode cull_back, diffuse_burley;
+#include "lamps.gdshaderinc"
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec4 mark;
 
@@ -96,6 +97,8 @@ void fragment() {
 		shiny *= 1.0 - r;
 	}
 	ALBEDO = col;
+	vec4 l = lamp_light(UV2);
+	EMISSION = col * l.rgb + vec3(1.0, 0.70, 0.38) * l.a * shiny * mix(0.62, 0.45, cloth);         // (a: a lamp burns behind it)
 	ROUGHNESS = mix(0.65, 0.10, shiny);
 	SPECULAR = mix(0.3, 0.62, shiny);
 	NORMAL = normalize(NORMAL + (TANGENT * (fract(id * 31.0 + pair * 0.7) - 0.5) + BINORMAL * (fract(id * 57.0) - 0.5)) * 0.05 * shiny);

@@ -15,6 +15,8 @@ uniform float through = 0.5;
 uniform vec3 dust_color : source_color = vec3(0.70, 0.55, 0.39);
 varying vec3 wpos;
 varying float bend;
+varying vec3 lamps_;
+#include "town/lamp_air.gdshaderinc"
 
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -24,6 +26,7 @@ void vertex() {
 	vec3 gust = vec3(sin(t * 0.9 + o.x * 0.21) + 0.5 * sin(t * 2.3 + w.z * 0.7), 0.35 * sin(t * 1.7 + w.x * 0.9 + o.z), cos(t * 1.1 + o.z * 0.19) + 0.4 * sin(t * 2.9 + w.x * 1.1));
 	VERTEX += (inverse(mat3(MODEL_MATRIX)) * gust) * sway * bend * bend;
 	wpos = w;
+	lamps_ = lamp_air_light(w, vec3(0.0));
 }
 
 void fragment() {
@@ -52,5 +55,6 @@ void fragment() {
 	ALBEDO = mix(col, dust_color, clamp(d, 0.0, 0.8));
 	ROUGHNESS = mix(0.62, 0.95, d);
 	SPECULAR = 0.28;
+	EMISSION = ALBEDO * lamps_;
 	BACKLIGHT = col * vec3(1.05, 1.1, 0.55) * through;
 }

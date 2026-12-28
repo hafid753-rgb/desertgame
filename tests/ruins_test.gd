@@ -45,6 +45,7 @@ func _ready() -> void:
 	_loot(city)
 	_rooms(city)
 	_sheraton(city)
+	_night()
 	await _ways(city)
 	await _walk(city)
 	await _dead(city)
@@ -224,6 +225,42 @@ func _sheraton(city: LastCity) -> void:
 	_check("one can walk from the road to all of it", missed.is_empty(), "%d places%s" % [SHERATON.size(), "" if missed.is_empty() else ", not to " + ", ".join(missed)])
 	NavigationServer3D.free_rid(region)
 	NavigationServer3D.free_rid(map)
+
+
+## At night (-- night) its lamps burn: their light has been worked out beforehand
+## for every wall and all of its land (tools/town/night.py).
+func _night() -> void:
+	var dir := Landmark.DIR + "sheraton/"
+	var was := Lamps.lit
+	Lamps.lit = false
+	_check("by day no lamp burns", Lamps.of(dir) == null)
+	Lamps.lit = true
+	var l := Lamps.of(dir)
+	_check("at night the Sheraton's lamps burn", l != null and Vector2(l.sheet.get_size()) == Vector2(l.head["sheet_size"][0], l.head["sheet_size"][1]))
+	if l:
+		var parts := 0
+		var corners := 0
+		var off := 0
+		for f in DirAccess.get_files_at(dir):
+			if not f.ends_with(".ruin"):
+				continue
+			var d := RuinBlock.read(dir + f)
+			for s: Dictionary in d["head"]["surfaces"]:
+				if l.material(s["name"]) == RuinBlock.material(s["name"]):
+					continue                                        # (glass one looks through: it has no place there)
+				parts += 1
+				for u in RuinBlock.arrays(d["raw"], s)[Mesh.ARRAY_TEX_UV2] as PackedVector2Array:
+					corners += 1
+					if u.x <= 0.0 or u.y <= 0.0 or u.x >= 1.0 or u.y >= 1.0:
+						off += 1
+		_check("every one of its walls has its place in the lamps' light", parts > 40 and off == 0, "%d surfaces, %d corners, %d off the sheet" % [parts, corners, off])
+		var g := l.glow()
+		var n := l.lights()
+		_check("one sees the lamps, and they shine on people", g.mesh.surface_get_array_index_len(0) == int(l.head["glow_triangles"]) * 3 and n.get_child_count() > 60, "%d lamps, %d m of strips, %d for people" % [l.head["lamps"], l.head["metres"], n.get_child_count()])
+		g.free()
+		n.free()
+	Lamps.lit = was
+	RenderingServer.global_shader_parameter_set("lamp_box", Vector4.ZERO)
 
 
 ## From the street into the rooms, on the dead's own ways.

@@ -145,3 +145,19 @@ eye_open={
 "type": "float",
 "value": 0.0
 }
+night={
+"type": "float",
+"value": 0.0
+}
+lamp_air={
+"type": "sampler3D",
+"value": ""
+}
+lamp_box={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lamp_size={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 0)
+}

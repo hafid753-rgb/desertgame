@@ -78,8 +78,9 @@ class Centre(Base):
         """Five wide windows under flat arches, their dark lattice below and across them."""
         a, e = 72.25, PORCH[0]
         f = self.side((a, LINE), (e, LINE), -1.6, FOOT)
-        for u in WINDOWS:
-            self.arched(f, o, u - a, 4.37, DECK, 4.40, 5.10, border=0.42, bars=3, band=(3.17, 3.77), dado=1.02)
+        with lamps(0.45):
+            for u in WINDOWS:
+                self.arched(f, o, u - a, 4.37, DECK, 4.40, 5.10, border=0.42, bars=3, band=(3.17, 3.77), dado=1.02)
         cuts = [0.0] + [q for u in WINDOWS for q in (u - a - 2.185, u - a + 2.185)] + [e - a]
         self.belts(f, *zip(cuts[::2], cuts[1::2]))
         f.draw(o, self.far)
@@ -117,6 +118,7 @@ class Centre(Base):
             self.sidearch(o, s, rect(p, q, y0 - 0.1, 7.40), arch(m, 10.9, y0 - 0.2, 5.38, 6.96, n=14), arch(m, 9.5, y0 - 0.2, 4.85, 6.27, n=14), (-0.42, -0.12))
         # the way in: dark glass doors with white bars, a pair of them open, a plate on the wall
         s = self.side((u0, v1), (u1, v1), y0, y1)
+        LIT.append(1.0)
         a, b, h = 2.44, 7.36, 4.30
         s.cut += [rect(a, b, STEP + 0.05, h), rect(9.65, 10.35, 0.8, 4.9)]
         g = (b - a) / 4
@@ -137,6 +139,9 @@ class Centre(Base):
         s.inner = rect(1.2, 8.6, STEP, STEP + 4.75)
         s.draw(o, far)
         self.nook(o, [(u0 + 1.2, v1 + 0.32), (u0 + 8.6, v1 + 0.32), (u0 + 8.6, v1 + 6.0), (u0 + 1.2, v1 + 6.0)], 0, y=STEP + 0.05, h=4.7, skip=(0,), doors=((2, 3.7, 2.6),))
+        LIT.pop()
+        self.down(o, 7.35, *((u, v) for u in (109.3, 115.2) for v in (-12.2, -8.4, -4.6)), kind='porch')
+        self.down(o, STEP + 4.6, (u0 + 3.2, v1 + 3.0), (u0 + 6.6, v1 + 3.0))
         # the crests: the front's is a tall band with stepped pieces between its domes
         W = u1 - u0
         p = rect(0, W, 0, 0.80)
@@ -149,6 +154,7 @@ class Centre(Base):
         p = affinity.translate(p.buffer(0), 0, y1)
         plate(o, p, f.fr, -0.30, 0.05, 'Trim', WHITE, back=True)
         plate(far, p.simplify(0.09), f.fr, -0.30, 0.05, 'Trim', WHITE, back=True)
+        led(o, 'crest', f.fr, 0, W, y1 + 0.03, 0.12, (0.45, 1.0))
         for a, b in ((P[1], P[2]), (P[3], P[2]), (P[3], P[0])):
             self.crest(o, a, b, y1, h=0.50, k=0.92)
         self.floor(o, Polygon(P).buffer(-0.2), y1 - 0.05)
@@ -202,7 +208,8 @@ class Centre(Base):
                 if i in doors:
                     self.low_window(s, o, c, 0.0, 3.9, w=2.4, panels=((0.0, 2.9, 'g'), (3.0, 3.9, 'l')), border=0.30)
                 else:
-                    self.arched(s, o, c, 3.30, 0.45, 5.80, 6.70, border=0.36, bars=2, band=(4.10, 4.75), dado=1.0)
+                    with lamps(0.35):
+                        self.arched(s, o, c, 3.30, 0.45, 5.80, 6.70, border=0.36, bars=2, band=(4.10, 4.75), dado=1.0)
             self.belts(s, *[(i * w + (1.66 if i else 0) - (w / 2 if i else 0), i * w + w / 2 - 1.66) for i in range(n)], (s.L - w / 2 + 1.66, s.L))
             s.draw(o, far)
             self.crest(o, p, q, top, h=0.40, k=0.95)
@@ -253,3 +260,6 @@ class Centre(Base):
             q.add('Trim', X.reshape(-1, 3), N.reshape(-1, 3), T, U.reshape(-1, 2), WHITE, (0, 0, 0, 0), (1.0, 0.0, 0.0))
             if q is o:
                 q.solid.append(X.reshape(-1, 3)[T].reshape(-1, 3))
+        for t in np.arange(6) * np.pi / 3 + 0.4:               # lit from its foot
+            d = np.array([np.cos(t), 0.0, np.sin(t)])
+            lamp(o, 'dome', c + d * (R + 0.75) + UP * (f + 0.25), UP * 0.9 - d)

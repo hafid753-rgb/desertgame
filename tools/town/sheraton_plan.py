@@ -12,7 +12,7 @@ here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
 sys.path.insert(0, os.path.join(here, '../ruins'))
 from parts import *  # noqa: E402,F403
-from parts import ARCHED, BAY, GLASS, GRID, HALL, RAILED, pic  # noqa: E402,F401
+from parts import ARCHED, BAY, GLASS, GRID, HALL, LIT, RAILED, pic  # noqa: E402,F401
 from parts import BRONZE, CURTAINS, DARK, LATT, OUTER, SLAT, TILE, WHITE, WOOD, Side, Site  # noqa: E402,F401
 from shape import UP, Frame, Out, bar, cuboid, face, polys, rim, triangles  # noqa: E402,F401
 
@@ -31,6 +31,7 @@ LEAFWOOD = (0.50, 0.375, 0.25, 0.5)
 CORN = [(0.0, 0.0), (0.05, 0.0), (0.05, 0.10), (0.36, 0.14), (0.36, 0.26), (0.52, 0.28), (0.52, 0.42), (0.74, 0.52), (0.80, 0.62), (0.98, 0.70), (1.0, 0.82), (0.0, 0.90)]
 SERIF, SANS = '/usr/share/fonts/truetype/freefont/FreeSerifBold.ttf', '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'
 NAME = [(-5.23, -4.27), (-3.81, -2.76), (-2.22, -1.44), (-0.98, -0.05), (0.35, 1.49), (1.37, 2.52), (2.83, 4.10), (4.49, 5.62)]     # the letters of SHERATON, metres from the wreath's axis
+NAME_LIT = 0.0                                                 # the great tower's letters and wreaths at night: dark as seen from the street (1.0: lit, as on the hotel's own pictures)
 HALF = float(np.sqrt(0.5))
 DB, NB = np.array([HALF, HALF]), np.array([-HALF, HALF])       # along the bay in the garden's inner corner, out of it
 
@@ -114,6 +115,20 @@ class Base:
         for s in at:
             slab(o, fr, 'Trim', s - 0.20, s + 0.20, 13.10, 13.30, 0.06, 0.40, DARK, leave='w')
             slab(o, fr, 'Trim', s - 0.04, s + 0.04, 13.16, 13.24, 0, 0.06, DARK, leave='wf')
+            lamp(o, 'up', fr.at([[s, 13.36]], 0.42)[0], UP - fr.n * 0.05)
+
+    def eaves(self, o, ring, y):
+        """The lamps hidden under a tower's wide cornice, whose foot is y high."""
+        for a, b in zip(ring, list(ring[1:]) + [ring[0]]):
+            w = float(np.hypot(b[0] - a[0], b[1] - a[1]))
+            n = max(int(round(w / 3.4)), 1)
+            for i in range(n):
+                led(o, 'eave', SITE.frame(a, b), w * i / n + 0.22, w * (i + 1) / n - 0.22, y - 0.20, 0.34, (0.25, 1.0))
+
+    def down(self, o, h, *at, kind='down'):
+        """Lamps in a ceiling h high, by plan."""
+        for q in at:
+            lamp(o, kind, SITE.at(q, h))
 
     def arched(self, sd, o, s, w, y0, spring, top, border=0.36, glass=True, bars=2, open_=False, band=None, dado=1.12):
         """A segmental arch with a white border; glass with a lattice band in it."""
@@ -134,26 +149,29 @@ class Base:
             for g in polys(inn):
                 P, T = triangles(g)
                 o.add('Vitre', fr.at(P, -0.22), fr.n, T, P - [a, c], (*q, v), (bars * 16 + 3, no * 255, r / 16 * 255, (d - c) / 16 * 255), fr.s, None, not open_)
+                burn(o, 'Vitre', LIT[-1])
                 self.far.add('Facade', fr.at(P, 0.06), fr.n, T, P - [a, c], LATT, (HALL + 8 * bars, no * 255, r / 16 * 255, (d - c) / 16 * 255), fr.s)
+                burn(self.far, 'Facade', LIT[-1])
             y = y0 + (spring - y0) * 0.79
             for p, h in ((y, 0.70) if band is None else (band[0], band[1] - band[0]), (y0 + 0.05, dado)):
                 quad(o, fr, 'Lattice', a, b, p, p + h, -0.14, LATT)
                 for e in (p, p + h):
                     slab(o, fr, 'Trim', a, b, e - 0.04, e + 0.04, -0.19, -0.09, LATT, leave='lrw')
 
-    def strip(self, o, a, b, y0, y1, first, last, frame=True):
-        """The glass at a corridor's end, one lattice band a storey."""
+    def strip(self, o, a, b, y0, y1, first, last, dark=()):
+        """The glass at a corridor's end, one lattice band a storey; dark: the storeys without light at night."""
         fr = SITE.frame(a, b)
         W = float(np.hypot(b[0] - a[0], b[1] - a[1]))
         for k in range(first, last + 1):
             no = self.n()
-            pane(o, fr, W / 2, W, L[k] + 0.25, L[k] + 2.92, 0, no, 2, 2, self.broken())
+            with lamps(0.0 if k in dark else 0.9):             # the corridors' lights burn
+                pane(o, fr, W / 2, W, L[k] + 0.25, L[k] + 2.92, 0, no, 2, 2, self.broken())
+                pic(self.far, fr, 0, W, L[k] + 0.25, L[k] + 2.92, 0.02, GLASS, no)
             y = L[k] + 4.24 if k < last else y1
             quad(o, fr, 'Trim', 0, W, L[k] + 2.92, y, -0.02, (0.17, 0.14, 0.12, 0.8), solid=True)
             quad(o, fr, 'Lattice', 0, W, L[k] + 2.92, y, 0.03, LATT)
             for e in (L[k] + 2.92, y):
                 slab(o, fr, 'Trim', 0, W, e - 0.05, e + 0.05, -0.02, 0.07, LATT, leave='lrw')
-            pic(self.far, fr, 0, W, L[k] + 0.25, L[k] + 2.92, 0.02, GLASS, no)
             pic(self.far, fr, 0, W, L[k] + 2.92, y, 0.02, GRID)
         if y0 < L[first] + 0.25:
             quad(o, fr, 'Trim', 0, W, y0, L[first] + 0.25, 0, LATT, solid=True)

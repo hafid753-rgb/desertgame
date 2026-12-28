@@ -1,9 +1,9 @@
 {
  "file": "Sheraton_Nouakchott.glb",
- "bytes": 23723908,
- "triangles": 651362,
- "nodes": 1801,
- "meshes": 47,
+ "bytes": 24330180,
+ "triangles": 675493,
+ "nodes": 1805,
+ "meshes": 48,
  "materials": [
   "Beige floor tiles",
   "Flat roof",
@@ -40,6 +40,15 @@
   "Dark letters 5",
   "Sandstone 2",
   "Sandstone 3",
+  "Lamp post black",
+  "Fence green",
+  "Steel wire",
+  "Kerb red",
+  "Kerb red 2",
+  "Kerb white",
+  "Kerb white 2",
+  "White posts",
+  "Cream concrete, street wall",
   "Pool water, stagnant",
   "Stamped stone",
   "Large slabs",
@@ -110,6 +119,8 @@
   "White plaster, indoors relief",
   "Brown plaster",
   "Brown plaster relief",
+  "Cream concrete, street wall",
+  "Cream concrete, street wall relief",
   "Pool water",
   "Pool water, how smooth",
   "Stamped stone",
@@ -216,15 +227,15 @@
    148
   ],
   "heap_1": [
-   8,
+   9,
    1760
   ],
   "heap_2": [
-   8,
+   9,
    1708
   ],
   "heap_3": [
-   8,
+   9,
    1550
   ],
   "lounger": [
@@ -316,7 +327,7 @@
   {
    "name": "Wing A, main front, three towers",
    "game_file": "near_a.ruin",
-   "triangles": 32166
+   "triangles": 32182
   },
   {
    "name": "Wing B, street side and stair tower",
@@ -349,10 +360,15 @@
    "triangles": 2864
   },
   {
+   "name": "Street wall in the west, kerb, lamps",
+   "game_file": "both_ground.ruin",
+   "triangles": 3736
+  },
+  {
    "name": "Land: drives, paving, beds, pool",
    "game_file": "both_ground.ruin",
    "triangles": 36294
   }
  ],
- "pictures_bytes": 11774445
+ "pictures_bytes": 11921056
 }

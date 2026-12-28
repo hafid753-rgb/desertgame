@@ -5,6 +5,7 @@ shader_type spatial;
 // (a: how many of the panes are broken); CUSTOM0 = panes across and up
 // (16 x + y), a number, width / 16 m, height / 16 m.
 render_mode cull_back, diffuse_burley;
+#include "lamps.gdshaderinc"
 varying vec4 mark;
 varying vec3 look;
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -63,6 +64,10 @@ void fragment() {
 	} else {
 		col *= 0.8;
 	}
+	vec4 l = lamp_light(UV2);
+	// a lamp burns in there: under the ceiling, in the middle of the room, or many of them in a hall
+	vec3 bulb = q - vec3(size.x * 0.5, hi.y - 0.45, mix(2.2, 5.0, hall));
+	vec3 shine = col * vec3(1.0, 0.70, 0.38) * l.a * mix(2.4 / (0.9 + dot(bulb, bulb) * 0.30), 1.9 * exp(-q.z * 0.05), hall);
 	col *= mix(0.23, 0.26, hall) * exp(-q.z * mix(0.36, 0.16, hall));
 	// curtains from both sides, in folds
 	float open_ = 0.12 + 0.80 * fract(id * 3.7);
@@ -70,6 +75,7 @@ void fragment() {
 	float cloth = step(open_, edge) * (1.0 - hall) * step(0.20, fract(id * 11.3));
 	float fold = 0.72 + 0.28 * sin(UV.x * 52.0 + 2.0 * sin(UV.y * 0.7 + id * 9.0));
 	col = mix(col, COLOR.rgb * COLOR.rgb * 0.75 * fold, cloth);
+	shine = mix(shine, COLOR.rgb * vec3(1.0, 0.72, 0.42) * l.a * 0.55 * fold, cloth);
 	// dust and rain marks on the pane
 	float n = texture(noise, UV * vec2(0.35, 0.13) + id).r;
 	float dirt = 0.30 + 0.5 * smoothstep(0.35, 0.75, n) + 0.35 * smoothstep(0.5, 0.0, f.y / one.y);
@@ -77,6 +83,7 @@ void fragment() {
 	col = mix(glass, col, gone);
 	vec3 metal = vec3(0.070, 0.048, 0.033);
 	ALBEDO = mix(col, metal, bar);
+	EMISSION = ALBEDO * l.rgb + shine * (1.0 - bar) * mix(1.0 - 0.35 * dirt, 1.0, gone);
 	ROUGHNESS = mix(mix(0.05 + 0.16 * dirt, 1.0, gone), 0.5, bar);
 	SPECULAR = mix(mix(0.62, 0.0, gone), 0.4, bar);
 	// no two panes hang quite the same

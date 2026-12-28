@@ -4,6 +4,7 @@ shader_type spatial;
 // close and the colour goes to what one would see from there: half wood, half
 // the dark behind it.
 render_mode cull_disabled, diffuse_burley;
+#include "lamps.gdshaderinc"
 uniform float step_ = 0.15;                   // from bar to bar, metres along
 uniform float bar = 0.29;                     // a bar's share of it
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
@@ -28,6 +29,9 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = COLOR.a;
 	SPECULAR = 0.3;
+	vec4 l = lamp_light(UV2);
+	EMISSION = col * l.rgb;
+	AO = lamp_open(l.a);
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}

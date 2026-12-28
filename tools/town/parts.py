@@ -9,7 +9,10 @@ the ruined city (tools/ruins/shape.py):
   Vitre    panes with a room (or a hall) behind that is not there: COLOR the
            curtain, a how broken; CUSTOM0 = panes across and up (16 x + y),
            a number, width / 16 m, height / 16 m
-Each part goes into a near drawing and, much plainer, into a far one."""
+Each part goes into a near drawing and, much plainer, into a far one. For the
+night it also tells where its lines of lamps run (led) and which panes and
+letters are lit from within (burn): tools/town/night.py."""
+import contextlib
 import os
 import sys
 
@@ -29,6 +32,49 @@ BRONZE = (0.36, 0.265, 0.18, 0.45)
 DARK = (0.105, 0.085, 0.07, 0.5)
 TILE = (0.52, 0.225, 0.135, 0.8)
 OUTER, INNER = 24, 0                   # the wall's first mark: looked after, its height told in 40 m / a room's
+
+
+LIT = [0.0]                            # how bright it is behind the panes drawn now, at night; 0: as it comes
+ROOMS = 0.07                           # so many of the rooms have a light on
+
+
+@contextlib.contextmanager
+def lamps(v=1.0):
+    """Every pane drawn within has a lit room behind it at night."""
+    LIT.append(v)
+    try:
+        yield
+    finally:
+        LIT.pop()
+
+
+def burn(out, name, v=1.0, since=None):
+    """What was drawn last (or all since batch `since`) is lit from within at night, v bright."""
+    if out is not None and v > 0:
+        n = len(out.surf[name]['P'])
+        out.__dict__.setdefault('on', {}).update({(name, i): v for i in range(n - 1 if since is None else since, n)})
+
+
+def drawn(out, name):
+    return len(out.surf[name]['P']) if out is not None and name in out.surf else 0
+
+
+def behind(no):
+    """How bright the room behind a window with this number is: a few are lit, and from afar the same ones."""
+    return LIT[-1] if LIT[-1] > 0 else (0.35 + 0.5 * ((no * 91.7) % 1.0) if (no * 43.7) % 1.0 < ROOMS else 0.0)
+
+
+def led(out, kind, fr, s0, s1, y, d, way):
+    """A line of small lamps on a wall's frame from s0 to s1, y high, d out; way: how far out of the wall and how far up they shine."""
+    if out is not None and s1 - s0 > 0.05:
+        n = fr.n * way[0] + UP * way[1]
+        out.__dict__.setdefault('lines', []).append((kind, fr.at([[s0, y]], d)[0], fr.at([[s1, y]], d)[0], n / np.linalg.norm(n), fr.n))
+
+
+def lamp(out, kind, p, way=(0.0, -1.0, 0.0)):
+    """One lamp in the world: its place, which way it shines."""
+    w = np.asarray(way, float)
+    out.__dict__.setdefault('spots', []).append((kind, np.asarray(p, float), w / np.linalg.norm(w)))
 
 
 def rect(a, b, c, d):
@@ -263,6 +309,7 @@ def pane(out, fr, s, w, y0, y1, d, no, nx=2, ny=1, broken=0.0, curtain=None, sol
     """Glass in a brown frame; `lid`: an Out for panes that only stand in while the rooms are not there."""
     c = CURTAINS[int(no * 997) % len(CURTAINS)] if curtain is None else curtain
     quad(out if lid is None else lid, fr, 'Vitre', s - w / 2, s + w / 2, y0, y1, d, (*c, broken), (nx * 16 + ny, no * 255, w / 16 * 255, (y1 - y0) / 16 * 255), solid=solid and lid is None)
+    burn(out if lid is None else lid, 'Vitre', behind(no))
 
 
 ARCHED, GLASS, GRID, BAY, RAILED, HALL = range(6)            # what facade.gdshader paints
@@ -272,6 +319,8 @@ def pic(far, fr, s0, s1, y0, y1, d, kind, no=0.3, many=2, col=None, side=1):
     """A window, a lattice, a bay as one sees it from afar: one flat piece."""
     if far is not None:
         quad(far, fr, 'Facade', s0, s1, y0, y1, d, LATT if col is None else col, (kind + 8 * many, no * 255, (s1 - s0) / 16 * 255, (y1 - y0) / 16 * 255), side=side)
+        if kind != GRID:
+            burn(far, 'Facade', behind(no))
 
 
 def window(sd, near, far, s, fl, no, w=2.66, broken=0.0, open_=False, lid=None):
@@ -380,6 +429,7 @@ def hood(near, far, fr, s, y, w=3.53, d=1.08):
         c = s + q * (w / 2 - 0.58)
         bracket(near, fr, c, y - 0.09, d * 0.80, 0.40, 0.13, WOOD)
     slab(near, fr, 'Trim', a + 0.4, b - 0.4, y - 0.17, y - 0.07, d * 0.62, d * 0.72, WOOD, leave='lrt')
+    led(near, 'hood', fr, s - 0.75, s + 0.75, y + 0.10, 0.42, (0.0, 1.0))
     if far is not None:
         slab(far, fr, 'Trim', a, b, y - 0.2, y, 0, d, WOOD, leave='w')
 
@@ -391,6 +441,7 @@ def deck(near, far, fr, s0, s1, y0, y1, d, n, solid=True):
     slab(near, fr, 'Trim', s0 + 0.08, s1 - 0.08, y0, ym, 0, d - 0.08, WHITE, leave='wt')
     for s in np.linspace(s0 + 0.55, s1 - 0.55, n) if n else ():
         bracket(near, fr, s, y0, d * 0.62, 0.55, 0.18)
+    led(near, 'deck', fr, s0 + 0.12, s1 - 0.12, y0 + 0.08, d + 0.03, (0.5, -1.0))
     if far is not None:
         slab(far, fr, 'Trim', s0, s1, y0, y1, 0, d, WHITE, leave='w')
 
@@ -510,6 +561,7 @@ def crest(near, far, fr, s0, s1, y, h=0.36, ends=(True, True), domes=None, thick
     p = affinity.translate(p.buffer(0), 0, y)
     low = lambda m, n: n[1] < -0.9
     plate(near, p, fr, -thick, over, 'Trim', WHITE, back=True)
+    led(near, 'crest', fr, s0, s1, y + 0.03, over + 0.07, (0.45, 1.0))
     if far is not None:
         plate(far, p.simplify(0.09), fr, -thick, over, 'Trim', WHITE, back=True, skip=low)
     return p
@@ -661,12 +713,16 @@ def shiratun(k=1.0):
     return affinity.affine_transform(p, [k / 120, 0, 0, -k / 120, -8 * k / 120, 226 * k / 120])
 
 
-def sign(near, far, fr, p, s, y, d=0.10, off=0.06, col=DARK):
-    """Letters of metal standing a little off the wall."""
+def sign(near, far, fr, p, s, y, d=0.10, off=0.06, col=DARK, lit=1.0):
+    """Letters of metal standing a little off the wall; lit: how bright they shine at night."""
     p = affinity.translate(p, s, y)
+    n, m = drawn(near, 'Trim'), drawn(far, 'Trim')
     plate(near, p, fr, off, off + d, 'Trim', col, back=False)
     if far is not None:
         face(far, p.simplify(0.05), fr, 0.06, 1, 'Trim', col, (0, 0, 0, 0))
+    if lit:
+        burn(near, 'Trim', lit, n)
+        burn(far, 'Trim', lit, m)
 
 
 def horseshoe(near, far, fr, s, y, w, h, d0, d1, kx=1.0, ky=1.0, paint=None, mark=None, fill=True):

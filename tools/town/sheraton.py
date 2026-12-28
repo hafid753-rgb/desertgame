@@ -179,6 +179,7 @@ class House(Centre, Grounds):
         a, b = (-0.45, W) if west else (0.0, W + 0.45)
         d1 = 0.62
         slab(o, fr, 'Trim', a, b, f - 0.52, f + 0.02, -D, d1, WHITE, leave='', solid=True)
+        led(o, 'deck', fr, a + 0.10, b - 0.10, f - 0.40, d1 + 0.05, (0.5, -1.0))
         slab(far, fr, 'Trim', a, b, f - 0.52, f + 1.1, -0.1, d1, WHITE)
         for s in (a, b - 0.56):
             slab(o, fr, 'Trim', s, s + 0.56, f, f + 1.25, d1 - 0.56, d1, WHITE, leave='b', solid=True)
@@ -203,8 +204,8 @@ class House(Centre, Grounds):
         for s in (a + 0.28, b - 0.28):
             slab(far, fr, 'Trim', s - 0.14, s + 0.14, f + 1.1, f + 3.4, d1 - 0.42, d1 - 0.14, WHITE, leave='bt')
 
-    def wreath(self, o, fr, s, y, w=1.55, h=1.60):
-        sign(o, self.far, fr, emblem(w, h, SERIF), s, y, 0.14)
+    def wreath(self, o, fr, s, y, w=1.55, h=1.60, lit=1.0):
+        sign(o, self.far, fr, emblem(w, h, SERIF), s, y, 0.14, lit=lit)
 
     # -- wing A, the towers at its ends --------------------------------------------------------------
     PAIRS = [(c - 2.0, c + 2.0) for c in (9.72, 18.87, 28.12, 37.49)]
@@ -252,6 +253,10 @@ class House(Centre, Grounds):
         self.yard(o, t[2], t[3], ROOF - 5.0, 37.30, top=37.5)
         self.yard(o, t[3], t[0], L[6] - 0.1, 37.30, top=37.5)
         cornice(o, far, SITE, t, 37.28, 1.80, [(a, h * 1.55) for a, h in CORN], (0.70, 0.60, 0.44, 0.85))
+        self.eaves(o, t, 37.28)
+        fr = SITE.frame(t[0], t[1])                            # its two floodlights stand on the first floor's terrace
+        for s in (0.55, 4.25):
+            lamp(o, 'tall', fr.at([[s, 9.5]], 0.45)[0], UP - fr.n * 0.05)
         self.floor(o, Polygon(t).buffer(0.03), 38.68)
         x = [(-4.10, 1.45), (-0.10, 1.45), (-0.10, 7.65), (-4.10, 7.65)]
         for i in range(4):
@@ -285,7 +290,7 @@ class House(Centre, Grounds):
         far = self.far
         u0, u1, v0, v1 = SLIM
         w = -13.90                                             # the low block's west face
-        self.strip(o, (u1, v0), (w, v0), 8.6, 32.66, 1, 6)
+        self.strip(o, (u1, v0), (w, v0), 8.6, 32.66, 1, 6, dark=(1, 2, 4, 5))
         self.strip(o, (w, v1), (u1, v1), 8.6, 32.66, 1, 6)
         low = dict(h=0.31, thick=0.28)
         raised = lambda s, sg: affinity.translate(affinity.scale(tip(sg), 0.88, 0.88, origin=(0, 0)), s, 0.30)
@@ -299,6 +304,8 @@ class House(Centre, Grounds):
         for q in (o, far):
             plate(q, affinity.translate(p, 0, BACK), s.fr, -0.28, 0.05, 'Trim', WHITE, back=True)
         a, b = -10.0 - u1, -8.37 - u1
+        for x, y in ((0.0, a), (b, s.L)):
+            led(o, 'crest', s.fr, x, y, BACK + 0.03, 0.12, (0.45, 1.0))
         for q in (o, far):
             slab(q, s.fr, 'Wall', a, b, L[6], BACK, 0, 0.35, s.col(), s.mk(), leave='wbt')
         fr = Frame(s.fr.o + s.fr.n * 0.35, s.fr.s, s.fr.t, s.fr.n)
@@ -316,6 +323,7 @@ class House(Centre, Grounds):
         p = rect(0, s.L, 0, 0.31).union(raised(s.L - 1.30, -1)).union(rect(s.L - 1.36, s.L, 0.2, 0.30 + 0.95 * 0.88))
         for q in (o, far):
             plate(q, affinity.translate(p, 0, BACK), s.fr, -0.28, 0.05, 'Trim', WHITE, back=True)
+        led(o, 'crest', s.fr, 0, s.L, BACK + 0.03, 0.12, (0.45, 1.0))
         self.yard(o, (e, v0), (e, g), ROOF - 0.1, BACK)        # its end over the high part's roof
         self.crest(o, (e, v0), (e, g), BACK, ends=(False, False), domes=[], **low)
         self.floor(o, box(u1, v0, e, v1).union(box(-9.80, v0, e, g)), ROOF + 0.5)
@@ -327,16 +335,22 @@ class House(Centre, Grounds):
             self.crest(o, S[i], S[(i + 1) % 4], 37.28, h=0.50, k=0.77, domes=[s.L / 2] if i % 2 else [])
             if i != 1:
                 self.wreath(o, s.fr, s.L / 2, 35.66, 1.36, 1.40)
+                for x in ((0.45,), (), (0.5, s.L - 0.45), (0.55,))[i]:
+                    lamp(o, 'up', s.fr.at([[x, 11.0 if i == 2 else 13.1]], 0.42)[0], UP - s.fr.n * 0.05)
             if i in (0, 3):
                 for q, k_ in ((o, 0.04), (far, 0.05)):
                     slab(q, s.fr, 'Trim', 0, s.L, 4.18, 4.40, 0, k_, WHITE, leave='wb')
                     slab(q, s.fr, 'Trim', 0, s.L, 0.0, 0.92, 0, k_, WHITE, leave='wb')
         self.floor(o, Polygon(S), 37.3)
+        for at, y0, y1 in (((-17.2, 11.5), 37.3, 39.3), ((30.4, 5.0), ROOF, 37.4)):      # the red lamps for the aeroplanes: here, and on the main roof
+            bar(o, SITE.at(at, y0), SITE.at(at, y1), 0.028, DARK, 'Trim', sides=4)
+            lamp(o, 'red', SITE.at(at, y1 + 0.10), UP)
 
     def ground_front(self, f, o):
         """Under the tiled skirt: arched windows, the way in behind the portico."""
         far = self.far
         u0, u1 = 14.34, 43.45
+        LIT.append(1.0)                                        # (the lobby is lit at night)
         for c in (16.87, 20.87, 35.49, 39.49):
             self.arched(f, o, c, 3.15, 0.25, 4.94, 6.14)
         for a, b in ((u0, 15.29), (18.45, 19.29), (22.45, 24.70), (32.0, 33.91), (37.07, 37.91), (41.07, 42.3)):
@@ -373,6 +387,8 @@ class House(Centre, Grounds):
             self.leaf(o, fr, c[i], c[i + 1], -0.20, 0.0)
         self.leaf(o, fr, c[1], c[2], -0.20, 1.35)
         self.leaf(o, fr, c[3], c[2], -0.20, -1.15)
+        LIT.pop()
+        self.down(o, 5.5, (26.5, -2.2), (30.2, -2.2))
         # the skirt of red tiles
         fr = f.fr
         P = lambda s, y, d: fr.o + fr.s * s + UP * y + fr.n * d
@@ -396,6 +412,7 @@ class House(Centre, Grounds):
                 self.window(f, o, c, k, 2.58)
             self.low_window(f, o, c, 1.50, 7.57, 1.86, ((1.50, 2.97, 'g'), (3.32, 4.09, 'l'), (4.48, 6.08, 'l'), (6.14, 7.57, 'g')), 0.31)
             slab(o, f.fr, 'Trim', c - 0.93, c + 0.93, L[5] - 0.50, L[5] - 0.44, 0.03, 0.10, SLAT, leave='lrw')
+            led(o, 'sill', f.fr, c - 0.90, c + 0.90, L[5] - 0.42, 0.12, (0.7, 1.0))
         self.triple(f, o)
         prism(o, f.fr, 'Trim', 1.45, 8.97, [(0, 7.94), (0.07, 7.94), (0.07, 8.05), (0.15, 8.10), (0.15, 8.22), (0, 8.27)][::-1], WHITE)
         f.band(-0.4, 1.55, 0.05)
@@ -403,20 +420,21 @@ class House(Centre, Grounds):
         f.draw(o, far)
         self.nook(o, [(u0 + 0.38, v0 + 0.32), (53.9, v0 + 0.32), (53.9, 3.4), (u0 + 0.38, 3.4)], 6, [(2, 3.5, 2.2), (2, 7.2, 2.2)], h=4.45, skip=(0,))
         c = 49.83 - u0
-        self.wreath(o, f.fr, c, 37.30)
-        sign(o, far, f.fr, lettered('SHERATON', NAME, 0.0, 1.36, SANS), c, 33.70, 0.24)
+        self.wreath(o, f.fr, c, 37.30, lit=NAME_LIT)
+        sign(o, far, f.fr, lettered('SHERATON', NAME, 0.0, 1.36, SANS), c, 33.70, 0.24, lit=NAME_LIT)
         r = self.side(T[1], T[2], -1.2, TOP, top=39.3)
         r.band(-0.4, 1.55, 0.05)
         r.band(4.47, 4.68, 0.04)
         r.draw(o, far)
-        self.wreath(o, r.fr, 5.86, 37.30, 1.45)
+        self.wreath(o, r.fr, 5.86, 37.30, 1.45, lit=NAME_LIT)
         self.spot(o, f.fr, 9.20, 11.25)
         self.spot(o, r.fr, 1.87, 5.92, 9.73)
-        sign(o, far, r.fr, affinity.scale(shiratun(0.96), 1.138, 1.0, origin=(0, 0)), 0.48, 33.84, 0.16)
+        sign(o, far, r.fr, affinity.scale(shiratun(0.96), 1.138, 1.0, origin=(0, 0)), 0.48, 33.84, 0.16, lit=NAME_LIT)
         self.yard(o, T[3], (u0, 1.9), ROOF - 0.5, TOP, top=39.3)
         self.yard(o, (u0, 1.9), T[0], -1.2, TOP, top=39.3)
         self.yard(o, T[2], T[3], ROOF - 0.5, TOP, top=39.3)
         cornice(o, far, SITE, T, TOP - 2.50, 2.08, [(a, h * 1.18) for a, h in CORN], (0.72, 0.61, 0.44, 0.85))
+        self.eaves(o, T, TOP - 2.50)
         for i in range(4):
             w = np.hypot(*(np.array(T[(i + 1) % 4]) - T[i]))
             fr = SITE.frame(T[i], T[(i + 1) % 4])
@@ -436,6 +454,8 @@ class House(Centre, Grounds):
         self.yard(o, q[2], q[3], 36.9, 38.75)                  # to the block beside it
         self.crest(o, q[2], q[3], 38.75, h=0.34, domes=[])
         fr = SITE.frame(q[0], q[1])
+        for s in (1.60, 4.85):                                 # two more floodlights, on the low roof beside it
+            lamp(o, 'up', fr.at([[s, 13.1]], 0.42)[0], UP - fr.n * 0.05)
         for s in np.linspace(0.40, 6.05, 6):
             slab(o, fr, 'Trim', s - 0.09, s + 0.09, 37.92, 38.10, 0, 0.42, WHITE, leave='w')
         x = [(36.3, 11.45), (u2, 11.45), (u2, 18.9), (36.3, 18.9)]
@@ -452,8 +472,9 @@ class House(Centre, Grounds):
         a = 1.54
         for k in range(1, 7):
             s.cut.append(rect(a, a + 0.72, L[k] + 0.97, L[k] + 2.47))
-            pane(o, s.fr, a + 0.36, 0.72, L[k] + 0.97, L[k] + 2.47, -0.22, self.n(), 1, 1, self.broken(), (0.1, 0.1, 0.1))
-            pic(far, s.fr, a, a + 0.72, L[k] + 0.97, L[k] + 2.47, 0.02, GLASS, 0.6, 1)
+            with lamps(0.8):                                   # (the stairs)
+                pane(o, s.fr, a + 0.36, 0.72, L[k] + 0.97, L[k] + 2.47, -0.22, self.n(), 1, 1, self.broken(), (0.1, 0.1, 0.1))
+                pic(far, s.fr, a, a + 0.72, L[k] + 0.97, L[k] + 2.47, 0.02, GLASS, 0.6, 1)
         s.draw(o, far)
         self.yard(o, K_[3], K_[4], 0, BAND)
         self.crest(o, K_[0], K_[1], ends=(False, False), domes=[])
@@ -485,6 +506,7 @@ class House(Centre, Grounds):
         for c in (3.15, 5.22, 7.29):
             rail(o, f.fr, (c - 0.89) * k, (c + 0.89) * k, y0, 29.86, -0.12, posts=0, solid=True)
         slab(o, f.fr, 'Trim', 2.15, 7.91, 28.30, 28.36, 0.05, 0.13, SLAT, leave='lrw')
+        led(o, 'sill', f.fr, 2.18, 7.88, 28.39, 0.15, (0.7, 1.0))
         face(self.far, frame_, f.fr, 0.04, 1, 'Trim', WHITE, (0, 0, 0, 0))
         face(self.far, hs.simplify(0.05), f.fr, 0.06, 1, 'Trim', (0.12, 0.10, 0.09, 0.6), (0, 0, 0, 0))
 
@@ -519,6 +541,7 @@ class House(Centre, Grounds):
             self.yard(o, T[i], T[(i + 1) % 4], h, 38.65, top=36.9)
             self.crest(o, T[i], T[(i + 1) % 4], 38.65, h=0.34)
         cornice(o, far, SITE, T, 36.65, 1.70, [(a, h * 1.55) for a, h in CORN], (0.72, 0.61, 0.44, 0.85))
+        self.eaves(o, T, 36.65)
         self.floor(o, Polygon(T), 38.5)
         self.low_end('b', 38.73, 43.68, HIGH)
         self.garden_front('b')
@@ -583,6 +606,11 @@ class House(Centre, Grounds):
         pic(far, s.fr, v - 2.65, v + 2.65, 28.92, 31.7, 0.02, GLASS, 0.02, 4)
         s.draw(o, far)
         self.ceiling(o, Polygon([K(v, D1), K(-v, D1), K(-v, D0), K(v, D0)]), 33.36)
+        for x in (-2.35, 2.35):                                # lamps behind the arch's imposts
+            lamp(o, 'up', SITE.at(K(x, D0 - 0.75), 29.55), UP - SITE.way(NB) * 0.35)
+        for k in (2, 3, 4, 5):
+            for x in (v - 1.45, v + 1.45):
+                led(o, 'hood', s.fr, x - 0.6, x + 0.6, L[k] - 0.40, 0.16, (0.5, 1.0))
         self.crest(o, LB, R, domes=[W / 2])
         self.crest(o, FB, LB, ends=(False, True), domes=[])
         self.crest(o, R, FA, ends=(True, False), domes=[])
@@ -643,6 +671,7 @@ class House(Centre, Grounds):
         pergola(o, far, fr, 0, q(b), H, 12.51, 0.0, -v, posts)
         for i in range(6):
             rail(o, fr, posts[i] + 0.31, posts[i + 1] - 0.31, H + 0.04, 9.92, -v - 0.31, solid=True)
+            led(o, 'edge', fr, posts[i] + 0.36, posts[i + 1] - 0.36, H - 0.05, -v + 0.09, (0.5, -1.0))
             pic(far, fr, posts[i] + 0.31, posts[i + 1] - 0.31, 8.8, 9.92, -v - 0.28, GRID)
         for u in (-10.45, -5.55, 3.86, 9.30, 13.18):           # lattice screens between the rooms' terraces
             f2 = SITE.frame((u, v + 0.30), (u, 0.0))
@@ -654,6 +683,7 @@ class House(Centre, Grounds):
     def cafe(self, f, o, q, v0):
         """The way into the cafe: a wide arch between two narrow openings, steps up to it."""
         far = self.far
+        LIT.append(1.0)
         c = -9.28
         mid = arch(q(c), 4.42, -0.02, 3.80, 5.20, n=14)
         lft, rgt = rect(q(-12.98), q(-11.90), -0.02, 3.72), rect(q(-6.66), q(-5.68), -0.02, 3.72)
@@ -680,6 +710,8 @@ class House(Centre, Grounds):
         self.side((a, v0), (a, v), 0, 5.6).draw(o, None)
         self.side((b, v), (b, v0), 0, 5.6).draw(o, None)
         self.nook(o, [(c - 3.2, v + 0.32), (c + 3.2, v + 0.32), (c + 3.2, v + 5.2), (c - 3.2, v + 5.2)], 0, y=0.0, h=4.6, skip=(0,), doors=((2, 3.2, 2.2),))
+        LIT.pop()
+        self.down(o, 5.5, (-11.6, 0.6), (-7.0, 0.6))
         # nine dark steps between low walls
         w = 4.70
         fr = SITE.frame((c - w / 2, v0), (c + w / 2, v0))
@@ -729,6 +761,7 @@ class House(Centre, Grounds):
             self.crest(o, P[i], P[(i + 1) % 4], y1, h=0.36, k=0.90)
         self.floor(o, Polygon(P), y1 - 0.15)
         self.ceiling(o, Polygon(P).buffer(-0.7), top + 0.12)
+        self.down(o, top + 0.02, *((u, v) for u in (26.0, 30.6) for v in (-14.2, -10.5, -6.8)), kind='porch')
 
     # -- the garden's arcade ----------------------------------------------------------------------------
     U0, V0 = float(APEX[0] - OUT), float(APEX[1] + OUT)        # the faces of its two halves
@@ -741,6 +774,7 @@ class House(Centre, Grounds):
         H, U0, V0 = L[1], self.U0, self.V0
         # wing A's half
         x = self.DOOR[2][0]
+        LIT.append(1.0)                                        # (the restaurants)
         g = self.side((x, V0), (WEST, V0), -2.8, H)
         q = lambda U: x - U
         self.arched(g, o, q(18.13), 7.67, 0.0, 4.80, 6.26, glass=False)
@@ -820,12 +854,14 @@ class House(Centre, Grounds):
         for p in polys(deck_.buffer(0.001).difference(house)):
             self.floor(o, p, H, kind=0)
         self.inner_arcade(o)
+        LIT.pop()
         self.portal(o)
         self.outer_terrace(o)
 
     def rails(self, o, fr, posts, H, d):
         for a, b in zip(posts[:-1], posts[1:]):
             rail(o, fr, a + 0.31, b - 0.31, H + 0.04, H + 1.16, d, solid=True)
+            led(o, 'edge', fr, a + 0.36, b - 0.36, H - 0.05, d + 0.40, (0.5, -1.0))
             pic(self.far, fr, a + 0.31, b - 0.31, H, H + 1.12, d + 0.03, GRID)
 
     def slots(self, sd, o, s, hood_, door_=False):
@@ -881,6 +917,8 @@ class House(Centre, Grounds):
                 rim(o, p, fr, -0.28, 0, 'Wall', lambda m, n: col, False, lambda m, n: abs(m[0]) < 0.01 and v < E or abs(m[0] - w) < 0.01 and v < E or m[1] > H - 0.1 or m[1] < 0.01)      # (the last one stands clear of the wall)
                 for s in (0.38, w - 0.38):
                     slab(o, fr, 'Trim', s - 0.09, s + 0.09, 2.35, 2.75, 0.04, 0.20, DARK, leave='')
+                    lamp(o, 'lantern', fr.at([[s, 2.85]], 0.16)[0], UP)
+        self.down(o, H - 0.12, *((U0 + 2.95, v) for v in (36.4, 45.8, 55.0, 64.2, 74.0)), (25.4, 27.6), (18.1, V0 - 2.95), (32.0, 76.0), (36.0, 76.0))
 
     def portal(self, o):
         """The keyhole door at the bend of the arcade."""
@@ -967,23 +1005,25 @@ def counts(o):
 def main():
     import blocks
     import hides
+    import sheraton_night
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(here, '../../game/shooter/town/landmarks/sheraton')
     os.makedirs(out, exist_ok=True)
     h = House().build()
+    lit = sheraton_night.bake(h, out)                          # its lamps' light; tells every corner its place on that sheet
     tot = far = 0
     for k, o in h.near.items():
         c = counts(o)
         tot += sum(c.values())
-        size = blocks.write(os.path.join(out, 'near_%s.ruin' % k), o, dict(props=[], doors=[], loot=[], rooms=[], flights=[]))
+        size = blocks.write(os.path.join(out, 'near_%s.ruin' % k), o, dict(props=[], doors=[], loot=[], rooms=[], flights=[]), lit)
         if not h.fars[k].surf:                                 # nothing of it shows from afar
             print(k, 'near', sum(c.values()), c, '%.2f MB' % (size / 1e6))
             continue
         f = counts(h.fars[k])
         far += sum(f.values())
-        s2 = blocks.write(os.path.join(out, 'far_%s.ruin' % k), h.fars[k], dict(props=[], doors=[], loot=[], rooms=[], flights=[]))
+        s2 = blocks.write(os.path.join(out, 'far_%s.ruin' % k), h.fars[k], dict(props=[], doors=[], loot=[], rooms=[], flights=[]), lit)
         print(k, 'near', sum(c.values()), c, '%.2f MB' % (size / 1e6), '| far', sum(f.values()), '%.2f MB' % (s2 / 1e6))
     c = counts(h.land)
-    size = blocks.write(os.path.join(out, 'both_ground.ruin'), h.land, dict(props=h.props, doors=[], loot=[], rooms=[], flights=[]))
+    size = blocks.write(os.path.join(out, 'both_ground.ruin'), h.land, dict(props=h.props, doors=[], loot=[], rooms=[], flights=[]), lit)
     print('land', sum(c.values()), c, len(h.props), 'things', '%.2f MB' % (size / 1e6))
     print('all: near', tot, 'far', far)
     hides.write(os.path.normpath(out))                         # what its walls hide, the game leaves out

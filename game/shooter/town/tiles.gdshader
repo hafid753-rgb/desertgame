@@ -2,6 +2,7 @@ shader_type spatial;
 // Clay roof tiles (tools/town/parts.py): UV = metres along the eave and up the
 // slope, COLOR the clay. Round tiles in rows, each a little different.
 render_mode cull_back, diffuse_burley;
+#include "lamps.gdshaderinc"
 uniform vec2 size = vec2(0.24, 0.36);
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 
@@ -28,4 +29,7 @@ void fragment() {
 	NORMAL_MAP_DEPTH = 1.0;
 	ROUGHNESS = 0.88;
 	SPECULAR = 0.25;
+	vec4 l = lamp_light(UV2);
+	EMISSION = ALBEDO * l.rgb;
+	AO = lamp_open(l.a);
 }

@@ -6,6 +6,7 @@ shader_type spatial;
 // the joints and gathers where the noise is low.
 render_mode cull_back, diffuse_burley;
 #include "ruin_light.gdshaderinc"
+#include "../town/lamps.gdshaderinc"
 uniform sampler2D tile_a : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tile_a_nh : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D tile_b : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -70,8 +71,9 @@ void fragment() {
 	rgh = mix(mix(rgh, 0.95, film), 0.96, cover);
 	vec4 l = room_light(UV2, mark.b);
 	ALBEDO = col;
-	EMISSION = col * l.rgb;
-	AO = l.a;
+	vec4 lamp = lamp_light(UV2);
+	EMISSION = col * (l.rgb + lamp.rgb);
+	AO = l.a * lamp_open(lamp.a);
 	AO_LIGHT_AFFECT = 0.0;
 	if ((lit && UV2.x >= 0.0) || mark.b > 0.75) {
 		IRRADIANCE = vec4(room_sky(), 1.0);

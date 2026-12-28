@@ -1,5 +1,5 @@
 extends SceneTree
-## Pictures of a landmark's drawings: godot --path . -s tools/town/look_landmark.gd -- <out folder> <folder of .ruin files> <views.json> <names,with,commas> [near|far]
+## Pictures of a landmark's drawings: godot --path . -s tools/town/look_landmark.gd -- <out folder> <folder of .ruin files> <views.json> <names,with,commas> [near|far] [night]
 ## views.json (written by tools/town/compare.py): {"name": {"eye": [x, y, z], "at": [x, y, z], "up": [x, y, z], "f": pixels, "cx": pixels, "cy": pixels, "size": [w, h]}}
 var stage: Node3D
 var look: GDScript                            # game/shooter/look/look.gd: read when the game's singletons are there, which it names
@@ -12,12 +12,17 @@ func _go() -> void:
 	look = load("res://game/shooter/look/look.gd")
 	var a := OS.get_cmdline_user_args()
 	RenderingServer.render_loop_enabled = false
+	root.use_debanding = true
 	stage = Node3D.new()
 	root.add_child(stage)
 	var which := a[4] if a.size() > 4 else "near"
+	var lamps := Lamps.of(a[1])
+	if lamps:
+		stage.add_child(lamps.glow())
 	for f in DirAccess.get_files_at(a[1]):
 		if f.ends_with(".ruin") and (f.begins_with(which) or f.begins_with("both") or (which == "near" and f.begins_with("in"))):
 			var b := RuinBlock.new()
+			b.lamps = lamps
 			stage.add_child(b)
 			b.stand(a[1].path_join(f))
 			for c in b.get_children():
@@ -69,11 +74,11 @@ func _light(v: Dictionary) -> void:
 	env.sky = Sky.new()
 	env.fog_enabled = v.get("fog", false)
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	look.afternoon(sun, env)                                       # the game's own light and colours
+	look.light(sun, env)                                           # the game's own light and colours
 	look.paint(env)
 	env.glow_enabled = false
 	sun.directional_shadow_max_distance = v.get("shade", 260)
-	if v.has("sun"):                                               # another hour: the sun of a photograph to compare with
+	if v.has("sun") and not Lamps.lit:                                               # another hour: the sun of a photograph to compare with
 		sun.rotation_degrees = Vector3(v["sun"][0], v["sun"][1], 0)
 		if v["sun"][0] < -30:
 			sun.light_color = Color(1.0, 0.95, 0.88)

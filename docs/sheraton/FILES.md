@@ -1,7 +1,7 @@
 # Every file of the Sheraton
 
 Written by `python3 tools/town/landmark_files.py`: the game stands the hotel up and is asked which files it has loaded.
-The first five tables are what the hotel needs to stand in the game: **153 files, 43 MB**; with everything else it is 232 files.
+The first five tables are what the hotel needs to stand in the game: **162 files, 46 MB**; with everything else it is 243 files.
 Beside pictures, models, scripts and shaders lies a small `.import` or `.uid` file of Godot's; they are counted and checked, not listed.
 
 - Are all of them in a branch? `python3 tools/town/landmark_files.py --check origin/<branch>`
@@ -13,27 +13,29 @@ Written by `tools/town/sheraton.py`. `near_` is drawn within 62 m, `far_` from f
 
 | File | What it is | Size |
 |---|---|---:|
-| [both_ground.ruin](../../game/shooter/town/landmarks/sheraton/both_ground.ruin) | the land: drives, car parks, paving, beds, stairs, walls, the pool, the drifted sand, and where 1,782 plants and things stand; 36,294 triangles | 629 kB |
-| [far_a.ruin](../../game/shooter/town/landmarks/sheraton/far_a.ruin) | from afar: wing A, the main front, with the great tower, the slim tower and the west stair tower; 4,693 triangles | 55 kB |
-| [far_b.ruin](../../game/shooter/town/landmarks/sheraton/far_b.ruin) | from afar: wing B, the street side with its stair tower, and the garden corner; 3,065 triangles | 36 kB |
-| [far_c.ruin](../../game/shooter/town/landmarks/sheraton/far_c.ruin) | from afar: the conference centre with porch, dome and hall; 3,721 triangles | 45 kB |
-| [far_f.ruin](../../game/shooter/town/landmarks/sheraton/far_f.ruin) | from afar: the front's low parts: the portico, the first-floor terraces, the west gate; 1,110 triangles | 15 kB |
-| [far_g.ruin](../../game/shooter/town/landmarks/sheraton/far_g.ruin) | from afar: the garden's low parts: the arcades and the terraces on them; 1,342 triangles | 19 kB |
+| [both_ground.ruin](../../game/shooter/town/landmarks/sheraton/both_ground.ruin) | the land: drives, car parks, paving, beds, stairs, walls, the pool, the drifted sand, the wall towards the street, and where 1,785 plants and things stand; 40,030 triangles | 741 kB |
+| [far_a.ruin](../../game/shooter/town/landmarks/sheraton/far_a.ruin) | from afar: wing A, the main front, with the great tower, the slim tower and the west stair tower; 4,693 triangles | 67 kB |
+| [far_b.ruin](../../game/shooter/town/landmarks/sheraton/far_b.ruin) | from afar: wing B, the street side with its stair tower, and the garden corner; 3,065 triangles | 44 kB |
+| [far_c.ruin](../../game/shooter/town/landmarks/sheraton/far_c.ruin) | from afar: the conference centre with porch, dome and hall; 3,721 triangles | 55 kB |
+| [far_f.ruin](../../game/shooter/town/landmarks/sheraton/far_f.ruin) | from afar: the front's low parts: the portico, the first-floor terraces, the west gate; 1,110 triangles | 18 kB |
+| [far_g.ruin](../../game/shooter/town/landmarks/sheraton/far_g.ruin) | from afar: the garden's low parts: the arcades and the terraces on them; 1,342 triangles | 23 kB |
 | [hides.bin](../../game/shooter/town/landmarks/sheraton/hides.bin) | the large faces of its walls, which hide what is behind them: the game leaves that out (made by tools/ruins/hides.py) | 31 kB |
-| [near_a.ruin](../../game/shooter/town/landmarks/sheraton/near_a.ruin) | wing A, the main front, with the great tower, the slim tower and the west stair tower; 32,166 triangles | 332 kB |
-| [near_b.ruin](../../game/shooter/town/landmarks/sheraton/near_b.ruin) | wing B, the street side with its stair tower, and the garden corner; 23,179 triangles | 228 kB |
-| [near_c.ruin](../../game/shooter/town/landmarks/sheraton/near_c.ruin) | the conference centre with porch, dome and hall; 13,417 triangles | 154 kB |
-| [near_d.ruin](../../game/shooter/town/landmarks/sheraton/near_d.ruin) | fine things before the front: railings, signs on posts, the car park's shade sails; 1,180 triangles | 14 kB |
-| [near_e.ruin](../../game/shooter/town/landmarks/sheraton/near_e.ruin) | fine things in the garden: glass balustrades, the pool bar; 2,864 triangles | 32 kB |
-| [near_f.ruin](../../game/shooter/town/landmarks/sheraton/near_f.ruin) | the front's low parts: the portico, the first-floor terraces, the west gate; 6,706 triangles | 78 kB |
-| [near_g.ruin](../../game/shooter/town/landmarks/sheraton/near_g.ruin) | the garden's low parts: the arcades and the terraces on them; 12,107 triangles | 133 kB |
+| [near_a.ruin](../../game/shooter/town/landmarks/sheraton/near_a.ruin) | wing A, the main front, with the great tower, the slim tower and the west stair tower; 32,182 triangles | 412 kB |
+| [near_b.ruin](../../game/shooter/town/landmarks/sheraton/near_b.ruin) | wing B, the street side with its stair tower, and the garden corner; 23,179 triangles | 286 kB |
+| [near_c.ruin](../../game/shooter/town/landmarks/sheraton/near_c.ruin) | the conference centre with porch, dome and hall; 13,417 triangles | 189 kB |
+| [near_d.ruin](../../game/shooter/town/landmarks/sheraton/near_d.ruin) | fine things before the front: railings, signs on posts, the car park's shade sails; 1,180 triangles | 16 kB |
+| [near_e.ruin](../../game/shooter/town/landmarks/sheraton/near_e.ruin) | fine things in the garden: glass balustrades, the pool bar; 2,864 triangles | 35 kB |
+| [near_f.ruin](../../game/shooter/town/landmarks/sheraton/near_f.ruin) | the front's low parts: the portico, the first-floor terraces, the west gate; 6,706 triangles | 96 kB |
+| [near_g.ruin](../../game/shooter/town/landmarks/sheraton/near_g.ruin) | the garden's low parts: the arcades and the terraces on them; 12,107 triangles | 163 kB |
+| [night.bin](../../game/shooter/town/landmarks/sheraton/night.bin) | its lamps at night: their light on every wall and on the land, in the open air, and the lamps as one sees them (made by tools/town/night.py) | 2.0 MB |
 
 ## Scripts that stand it up
 
 | File | What it is | Size |
 |---|---|---:|
-| [game/shooter/town/landmark.gd](../../game/shooter/town/landmark.gd) | A real building with land of its own, for which the town has left the place free | 6 kB |
-| [game/shooter/ruins/ruin_block.gd](../../game/shooter/ruins/ruin_block.gd) | A block of ruined houses | 19 kB |
+| [game/shooter/town/landmark.gd](../../game/shooter/town/landmark.gd) | A real building with land of its own, for which the town has left the place free | 7 kB |
+| [game/shooter/ruins/ruin_block.gd](../../game/shooter/ruins/ruin_block.gd) | A block of ruined houses | 20 kB |
+| [game/shooter/town/lamps.gd](../../game/shooter/town/lamps.gd) | A landmark's lamps, when the game is played at night (-- night) | 4 kB |
 | [game/shooter/phone/phone.gd](../../game/shooter/phone/phone.gd) | Whether this is the phone's game | 1 kB |
 | [game/shooter/ruins/ruin_door.gd](../../game/shooter/ruins/ruin_door.gd) | What turns on hinges in the ruins | 6 kB |
 | [game/shooter/ruins/small_shade.gd](../../game/shooter/ruins/small_shade.gd) | The shadows of small things, and of what stands in rooms | 2 kB |
@@ -50,20 +52,23 @@ Shaders; the houses of the town share most of them. Without those that are "only
 | [game/shooter/ruins/ruin_heap.gdshader](../../game/shooter/ruins/ruin_heap.gdshader) | Heaps of what has come down, and the sand that lies in the rooms (`sand`) | 2 kB |
 | [game/shooter/ruins/ruin_light.gdshaderinc](../../game/shooter/ruins/ruin_light.gdshaderinc) | The rooms' light, baked | 1 kB |
 | [game/shooter/ruins/ruin_soot.gdshader](../../game/shooter/ruins/ruin_soot.gdshader) | only named: Smoke over a burnt window | 1 kB |
-| [game/shooter/ruins/ruin_wall.gdshader](../../game/shooter/ruins/ruin_wall.gdshader) | The walls of the ruins | 8 kB |
+| [game/shooter/ruins/ruin_wall.gdshader](../../game/shooter/ruins/ruin_wall.gdshader) | The walls of the ruins | 9 kB |
 | [game/shooter/town/basin.gdshader](../../game/shooter/town/basin.gdshader) | What is left of a pool's water | 1 kB |
 | [game/shooter/town/facade.gdshader](../../game/shooter/town/facade.gdshader) | windows, lattices and wooden bays as they look from afar, each painted on one flat piece | 5 kB |
+| [game/shooter/town/glow.gdshader](../../game/shooter/town/glow.gdshader) | only named: The lamps of a landmark as one sees them | 2 kB |
 | [game/shooter/town/grounds.gdshader](../../game/shooter/town/grounds.gdshader) | The made ground of a landmark | 7 kB |
-| [game/shooter/town/lattice.gdshader](../../game/shooter/town/lattice.gdshader) | A wooden lattice of slanting bars one can look through | 1 kB |
+| [game/shooter/town/lamp_air.gdshaderinc](../../game/shooter/town/lamp_air.gdshaderinc) | The light of a landmark's lamps in the open air, for what stands, grows or walks there | 1 kB |
+| [game/shooter/town/lamps.gdshaderinc](../../game/shooter/town/lamps.gdshaderinc) | A landmark's lamps at night, worked out beforehand | 1 kB |
+| [game/shooter/town/lattice.gdshader](../../game/shooter/town/lattice.gdshader) | A wooden lattice of slanting bars one can look through | 2 kB |
 | [game/shooter/town/tiles.gdshader](../../game/shooter/town/tiles.gdshader) | Clay roof tiles | 1 kB |
-| [game/shooter/town/trim.gdshader](../../game/shooter/town/trim.gdshader) | Mouldings, wood and metal of the large buildings | 1 kB |
+| [game/shooter/town/trim.gdshader](../../game/shooter/town/trim.gdshader) | Mouldings, wood and metal of the large buildings | 2 kB |
 | [game/shooter/town/vitre.gdshader](../../game/shooter/town/vitre.gdshader) | The panes of the large buildings and what lies behind them | 4 kB |
 | [game/shooter/town/window.gdshader](../../game/shooter/town/window.gdshader) | only named: A window of a house one cannot enter, or one far off | 2 kB |
 | [game/shooter/zeina_blot.gdshader](../../game/shooter/zeina_blot.gdshader) | only named: The soft shade under a piece of furniture (its real shadow is not drawn indoors) | 1 kB |
 | [game/shooter/zeina_car.gdshader](../../game/shooter/zeina_car.gdshader) | only named: A car's painted sheet | 4 kB |
 | [game/shooter/zeina_carglass.gdshader](../../game/shooter/zeina_carglass.gdshader) | only named: Car windows | 1 kB |
 | [game/shooter/zeina_leaf.gdshader](../../game/shooter/zeina_leaf.gdshader) | Leaves and fronds | 2 kB |
-| [game/shooter/zeina_prop.gdshader](../../game/shooter/zeina_prop.gdshader) | Poly Haven's props in the district | 3 kB |
+| [game/shooter/zeina_prop.gdshader](../../game/shooter/zeina_prop.gdshader) | Poly Haven's props in the district | 4 kB |
 
 ## Models of its plants and furniture
 
@@ -140,11 +145,11 @@ The town's own files that know of the hotel. The blocks of houses on its land we
 
 ## What makes it
 
-Run `python3 tools/town/sheraton.py` and all files of the first table are written again, in 8 seconds.
+Run `python3 tools/town/sheraton.py` and all files of the first table are written again, in 50 seconds (most of it goes into the lamps' light).
 
 | File | What it is | Size |
 |---|---|---:|
-| [tools/town/sheraton.py](../../tools/town/sheraton.py) | The Sheraton of Nouakchott (opened in November 2025), drawn from photographs | 58 kB |
+| [tools/town/sheraton.py](../../tools/town/sheraton.py) | The Sheraton of Nouakchott (opened in November 2025), drawn from photographs | 61 kB |
 | [tools/ruins/hides.py](../../tools/ruins/hides.py) | The faces of the ruins that hide what stands behind them | 3 kB |
 | [tools/town/garden.py](../../tools/town/garden.py) | What stands in a hotel's grounds, light to draw | 30 kB |
 | [tools/town/ground_textures.py](../../tools/town/ground_textures.py) | Packs the ground textures of the landmarks (Poly Haven, CC0) | 1 kB |
@@ -152,14 +157,16 @@ Run `python3 tools/town/sheraton.py` and all files of the first table are writte
 | [tools/ruins/plots.py](../../tools/ruins/plots.py) | Makes room in the baked town (city.py) for a building that brings its own land | 10 kB |
 | [tools/ruins/lods.py](../../tools/ruins/lods.py) | reads `.ruin` files (`read`), and writes how the town's houses look from farther off | 10 kB |
 | [tools/zeina/imports.py](../../tools/zeina/imports.py) | Import settings of the district's CC0 textures | 2 kB |
-| [tools/town/sheraton_grounds.py](../../tools/town/sheraton_grounds.py) | the land round the Sheraton: drives, lawns, kerbs, terraces, stairs, the pool, walls and gates, what grows and what stands in the garden | 66 kB |
+| [tools/town/sheraton_grounds.py](../../tools/town/sheraton_grounds.py) | the land round the Sheraton: drives, lawns, kerbs, terraces, stairs, the pool, walls and gates, what grows and what stands in the garden | 71 kB |
 | [tools/town/sheraton_hall.py](../../tools/town/sheraton_hall.py) | The Sheraton's conference centre | 15 kB |
-| [tools/town/sheraton_plan.py](../../tools/town/sheraton_plan.py) | What all parts of the Sheraton share | 17 kB |
+| [tools/town/sheraton_plan.py](../../tools/town/sheraton_plan.py) | What all parts of the Sheraton share | 18 kB |
 | [tools/ruins/blocks.py](../../tools/ruins/blocks.py) | writes a `.ruin` file | 4 kB |
+| [tools/town/sheraton_night.py](../../tools/town/sheraton_night.py) | The Sheraton at night | 11 kB |
 | [tools/zeina/kit.py](../../tools/zeina/kit.py) | A small modelling kit in numpy | 11 kB |
 | [tools/town/sheraton_site.py](../../tools/town/sheraton_site.py) | The Sheraton's grounds in plan | 20 kB |
 | [tools/ruins/shape.py](../../tools/ruins/shape.py) | From drawings to solids | 13 kB |
-| [tools/town/parts.py](../../tools/town/parts.py) | The parts a big Moorish front is put together from | 37 kB |
+| [tools/town/parts.py](../../tools/town/parts.py) | The parts a big Moorish front is put together from | 40 kB |
+| [tools/town/night.py](../../tools/town/night.py) | A landmark's lamps at night, worked out beforehand | 22 kB |
 | [tools/town/map.json](../../tools/town/map.json) | the quarter's streets, houses and names (c) OpenStreetMap contributors, ODbL; the hotel's place comes from it | 2.3 MB |
 
 ## What checks it and takes pictures of it
@@ -168,7 +175,7 @@ Run `python3 tools/town/sheraton.py` and all files of the first table are writte
 |---|---|---:|
 | [tools/town/shell_check.py](../../tools/town/shell_check.py) | finds places where one could look into a wall or through a roof | 9 kB |
 | [game/shooter/district_survey.gd](../../game/shooter/district_survey.gd) | flying round the map without a figure; key `H` jumps to the hotel | 4 kB |
-| [tests/ruins_test.gd](../../tests/ruins_test.gd) | the town's checks; `_sheraton()` is the hotel's: its parts stand, its land joins the town's, ten places can be reached on foot from the road | 27 kB |
+| [tests/ruins_test.gd](../../tests/ruins_test.gd) | the town's checks; `_sheraton()` is the hotel's: its parts stand, its land joins the town's, ten places can be reached on foot from the road | 28 kB |
 | [tests/ruins_test.tscn](../../tests/ruins_test.tscn) | the scene that runs ruins_test.gd | 1 kB |
 | [tools/town/look_landmark.gd](../../tools/town/look_landmark.gd) | pictures of the hotel alone, in the game's own materials | 4 kB |
 | [tools/town/look.gd](../../tools/town/look.gd) | the light of look_landmark.gd's pictures | 3 kB |
@@ -182,10 +189,10 @@ Run `python3 tools/town/sheraton.py` and all files of the first table are writte
 
 | File | What it is | Size |
 |---|---|---:|
-| [standalone/sheraton/Sheraton_Nouakchott.glb](../../standalone/sheraton/Sheraton_Nouakchott.glb) | the whole hotel in one file, pictures inside | 23.7 MB |
-| [standalone/sheraton/contents.json](../../standalone/sheraton/contents.json) | what is in it, counted when it is made | 5 kB |
+| [standalone/sheraton/Sheraton_Nouakchott.glb](../../standalone/sheraton/Sheraton_Nouakchott.glb) | the whole hotel in one file, pictures inside | 24.3 MB |
+| [standalone/sheraton/contents.json](../../standalone/sheraton/contents.json) | what is in it, counted when it is made | 6 kB |
 | [standalone/sheraton/README.md](../../standalone/sheraton/README.md) | how to open and use it | 4 kB |
-| [tools/town/standalone.py](../../tools/town/standalone.py) | The whole Sheraton as ONE file that needs nothing else | 32 kB |
+| [tools/town/standalone.py](../../tools/town/standalone.py) | The whole Sheraton as ONE file that needs nothing else | 34 kB |
 | [tools/town/standalone_pictures.py](../../tools/town/standalone_pictures.py) | Pictures of the standalone Sheraton, taken in Blender (Cycles) from the .glb alone | 6 kB |
 | [tools/town/standalone_drawings.py](../../tools/town/standalone_drawings.py) | the plan, the heights and the colour chart of this documentation | 8 kB |
 | [tools/town/standalone_textures.py](../../tools/town/standalone_textures.py) | The pictures of the standalone Sheraton (standalone.py) | 25 kB |

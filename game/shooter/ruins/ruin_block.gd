@@ -23,6 +23,7 @@ const SMALL := 0.9
 const TINY := 0.19
 static var _mats := {}
 var head := {}
+var lamps: Lamps                              # a landmark's at night, null by day
 var apart := false                            # the larger town: what stands in a house is drawn from near it only, trees change with the distance
 var solid: StaticBody3D
 var drift: StaticBody3D
@@ -157,10 +158,13 @@ static func head_of(path: String) -> Dictionary:
 
 
 ## Makes what a file needs and shares with others: this is not for a thread (CityStream).
-static func prepare(path: String) -> void:
+static func prepare(path: String, lamps_: Lamps = null) -> void:
 	var h := head_of(path)
 	for s: Dictionary in h.get("surfaces", []):
-		material(s["name"])
+		if lamps_:
+			lamps_.material(s["name"])
+		else:
+			material(s["name"])
 	var kinds := {}
 	for p: Array in h.get("props", []):
 		kinds[String(p[0])] = true
@@ -198,7 +202,7 @@ func stand(path: String) -> bool:
 		mi.mesh = mesh_of(raw, s, far)
 		if s["name"] in ["Wall", "Floor", "Rubble"]:
 			faces.append_array(mi.mesh.get_faces())
-		var m := material(s["name"])
+		var m := lamps.material(s["name"]) if lamps else material(s["name"])
 		if baked and s["name"] in ["Wall", "Floor", "Drift"]:
 			m = m.duplicate()
 			(m as ShaderMaterial).set_shader_parameter("baked", baked)

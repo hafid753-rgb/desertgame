@@ -22,6 +22,7 @@ var _kept := {}                            # file -> how he left it
 var _parts: Array[Dictionary] = []         # {"box", "near": RuinBlock, "far": Node3D}
 var _far := {}
 var _t := 0
+var _lamps: Lamps                          # they burn when it is night
 
 
 ## `ring`: its land's outline, [x, z] each.
@@ -36,6 +37,10 @@ static func open(name_: String, ring: Array) -> Landmark:
 
 
 func _ready() -> void:
+	_lamps = Lamps.of(_dir)
+	if _lamps:
+		add_child(_lamps.glow())
+		add_child(_lamps.lights())
 	var files := Array(DirAccess.get_files_at(_dir)).filter(func(f: String) -> bool: return f.ends_with(".ruin"))
 	files.sort()
 	for f: String in files:
@@ -49,7 +54,7 @@ func _ready() -> void:
 		for s: Dictionary in d["head"]["surfaces"]:
 			var mi := MeshInstance3D.new()
 			mi.mesh = RuinBlock.mesh_of(d["raw"], s, far)
-			mi.material_override = RuinBlock.material(s["name"])
+			mi.material_override = _lamps.material(s["name"]) if _lamps else RuinBlock.material(s["name"])
 			if s["name"] == "Facade":                    # (its own walls throw the shadow)
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			n.add_child(mi)
@@ -106,12 +111,13 @@ func next(p: Vector3, ahead: Vector3, within: float) -> Array:
 ## Makes what its files share with others, so that a thread need not.
 func prepare() -> void:
 	for f in _waiting:
-		RuinBlock.prepare(_dir + f)
+		RuinBlock.prepare(_dir + f, _lamps)
 
 
 func blank(f: String) -> RuinBlock:
 	var b := RuinBlock.new()
 	b.apart = true
+	b.lamps = _lamps
 	b.name = "%s_%s" % [name, f.get_basename()]
 	return b
 

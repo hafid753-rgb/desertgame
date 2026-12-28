@@ -7,6 +7,7 @@ shader_type spatial;
 // bond, so that a wall's broken edge runs along its own joints.
 render_mode cull_back, diffuse_burley;
 #include "ruin_light.gdshaderinc"
+#include "../town/lamps.gdshaderinc"
 uniform sampler2D plaster_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D plaster_nh : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D peeling_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -147,8 +148,9 @@ void fragment() {
 	col = mix(col, dust * (0.9 + 0.3 * hi), clamp(foot * mix(0.8, 0.55, inside) + 0.07, 0.0, 0.9) * (1.0 - step(0.02, mark.a) * 0.8));
 	vec4 l = room_light(UV2, mark.b);
 	ALBEDO = col;
-	EMISSION = col * l.rgb;
-	AO = l.a;
+	vec4 lamp = lamp_light(UV2);
+	EMISSION = col * (l.rgb + lamp.rgb);
+	AO = l.a * lamp_open(lamp.a);
 	AO_LIGHT_AFFECT = 0.0;
 	if ((lit && UV2.x >= 0.0) || mark.b > 0.75) {
 		IRRADIANCE = vec4(room_sky(), 1.0);

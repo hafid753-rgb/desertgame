@@ -26,7 +26,7 @@ PARTS = {
     'near_a': 'wing A, the main front, with the great tower, the slim tower and the west stair tower', 'near_b': 'wing B, the street side with its stair tower, and the garden corner',
     'near_c': 'the conference centre with porch, dome and hall', 'near_d': 'fine things before the front: railings, signs on posts, the car park\'s shade sails',
     'near_e': 'fine things in the garden: glass balustrades, the pool bar', 'near_f': 'the front\'s low parts: the portico, the first-floor terraces, the west gate',
-    'near_g': 'the garden\'s low parts: the arcades and the terraces on them', 'both_ground': 'the land: drives, car parks, paving, beds, stairs, walls, the pool, the drifted sand, and where 1,782 plants and things stand'}
+    'near_g': 'the garden\'s low parts: the arcades and the terraces on them', 'both_ground': 'the land: drives, car parks, paving, beds, stairs, walls, the pool, the drifted sand, the wall towards the street, and where 1,785 plants and things stand'}
 SHOTS = {'plaster': 'smooth plaster (Poly Haven white_plaster_02)', 'peeling': 'old plaster, on the town\'s houses (Poly Haven cracked_concrete_wall)', 'stained': 'stains and streaks (Poly Haven concrete_wall_003)',
          'cast': 'cast concrete, roofs (Poly Haven concrete_wall_008)', 'rubble': 'rubble (Poly Haven concrete_debris)', 'shells': 'sand with shells, on the roofs (Poly Haven shell_floor_01)', 'mud': 'dry earth of the beds (Poly Haven mud_cracked_dry_riverbed_002)',
          'asphalt': 'asphalt (Poly Haven asphalt_02)', 'flags': 'stamped stone paving (Poly Haven rock_tile_floor)', 'slabs': 'large slabs (Poly Haven stone_pavers)', 'turf': 'dry lawn (Poly Haven withered_grass)',
@@ -35,6 +35,7 @@ SHOTS = {'plaster': 'smooth plaster (Poly Haven white_plaster_02)', 'peeling': '
          'm_canvas': 'canvas of the parasols (Poly Haven hessian_230)', 'm_planks': 'wood of loungers and tables (Poly Haven weathered_planks)', 'm_rust': 'metal (Poly Haven rust_coarse_01)', 'palm_trunk': 'palm bark (Poly Haven palm_tree_bark)'}
 SAID = {
     SITE + '/hides.bin': 'the large faces of its walls, which hide what is behind them: the game leaves that out (made by tools/ruins/hides.py)',
+    SITE + '/night.bin': 'its lamps at night: their light on every wall and on the land, in the open air, and the lamps as one sees them (made by tools/town/night.py)',
     'game/art/third_party/polyhaven/garden.glb': 'palms, shrubs, grasses, bougainvillea, loungers, parasols, tables, lamps, signs: 35 kinds (made by tools/town/garden.py)',
     'game/art/third_party/polyhaven/inside.glb': 'three heaps of rubble in it are the hotel\'s, the rest belongs to the houses',
     'game/art/third_party/polyhaven/props.json': 'materials of the props, read before any of them is dressed',
@@ -89,7 +90,7 @@ def loaded():
         r = subprocess.run([godot(), '--headless', '--path', ROOT, '-s', 'tools/town/landmark_files.gd', '--', NAME, d + '/out.json'], capture_output=True, text=True, timeout=300)
         if not os.path.exists(d + '/out.json') or 'SCRIPT ERROR' in r.stderr:
             sys.exit('the game could not raise it:\n' + r.stdout[-2000:] + r.stderr[-2000:])
-        return sorted(p.replace('res://', '') for p in json.load(open(d + '/out.json')))
+        return sorted({os.path.normpath(p.replace('res://', '')) for p in json.load(open(d + '/out.json'))})
 
 
 def scripts():
@@ -168,7 +169,7 @@ def groups():
             ('Models of its plants and furniture', '', models, True),
             ('Pictures on its surfaces', '`_diff` is the colour, `_nh` and `_nor` the relief. All free of rights (CC0) or our own.', pictures, True),
             ('Its place in the town', 'The town\'s own files that know of the hotel. The blocks of houses on its land were emptied (`block_1_4`, `1_5`, `2_3`, `2_4`, `2_5`) or cut back (`1_3`, `1_6`, `1_7`, `2_2`, `2_6`, `3_3` to `3_6`).', TOWN, False),
-            ('What makes it', 'Run `python3 tools/town/sheraton.py` and all files of the first table are written again, in 8 seconds.', make + ['tools/town/map.json'], False),
+            ('What makes it', 'Run `python3 tools/town/sheraton.py` and all files of the first table are written again, in 50 seconds (most of it goes into the lamps\' light).', make + ['tools/town/map.json'], False),
             ('What checks it and takes pictures of it', '', SHOW, False),
             ('The standalone file', '', ALONE + [p for p in modules(DRAW) if p not in make] + ['game/art/third_party/polyhaven/sky/late_afternoon_2k.hdr'], False),
             ('Documentation', '', WORDS + views, False)]

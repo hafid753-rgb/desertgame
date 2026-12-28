@@ -331,9 +331,9 @@ func _build_zeina() -> void:
 	ksar_center = Vector3.ZERO
 
 
-## (Look.afternoon: the tools' pictures have the same light)
+## (Look.light: the tools' pictures have the same)
 func _zeina_light() -> void:
-	Look.afternoon(sun, env)
+	Look.light(sun, env)
 	AglsDetail.sun = sun
 
 

@@ -19,13 +19,17 @@ uniform vec3 dust_color : source_color = vec3(0.70, 0.55, 0.39);
 uniform float glow = 0.0;                       // a lamp's glass or shade
 uniform float paint = 0.0;                      // 1: COLOR is paint worn off the texture
 global uniform float eye_open;
+global uniform float night;
+#include "town/lamp_air.gdshaderinc"
 instance uniform vec4 own : instance_index(0) = vec4(1.0);          // a piece that stands by itself has its tint and light here (ZeinaProps.one)
 varying vec3 wpos;
 varying float tall;
+varying vec3 lamps_;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	tall = VERTEX.y * length(MODEL_MATRIX[1].xyz);
+	lamps_ = lamp_air_light(wpos, normalize(MODEL_NORMAL_MATRIX * NORMAL));
 }
 
 void fragment() {
@@ -55,11 +59,11 @@ void fragment() {
 	AO = mix(m.r, 1.0, d * 0.5) * max(made.a, 0.13);
 	AO_LIGHT_AFFECT = 0.25;
 	// in a room: what comes in at its windows (ruins/ruin_light.gdshaderinc)
-	IRRADIANCE = vec4(mix(vec3(0.34, 0.335, 0.32), vec3(0.60, 0.595, 0.575), eye_open), 1.0 - smoothstep(0.55, 0.92, made.a));
+	IRRADIANCE = vec4(mix(vec3(0.34, 0.335, 0.32), vec3(0.60, 0.595, 0.575), eye_open) * mix(vec3(1.0), vec3(0.030, 0.026, 0.022), night), 1.0 - smoothstep(0.55, 0.92, made.a));
 	ROUGHNESS = mix(clamp(m.g * rough, 0.12, 1.0), 0.97, d);
 	METALLIC = m.b * metal * (1.0 - d);
 	SPECULAR = mix(0.5, 0.25, d);
-	EMISSION = col * glow;
+	EMISSION = col * glow + ALBEDO * lamps_;
 	NORMAL_MAP = vec3(tn.xy * 0.5 + 0.5, 1.0);
 	NORMAL_MAP_DEPTH = mix(1.0, 0.45, d);
 }

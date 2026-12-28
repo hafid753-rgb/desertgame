@@ -85,6 +85,7 @@ func setup(e: Environment, s: DirectionalLight3D, c: ShooterCamera, h: ShooterHu
 const SKY := "res://game/art/third_party/polyhaven/sky/late_afternoon_2k.hdr"
 const SKY_SUN := 216.0        # where the picture's own sun is, degrees from -Z towards +X
 static func afternoon(sun: DirectionalLight3D, env: Environment) -> void:
+	RenderingServer.global_shader_parameter_set("night", 0.0)
 	sun.rotation_degrees = Vector3(-18, -129, 0)
 	sun.light_color = Color(1.0, 0.86, 0.68)
 	sun.light_energy = 3.1
@@ -129,6 +130,40 @@ static func afternoon(sun: DirectionalLight3D, env: Environment) -> void:
 	env.ssr_enabled = false
 
 
+## The hour it is played at: the late afternoon, or the night (-- night).
+static func light(sun: DirectionalLight3D, env: Environment) -> void:
+	if Lamps.lit:
+		night(sun, env)
+	else:
+		afternoon(sun, env)
+
+
+## Night, after the owner's own photograph of the Sheraton from the street: the
+## dust in the air is brown with the town's light, a few stars show through it,
+## the moon stands behind one's shoulder there. What the lamps do is baked into
+## the walls they light (town/lamps.gd).
+static func night(sun: DirectionalLight3D, env: Environment) -> void:
+	afternoon(sun, env)
+	RenderingServer.global_shader_parameter_set("night", 1.0)
+	sun.rotation_degrees = Vector3(-46, 118, 0)
+	sun.light_color = Color(0.86, 0.90, 1.0)
+	sun.light_energy = 0.16
+	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://game/shooter/look/night_sky.gdshader")
+	env.sky.sky_material = m
+	env.sky.radiance_size = Sky.RADIANCE_SIZE_128
+	env.sky_rotation = Vector3.ZERO
+	env.tonemap_exposure = 2.0
+	env.fog_light_color = Color(0.30, 0.285, 0.25)
+	env.fog_sun_scatter = 0.0
+	env.fog_aerial_perspective = 0.0
+	env.fog_density = 0.80
+	env.fog_sky_affect = 0.0
+	env.volumetric_fog_albedo = Color(1.0, 0.86, 0.70)
+	env.volumetric_fog_density = 0.0008
+
+
 ## What is the same at every level: the grade, bloom, occlusion's reach.
 static func paint(e: Environment) -> void:
 	e.tonemap_mode = Environment.TONE_MAPPER_REINHARDT          # (only a shape the table undoes: lut.py)
@@ -136,7 +171,7 @@ static func paint(e: Environment) -> void:
 	e.adjustment_enabled = true
 	e.adjustment_brightness = 1.0
 	e.adjustment_contrast = 1.0
-	e.adjustment_saturation = 1.0
+	e.adjustment_saturation = 0.84 if Lamps.lit else 1.0         # (an eye sees less colour in the dark)
 	e.adjustment_color_correction = grade("day")
 	# bloom as Unreal's: a little of everything bright, laid over in light, not in paint
 	e.glow_enabled = true

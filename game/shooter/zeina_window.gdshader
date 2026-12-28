@@ -7,6 +7,7 @@ uniform float bay = 4.6;
 uniform float porch = 4.4;
 uniform float level = 3.8;
 uniform float street = -0.05;
+global uniform float night;            // 0 by day, 1 at night
 varying vec3 pos;
 varying vec3 nrm;
 
@@ -63,7 +64,8 @@ void fragment() {
 		col = vec3(0.47, 0.41, 0.33);
 	}
 	// daylight dies away from the glass; some rooms have a lamp on
-	float day = 0.30 * exp(-q.z * 0.62) + 0.012;
+	float dark = mix(1.0, 0.03, night);
+	float day = (0.30 * exp(-q.z * 0.62) + 0.012) * dark;
 	vec3 lamp = vec3(bay * 0.5, h - 0.55, depth * 0.6);
 	float on = step(ground ? 0.35 : 0.74, c);
 	float glow = on * 1.05 / (0.55 + dot(q - lamp, q - lamp));
@@ -76,7 +78,7 @@ void fragment() {
 		if (c > 0.60 && c < 0.72) left = bay;
 		if (x < left || x > bay - right) {
 			float fold = 0.70 + 0.30 * sin(x * 34.0 + 3.0 * sin(x * 5.0));
-			inside = vec3(0.60, 0.53, 0.43) * fold * (0.20 + 0.22 * on);
+			inside = vec3(0.60, 0.53, 0.43) * fold * (0.20 * dark + 0.22 * on);
 		}
 	}
 	// a film of dust, thicker low on the pane

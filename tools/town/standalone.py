@@ -45,6 +45,7 @@ PAINT = [('White render', (0.67, 0.60, 0.48)), ('Dark wood slats', (0.11, 0.073,
          ('Pale taupe metal, garden', (0.27, 0.20, 0.13)), ('Cornice ochre', (0.47, 0.33, 0.16)), ('Cream stone', (0.60, 0.52, 0.38)), ('Sandstone', (0.48, 0.39, 0.25)),
          ('Bronze', (0.107, 0.057, 0.027)), ('Black metal', (0.012, 0.01, 0.009)), ('Dark letters', (0.02, 0.018, 0.016)), ('Shade sail blue', (0.017, 0.055, 0.17)),
          ('Grey metal', (0.20, 0.19, 0.165)), ('Light wood', (0.19, 0.12, 0.06)), ('Barrier red', (0.40, 0.03, 0.02)), ('Lamp glass', (0.62, 0.62, 0.55))]
+STREET = [('Kerb red', (0.233, 0.017, 0.010)), ('Kerb white', (0.538, 0.492, 0.406)), ('White posts', (0.604, 0.562, 0.448)), ('Fence green', (0.012, 0.043, 0.015)), ('Steel wire', (0.073, 0.068, 0.059)), ('Lamp post black', (0.004, 0.004, 0.004))]      # the street wall's own
 THINGS = [('Palms and trees', ('fanpalm', 'banana', 'sapling')), ('Shrubs and grasses', ('shrubcard', 'tuftgrass', 'agave')), ('Bougainvillea', ('bougain',)),
           ('Pool furniture', ('lounger', 'parasol', 'table', 'rope', 'stool', 'towel', 'bench')), ('Lamps and signs', ('bollard', 'garden', 'mast', 'spot', 'totem')), ('Pots and rubble', ('pot', 'heap'))]
 
@@ -133,6 +134,10 @@ class Glb:
         P, N = P[used], np.asarray(N, float)[used]
         l = np.linalg.norm(N, axis=1, keepdims=True)
         N = np.where(l > 1e-6, N / np.maximum(l, 1e-9), [[0.0, 1.0, 0.0]])
+        # corners that are the same in all that is told here become one (the game's differ in their place in the lamps' light)
+        row = np.concatenate([np.round(P, 4), np.round(N, 3)] + [np.round(np.asarray(x, float)[used], 4) for x in (UV, C) if x is not None], 1)
+        _, one, same = np.unique(row, axis=0, return_index=True, return_inverse=True)
+        used, P, N, inv = used[one], P[one], N[one], same.reshape(-1)[inv.reshape(-1)]
         a = dict(POSITION=self.acc(P, 'VEC3', box=True), NORMAL=self.acc(N, 'VEC3'))
         if UV is not None:
             UV = np.asarray(UV, float)[used]
@@ -254,12 +259,12 @@ def cut(a, field, at):
     return r
 
 
-def name_of(c, rough):
+def name_of(c, rough, paints):
     if rough > 0.985:
         return 'Shade sail blue'
     c = np.asarray(c[:3], float)
-    d = [np.abs(np.sqrt(c) - np.sqrt(np.array(q))).max() for _, q in PAINT]
-    return PAINT[int(np.argmin(d))][0]
+    d = [np.abs(np.sqrt(c) - np.sqrt(np.array(q))).max() for _, q in paints]
+    return paints[int(np.argmin(d))][0]
 
 
 def groups(a, key):
@@ -276,6 +281,7 @@ class Export:
         self.g = Glb()
         self.used = {}
         self.windows = None
+        self.paints = PAINT
 
     def named(self, n, col):
         """The material's name; the next paint of the same name gets a number."""
@@ -298,7 +304,7 @@ class Export:
         foot = 1 - np.outer((0.6 * s(a['up'][:, 0], 0.5, 0.0) + 0.4 * s(a['up'][:, 0], 2.4, 0.2)) * outdoors, [0.17, 0.12, 0.02])
         under = 1 - np.clip(-a['N'][:, 1:2] - 0.5, 0, 0.5) * 2 * (1 - tx.UNDER)                    # ceilings: dust and soot
         for c, T in groups(a, np.round(a['C'][:, :3], 2)):
-            n = {0.59: 'Ochre plaster', 0.26: 'Brown plaster'}.get(round(float(c[0]), 2), 'White plaster, indoors' if c[2] > 0.35 else 'Sand plaster')
+            n = 'Cream concrete, street wall' if c[0] > 0.5 and abs(c[2] - 0.387) < 0.012 else {0.59: 'Ochre plaster', 0.26: 'Brown plaster'}.get(round(float(c[0]), 2), 'White plaster, indoors' if c[2] > 0.35 else 'Sand plaster')
             col = np.median(a['C'][T.reshape(-1), :3], 0)
             m = tx.plaster(n, tuple(float(x) for x in col))
             out.append(g.piece(g.material(n, col * m['gain'], 1.0, look=m['look']), a['P'], a['N'], T, a['UV'] * [1, -1] / m['tile'], top * foot * (under if n.startswith('White') else 1)))
@@ -308,7 +314,7 @@ class Export:
         g, out, by = self.g, [], {}
         for c, T in groups(a, np.round(np.concatenate([np.sqrt(a['C'][:, :3]) * 40, a['C'][:, 3:] * 20], 1))):
             col = np.median(a['C'][T.reshape(-1)], 0)
-            n = name_of(col, col[3])
+            n = name_of(col, col[3], self.paints)
             n = self.named(n, col)
             by.setdefault(n, []).append(T)
         up = np.clip((a['N'][:, 1:2] - 0.35) / 0.60, 0, 1)
@@ -468,6 +474,16 @@ class Export:
         parts = []
         for k, where, name in PARTS:
             s = files[k][1]
+            if k == 'both_ground':                                                     # the wall towards the street is a part of its own
+                street = {}
+                for n in ('Trim', 'Wall'):
+                    q = s[n]['P'][s[n]['T']]
+                    m = ((q[..., 0] < -53.9) & (q[..., 2] > 40)).all(1)
+                    street[n], s[n] = dict(s[n], T=s[n]['T'][m]), dict(s[n], T=s[n]['T'][~m])
+                self.paints = STREET
+                g.node('Street wall in the west, kerb, lamps', over[where], mesh=g.mesh('Street wall in the west, kerb, lamps', [p for n in sorted(street) for p in do[n](street[n])]), extras={'game file': k + '.ruin'})
+                self.paints = PAINT
+                parts.append(('Street wall in the west, kerb, lamps', k, sum(len(x['T']) for x in street.values())))
             pieces = [p for n in sorted(s) for p in do[n](s[n])]
             blown = [p for p in pieces if g.j['materials'][p['material']]['name'] == 'Sand']
             pieces = [p for p in pieces if p not in blown]

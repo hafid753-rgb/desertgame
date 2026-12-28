@@ -3,6 +3,7 @@ shader_type spatial;
 // COLOR the paint (a how rough, 1: cloth, no dust stays on it). Dust lies on what looks up, the rain's
 // streaks run down what stands, the paint is a little uneven.
 render_mode cull_back, diffuse_burley;
+#include "lamps.gdshaderinc"
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 varying vec3 at;
 varying vec3 up;
@@ -28,4 +29,7 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = mix(COLOR.a, 0.95, clamp(lies + 0.25 * big, 0.0, 1.0));
 	SPECULAR = 0.3;
+	vec4 l = lamp_light(UV2);
+	EMISSION = col * l.rgb + vec3(0.86, 0.95, 1.0) * step(0.975, l.a) * 3.0;      // (letters with a light in them)
+	AO = lamp_open(l.a);
 }

@@ -7,6 +7,7 @@ shader_type spatial;
 // UV: metres in the plan (along and across a kerb). COLOR: the tint, a how
 // much sand the wind has left there.
 render_mode cull_back, diffuse_burley;
+#include "lamps.gdshaderinc"
 uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D flags_diff : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D flags_nh : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -137,4 +138,7 @@ void fragment() {
 	ALBEDO = col;
 	ROUGHNESS = mix(rough, 0.97, d);
 	SPECULAR = mix(0.35, 0.2, d);
+	vec4 l = lamp_light(UV2);
+	EMISSION = col * l.rgb;
+	AO = lamp_open(l.a);
 }

@@ -11,6 +11,7 @@ extends Node3D
 ## the side it comes from (rays again; one soft lamp only people see).
 const LAYER := 1 << 9
 const SKY := Color(0.605, 0.592, 0.565)   # the sky's light with what the plaster and the sand throw back: as the walls have it (room_sky)
+const NIGHT := Color(0.030, 0.026, 0.022)      # at night that much of it is left (ruin_light.gdshaderinc, room_sky)
 const LEAST := 0.36                    # the light on people in a dark room, and what the room's own measure (0..1) adds:
 const GAIN := 0.88                      # bright enough to be seen by an eye that is wide open, white cloth not yet blown out
 const ROOMS := 9                       # so many rooms round the camera have their light
@@ -185,8 +186,8 @@ func _window(delta: float) -> void:
 		_much = lerpf(_much, _target[1], k)
 		_warm = lerpf(_warm, _target[2], k)
 	var indoors := 1.0 - smoothstep(0.25, 0.5, seen)
-	_lamp.light_energy = WINDOW * sqrt(clampf(_much * 2.2, 0.0, 1.0)) * indoors
-	_lamp.visible = _lamp.light_energy > 0.01
+	_lamp.light_energy = WINDOW * (NIGHT.r if Lamps.lit else 1.0) * sqrt(clampf(_much * 2.2, 0.0, 1.0)) * indoors
+	_lamp.visible = _lamp.light_energy > 0.0005
 	_lamp.light_color = Color(0.90, 0.94, 1.0).lerp(Color(1.0, 0.92, 0.80), clampf(_warm, 0.0, 1.0))
 	_lamp.global_position = at + _from * 2.4
 
@@ -301,7 +302,7 @@ func _new() -> ReflectionProbe:
 	var q := ReflectionProbe.new()
 	q.interior = true
 	q.ambient_mode = ReflectionProbe.AMBIENT_COLOR
-	q.ambient_color = SKY
+	q.ambient_color = (SKY.srgb_to_linear() * NIGHT).linear_to_srgb() if Lamps.lit else SKY
 	q.cull_mask = 0
 	q.reflection_mask = LAYER
 	q.blend_distance = 0.12
