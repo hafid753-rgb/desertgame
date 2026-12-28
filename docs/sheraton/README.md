@@ -63,7 +63,7 @@ pool. The whole outside is there, by day and at night. The rooms are not built y
 | Drawn from afar | 13,931 triangles for all buildings |
 | Garden | 1,785 plants, pieces of furniture, lamps and heaps, of 38 kinds |
 | Lamps at night | 176, and 1,479 m of light strips |
-| On disk | 4.1 MB for the hotel's own fifteen files, 2.0 of them its light at night |
+| On disk | 4.2 MB for the hotel's own fifteen files, 2.0 of them its light at night |
 
 ## How close it is to the real one
 
